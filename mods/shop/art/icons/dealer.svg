@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: car dealer. Shop colour #E11D48. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#F0375F"/>
+      <stop offset="1" stop-color="#CC1641"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- body -->
+  <path d="M42 150H214V131L204 123L176 116L146 88H92L70 116L48 121L42 131Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+  <!-- windows -->
+  <path d="M96 96H117V115H80Z" fill="url(#bg)" stroke="url(#bg)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M130 96H143L163 115H130Z" fill="url(#bg)" stroke="url(#bg)" stroke-width="4" stroke-linejoin="round"/>
+  <!-- wheels -->
+  <circle cx="84" cy="156" r="30" fill="url(#bg)"/>
+  <circle cx="84" cy="156" r="20.500" fill="#FFFFFF"/>
+  <circle cx="84" cy="156" r="7.500" fill="url(#bg)"/>
+  <circle cx="174" cy="156" r="30" fill="url(#bg)"/>
+  <circle cx="174" cy="156" r="20.500" fill="#FFFFFF"/>
+  <circle cx="174" cy="156" r="7.500" fill="url(#bg)"/>
+</svg>

@@ -1,0 +1,8 @@
+{
+  "language": "sk",
+  "slot": "test-slot",
+  "keys": { "toggle": "F4", "need_foreground": true },
+  "pad": { "enabled": false },
+  "title": { "module_prefixes": ["larp-image-"], "min_size_mb": 0, "settle_ms": 100 },
+  "save_backup": { "enabled": true, "keep": 2, "folders": ["%VMOD_TEST_SAVES%"] }
+}

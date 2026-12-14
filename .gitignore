@@ -1,0 +1,42 @@
+# Build output and packages
+/build/
+/build-*/
+/dist/
+
+# What a mod writes while it runs (if a mods folder is ever kept here)
+*.log
+/**/backups/
+/**/saves/
+
+# Nothing of the game belongs in the repository: not its files, not parts of
+# them, not memory dumps, not disassembly databases of its code.
+*.exe
+*.dll
+*.asi
+*.rpf
+*.pak
+*.xvd
+*.msixvc
+*.dmp
+*.gzf
+*.rep/
+*.i64
+*.idb
+
+# Editors
+/.vs/
+/.vscode/
+/out/
+CMakeUserPresets.json
+
+**/target/
+/editor/gamefiles/
+/docs/research/
+/docs/img/
+/mods/probe/session*
+/mods/probe/data/session*
+/mods/shop/data/images/premises-*
+/C*heartbeat
+*.vodka
+*.sav
+.env*

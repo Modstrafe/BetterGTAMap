@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- VodkaShop fallback picture for a property without one of its own. No text. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2A6E"/>
+      <stop offset="0.55" stop-color="#5A3C86"/>
+      <stop offset="1" stop-color="#96598F"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D2E5C"/>
+      <stop offset="1" stop-color="#231A3B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140D26" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#140D26" stop-opacity="0.1"/>
+    </linearGradient>
+    <path id="house" d="M270 388V250H236L400 122L462 170V140H502V201L564 250H530V388Z"/>
+  </defs>
+
+  <!-- muted sky, a pale disc where the sun would be, far skyline, sea -->
+  <rect width="800" height="352" fill="url(#sky)"/>
+  <circle cx="400" cy="270" r="190" fill="#FFFFFF" opacity="0.06"/>
+  <circle cx="400" cy="270" r="126" fill="#FFFFFF" opacity="0.07"/>
+  <path d="M0 330V262h34v-30h30v44h22v-70h40v58h20v-34h34V330ZM800 330V268h-22v-30h-26v46h-20v-24h-24v70Z" fill="#6B4391" opacity="0.5"/>
+  <rect y="322" width="800" height="30" fill="#46357E"/>
+  <!-- ground -->
+  <rect y="352" width="800" height="148" fill="url(#road)"/>
+  <rect y="352" width="800" height="6" fill="#5A487E"/>
+
+  <!-- long shadow -->
+  <path d="M270 388H530L690 500H430Z" fill="url(#shade)"/>
+
+  <!-- the outline of a house, nothing more -->
+  <use href="#house" fill="#8076B8"/>
+  <path d="M374 388V310H426V388Z" fill="#4B4186"/>
+  <rect x="300" y="282" width="46" height="46" fill="#4B4186"/>
+  <rect x="454" y="282" width="46" height="46" fill="#4B4186"/>
+  <use href="#house" fill="none" stroke="#DCD6F5" stroke-width="4" stroke-dasharray="14 10" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="236" y="388" width="328" height="9" fill="#59477C"/>
+</svg>

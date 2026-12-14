@@ -1,0 +1,47 @@
+{
+  // "sk" or "en"
+  "language": "en",
+
+  // What is bought is recorded per slot in saves\<slot>.json. Until the mod can
+  // ask the game which save is loaded, the slot is named here.
+  "slot": "default",
+
+  // The properties of catalog.json are sold inside the game's own phone app
+  // "Real Estate": among its listings, with the game's own "Buy" sheet. The
+  // mod shows no window, prompt or key of its own in the game.
+  //
+  // A purchase is paid from the pocket: it is made only when the pocket holds
+  // more than the price. When the money cannot be read at all, "true" records
+  // the property as owned anyway (the log says that its price was NOT
+  // charged) and "false" refuses it. True for now, while the reading of the
+  // money is new and a test in the game should not be stopped by it.
+  "buy_without_money": true,
+
+  // For the premises editor: live.json in this folder holds where the player is.
+  "live_position": true,
+
+  // For the premises editor: the place being edited (preview.json in this
+  // folder) is shown in the world, and preview-state.json says how it went.
+  "live_preview": true,
+
+  // For the editor's map (docs\MAP-SCAN.md): when the editor asks for it in
+  // scan.json, the player is frozen and moved over the map, the height of the
+  // ground is measured and written as tiles into the folder scan.json names;
+  // scan-state.json says how it goes. While a scan runs the game cannot be
+  // played; the player is put back where they stood at the end.
+  "map_scan": true,
+
+  // How the title's module is recognised, and how long the layer is given to
+  // place its own patches before the mod looks at the code.
+  "title": { "module_prefixes": ["larp-image-"], "min_size_mb": 32, "settle_ms": 5000 },
+
+  // Before the mod can change anything the game will save, the save folders
+  // are copied to backups\<time>\ in this folder. The originals are only read.
+  "save_backup": {
+    "enabled": true,
+    "keep": 5,
+    "folders": ["%APPDATA%\\app.skuza.vodka\\data", "%LOCALAPPDATA%\\larp\\data"]
+  }
+
+  // What the shops sell is in catalog.json.
+}

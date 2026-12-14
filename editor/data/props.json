@@ -1,0 +1,20 @@
+[
+  { "model": "prop_am_workbench_metal_01a", "label": "Metal workbench", "category": "workshop", "size": [1.8, 0.8], "tried": true },
+  { "model": "prop_am_tool_topchest_01a", "label": "Tool top chest", "category": "workshop", "size": [1.0, 0.5], "tried": true },
+  { "model": "prop_am_tool_drawer_01a", "label": "Tool drawer", "category": "workshop", "size": [0.7, 0.5], "tried": true },
+  { "model": "prop_am_shelf_tyres_01a", "label": "Tyre shelf", "category": "workshop", "size": [1.6, 0.6], "tried": true },
+  { "model": "prop_am_compressor_01a", "label": "Air compressor", "category": "workshop", "size": [0.6, 0.4], "tried": true },
+  { "model": "prop_am_worklight_01a", "label": "Work light", "category": "workshop", "size": [0.5, 0.5], "tried": true },
+  { "model": "prop_am_car_jack_01a", "label": "Car jack", "category": "workshop", "size": [0.4, 1.0], "tried": true },
+  { "model": "prop_am_engine_hoist_01a", "label": "Engine hoist", "category": "workshop", "size": [1.0, 1.6], "tried": true },
+  { "model": "prop_am_barrel_metal_01a", "label": "Metal barrel", "category": "outdoor", "size": [0.6, 0.6], "tried": true },
+  { "model": "prop_am_roadcone_01a", "label": "Road cone", "category": "outdoor", "size": [0.4, 0.4], "tried": true },
+  { "model": "prop_am_parasol_01a", "label": "Parasol", "category": "outdoor", "size": [2.5, 2.5], "tried": true },
+  { "model": "prop_am_ice_cooler_01a", "label": "Ice cooler", "category": "outdoor", "size": [0.6, 0.4], "tried": true },
+  { "model": "prop_am_sofa_01a_3s", "label": "Three-seat sofa", "category": "seating", "size": [2.1, 0.9], "tried": true },
+  { "model": "prop_am_lounger_01a", "label": "Sun lounger", "category": "seating", "size": [0.7, 2.0], "tried": true },
+  { "model": "prop_am_table_coffee_01a", "label": "Coffee table", "category": "furniture", "size": [1.2, 0.6], "tried": true },
+  { "model": "prop_am_light_floor_lamp_01a", "label": "Floor lamp", "category": "lighting", "size": [0.4, 0.4], "tried": true },
+  { "model": "prop_am_speaker_01a", "label": "Speaker", "category": "other", "size": [0.5, 0.4], "tried": true },
+  { "model": "prop_am_gurney_01a", "label": "Gurney", "category": "other", "size": [0.7, 2.0], "tried": true }
+]

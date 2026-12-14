@@ -1,0 +1,24 @@
+[package]
+name = "vodka-editor"
+version = "0.1.0"
+edition = "2021"
+description = "Desktop editor for VodkaShop premises and vehicles"
+publish = false
+
+[[bin]]
+name = "VodkaEdit"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+rfd = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+dirs = "6"
+vodka-view3d = { path = "view3d" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

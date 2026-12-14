@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: "Mod status", the diagnostics app. Neutral graphite. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#474E5D"/>
+      <stop offset="1" stop-color="#2B303B"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- pulse line -->
+  <path d="M52 134H92L110 90L136 174L154 116L164 134H204" fill="none" stroke="#E6E9EF" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

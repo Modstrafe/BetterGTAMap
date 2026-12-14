@@ -1,0 +1,132 @@
+{
+  // Build 1.0.2.1 of the Xbox Series title: the build larp and VODKA know
+  // (larp names it by this hash in crates/larp-game/src/lib.rs, KNOWN_BUILDS).
+  //
+  // STATE: nothing below is resolved yet. Every function and value carries a
+  // "todo" with what has to be found; the mod lists them on its status page and
+  // keeps buying switched off until they are filled in. To fill one in, replace
+  // its "todo" with an address:
+  //
+  //   {"pattern": "48 8B 05 ?? ?? ?? ?? ...", "rip": {"at": 3, "len": 7}}   preferred
+  //   {"rva": "0x1234567", "verify": "48 89 5C 24 08"}                      this build only
+  //
+  // The procs are written the way GTA V and Red Dead Redemption 2 expose the
+  // same things to their scripts (ASSUMPTION for this title). When a finding
+  // shows this title does it differently, change the proc: no new DLL is needed.
+  "build": "b99f876b74d4a77f",
+  "label": "1.0.2.1",
+
+  // Where the mod runs on a thread of the title's own, once per frame:
+  //   {"kind": "callsite", "address": {...}}             a `call rel32` instruction
+  //   {"kind": "entry", "address": {...}, "steal": N}    a function's first N bytes (N >= 5)
+  // Candidates, NOT verified in the running game (see "known"). The bytes were
+  // checked in the layer's cached image of the title, not in memory:
+  //   {"kind": "callsite", "address": {"rva": "0x7c5ee1", "verify": "E8 1A 3A 3A 00"}}
+  //       the follow camera's call to its auto-center update; the layer hooks
+  //       the same call when its vehicle_auto_center option is used
+  //   {"kind": "entry", "address": {"rva": "0xb69900", "verify": "56 57 53 48 83 EC 20"}, "steal": 7}
+  //       that update itself
+  // Both only run while the gameplay camera follows the player.
+  // Seen in the running game (VODKA 0.6.3, 2026-12-12): the layer has already
+  // redirected the call at 0x7c5ee1 (its bytes in memory are E8 1A A1 76 FF),
+  // so the callsite's "verify" does not match there. The function at 0xb69900
+  // is untouched: try the "entry" candidate first.
+  "tick": { "kind": "" },
+
+  // The game's own phone (docs/kb/nalezy.md, F-0019). Its home screen (the
+  // grid of apps) is an object on the game's heap, the only one of its class:
+  // its first 8 bytes point at "screen"."table", its allocation is
+  // "alloc_size" bytes and it carries the name "name" (a hash). What is
+  // chosen on it is kept in a second object, one of two dozen of its own
+  // class, reached by the game's own pointers: the screen's "link" points at
+  // a record (the game calls it "UiHomeScreenApp._showAppName"), the record's
+  // "slot" at a slot, the slot at the object. While the phone is up the
+  // record's "screen" points back at the screen and the object's "link" back
+  // at the record; while it is away both are 0.
+  // Seen the same in two runs of the game (the recording of 2026-12-12 and
+  // live on 2026-12-13); the addresses differ from run to run, and so does
+  // how far apart the two objects lie. Only read, never written.
+  "game_phone": {
+    "screen": { "table": { "rva": "0x631b7f0" }, "alloc_size": "0x1d0",
+                "name": { "at": "0x134", "value": "0x7D42FA3B" }, "link": "0x78" },
+    "link": { "slot": "0x0", "screen": "0x10" },
+    "object": { "table": { "rva": "0x61b9f10" }, "alloc_size": "0x1c0", "link": "0x30" },
+    "state": { "at": "0x148", "open": 10 },   // 0 while the phone is away
+    "index": "0x150",                         // the chosen app, 0 to 13 along the rows; -1 while away
+    "app": "0x168",                           // that app's id
+    "count": "0x1a8",                         // apps on the home screen (14)
+    "home": "0x1b1",                          // 1 while the home screen has the keys, 0 inside an app
+    "search": ["0x100000000", "0x200000000"]
+  },
+
+  "functions": {
+    "cmd.player_ped":       { "todo": "script command handler: the player's ped handle" },
+    "cmd.entity_coords":    { "todo": "script command handler: an entity's position, three result slots" },
+    "cmd.request_model":    { "todo": "script command handler: start loading a model by hash" },
+    "cmd.has_model_loaded": { "todo": "script command handler: whether the model is loaded" },
+    "cmd.create_vehicle":   { "todo": "script command handler: create a vehicle of a model at a position" },
+    "cmd.release_model":    { "todo": "script command handler: the model is no longer needed" },
+    "cmd.unlock_property":  { "todo": "how the game unlocks a garage or interior" },
+    "cmd.give_item":        { "todo": "how the game gives the player a thing that is not a car or a property" }
+  },
+
+  "values": {
+    "player.cash": {
+      "address": { "todo": "static pointer that leads to the player's cash" },
+      "chain": [],
+      "type": "i32"
+    }
+  },
+
+  "procs": {
+    "money.get": [
+      { "op": "read", "value": "player.cash", "into": "result" }
+    ],
+    "money.add": [
+      { "op": "read", "value": "player.cash", "into": "cash" },
+      { "op": "add", "var": "cash", "expr": "$amount" },
+      { "op": "write", "value": "player.cash", "from": "$cash" }
+    ],
+    "vehicle.deliver": [
+      { "op": "native", "fn": "cmd.request_model", "args": ["$model"] },
+      { "op": "poll",
+        "step": { "op": "native", "fn": "cmd.has_model_loaded", "args": ["$model"], "into": "loaded", "ret": "u8" },
+        "timeout_frames": 600,
+        "error": "the model did not load (is the model name right?)" },
+      { "op": "native", "fn": "cmd.player_ped", "into": "ped", "ret": "u32" },
+      { "op": "native", "fn": "cmd.entity_coords", "args": ["$ped", 1], "results": "pos", "count": 3 },
+      { "op": "peek", "at": "&pos", "type": "f32", "into": "x" },
+      { "op": "peek", "at": "&pos+8", "type": "f32", "into": "y" },
+      { "op": "peek", "at": "&pos+16", "type": "f32", "into": "z" },
+      { "op": "fadd", "var": "x", "expr": "f32:4.0" },
+      { "op": "native", "fn": "cmd.create_vehicle",
+        "args": ["$model", "$x", "$y", "$z", "f32:0.0", 0, 0], "into": "vehicle", "ret": "u32" },
+      { "op": "require", "var": "vehicle", "error": "the game did not create the vehicle" },
+      { "op": "native", "fn": "cmd.release_model", "args": ["$model"] }
+    ],
+    "property.unlock": [
+      { "op": "native", "fn": "cmd.unlock_property", "args": ["$key"] }
+    ],
+    // Other goods (catalog items with "proc": "item.give"); the inputs are the
+    // item's own "inputs" from the catalog.
+    "item.give": [
+      { "op": "native", "fn": "cmd.give_item", "args": ["$item", "$count"] }
+    ]
+  },
+
+  // Addresses of this build that are already written down elsewhere. The mod
+  // does not read this section; it is here so nobody looks for them twice.
+  // All are offsets from the title's base (preferred base 0x140000000).
+  "known": {
+    "source": "larp source tree (github.com/larpcity/larp, GPL-3.0-or-later), build 1.0.2.1",
+    "local_player":        { "rva": "0xab56e38", "what": "pointer to the local player's ped; its handle is the u32 at +0x9c", "from": "crates/larp-hle/src/vehicle.rs LOCAL_PLAYER" },
+    "user_pause":          { "rva": "0xabbe2e0", "what": "byte, non-zero while the player paused", "from": "vehicle.rs USER_PAUSE" },
+    "menu_pause":          { "rva": "0xabbe2e1", "what": "byte, non-zero while a menu pauses the game", "from": "vehicle.rs MENU_PAUSE" },
+    "sys_pause":           { "rva": "0x7446278", "what": "byte, non-zero while the system pauses the game", "from": "vehicle.rs SYS_PAUSE" },
+    "ui_frontend_active":  { "rva": "0x9848c01", "what": "byte, non-zero while the front end is up", "from": "vehicle.rs UI_FRONTEND_ACTIVE" },
+    "ped_pool":            { "rva": "0xabb6918", "what": "the ped pool", "from": "vehicle.rs PED_POOL" },
+    "player_vehicle_fn":   { "rva": "0x4dd7540", "what": "function(u32 ped id) -> holder; holder+16 bit 0x20 = in a vehicle, vehicle pointer at holder+2200", "from": "crates/larp-loader/src/vehicle_notch.rs PLAYER_VEHICLE" },
+    "auto_center_call":    { "rva": "0x7c5ee1", "what": "`call 0xb69900` in the follow camera's update, once per frame while it runs", "from": "vehicle.rs AUTO_CENTER_CALL_SITE" },
+    "watchdog_heartbeat":  { "rva": "0x71b6338", "what": "the title's watchdog heartbeat time", "from": "crates/larp-loader/src/hooks.rs" }
+  }
+}

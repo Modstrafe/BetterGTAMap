@@ -1,0 +1,465 @@
+//! Builds the 3D view's scene for one place, and the arithmetic between the
+//! file's offsets and the view's box centres. No GL here.
+//!
+//! Scene space (see `view3d/README.md`): metres relative to the place,
+//! `scene = world - place.position + [0, 0, 1]`, so the ground under the
+//! place is at z = 0. A prop's offset z of -1.0 stands on the ground: its
+//! bottom is at `offset.z + 1` (= `Prop::height_above_ground`).
+
+use crate::library::Library;
+use crate::live::Live;
+use crate::model::{Premises, GROUND_BELOW_POSITION};
+use crate::preview::{PropReport, PropState};
+use eframe::egui;
+use std::collections::HashMap;
+use vodka_view3d::{BoxItem, BoxState, Ground, Marker, Ray, Scene};
+
+/// The box of a model the library does not know: `[width, depth, height]`.
+/// The footprint is the plan's default.
+pub const UNKNOWN_SIZE: [f32; 3] = [0.6, 0.6, 0.8];
+
+/// The id of the see-through box shown while a library model is dragged
+/// over the view; never a prop index.
+pub const GHOST_ID: u64 = u64::MAX;
+
+/// How high above the player's position (the middle of a standing
+/// character) the eye is for "Look from the player".
+pub const EYE_ABOVE_POSITION: f64 = 0.65;
+
+/// How far away a drop on the ground may be.
+pub const MAX_DROP_DISTANCE: f32 = 500.0;
+
+const KNOWN: egui::Color32 = egui::Color32::from_rgb(140, 170, 205);
+const NOT_TRIED: egui::Color32 = egui::Color32::from_rgb(214, 170, 96);
+
+/// An approximate height for a library category, metres.
+pub fn height_for_category(cat: &str) -> f32 {
+    match cat {
+        "bed" => 0.6,
+        "kitchen" => 0.9,
+        "seating" => 0.85,
+        "furniture" => 0.8,
+        "lighting" => 1.5,
+        "workshop" => 1.0,
+        "outdoor" => 1.0,
+        _ => 0.8,
+    }
+}
+
+/// The box size of a model: the library's footprint and a height from its
+/// category, or [`UNKNOWN_SIZE`].
+pub fn prop_size(lib: &Library, model: &str) -> [f32; 3] {
+    match lib.find(model) {
+        Some(p) => [p.size[0] as f32, p.size[1] as f32, height_for_category(&p.category)],
+        None => UNKNOWN_SIZE,
+    }
+}
+
+/// The box centre in the scene for a prop offset and box height.
+pub fn prop_center(offset: [f64; 3], height: f32) -> [f32; 3] {
+    [
+        offset[0] as f32,
+        offset[1] as f32,
+        (offset[2] + GROUND_BELOW_POSITION) as f32 + height * 0.5,
+    ]
+}
+
+/// The prop offset for a box centre in the scene (the inverse of [`prop_center`]).
+pub fn offset_from_center(center: [f32; 3], height: f32) -> [f64; 3] {
+    [
+        center[0] as f64,
+        center[1] as f64,
+        (center[2] - height * 0.5) as f64 - GROUND_BELOW_POSITION,
+    ]
+}
+
+/// The offset after a drag moved the box to `center`. An axis the drag did
+/// not move keeps its old value exactly; a moved one is rounded to 1 cm.
+pub fn drag_to_offset(old: [f64; 3], height: f32, center: [f32; 3]) -> [f64; 3] {
+    let was = prop_center(old, height);
+    let exact = offset_from_center(center, height);
+    let mut out = old;
+    for k in 0..3 {
+        if (center[k] - was[k]).abs() > 1e-4 {
+            out[k] = crate::geom::snap(exact[k], 0.01);
+        }
+    }
+    out
+}
+
+/// A world point (a position: the middle of a standing character) as the
+/// point on the ground below it, in the scene.
+pub fn feet_in_scene(place: [f64; 3], world: [f64; 3]) -> [f32; 3] {
+    [
+        (world[0] - place[0]) as f32,
+        (world[1] - place[1]) as f32,
+        (world[2] - place[2]) as f32,
+    ]
+}
+
+/// The camera position for "Look from the player".
+pub fn player_eye(place: [f64; 3], player: [f64; 3]) -> [f32; 3] {
+    [
+        (player[0] - place[0]) as f32,
+        (player[1] - place[1]) as f32,
+        (player[2] - place[2] + GROUND_BELOW_POSITION + EYE_ABOVE_POSITION) as f32,
+    ]
+}
+
+/// How far the view sees, metres (the far clip plane).
+pub const VIEW_DISTANCE: f32 = 20000.0;
+/// Solids fade into the horizon between these distances.
+pub const FOG: (f32, f32) = (2500.0, 16000.0);
+/// How far away the ground may be picked with the mouse.
+pub const MAX_PICK_DISTANCE: f32 = 20000.0;
+/// How high "Top view" looks down from, above the ground.
+pub const TOP_VIEW_HEIGHT: f32 = 700.0;
+
+/// The flying speed multiplier for a camera `height` metres above the
+/// ground: 1 up to 15 m, then growing with the height (20 at 300 m), at most 60.
+pub fn speed_scale(height: f32) -> f32 {
+    if height.is_finite() {
+        (height / 15.0).clamp(1.0, 60.0)
+    } else {
+        1.0
+    }
+}
+
+/// The camera's height above the ground (or above the place's ground where
+/// the ground under it is not known).
+pub fn height_above_ground(camera: [f32; 3], ground: Option<&Ground>) -> f32 {
+    let g = ground.and_then(|g| g.height(camera[0], camera[1])).unwrap_or(0.0);
+    camera[2] - g
+}
+
+/// Where a ray from the camera meets the ground, in the scene: the map's
+/// ground when it is known along the ray, else the flat ground under the
+/// place (scene z = 0) within [`MAX_DROP_DISTANCE`]. `None` above the horizon.
+pub fn ground_hit(ray: &Ray, ground: Option<&Ground>) -> Option<[f32; 3]> {
+    if let Some(g) = ground {
+        if let Some(p) = vodka_view3d::pick::ray_ground(ray, &*g.0, MAX_PICK_DISTANCE) {
+            return Some(p.to_array());
+        }
+    }
+    let p = vodka_view3d::pick::ray_plane_z(ray, 0.0, MAX_DROP_DISTANCE)?;
+    Some([p.x, p.y, 0.0])
+}
+
+/// The offset of a prop dropped on the ground at the scene point `hit`:
+/// x and y rounded to 1 cm, z so that it stands on that ground. In the
+/// files' terms z = ground - place z, so -1.0 is the ground at the place.
+pub fn drop_offset(hit: [f32; 3]) -> [f64; 3] {
+    let r = |v: f64| crate::geom::snap(v, 0.01);
+    [r(hit[0] as f64), r(hit[1] as f64), r(hit[2] as f64 - GROUND_BELOW_POSITION)]
+}
+
+/// A scene point as a world point.
+pub fn scene_to_world(place: [f64; 3], p: [f32; 3]) -> [f64; 3] {
+    [
+        place[0] + p[0] as f64,
+        place[1] + p[1] as f64,
+        place[2] + p[2] as f64 - GROUND_BELOW_POSITION,
+    ]
+}
+
+/// The place's new position for "Move place here" on a ground point (world):
+/// 1 m above the ground, as the files keep positions, rounded to 1 cm.
+pub fn place_on_ground(ground: [f64; 3]) -> [f64; 3] {
+    let r = |v: f64| (v * 100.0).round() / 100.0;
+    [r(ground[0]), r(ground[1]), r(ground[2] + GROUND_BELOW_POSITION)]
+}
+
+/// The camera position that keeps the same world view after the place moved
+/// from `old` to `new` (scene coordinates are relative to the place).
+pub fn camera_after_move(camera: [f32; 3], old: [f64; 3], new: [f64; 3]) -> [f32; 3] {
+    [
+        (camera[0] as f64 + old[0] - new[0]) as f32,
+        (camera[1] as f64 + old[1] - new[1]) as f32,
+        (camera[2] as f64 + old[2] - new[2]) as f32,
+    ]
+}
+
+/// "Top view": straight above `target` (a scene point on the ground),
+/// [`TOP_VIEW_HEIGHT`] up, or higher if the camera already is.
+pub fn top_view_position(target: [f32; 3], camera_z: f32) -> [f32; 3] {
+    [target[0], target[1], (target[2] + TOP_VIEW_HEIGHT).max(camera_z)]
+}
+
+/// Where the camera goes when a point on the ground is picked from the top
+/// view: 30 m south of it and 20 m up, looking north and down at it.
+pub fn arrive_at(point: [f32; 3]) -> ([f32; 3], f32, f32) {
+    ([point[0], point[1] - 30.0, point[2] + 20.0], 0.0, -33.7)
+}
+
+/// The see-through box of a library model being dragged over the view,
+/// standing on the scene point `at`.
+pub fn ghost_box(lib: &Library, model: &str, at: [f32; 3]) -> BoxItem {
+    let size = prop_size(lib, model);
+    let mut b = BoxItem::standing(GHOST_ID, [at[0], at[1]], at[2], size, 0.0);
+    b.state = BoxState::Loading;
+    b
+}
+
+/// What to draw for the selected place.
+pub struct SceneInput<'a> {
+    pub place: &'a Premises,
+    pub lib: &'a Library,
+    pub selected_prop: Option<usize>,
+    pub selected_door: Option<usize>,
+    /// The live preview's report per prop key (empty when not current).
+    pub marks: &'a HashMap<u64, PropReport>,
+    /// The player from a fresh live.json.
+    pub player: Option<&'a Live>,
+}
+
+/// The scene: one box per prop (id = the prop's index), markers for the
+/// place's position, the doors and the player.
+pub fn build_scene(input: &SceneInput) -> Scene {
+    let place = input.place;
+    let mut scene = Scene::default();
+    for (i, pr) in place.props.iter().enumerate() {
+        let size = prop_size(input.lib, &pr.model);
+        let mut b = BoxItem::standing(i as u64, [0.0, 0.0], 0.0, size, pr.heading as f32);
+        b.center = prop_center(pr.offset, size[2]);
+        b.label = if pr.label.is_empty() { pr.model.clone() } else { pr.label.clone() };
+        b.selected = input.selected_prop == Some(i);
+        b.color = match input.lib.find(&pr.model) {
+            Some(l) if l.tried => KNOWN,
+            _ => NOT_TRIED,
+        };
+        b.state = match input.marks.get(&pr.key).map(|r| &r.state) {
+            Some(PropState::Loading) => BoxState::Loading,
+            Some(PropState::Failed) => BoxState::Failed,
+            _ => BoxState::Normal,
+        };
+        scene.boxes.push(b);
+    }
+    scene.markers.push(Marker::origin());
+    for (i, d) in place.doors.iter().enumerate() {
+        // A door's offset is a position like the place's: its feet are 1 m lower.
+        let feet = [d.offset[0] as f32, d.offset[1] as f32, d.offset[2] as f32];
+        let mut m = Marker::door(feet, &d.label);
+        if input.selected_door == Some(i) {
+            m.color = egui::Color32::WHITE;
+        }
+        scene.markers.push(m);
+    }
+    if let Some(pl) = input.player {
+        scene.markers.push(Marker::player(feet_in_scene(place.position, pl.position), pl.heading as f32));
+    }
+    scene
+}
+
+/// The scene "Go to place" frames: without the player (who may be far away),
+/// the drag ghost and the map around the place.
+pub fn framing_scene(scene: &Scene) -> Scene {
+    let mut s = scene.clone();
+    s.boxes.retain(|b| b.id != GHOST_ID);
+    s.markers.retain(|m| m.kind != vodka_view3d::MarkerKind::Player);
+    s.meshes.clear();
+    s
+}
+
+/// Adds the map tiles to the scene; with any shown, the flat grid at the
+/// place's ground height is hidden (the ground itself is there).
+pub fn add_map(scene: &mut Scene, tiles: Vec<vodka_view3d::MeshInstance>) {
+    scene.hide_grid = !tiles.is_empty();
+    scene.meshes.extend(tiles);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Door, Prop};
+    use vodka_view3d::{MarkerKind, Vec3};
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-5
+    }
+
+    fn place() -> Premises {
+        let mut p = Premises { position: [100.0, 200.0, 30.0], ..Default::default() };
+        p.props.push(Prop::new("prop_am_sofa_01a_3s", "Sofa", [1.0, 2.0, -1.0]));
+        let mut q = Prop::new("prop_unknown_thing", "", [-3.0, 0.5, -0.5]);
+        q.heading = 90.0;
+        p.props.push(q);
+        p.doors.push(Door::new("Front", [0.0, -4.0, 0.0]));
+        p
+    }
+
+    #[test]
+    fn scene_has_a_box_per_prop_with_library_size_and_state() {
+        let (lib, _) = Library::load(None);
+        let p = place();
+        let mut marks = HashMap::new();
+        marks.insert(p.props[1].key, PropReport { key: p.props[1].key.to_string(), state: PropState::Failed, error: "x".into() });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: Some(1), selected_door: None, marks: &marks, player: None });
+        assert_eq!(s.boxes.len(), 2);
+        let sofa = &s.boxes[0];
+        let lsize = lib.size_of("prop_am_sofa_01a_3s");
+        assert_eq!(sofa.id, 0);
+        assert_eq!([sofa.size[0], sofa.size[1]], [lsize[0] as f32, lsize[1] as f32]);
+        // Offset z -1.0: standing on the ground, bottom at scene z 0.
+        assert!((sofa.center[2] - sofa.size[2] * 0.5).abs() < 1e-6);
+        assert_eq!([sofa.center[0], sofa.center[1]], [1.0, 2.0]);
+        assert_eq!(sofa.label, "Sofa");
+        assert!(!sofa.selected);
+        assert_eq!(sofa.state, BoxState::Normal);
+        let other = &s.boxes[1];
+        assert_eq!(other.size, UNKNOWN_SIZE);
+        assert_eq!(other.label, "prop_unknown_thing", "no label: the model name");
+        assert_eq!(other.heading, 90.0);
+        assert!(other.selected);
+        assert_eq!(other.state, BoxState::Failed);
+        // Half a metre above the ground.
+        assert!((other.center[2] - (0.5 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-6);
+        // Loading too.
+        marks.get_mut(&p.props[1].key).unwrap().state = PropState::Loading;
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: None, marks: &marks, player: None });
+        assert_eq!(s.boxes[1].state, BoxState::Loading);
+        assert!(s.boxes.iter().all(|b| !b.selected));
+    }
+
+    #[test]
+    fn markers_for_origin_doors_and_a_fresh_player() {
+        let (lib, _) = Library::load(None);
+        let p = place();
+        let marks = HashMap::new();
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: Some(0), marks: &marks, player: None });
+        assert_eq!(s.markers.len(), 2);
+        assert_eq!(s.markers[0].kind, MarkerKind::Origin);
+        assert_eq!(s.markers[0].position, [0.0, 0.0, 0.0]);
+        assert_eq!(s.markers[1].kind, MarkerKind::Door);
+        assert_eq!(s.markers[1].position, [0.0, -4.0, 0.0]);
+        assert_eq!(s.markers[1].label, "Front");
+        let pl = Live { time: String::new(), in_world: true, position: [103.0, 196.0, 31.5], heading: 45.0 };
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: None, marks: &marks, player: Some(&pl) });
+        let m = s.markers.iter().find(|m| m.kind == MarkerKind::Player).unwrap();
+        // Relative to the place; the player's feet 1.5 m above the place's ground.
+        assert_eq!(m.position, [3.0, -4.0, 1.5]);
+        assert_eq!(m.heading, 45.0);
+        // Framing leaves the player out.
+        assert!(framing_scene(&s).markers.iter().all(|m| m.kind != MarkerKind::Player));
+        // And the map: the place is framed, not kilometres of ground.
+        let mut with_map = s.clone();
+        assert!(!with_map.hide_grid);
+        add_map(&mut with_map, vec![]);
+        assert!(!with_map.hide_grid, "no tiles: the grid stays");
+        let t = crate::terrain::Tile::from_fn((0, 0), 3, |_, _| 29.0);
+        let mesh = std::sync::Arc::new(crate::terrain::tile_mesh(&t));
+        add_map(&mut with_map, vec![crate::terrain::instance((0, 0), 0.0, 0.0, 1, mesh, p.position)]);
+        assert!(with_map.hide_grid && with_map.meshes.len() == 1);
+        assert!(framing_scene(&with_map).meshes.is_empty());
+        // The eye: 1 m to the position, 0.65 m above it.
+        let e = player_eye(p.position, pl.position);
+        assert!((e[2] - (1.5 + 1.0 + 0.65)).abs() < 1e-5);
+        assert_eq!([e[0], e[1]], [3.0, -4.0]);
+    }
+
+    #[test]
+    fn offset_and_centre_both_ways() {
+        let h = 0.8;
+        // On the ground.
+        assert_eq!(prop_center([1.5, -2.0, -1.0], h), [1.5, -2.0, 0.4]);
+        let o = offset_from_center([1.5, -2.0, 0.4], h);
+        assert!(close(o[0], 1.5) && close(o[1], -2.0) && close(o[2], -1.0));
+        // 0.25 m above the ground.
+        let c = prop_center([0.0, 0.0, -0.75], h);
+        assert!((c[2] - 0.65).abs() < 1e-6);
+        let o = offset_from_center(c, h);
+        assert!(close(o[2], -0.75));
+    }
+
+    #[test]
+    fn drags_move_only_the_axes_that_moved() {
+        let h = 0.9;
+        // An odd height that is not on the 1 cm grid stays exactly as it was
+        // when the drag is horizontal.
+        let old = [1.0, 2.0, -0.8765];
+        let c = prop_center(old, h);
+        let moved = drag_to_offset(old, h, [c[0] + 1.234, c[1] - 0.5, c[2]]);
+        assert_eq!(moved[2], old[2]);
+        assert!(close(moved[0], 2.23) && close(moved[1], 1.5));
+        // Shift drag: only the height, rounded to 1 cm; x and y untouched.
+        let up = drag_to_offset(old, h, [c[0], c[1], c[2] + 0.5]);
+        assert_eq!([up[0], up[1]], [old[0], old[1]]);
+        assert!(close(up[2], -0.38));
+        // Dragging back to where it started changes nothing.
+        assert_eq!(drag_to_offset(old, h, c), old);
+    }
+
+    #[test]
+    fn drops_land_where_the_ray_meets_the_ground() {
+        // Without map ground: the flat ground under the place.
+        let ray = Ray { origin: Vec3::new(0.0, -10.0, 10.0), dir: Vec3::new(0.0, 1.0, -1.0).normalized() };
+        let g = ground_hit(&ray, None).unwrap();
+        assert!(g[0].abs() < 1e-4 && g[1].abs() < 1e-4 && g[2] == 0.0);
+        let sky = Ray { origin: Vec3::new(0.0, 0.0, 2.0), dir: Vec3::new(0.0, 1.0, 0.2).normalized() };
+        assert!(ground_hit(&sky, None).is_none());
+        let (lib, _) = Library::load(None);
+        let b = ghost_box(&lib, "nothing_known", [2.0, 3.0, 0.0]);
+        assert_eq!(b.id, GHOST_ID);
+        assert_eq!(b.center, [2.0, 3.0, UNKNOWN_SIZE[2] * 0.5]);
+        // With map ground: a place at z 3.1 (ground 2.1); the ground 6 m east
+        // is a roof 7.4 m higher, at world z 9.5. In the scene that is 7.4.
+        let ground = Ground::new(|x, _| Some(if x >= 6.0 { 7.4 } else { 0.0 }));
+        let down = Ray { origin: Vec3::new(8.0, 0.0, 30.0), dir: Vec3::new(0.0, 0.0, -1.0) };
+        let hit = ground_hit(&down, Some(&ground)).unwrap();
+        assert!((hit[2] - 7.4).abs() < 1e-5);
+        let o = drop_offset(hit);
+        // offset z = ground - place z = 9.5 - 3.1 = 6.4
+        assert!(close(o[2], 6.4) && close(o[0], 8.0) && close(o[1], 0.0), "{o:?}");
+        let place = [-461.0, 1223.5, 3.1];
+        let world = scene_to_world(place, hit);
+        assert!(close(world[2], 9.5) && close(world[0], -453.0));
+        assert!(close(o[2], world[2] - place[2]), "the files' convention");
+        // On the ground at the place: -1.0.
+        assert_eq!(drop_offset([0.004, -0.004, 0.0]), [0.0, 0.0, -1.0]);
+        let b = ghost_box(&lib, "nothing_known", hit);
+        assert!((b.center[2] - (7.4 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-5);
+        // Over a hole in the map the flat ground is used.
+        let holes = Ground::new(|_, _| None);
+        assert!(ground_hit(&ray, Some(&holes)).is_some());
+    }
+
+    #[test]
+    fn moving_the_place_onto_a_ground_point() {
+        // The ground picked at world (-300.123, 1500.456, 12.346): the
+        // position is 1 m above it, rounded to 1 cm.
+        assert_eq!(place_on_ground([-300.123, 1500.456, 12.346]), [-300.12, 1500.46, 13.35]);
+        // A scene hit, through the world, and back: the place moved there
+        // has the hit's ground at its own scene z 0.
+        let old = [-461.0, 1223.5, 3.1];
+        let hit = [250.0f32, -40.0, 5.5];
+        let w = scene_to_world(old, hit);
+        let new = place_on_ground(w);
+        assert!(close(new[0], -211.0) && close(new[1], 1183.5) && close(new[2], 8.6), "{new:?}");
+        let again = feet_in_scene(new, [w[0], w[1], w[2] + 1.0]);
+        assert!(again.iter().all(|v| v.abs() < 1e-4), "{again:?}");
+        // The camera keeps looking at the same world point.
+        let cam = camera_after_move([250.0, -70.0, 25.5], old, new);
+        assert!((cam[0] - 0.0).abs() < 1e-3 && (cam[1] + 30.0).abs() < 1e-3 && (cam[2] - 20.0).abs() < 1e-3, "{cam:?}");
+    }
+
+    #[test]
+    fn speed_and_top_view() {
+        assert_eq!(speed_scale(2.0), 1.0);
+        assert_eq!(speed_scale(300.0), 20.0);
+        assert_eq!(speed_scale(1e6), 60.0);
+        assert_eq!(speed_scale(f32::NAN), 1.0);
+        assert_eq!(speed_scale(-5.0), 1.0);
+        // The wheel's top speed times the height factor: several hundred m/s and more.
+        assert!(vodka_view3d::camera::MAX_SPEED >= 500.0);
+        let g = Ground::new(|_, _| Some(10.0));
+        assert_eq!(height_above_ground([0.0, 0.0, 40.0], Some(&g)), 30.0);
+        assert_eq!(height_above_ground([0.0, 0.0, 40.0], None), 40.0);
+        assert_eq!(top_view_position([5.0, 6.0, 10.0], 50.0), [5.0, 6.0, 10.0 + TOP_VIEW_HEIGHT]);
+        assert_eq!(top_view_position([5.0, 6.0, 10.0], 5000.0)[2], 5000.0);
+        let (pos, heading, pitch) = arrive_at([100.0, 200.0, 3.0]);
+        assert_eq!((pos, heading), ([100.0, 170.0, 23.0], 0.0));
+        // Looking from there, the point is in the middle of the view.
+        let cam = vodka_view3d::Camera { position: pos.into(), heading, pitch, ..Default::default() };
+        let to = (Vec3::new(100.0, 200.0, 3.0) - cam.position).normalized();
+        assert!(to.dot(cam.forward()) > 0.9999);
+    }
+}

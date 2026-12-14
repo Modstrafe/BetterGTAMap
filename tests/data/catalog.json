@@ -1,0 +1,50 @@
+{
+  // The catalog the tests buy from (tests/host, tools/test.ps1). It has one
+  // shop of each look, tabs, an item that costs too much, one whose model never
+  // loads, one the catalog cannot read, and one of a kind of its own.
+  "currency": "$",
+  "apps": [
+    {
+      "id": "cars",
+      "name": "Autá",
+      "style": "web",
+      "address": "www.auta.test",
+      "tagline": "Testovací autosalón",
+      "glyph": "car",
+      "color": "#E11D48",
+      "categories": [
+        {
+          "id": "normal",
+          "name": "Bežné",
+          "items": [
+            { "id": "car.alpha", "name": "Alpha", "type": "vehicle", "price": 25000, "model": "alpha_model",
+              "subtitle": "4 dvere", "description": "Prvé auto, ktoré si testy kúpia." },
+            { "id": "car.ghost", "name": "Model, ktorý sa nenačíta", "type": "vehicle", "price": 100,
+              "model": "never_loads" },
+            { "id": "car.dupe", "name": "Bez modelu", "type": "vehicle", "price": 5 }
+          ]
+        },
+        {
+          "id": "dear",
+          "name": "Drahé",
+          "items": [
+            { "id": "car.yacht", "name": "Príliš drahé", "type": "vehicle", "price": 5000000, "model": "yacht_model" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "props",
+      "name": "Nehnuteľnosti",
+      "style": "app",
+      "glyph": "estate",
+      "color": "#0D9488",
+      "items": [
+        { "id": "prop.garage", "name": "Garáž A", "type": "property", "price": 150000, "unlock": "garage_a",
+          "subtitle": "Miesto pre 4 autá" },
+        { "id": "gem.ring", "name": "Prsteň", "type": "jewel", "price": 700, "proc": "property.unlock",
+          "inputs": { "key": "joaat:ring_a" }, "redeliver": false, "glyph": "star" }
+      ]
+    }
+  ]
+}

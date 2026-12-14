@@ -1,0 +1,47 @@
+HelloVodka – a test mod
+=======================
+(Slovensky nižšie – Slovak below)
+
+The smallest mod there can be. It changes nothing in the game. It is there
+to check that VODKA or larp loads a mod from the "mods" folder and that
+the mod finds the game in memory.
+
+Install: close the game and the launcher and copy mods\HelloVodka.dll from
+this package into the "mods" folder beside vodka.exe (or larp.exe). If
+there is no "mods" folder there, create it. Then start the game.
+
+You find the result in the file mods\HelloVodka\HelloVodka.log. It should
+contain:
+
+    HelloVodka ... loaded into vodka.exe      the mod was loaded
+    title found: build ..., base ..., ... MB  the mod found the game and knows its build
+    pattern scan: ... function start(s) ...   the mod can search the game's code
+
+If the second line has not appeared within a few minutes, send the whole
+log to the author.
+
+Remove: delete mods\HelloVodka.dll and the folder mods\HelloVodka.
+
+
+==========================================================================
+
+HelloVodka – testovací mód
+==========================
+(English above)
+
+Najmenší možný mód. Nič v hre nemení. Slúži na overenie, že VODKA alebo
+larp načíta mód z priečinka „mods“ a že mód nájde hru v pamäti.
+
+Inštalácia: zatvor hru aj launcher a skopíruj mods\HelloVodka.dll z tohto
+balíka do priečinka „mods“ vedľa vodka.exe (alebo larp.exe). Ak tam
+priečinok „mods“ nie je, vytvor ho. Potom spusti hru.
+
+Výsledok nájdeš v súbore mods\HelloVodka\HelloVodka.log. Má obsahovať:
+
+    HelloVodka ... loaded into vodka.exe      mód sa načítal
+    title found: build ..., base ..., ... MB  mód našiel hru a pozná jej build
+    pattern scan: ... function start(s) ...   mód vie hľadať v kóde hry
+
+Ak druhý riadok do pár minút nepribudne, pošli autorovi celý log.
+
+Odinštalovanie: zmaž mods\HelloVodka.dll a priečinok mods\HelloVodka.

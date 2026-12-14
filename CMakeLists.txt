@@ -1,0 +1,111 @@
+cmake_minimum_required(VERSION 3.20)
+project(vodka_mods VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# A shared mod must not need any runtime DLL the player does not already have:
+# the C/C++ runtime is linked in statically with both compilers.
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_compile_options(/W4 /permissive- /utf-8 /EHsc /wd4100)
+else()
+  add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type)
+  add_link_options(-static -static-libgcc -static-libstdc++)
+endif()
+
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+                        VMOD_VERSION="${PROJECT_VERSION}")
+
+# ---- SDK: what every mod needs (log, JSON, title lookup, scan, calls, hooks, input, the phone)
+add_library(vmodsdk STATIC
+  sdk/src/util.cpp
+  sdk/src/log.cpp
+  sdk/src/json.cpp
+  sdk/src/title.cpp
+  sdk/src/call.cpp
+  sdk/src/hook.cpp
+  sdk/src/proc.cpp
+  sdk/src/ui.cpp
+  sdk/src/phone.cpp
+  sdk/src/gamephone.cpp
+  sdk/src/picture.cpp
+  sdk/src/native.cpp
+  sdk/src/world.cpp
+)
+target_include_directories(vmodsdk PUBLIC sdk/include)
+target_link_libraries(vmodsdk PUBLIC psapi user32 gdi32 gdiplus ole32 windowscodecs uuid)
+
+# ---- Shop: the logic (no window, no DLL entry) so tests can link it
+add_library(shopcore STATIC
+  mods/shop/src/catalog.cpp
+  mods/shop/src/store.cpp
+  mods/shop/src/shop.cpp
+  mods/shop/src/menu.cpp
+  mods/shop/src/wallet.cpp
+  mods/shop/src/premises.cpp
+  mods/shop/src/live.cpp
+  mods/shop/src/preview.cpp
+  mods/shop/src/scan.cpp
+  mods/shop/src/gamebridge.cpp
+)
+target_include_directories(shopcore PUBLIC mods/shop/src)
+target_link_libraries(shopcore PUBLIC vmodsdk)
+
+add_library(VodkaShop SHARED mods/shop/src/dllmain.cpp)
+target_link_libraries(VodkaShop PRIVATE shopcore)
+set_target_properties(VodkaShop PROPERTIES PREFIX "")
+
+# ---- Template: the smallest mod there is
+add_library(HelloVodka SHARED mods/hello/hello.cpp)
+target_link_libraries(HelloVodka PRIVATE vmodsdk)
+set_target_properties(HelloVodka PROPERTIES PREFIX "")
+
+# ---- Probe: a developer's look into the running title (reads, never writes).
+# Not part of any package.
+add_library(probecore STATIC
+  mods/probe/memory.cpp
+  mods/probe/snapshot.cpp
+  mods/probe/probe.cpp
+  mods/probe/watchpoint.cpp
+)
+target_include_directories(probecore PUBLIC mods/probe)
+target_link_libraries(probecore PUBLIC vmodsdk)
+
+add_library(VodkaProbe SHARED mods/probe/dllmain.cpp)
+target_link_libraries(VodkaProbe PRIVATE probecore)
+set_target_properties(VodkaProbe PROPERTIES PREFIX "")
+
+# ---- TileLab: a developer's experiment with the game's phone (loaded by the
+# probe into the running game). Not part of any package.
+add_library(TileLab SHARED mods/lab/tilelab.cpp)
+target_link_libraries(TileLab PRIVATE vmodsdk)
+set_target_properties(TileLab PROPERTIES PREFIX "")
+
+# ---- WorldLab: a developer's experiment with the game's script commands
+# (where the player is, a prop made and deleted). Not part of any package.
+add_library(WorldLab SHARED mods/lab/worldlab.cpp)
+target_link_libraries(WorldLab PRIVATE vmodsdk)
+set_target_properties(WorldLab PROPERTIES PREFIX "")
+
+# ---- Tests: no game needed
+add_executable(vmod_unit tests/unit/unit.cpp tests/unit/world_tests.cpp tests/unit/estate_tests.cpp
+    tests/unit/picture_tests.cpp tests/unit/preview_tests.cpp tests/unit/scan_tests.cpp)
+target_link_libraries(vmod_unit PRIVATE shopcore probecore)
+
+# A stand-in for the title: mapped under the name the layer gives the real one.
+add_library(fake_title SHARED tests/fake_title/fake_title.cpp)
+set_target_properties(fake_title PROPERTIES PREFIX "" OUTPUT_NAME "larp-image-00000000fa4e7173")
+
+# A stand-in for the layer: loads mods\*.dll, then the title, then runs frames.
+add_executable(vmod_host tests/host/host.cpp)
+target_link_libraries(vmod_host PRIVATE vmodsdk probecore)
+
+# ---- The probe's commands over a recording, with the game closed (tools\snap.ps1)
+add_executable(vmod_snap tools/snap/main.cpp)
+target_link_libraries(vmod_snap PRIVATE probecore)
+if(MINGW)
+  target_link_options(vmod_host PRIVATE -municode)  # their entry point is wmain
+  target_link_options(vmod_snap PRIVATE -municode)
+endif()

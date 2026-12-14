@@ -1,0 +1,48 @@
+//! Colours and a few tunables of the view.
+
+use egui::Color32;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    /// Background straight up.
+    pub sky: Color32,
+    /// Background at the horizon.
+    pub horizon: Color32,
+    /// Background below the horizon.
+    pub ground: Color32,
+    pub grid: Color32,
+    /// Tint and outline of selected boxes.
+    pub selected: Color32,
+    /// Outline of the box under the mouse.
+    pub hovered: Color32,
+    /// Draw box and marker labels.
+    pub labels: bool,
+    /// Labels of boxes further than this (metres) are left out, except the
+    /// selected one.
+    pub label_distance: f32,
+    /// Draw the compass in the top-right corner.
+    pub compass: bool,
+    /// Mouse look sensitivity.
+    pub degrees_per_point: f32,
+    /// Solids fade into the horizon colour between these distances
+    /// (metres from the camera); `None`: no fading.
+    pub fog: Option<(f32, f32)>,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Style {
+            sky: Color32::from_rgb(92, 128, 168),
+            horizon: Color32::from_rgb(178, 190, 200),
+            ground: Color32::from_rgb(62, 66, 60),
+            grid: Color32::from_rgb(210, 215, 220),
+            selected: Color32::from_rgb(86, 186, 172),
+            hovered: Color32::from_rgb(240, 240, 240),
+            labels: true,
+            label_distance: 45.0,
+            compass: true,
+            degrees_per_point: 0.25,
+            fog: None,
+        }
+    }
+}

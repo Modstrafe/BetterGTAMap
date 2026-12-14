@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- VodkaShop item picture: a steel wristwatch on a counter. Invented design, no text. -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2A6E"/>
+      <stop offset="0.55" stop-color="#7A3A8A"/>
+      <stop offset="1" stop-color="#C4567F"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D2E5C"/>
+      <stop offset="1" stop-color="#231A3B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140D26" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#140D26" stop-opacity="0.12"/>
+    </linearGradient>
+    <clipPath id="strapTop"><path d="M352 150L360 58C361 46 368 40 380 40H420C432 40 439 46 440 58L448 150Z"/></clipPath>
+    <clipPath id="strapBottom"><path d="M352 278L358 396H442L448 278Z"/></clipPath>
+    <clipPath id="dial"><circle cx="400" cy="214" r="66"/></clipPath>
+    <path id="sparkle" d="M0-22Q2.500-3 22 0Q2.500 3 0 22Q-2.500 3-22 0Q-2.500-3 0-22Z"/>
+  </defs>
+
+  <!-- wall, a soft spotlight, counter -->
+  <rect width="800" height="396" fill="url(#wall)"/>
+  <circle cx="400" cy="230" r="230" fill="#FFD9A0" opacity="0.1"/>
+  <circle cx="400" cy="230" r="158" fill="#FFD9A0" opacity="0.12"/>
+  <rect y="396" width="800" height="104" fill="url(#road)"/>
+  <rect y="396" width="800" height="6" fill="#5A487E"/>
+
+  <!-- long shadow on the counter -->
+  <path d="M356 398H444L660 500H500Z" fill="url(#shade)"/>
+  <ellipse cx="400" cy="398" rx="62" ry="6" fill="#120B22" opacity="0.6"/>
+
+  <!-- bracelet, upper half: the far side of the loop, then three rows of links -->
+  <rect x="368" y="26" width="64" height="40" rx="12" fill="#7E879B"/>
+  <g clip-path="url(#strapTop)">
+    <rect x="340" y="30" width="120" height="130" fill="#B4BCCB"/>
+    <rect x="382" y="30" width="36" height="130" fill="#E6EAF1"/>
+    <rect x="340" y="30" width="20" height="130" fill="#D2D8E3"/>
+    <path d="M340 60H460M340 80H460M340 103H460M340 128H460" fill="none" stroke="#7E879B" stroke-width="3"/>
+  </g>
+  <!-- bracelet, lower half, down to the counter -->
+  <g clip-path="url(#strapBottom)">
+    <rect x="340" y="270" width="120" height="130" fill="#B4BCCB"/>
+    <rect x="382" y="270" width="36" height="130" fill="#E6EAF1"/>
+    <rect x="340" y="270" width="20" height="130" fill="#D2D8E3"/>
+    <path d="M340 322H460M340 348H460M340 372H460" fill="none" stroke="#7E879B" stroke-width="3"/>
+  </g>
+
+  <!-- lugs, crown, case, bezel -->
+  <rect x="344" y="112" width="112" height="204" rx="16" fill="#AEB6C6"/>
+  <rect x="344" y="112" width="26" height="204" rx="13" fill="#CBD1DD"/>
+  <rect x="488" y="200" width="22" height="28" rx="6" fill="#8D96AA"/>
+  <rect x="494" y="200" width="4" height="28" fill="#B4BCCB"/>
+  <rect x="502" y="200" width="4" height="28" fill="#B4BCCB"/>
+  <circle cx="400" cy="214" r="96" fill="#AEB6C6"/>
+  <circle cx="400" cy="214" r="88" fill="#EEF1F6"/>
+  <path d="M400 126A88 88 0 0 1 400 302A88 88 0 0 0 400 126Z" fill="#D6DBE5" transform="rotate(-45 400 214)"/>
+  <circle cx="400" cy="214" r="72" fill="#7E879B"/>
+
+  <!-- dial -->
+  <circle cx="400" cy="214" r="66" fill="#1D2247"/>
+  <path d="M300 114H500L300 314Z" fill="#FFFFFF" opacity="0.06" clip-path="url(#dial)"/>
+  <g transform="translate(400 214)" fill="#EEF1F6">
+    <rect x="-4.500" y="-58" width="9" height="16" rx="2"/>
+    <rect x="-4.500" y="-58" width="9" height="16" rx="2" transform="rotate(90)"/>
+    <rect x="-4.500" y="-58" width="9" height="16" rx="2" transform="rotate(180)"/>
+    <rect x="-4.500" y="-58" width="9" height="16" rx="2" transform="rotate(270)"/>
+    <g fill="#AEB6C6">
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(30)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(60)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(120)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(150)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(210)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(240)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(300)"/>
+      <rect x="-2.500" y="-58" width="5" height="11" rx="2" transform="rotate(330)"/>
+    </g>
+    <!-- hands: ten past ten, seconds in gold -->
+    <rect x="-4.500" y="-34" width="9" height="40" rx="4.500" transform="rotate(-55)"/>
+    <rect x="-3.500" y="-50" width="7" height="56" rx="3.500" transform="rotate(62)"/>
+    <rect x="-1.500" y="-52" width="3" height="66" rx="1.500" fill="#FFB01F" transform="rotate(205)"/>
+    <circle r="6.500" fill="#FFB01F"/>
+    <circle r="2.500" fill="#1D2247"/>
+  </g>
+
+  <!-- sparkles -->
+  <use href="#sparkle" transform="translate(538 120)" fill="#FFF3D6"/>
+  <use href="#sparkle" transform="translate(262 286) scale(0.600)" fill="#FFF3D6"/>
+  <use href="#sparkle" transform="translate(574 176) scale(0.400)" fill="#FFF3D6"/>
+</svg>

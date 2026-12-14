@@ -1,0 +1,151 @@
+{
+  // The shops on the phone. Edit freely: the mod reads this file at every start.
+  //
+  // Every entry of "apps" is one shop and shows as an icon on the phone's home
+  // screen. To add a shop (a jeweller, a corner shop, a second estate agent),
+  // add an entry: no new DLL is needed.
+  //
+  //   "style"     "app": a dark screen with a coloured header;
+  //               "web": a light page with an address bar ("address")
+  //   "glyph"     the symbol of its icon: car, garage, house, estate, building,
+  //               bag, cart, key, tag, star, heart, bank, card, pin, gauge,
+  //               wrench, shield, food, music, book, ... or one or two letters
+  //   "icon"      a picture instead of the symbol, e.g. "images/dealer.png"
+  //   "color"     the shop's colour
+  //   "categories" tabs with "items"; or just "items" for a shop without tabs
+  //
+  // An item:
+  //
+  //   "type"      "vehicle" needs "model" (the game's model name, hashed the way
+  //               the engine hashes names) or "model_hash" ("0x...");
+  //               "property" needs "unlock", the name the build file's
+  //               "property.unlock" proc is given;
+  //               any other word needs "proc": the proc of the build file that
+  //               hands the item over, and "inputs" for what that proc takes
+  //   "image"     its picture, a file beside this one (e.g. "images/compact.png",
+  //               about 16:10, 800 pixels wide is plenty); without one the
+  //               phone shows the symbol on the shop's colour
+  //   "subtitle", "description"   the texts of its card and its page
+  //
+  // A property is also listed in the game's own phone app "Real Estate":
+  //
+  //   "price"     paid from the pocket, which must hold more than the price
+  //               (the game keeps at most $20,000 in the pocket)
+  //   "place"     the second line of its listing, e.g. "Vice Beach"
+  //   "picture"   the listing's picture (shown 512 x 512); "image" when not given
+  //   "position"  [x, y, z] in the game's world; [0, 0, 0]: no place yet.
+  //               "Set Destination" and "View on Map" take the player there
+  //   "heading"   degrees (kept for later: nothing turns the player yet)
+  //   "props"     the game's props put up there once the property is owned:
+  //               [{"model": "prop_name", "offset": [dx, dy, dz], "heading": 0}],
+  //               the offset in metres along the world's axes ("heading" is
+  //               kept for later: nothing turns a prop yet)
+  //   "unlock"    only for the build file's "property.unlock" proc; not needed
+  //
+  // Pictures must be your own: no files of the game, and nothing cut from them.
+  //
+  // THE ENTRIES BELOW ARE EXAMPLES. Their model, unlock and item names are made
+  // up: replace them with real ones once the game is mapped
+  // (knowledge base: docs/kb/dalsie-kroky.md).
+  "currency": "$",
+  "apps": [
+    {
+      "id": "dealer",
+      "name": "AutoSalon",
+      "style": "web",
+      "address": "www.autosalon.example",
+      "tagline": "New cars, delivered to your door",
+      "glyph": "car",
+      "color": "#E11D48",
+      "categories": [
+        {
+          "id": "city",
+          "name": "City",
+          "items": [
+            { "id": "car.example_compact", "name": "Sample: compact", "type": "vehicle", "price": 18000,
+              "model": "example_compact", "subtitle": "5 doors · petrol",
+              "description": "A small car for the city. Once bought it is brought to you, and you can call it again whenever you like." },
+            { "id": "car.example_sedan", "name": "Sample: sedan", "type": "vehicle", "price": 42000,
+              "model": "example_sedan", "subtitle": "4 doors · automatic",
+              "description": "A comfortable sedan for longer trips." }
+          ]
+        },
+        {
+          "id": "sport",
+          "name": "Sports",
+          "items": [
+            { "id": "car.example_sport", "name": "Sample: sports car", "type": "vehicle", "price": 240000,
+              "model": "example_sport", "subtitle": "2 doors · 480 hp", "glyph": "gauge",
+              "description": "For the track and for the coast road." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "estate",
+      "name": "Real Estate",
+      "style": "app",
+      "tagline": "Garages, apartments and houses",
+      "glyph": "estate",
+      "color": "#0D9488",
+      "items": [
+        // Two places beside the first safehouse in Bayside. They are paid from the
+        // pocket, which must hold more than the price (the game keeps at most
+        // $20,000 there). The models are names of the game's own props.
+        { "id": "prop.bayside_yard", "name": "Bayside Workshop Yard", "type": "property", "price": 4500,
+          "subtitle": "Open-air workshop", "glyph": "garage",
+          "image": "images/garage.png", "picture": "images/premises-yard.png", "place": "Bayside",
+          "position": [-461.0, 1223.5, 3.1], "heading": 0,
+          "props": [
+            // A prop stays at the height it is given (it does not fall until
+            // something touches it), so each stands at the ground's height: one
+            // metre under where a standing ped's middle is. The yard slopes down
+            // to the street, hence the three heights.
+            { "model": "prop_am_shelf_tyres_01a",     "offset": [-1.5, 6.5, -1.0] },
+            { "model": "prop_am_workbench_metal_01a", "offset": [ 0.7, 6.5, -1.1] },
+            { "model": "prop_am_tool_drawer_01a",     "offset": [ 2.7, 6.5, -1.2] },
+            { "model": "prop_am_compressor_01a",      "offset": [-1.5, 4.8, -1.0] },
+            { "model": "prop_am_worklight_01a",       "offset": [ 0.6, 4.8, -1.1] },
+            { "model": "prop_am_tool_topchest_01a",   "offset": [ 2.7, 4.8, -1.2] },
+            { "model": "prop_am_car_jack_01a",        "offset": [-1.3, 3.1, -1.0] },
+            { "model": "prop_am_engine_hoist_01a",    "offset": [ 0.8, 3.1, -1.1] },
+            { "model": "prop_am_barrel_metal_01a",    "offset": [ 2.7, 3.1, -1.2] },
+            { "model": "prop_am_roadcone_01a",        "offset": [-1.8, 1.1, -1.0] },
+            { "model": "prop_am_roadcone_01a",        "offset": [ 3.0, 1.1, -1.2] }
+          ],
+          "description": "A paved yard by the safehouse, fitted out as a workshop: bench, tool chests, a hoist and a compressor." },
+        { "id": "prop.bayside_pool", "name": "Bayside Pool Lounge", "type": "property", "price": 8500,
+          "subtitle": "Poolside terrace", "glyph": "building",
+          "image": "images/apartment.png", "picture": "images/premises-pool.png", "place": "Bayside",
+          "position": [-460.2, 1239.0, 3.7], "heading": 0,
+          "props": [
+            // At the floor's height, as above.
+            { "model": "prop_am_speaker_01a",          "offset": [3.2, 1.6, -1.0] },
+            { "model": "prop_am_light_floor_lamp_01a", "offset": [3.4, 2.6, -1.0] },
+            { "model": "prop_am_sofa_01a_3s",          "offset": [3.0, 4.0, -1.0] },
+            { "model": "prop_am_table_coffee_01a",     "offset": [1.8, 4.0, -1.0] },
+            { "model": "prop_am_ice_cooler_01a",       "offset": [1.9, 5.8, -1.0] },
+            { "model": "prop_am_parasol_01a",          "offset": [3.2, 6.0, -1.0] },
+            { "model": "prop_am_lounger_01a",          "offset": [1.8, 7.6, -1.0] }
+          ],
+          "description": "The pool terrace behind the wall, with a sofa, a parasol, a cooler and music." }
+      ]
+    },
+    {
+      // A third kind of shop, to show how one is added: its items name the proc
+      // that hands them over ("item.give" in the build file) and what it takes.
+      "id": "jeweller",
+      "name": "Jeweller",
+      "style": "app",
+      "tagline": "Watches and jewellery",
+      "glyph": "star",
+      "color": "#D97706",
+      "items": [
+        { "id": "gem.example_watch", "name": "Sample: watch", "type": "item", "price": 9500,
+          "proc": "item.give", "inputs": { "item": "joaat:example_watch", "count": 1 }, "redeliver": false,
+          "subtitle": "Steel · automatic",
+          "description": "An example of goods that are neither a car nor a property." }
+      ]
+    }
+  ]
+}

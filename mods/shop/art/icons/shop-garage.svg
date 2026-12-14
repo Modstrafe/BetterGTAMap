@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: spare icon for a garage or workshop. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#1B9BDD"/>
+      <stop offset="1" stop-color="#0270AB"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- building -->
+  <path d="M60 112L128 72L196 112V184H60Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+  <!-- sectional door: the opening, then three slats -->
+  <path d="M82 191V128a5 5 0 0 1 5-5h82a5 5 0 0 1 5 5v63Z" fill="url(#bg)"/>
+  <g fill="#FFFFFF">
+    <rect x="82" y="134" width="92" height="12" rx="2"/>
+    <rect x="82" y="155" width="92" height="12" rx="2"/>
+    <rect x="82" y="176" width="92" height="15"/>
+  </g>
+</svg>

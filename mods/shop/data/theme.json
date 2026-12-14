@@ -1,0 +1,94 @@
+{
+  // How the phone looks. Everything here is optional: a member left out keeps
+  // the value shown. Change it to match the game's own phone; the mod reads
+  // the file at every start, and no new DLL is needed.
+  //
+  // Sizes are for a game window 1080 lines high and grow with the window.
+
+  // Where the phone stands in the game's window: "bottom-right", "bottom-left",
+  // "right", "left" or "center", and how far from the window's edges.
+  "anchor": "center",
+  "margin_x": 64,
+  "margin_y": 28,
+
+  // How dark the game's picture goes behind the open phone: 0 (not at all)
+  // to 255. The game darkens its picture too while one of its apps is open.
+  "dim": 120,
+
+  // The body.
+  "width": 372,
+  "height": 760,
+  "corner": 46,
+  "bezel": 9,
+  "scale": 1.0,
+  "body": "#C9CAD0",
+  "body_edge": "#F2F2F5",
+  "shadow": true,
+
+  // Colours every screen shares. A shop's own "color" (catalog.json) takes
+  // the accent's place inside that shop.
+  "accent": "#EC4899",
+  "good": "#34D399",
+  "bad": "#F87171",
+
+  // Shops with "style": "app".
+  "app_colors": {
+    "screen": "#0F1117",
+    "surface": "#1A1D26",
+    "surface_selected": "#272B38",
+    "text": "#F3F4F8",
+    "text_dim": "#9299A8",
+    "line": "#2A2E3A"
+  },
+
+  // Shops with "style": "web".
+  "web_colors": {
+    "screen": "#F4F5F7",
+    "surface": "#FFFFFF",
+    "surface_selected": "#E9EBF0",
+    "text": "#14161C",
+    "text_dim": "#6B7280",
+    "line": "#DADDE4"
+  },
+
+  // Any font installed on the PC. The icon font draws the symbols of shops
+  // and items that have no picture.
+  "font": "Segoe UI",
+  "icon_font": "Segoe MDL2 Assets",
+
+  // A picture behind the home screen, a file beside this one
+  // (e.g. "images/wallpaper.png"); empty: a gradient of the accent colour.
+  "wallpaper": "",
+
+  // Apps in a row on the home screen.
+  "columns": 3,
+
+  // The clock shows the PC's time, not the game's: off, so the two phones
+  // never disagree.
+  "clock": false,
+  "animate": true,
+  "opacity": 255,
+
+  // The key prompts in the corner of the game's window, measured from the
+  // game's own at 1080 lines: the font (any installed one), the text's size,
+  // its width in percent and how far it is moved down, the step from line to
+  // line, the key cap's side, and how far the caps stand from the window's
+  // right and bottom edges.
+  "prompts": {
+    "font": "Bahnschrift SemiCondensed",
+    "text_size": 27,
+    "text_stretch": 90,
+    "text_shift": 1,
+    "bold": true,
+    "row": 52,
+    "cap": 28,
+    "cap_corner": 6,
+    "right": 40,
+    "bottom": 30,
+    "gap": 12,
+    "text": "#FFFFFF",
+    "cap_color": "#FFFFFF",
+    "cap_text": "#16181D",
+    "shadow": 110
+  }
+}

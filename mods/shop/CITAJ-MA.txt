@@ -1,0 +1,405 @@
+VodkaShop – properties to buy in the game's phone, single-player game
+====================================================================
+(Slovensky nižšie – Slovak below)
+
+The mod adds properties to the game's own phone app "Real Estate". They
+come after the game's own listings, each with its own picture, name,
+price and place. You buy one with the game's own "Buy" option and the
+cash in your pocket. After the purchase the mod puts up props (tools,
+furniture) at the property, and the property stays yours after the game
+restarts. The mod has no phone, window, prompt or key of its own.
+It works only in the single-player game, run through VODKA or larp, and
+only with build 1.0.2.1 of the game (b99f876b74d4a77f).
+
+
+STATE OF THIS VERSION – read this first
+---------------------------------------
+Only properties work. The vehicles, the jeweller and the other example
+shops in catalog.json are not shown in the game and cannot be bought yet.
+
+Two premises come with the mod, in Bayside by the first safehouse:
+
+  Bayside Workshop Yard   $4,500   shelves with tyres, workbench, tool
+                                   chests, compressor, work light, jack,
+                                   engine hoist, barrel, cones
+  Bayside Pool Lounge     $8,500   sofa, coffee table, floor lamp,
+                                   speaker, cooler, parasol, lounger
+
+At every start of the game the mod first copies your save folders aside
+(see WHAT THE MOD DOES WITH YOUR DATA). That copy has been tested without
+the game only: before your first purchase, check the log for it.
+
+Known gaps:
+- The app's header ("7 Properties Available") does not count the mod's
+  listings.
+- The second line under a listing's name is the game's own text
+  ("1 Parking Spot"), not the mod's.
+- A property you own shows an empty price line instead of "Owned".
+
+
+INSTALL
+-------
+1. Close the game and the launcher.
+2. Copy what is inside the "mods" folder of this package into the "mods"
+   folder beside vodka.exe (or larp.exe). If there is no "mods" folder
+   there, create it. The result:
+
+       ...\mods\VodkaShop.dll
+       ...\mods\VodkaShop\shop.json       settings
+       ...\mods\VodkaShop\catalog.json    the properties for sale
+       ...\mods\VodkaShop\images\         the listings' pictures
+       ...\mods\VodkaShop\builds\...      what the mod knows about the game's build
+       ...\mods\VodkaShop\theme.json      not used in the game
+
+3. Start the game as usual and load a save.
+4. Wait about three minutes after the game started (see BUYING A
+   PROPERTY, step 1). Take out the phone (arrow up), open Real Estate and
+   scroll down to the mod's listings at the end.
+
+Whether the mod was loaded shows in the file mods\VodkaShop\VodkaShop.log.
+
+
+BUYING A PROPERTY
+-----------------
+1. The mod waits until the game has finished loading and only then
+   attaches. That takes about 2.5 to 3 minutes from the start of the
+   game. Until then Real Estate shows only the game's own listings. When
+   the mod is ready, the line "estate: ready" appears in VodkaShop.log.
+   If Real Estate was open at that moment, close it and open it again.
+2. Take out the phone (arrow up) and open Real Estate (its screen is
+   titled Vice City Real Estate). Scroll down past the game's own
+   listings: the mod's listings come last.
+3. Select a listing (Space). The game's sheet opens with "Buy ($4,500)",
+   "Set Destination" and "View on Map".
+4. "Set Destination" or "View on Map" takes you straight to the property.
+   This works before and after buying: use it to look at a place first.
+5. "Buy" takes the price from the cash in your pocket (on the HUD the
+   amount under the bank balance), not from the bank. The pocket must hold
+   MORE than the price: at least $1 stays in it. The game keeps at most
+   $20,000 in the pocket, so a property cannot cost more than $19,999.
+   When the pocket does not hold enough, the purchase is refused and the
+   log says why.
+6. After the purchase the listing has no price and no "Buy" any more,
+   the ownership is written to mods\VodkaShop\saves\<slot>.json, and the
+   property's props are put up at its place.
+
+The game's save does not keep the props. The mod puts them up again at
+every start of the game, for every property you own.
+
+
+CONTROLS
+--------
+The mod has no keys of its own. These are the game's own phone keys:
+
+  Arrow up                take out the phone
+  Arrows                  move
+  Space                   select
+  Ctrl                    back
+
+
+SETTINGS
+--------
+The settings are in mods\VodkaShop\shop.json. The mod reads the file at
+every start of the game.
+
+  "slot"                  the name of the ownership record,
+                          saves\<slot>.json. The mod cannot tell which
+                          save is loaded: another name keeps the
+                          purchases of another save apart.
+  "buy_without_money"     when the money cannot be read at all: true
+                          (as shipped) records the purchase without
+                          charging and says so in the log; false
+                          refuses it.
+  "live_position"         writes live.json with your position, for the
+                          premises editor; false switches it off.
+  "save_backup"           copies the save folders to
+                          mods\VodkaShop\backups\ at every start of
+                          the game, before anything is changed;
+                          "enabled": false switches the copy off.
+
+The settings "keys", "pad" and "game_phone" of older versions do nothing
+in the game any more, and neither do "language" and theme.json.
+
+
+YOUR OWN PROPERTIES
+-------------------
+A property is either an entry with "type": "property" in catalog.json
+(the comments at the top of the file say what each field does), or a
+file of its own, mods\VodkaShop\premises\<id>.json. Such a file needs no
+change to catalog.json or to the DLL. It can be written by hand or with
+the premises editor VodkaEdit, a small desktop program that is not in
+this package; it is in the folder editor\ of the project's source, and
+its guide is docs\EDITOR.md there.
+
+A premises file written by hand:
+
+  {
+    "format": 1,
+    "id": "prop.my_garage",
+    "name": "My Garage",
+    "price": 6000,
+    "place": "Bayside",
+    "picture": "my-garage.png",
+    "position": [-461.0, 1223.5, 3.1],
+    "props": [
+      { "model": "prop_am_workbench_metal_01a", "offset": [0.7, 6.5, -1.1] }
+    ]
+  }
+
+- "id": letters, digits, ".", "_" and "-"; no other property may use it.
+- "place": the second line of the listing.
+- "picture": a PNG beside the file, shown 512 x 512.
+- "position": where "Set Destination" puts you, and where the props are
+  placed from. Stand at the place in the game and copy "position" from
+  mods\VodkaShop\live.json.
+- "offset": metres along the world's axes. A prop stays at the height it
+  is given, so its third number is about -1 (the position is where a
+  standing player's middle is).
+
+The mod reads the files at every start of the game. A file it cannot use
+is skipped, and the log says why. At most 16 of the mod's listings are
+shown. Use only your own pictures, not files of the game or anything cut
+from them.
+
+
+WHAT THE MOD DOES WITH YOUR DATA
+--------------------------------
+- It changes the game's state: it takes cash from your pocket and puts
+  objects into the world. It does not write the game's save files
+  itself, but the game's own autosave then saves the lower amount of
+  money. The props are not in the save.
+- What you bought is written to the mod's own file
+  mods\VodkaShop\saves\<slot>.json.
+- At every start of the game, before it does anything else, the mod
+  copies the save folders to mods\VodkaShop\backups\<time>\ and keeps
+  the last 5 copies (setting "save_backup"). The originals are only
+  read. The folders it copies:
+      %APPDATA%\app.skuza.vodka\data        (VODKA)
+      %LOCALAPPDATA%\larp\data              (larp)
+  The log then has the line "save backup: 1 save folder(s) copied".
+  This copy has been tested without the game only: before your first
+  purchase look for that line, or copy the folders yourself.
+- While the game runs, the mod writes your position in the game to
+  mods\VodkaShop\live.json, for the premises editor. The file is deleted
+  when the game ends. "live_position": false switches it off.
+- It does not connect to the internet and has no online features.
+- The package holds no files of the game. You need your own copy of the
+  game.
+
+
+REMOVE
+------
+Delete mods\VodkaShop.dll and the folder mods\VodkaShop. The props are
+then no longer put up; the money you paid is not given back. The
+environment variable LARP_NO_MODS=1 switches all mods off at once.
+
+
+CHECKING THE PACKAGE
+--------------------
+If you did not get the package straight from the author, compare its
+SHA-256 with the value the author published (the file SHA256SUMS.txt):
+
+    certutil -hashfile VodkaShop-<version>.zip SHA256
+
+
+==========================================================================
+
+VodkaShop – nehnuteľnosti na kúpu v hernom mobile, hra jedného hráča
+====================================================================
+(English above)
+
+Mód pridá nehnuteľnosti do hernej appky „Real Estate“ v mobile. Sú za
+inzerátmi hry, každá s vlastným obrázkom, názvom, cenou a miestom.
+Kúpiš ju hernou voľbou „Buy“ za hotovosť, ktorú máš vo vrecku. Po kúpe
+mód na mieste postaví objekty (náradie, nábytok) a nehnuteľnosť ostane
+tvoja aj po reštarte hry. Vlastný mobil, okno, riadok ani kláves mód
+nemá.
+Funguje iba v hre jedného hráča, spustenej cez VODKA alebo larp, a len
+s buildom hry 1.0.2.1 (b99f876b74d4a77f).
+
+
+STAV TEJTO VERZIE – prečítaj si najprv
+--------------------------------------
+Fungujú len nehnuteľnosti. Autá, zlatníctvo a ďalšie ukážkové obchody
+v catalog.json sa v hre nezobrazujú a kúpiť sa zatiaľ nedajú.
+
+S módom prídu dva priestory v Bayside pri prvom úkryte:
+
+  Bayside Workshop Yard   4 500 $   regály s pneumatikami, pracovný stôl,
+                                    skrinky na náradie, kompresor,
+                                    pracovné svetlo, zdvihák, žeriav na
+                                    motor, sud, kužele
+  Bayside Pool Lounge     8 500 $   pohovka, konferenčný stolík, stojacia
+                                    lampa, reproduktor, chladiaci box,
+                                    slnečník, ležadlo
+
+Pri každom štarte hry mód najprv skopíruje tvoje priečinky so savmi bokom
+(pozri ČO MÓD ROBÍ S TVOJIMI DÁTAMI). Táto kópia je skúšaná len testami
+bez hry: pred prvou kúpou si ju over v logu.
+
+Známe nedostatky:
+- Hlavička appky („7 Properties Available“) inzeráty módu nezapočítava.
+- Druhý riadok pod názvom inzerátu je text hry („1 Parking Spot“), nie
+  text módu.
+- Kúpená nehnuteľnosť má prázdny riadok s cenou namiesto „Owned“.
+
+
+INŠTALÁCIA
+----------
+1. Zatvor hru aj launcher.
+2. Skopíruj obsah priečinka „mods“ z tohto balíka do priečinka „mods“
+   vedľa vodka.exe (alebo larp.exe). Ak tam priečinok „mods“ nie je,
+   vytvor ho. Výsledok:
+
+       ...\mods\VodkaShop.dll
+       ...\mods\VodkaShop\shop.json       nastavenia
+       ...\mods\VodkaShop\catalog.json    nehnuteľnosti na predaj
+       ...\mods\VodkaShop\images\         obrázky inzerátov
+       ...\mods\VodkaShop\builds\...      čo mód vie o builde hry
+       ...\mods\VodkaShop\theme.json      v hre sa nepoužíva
+
+3. Spusti hru ako zvyčajne a načítaj save.
+4. Od spustenia hry počkaj asi tri minúty (pozri KÚPA NEHNUTEĽNOSTI,
+   krok 1). Vytiahni mobil (šípka hore), otvor Real Estate a prejdi
+   nadol k inzerátom módu na konci.
+
+Či sa mód načítal, vidíš v súbore mods\VodkaShop\VodkaShop.log.
+
+
+KÚPA NEHNUTEĽNOSTI
+------------------
+1. Mód počká, kým sa hra načíta, a až potom sa pripojí. Od spustenia hry
+   to trvá asi 2,5 až 3 minúty. Dovtedy sú v Real Estate len inzeráty
+   hry. Keď je mód pripravený, vo VodkaShop.log pribudne riadok
+   „estate: ready“. Ak bola appka Real Estate v tej chvíli otvorená,
+   zavri ju a otvor znova.
+2. Vytiahni mobil (šípka hore) a otvor Real Estate (obrazovka má nadpis
+   Vice City Real Estate). Prejdi nadol popri inzerátoch hry: inzeráty
+   módu sú na konci.
+3. Vyber inzerát (Space). Otvorí sa hárok hry s voľbami „Buy ($4,500)“,
+   „Set Destination“ a „View on Map“.
+4. „Set Destination“ alebo „View on Map“ ťa presunie priamo
+   k nehnuteľnosti. Funguje to pred kúpou aj po nej: takto si miesto
+   najprv pozrieš.
+5. „Buy“ vezme cenu z hotovosti vo vrecku (na obrazovke suma pod stavom
+   banky), nie z banky. Vo vrecku musí byť VIAC, než je cena: aspoň 1 $
+   v ňom ostane. Hra drží vo vrecku najviac 20 000 $, takže nehnuteľnosť
+   nemôže stáť viac než 19 999 $. Keď vo vrecku nie je dosť, kúpa sa
+   odmietne a log napíše prečo.
+6. Po kúpe inzerát nemá cenu ani voľbu „Buy“, vlastníctvo sa zapíše do
+   mods\VodkaShop\saves\<slot>.json a na mieste nehnuteľnosti sa
+   postavia jej objekty.
+
+Herný save objekty neuchováva. Mód ich postaví znova pri každom štarte
+hry pre každú nehnuteľnosť, ktorú vlastníš.
+
+
+OVLÁDANIE
+---------
+Mód nemá vlastné klávesy. Sú to klávesy herného mobilu:
+
+  Šípka hore              vytiahne mobil
+  Šípky                   pohyb
+  Space                   výber
+  Ctrl                    späť
+
+
+NASTAVENIA
+----------
+Nastavenia sú v mods\VodkaShop\shop.json. Mód súbor číta pri každom
+štarte hry.
+
+  "slot"                  meno záznamu vlastníctva, saves\<slot>.json.
+                          Mód nevie zistiť, ktorý save je načítaný:
+                          iným menom oddelíš kúpy iného savu.
+  "buy_without_money"     keď sa peniaze vôbec nedajú prečítať: true
+                          (tak je to dodané) kúpu zapíše bez platby
+                          a napíše to do logu; false ju odmietne.
+  "live_position"         zapisuje live.json s tvojou polohou pre editor
+                          priestorov; false to vypne.
+  "save_backup"           pri každom štarte hry, pred prvou zmenou,
+                          skopíruje priečinky so savmi do
+                          mods\VodkaShop\backups; "enabled": false
+                          kópiu vypne.
+
+Nastavenia "keys", "pad" a "game_phone" zo starších verzií už v hre
+nerobia nič, rovnako ani "language" a theme.json.
+
+
+VLASTNÉ NEHNUTEĽNOSTI
+---------------------
+Nehnuteľnosť je buď záznam s "type": "property" v catalog.json (čo ktoré
+pole robí, opisujú komentáre na začiatku súboru), alebo samostatný súbor
+mods\VodkaShop\premises\<id>.json. Pri ňom netreba meniť catalog.json
+ani DLL. Napíšeš ho ručne alebo editorom priestorov VodkaEdit. Je to
+malý desktopový program, ktorý v tomto balíku nie je; nájdeš ho
+v priečinku editor\ zdrojových súborov projektu a jeho návod je tam
+v docs\EDITOR.md.
+
+Súbor priestoru napísaný ručne:
+
+  {
+    "format": 1,
+    "id": "prop.moja_garaz",
+    "name": "My Garage",
+    "price": 6000,
+    "place": "Bayside",
+    "picture": "moja-garaz.png",
+    "position": [-461.0, 1223.5, 3.1],
+    "props": [
+      { "model": "prop_am_workbench_metal_01a", "offset": [0.7, 6.5, -1.1] }
+    ]
+  }
+
+- "id": písmená, číslice, „.“, „_“ a „-“; žiadna iná nehnuteľnosť ho
+  nesmie mať.
+- "place": druhý riadok inzerátu.
+- "picture": PNG vedľa súboru, zobrazí sa 512 x 512.
+- "position": kam ťa presunie „Set Destination“ a odkiaľ sa rozmiestnia
+  objekty. Postav sa v hre na miesto a skopíruj "position"
+  z mods\VodkaShop\live.json.
+- "offset": metre pozdĺž osí sveta. Objekt ostane vo výške, ktorú
+  dostane, preto je jeho tretie číslo asi -1 (poloha je stred stojacej
+  postavy).
+
+Mód súbory číta pri každom štarte hry. Súbor, ktorý sa nedá použiť,
+preskočí a do logu napíše prečo. Zobrazí sa najviac 16 inzerátov módu.
+Používaj len vlastné obrázky, nie súbory hry ani výrezy z nich.
+
+
+ČO MÓD ROBÍ S TVOJIMI DÁTAMI
+----------------------------
+- Mení stav hry: berie hotovosť z vrecka a stavia objekty vo svete.
+  Súbory savov hry sám nezapisuje, ale herný autosave potom uloží už
+  nižšiu sumu peňazí. Objekty v save nie sú.
+- Kúpené veci si zapisuje do vlastného súboru
+  mods\VodkaShop\saves\<slot>.json.
+- Pri každom štarte hry, skôr než spraví čokoľvek iné, mód skopíruje
+  priečinky so savmi do mods\VodkaShop\backups\<čas>\ a nechá si
+  posledných 5 kópií (nastavenie "save_backup"). Originály len číta.
+  Kopíruje tieto priečinky:
+      %APPDATA%\app.skuza.vodka\data        (VODKA)
+      %LOCALAPPDATA%\larp\data              (larp)
+  V logu je potom riadok "save backup: 1 save folder(s) copied".
+  Táto kópia je skúšaná len testami bez hry: pred prvou kúpou si ten
+  riadok pozri, alebo si priečinky skopíruj sám.
+- Kým hra beží, mód zapisuje tvoju polohu v hre do
+  mods\VodkaShop\live.json pre editor priestorov. Keď sa hra skončí,
+  súbor sa zmaže. "live_position": false to vypne.
+- Nepripája sa na internet a nemá žiadne online funkcie.
+- V balíku nie sú žiadne súbory hry. Potrebuješ vlastnú kópiu hry.
+
+
+ODINŠTALOVANIE
+--------------
+Zmaž mods\VodkaShop.dll a priečinok mods\VodkaShop. Objekty sa potom už
+nepostavia; zaplatené peniaze sa nevrátia. Všetky módy naraz vypneš
+premennou prostredia LARP_NO_MODS=1.
+
+
+KONTROLA BALÍKA
+---------------
+Ak si balík nedostal priamo od autora, porovnaj jeho SHA-256 s hodnotou,
+ktorú autor zverejnil (súbor SHA256SUMS.txt):
+
+    certutil -hashfile VodkaShop-<verzia>.zip SHA256

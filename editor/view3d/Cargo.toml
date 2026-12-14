@@ -1,0 +1,16 @@
+[package]
+name = "vodka-view3d"
+version = "0.1.0"
+edition = "2021"
+description = "3D viewport widget for VodkaEdit (egui + glow)"
+publish = false
+
+[lib]
+name = "vodka_view3d"
+path = "src/lib.rs"
+
+[dependencies]
+# Same versions as the main editor (eframe 0.38 with the glow backend).
+egui = { version = "0.38", default-features = false }
+egui_glow = { version = "0.38", default-features = false }
+glow = "0.17"

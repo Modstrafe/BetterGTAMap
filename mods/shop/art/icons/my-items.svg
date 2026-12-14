@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: "My items", what the player owns. Neutral slate. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#66768E"/>
+      <stop offset="1" stop-color="#465468"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- a parcel: top, left and right faces -->
+  <g stroke-linejoin="round" stroke-width="10">
+    <path d="M128 64L188 95L128 126L68 95Z" fill="#FFFFFF" stroke="#FFFFFF"/>
+    <path d="M68 108L122 136V196L68 168Z" fill="#E3E8EF" stroke="#E3E8EF"/>
+    <path d="M188 108L134 136V196L188 168Z" fill="#B9C3D1" stroke="#B9C3D1"/>
+  </g>
+  <!-- tape: across the lid and a short way down the side -->
+  <path d="M156.700 73.300L169.900 80.100L99.300 116.700L86.100 109.900Z" fill="url(#bg)"/>
+  <path d="M87.500 110L100.700 116.800V150L87.500 143.200Z" fill="url(#bg)"/>
+</svg>

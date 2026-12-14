@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- VodkaShop item picture: a small hatchback. Invented shape, no badges, no text. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2A6E"/>
+      <stop offset="0.42" stop-color="#8E3F8D"/>
+      <stop offset="0.76" stop-color="#F26F7E"/>
+      <stop offset="1" stop-color="#FFC27A"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D2E5C"/>
+      <stop offset="1" stop-color="#231A3B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140D26" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#140D26" stop-opacity="0.12"/>
+    </linearGradient>
+    <g id="palm">
+      <path d="M-5 0C-3 70 4 150 12 230H26C17 150 9 70 6 0Z"/>
+      <path d="M0 0C28-40 78-46 112-16C78-24 38-14 0 4Z"/>
+      <path d="M0 0C42-14 90 6 104 52C80 22 42 10 0 6Z"/>
+      <path d="M2 0C32 8 56 40 54 84C42 50 24 24-2 8Z"/>
+      <path d="M0 0C-28-40-78-46-112-16C-78-24-38-14 0 4Z"/>
+      <path d="M0 0C-42-14-90 6-104 52C-80 22-42 10 0 6Z"/>
+      <path d="M-2 0C-32 8-56 40-54 84C-42 50-24 24 2 8Z"/>
+      <path d="M-4 2C-10-34 4-68 36-82C20-56 12-28 6 2Z"/>
+      <path d="M4 2C0-30-22-58-54-66C-34-46-14-22-6 2Z"/>
+    </g>
+    <path id="body" d="M186 376C172 376 166 368 165 356L164 332C164 316 168 304 175 292L203 240C208 229 216 223 230 221C284 213 350 211 400 216C416 218 428 224 438 234L498 290C540 294 590 302 612 312C628 320 636 334 636 350L636 362C636 371 630 376 620 376L602 376A47 47 0 1 0 510 376L308 376A47 47 0 1 0 216 376Z"/>
+    <clipPath id="bodyClip"><use href="#body"/></clipPath>
+    <path id="glass" d="M219 294L241 247C245 237 252 231 264 230L398 229C412 229 420 233 427 241L480 294Z"/>
+    <clipPath id="glassClip"><use href="#glass"/></clipPath>
+    <g id="wheel">
+      <circle r="40" fill="#17111F"/>
+      <circle r="27" fill="#D3D7E2"/>
+      <circle r="17" fill="none" stroke="#2A2440" stroke-width="12" stroke-dasharray="14.300 7.063" transform="rotate(-18)"/>
+      <circle r="7" fill="#F1F2F6"/>
+    </g>
+  </defs>
+
+  <!-- sky, sun, far skyline -->
+  <rect width="800" height="352" fill="url(#sky)"/>
+  <circle cx="122" cy="292" r="150" fill="#FFD9A0" opacity="0.16"/>
+  <circle cx="122" cy="292" r="88" fill="#FFE6B0"/>
+  <path d="M800 330V250h-28v-36h-32v52h-24v-80h-12v-16h-8v16h-14v92h-22v-40h-36v48h-24v-26h-30v38h-28v-20h-26v52Z" fill="#7B4092" opacity="0.6"/>
+  <!-- sea and the sun's glint -->
+  <rect y="322" width="800" height="30" fill="#54398A"/>
+  <path d="M70 326h104M86 334h72M102 342h40" fill="none" stroke="#FFC79A" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  <!-- palms -->
+  <use href="#palm" transform="translate(724 126) scale(-1 1)" fill="#241A4A"/>
+  <use href="#palm" transform="translate(40 230) scale(0.540)" fill="#4A2F78"/>
+  <!-- road -->
+  <rect y="352" width="800" height="148" fill="url(#road)"/>
+  <rect y="352" width="800" height="6" fill="#5A487E"/>
+
+  <!-- long shadow -->
+  <path d="M176 404H632L748 500H292Z" fill="url(#shade)"/>
+  <ellipse cx="400" cy="404" rx="250" ry="9" fill="#120B22" opacity="0.6"/>
+
+  <!-- wheel wells -->
+  <rect x="206" y="312" width="406" height="64" fill="#1A1329"/>
+  <!-- body: highlight rim, main tone, lower shade, sill -->
+  <use href="#body" fill="#6FE6D4"/>
+  <g clip-path="url(#bodyClip)">
+    <use href="#body" fill="#19B3A4" transform="translate(0 6)"/>
+    <rect x="100" y="340" width="600" height="40" fill="#0F8F86"/>
+    <rect x="100" y="364" width="600" height="14" fill="#2C2548"/>
+    <!-- lights -->
+    <path d="M598 308L622 317C630 322 635 331 637 342L618 337C608 331 601 321 598 308Z" fill="#FFE9A8"/>
+    <path d="M160 300L190 295L188 319L160 325Z" fill="#FF3B5C"/>
+  </g>
+  <!-- glass -->
+  <use href="#glass" fill="#2B2456"/>
+  <g clip-path="url(#glassClip)" fill="#FFFFFF" opacity="0.16">
+    <path d="M292 222H322L284 300H254Z"/>
+    <path d="M410 222H424L386 300H372Z"/>
+  </g>
+  <rect x="332" y="225" width="12" height="71" fill="#19B3A4"/>
+  <path d="M274 225H284L276 296H266Z" fill="#19B3A4"/>
+  <!-- door lines, handles, mirror -->
+  <path d="M338 296V364M270 296L266 321M486 298C490 320 490 346 484 364" fill="none" stroke="#0B746E" stroke-width="2.500" stroke-linecap="round"/>
+  <rect x="284" y="306" width="22" height="6" rx="3" fill="#0B746E"/>
+  <rect x="348" y="306" width="22" height="6" rx="3" fill="#0B746E"/>
+  <path d="M470 294V288C470 281 475 277 482 277H492C497 277 499 281 497 285L493 294Z" fill="#0F8F86"/>
+
+  <!-- wheels -->
+  <use href="#wheel" transform="translate(262 367) scale(0.925)"/>
+  <use href="#wheel" transform="translate(556 367) scale(0.925)"/>
+</svg>

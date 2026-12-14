@@ -1,0 +1,67 @@
+{
+  // The build file of the fake title (tests/fake_title): every kind of address
+  // and step the real one will need, against code whose behaviour is known.
+  "build": "00000000fa4e7173",
+  "label": "fake title",
+
+  "tick": {
+    "kind": "entry",
+    "address": {
+      "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 48 B8 ?? ?? ?? ?? ?? ?? ?? ?? FF D0 48 8B 5C 24 30",
+      "section": "any"
+    },
+    "steal": 10
+  },
+
+  "functions": {
+    "request_model":       { "pattern": "E9 ?? ?? ?? ?? CC CC F0 01", "section": "any", "rip": { "at": 1, "len": 5 } },
+    "has_model_loaded":    { "pattern": "E9 ?? ?? ?? ?? CC CC F0 02", "section": "any", "rip": { "at": 1, "len": 5 } },
+    "create_vehicle":      { "pattern": "E9 ?? ?? ?? ?? CC CC F0 03", "section": "any", "rip": { "at": 1, "len": 5 } },
+    "cmd.player_ped":      { "pattern": "E9 ?? ?? ?? ?? CC CC F0 04", "section": "any", "rip": { "at": 1, "len": 5 } },
+    "cmd.entity_coords":   { "pattern": "E9 ?? ?? ?? ?? CC CC F0 05", "section": "any", "rip": { "at": 1, "len": 5 } },
+    "cmd.unlock_property": { "pattern": "E9 ?? ?? ?? ?? CC CC F0 06", "section": "any", "rip": { "at": 1, "len": 5 } }
+  },
+
+  "values": {
+    "player.cash": {
+      "address": {
+        "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 48 8B 41 30 C3",
+        "section": "any",
+        "rip": { "at": 3, "len": 7 }
+      },
+      "chain": ["0x08", "0x30"],
+      "type": "i64"
+    }
+  },
+
+  "procs": {
+    "money.get": [
+      { "op": "read", "value": "player.cash", "into": "result" }
+    ],
+    "money.add": [
+      { "op": "read", "value": "player.cash", "into": "cash" },
+      { "op": "add", "var": "cash", "expr": "$amount" },
+      { "op": "write", "value": "player.cash", "from": "$cash" }
+    ],
+    "vehicle.deliver": [
+      { "op": "call", "fn": "request_model", "args": ["$model"] },
+      { "op": "poll",
+        "step": { "op": "call", "fn": "has_model_loaded", "args": ["$model"], "into": "loaded", "ret": "u8" },
+        "timeout_frames": 40,
+        "error": "the model did not load" },
+      { "op": "native", "fn": "cmd.player_ped", "into": "ped", "ret": "u32" },
+      { "op": "native", "fn": "cmd.entity_coords", "args": ["$ped", 1], "results": "pos", "count": 3 },
+      { "op": "peek", "at": "&pos", "type": "f32", "into": "x" },
+      { "op": "peek", "at": "&pos+8", "type": "f32", "into": "y" },
+      { "op": "peek", "at": "&pos+16", "type": "f32", "into": "z" },
+      { "op": "fadd", "var": "x", "expr": "f32:4.0" },
+      { "op": "call", "fn": "create_vehicle",
+        "args": ["$model", "f:$x", "f:$y", "f:$z", "f32:90.0", 7, 9], "into": "vehicle", "ret": "u32" },
+      { "op": "require", "var": "vehicle", "error": "the game did not create the vehicle" }
+    ],
+    "property.unlock": [
+      { "op": "native", "fn": "cmd.unlock_property", "args": ["$key"], "into": "done", "ret": "u8" },
+      { "op": "require", "var": "done", "error": "the property did not unlock" }
+    ]
+  }
+}

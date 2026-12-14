@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: jeweller. Shop colour #D97706. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#EC8E1C"/>
+      <stop offset="1" stop-color="#C46505"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- cut gem -->
+  <path d="M86 76H162L196 114L124 194L52 114Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M48 114H200M86 76L104 114L124 76L144 114L162 76M104 114L124 194L144 114" fill="none" stroke="url(#bg)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- sparkle -->
+  <path d="M196 34Q198.500 55 218 58Q198.500 61 196 82Q193.500 61 174 58Q193.500 55 196 34Z" fill="#FFFFFF"/>
+</svg>

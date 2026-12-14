@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- VodkaShop item picture: an apartment block by the sea. No text. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2A6E"/>
+      <stop offset="0.42" stop-color="#8E3F8D"/>
+      <stop offset="0.76" stop-color="#F26F7E"/>
+      <stop offset="1" stop-color="#FFC27A"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D2E5C"/>
+      <stop offset="1" stop-color="#231A3B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140D26" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#140D26" stop-opacity="0.12"/>
+    </linearGradient>
+    <g id="palm">
+      <path d="M-5 0C-3 70 4 150 12 230H26C17 150 9 70 6 0Z"/>
+      <path d="M0 0C28-40 78-46 112-16C78-24 38-14 0 4Z"/>
+      <path d="M0 0C42-14 90 6 104 52C80 22 42 10 0 6Z"/>
+      <path d="M2 0C32 8 56 40 54 84C42 50 24 24-2 8Z"/>
+      <path d="M0 0C-28-40-78-46-112-16C-78-24-38-14 0 4Z"/>
+      <path d="M0 0C-42-14-90 6-104 52C-80 22-42 10 0 6Z"/>
+      <path d="M-2 0C-32 8-56 40-54 84C-42 50-24 24 2 8Z"/>
+      <path d="M-4 2C-10-34 4-68 36-82C20-56 12-28 6 2Z"/>
+      <path d="M4 2C0-30-22-58-54-66C-34-46-14-22-6 2Z"/>
+    </g>
+    <!-- one bay of one floor, 100 x 50: window, then the balcony in front of it -->
+    <g id="balcony">
+      <rect x="6" y="42" width="88" height="6" fill="#B98A86"/>
+      <rect x="8" y="29" width="84" height="13" fill="#8FE3D8" opacity="0.5"/>
+      <rect x="8" y="27" width="84" height="3" fill="#F7F3FA"/>
+    </g>
+    <g id="bayDark">
+      <rect x="14" y="8" width="72" height="34" fill="#3A2F6E"/>
+      <rect x="48.500" y="8" width="3" height="34" fill="#F3D2B4"/>
+      <use href="#balcony"/>
+    </g>
+    <g id="bayLit">
+      <rect x="14" y="8" width="72" height="34" fill="#FFD98A"/>
+      <rect x="48.500" y="8" width="3" height="34" fill="#F3D2B4"/>
+      <use href="#balcony"/>
+    </g>
+  </defs>
+
+  <!-- sky, sun, far skyline -->
+  <rect width="800" height="352" fill="url(#sky)"/>
+  <circle cx="136" cy="290" r="160" fill="#FFD9A0" opacity="0.16"/>
+  <circle cx="136" cy="290" r="90" fill="#FFE6B0"/>
+  <path d="M800 330V246h-26v-34h-30v50h-22v-28h-28v40h-24v56Z" fill="#7B4092" opacity="0.6"/>
+  <!-- sea and the sun's glint -->
+  <rect y="322" width="800" height="30" fill="#54398A"/>
+  <path d="M78 327h116M98 335h76M116 343h40" fill="none" stroke="#FFC79A" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  <!-- far palm -->
+  <use href="#palm" transform="translate(40 235) scale(0.520)" fill="#4A2F78"/>
+  <!-- ground -->
+  <rect y="352" width="800" height="148" fill="url(#road)"/>
+  <rect y="352" width="800" height="6" fill="#5A487E"/>
+
+  <!-- long shadow of the block -->
+  <path d="M286 388H640L800 468V500H452Z" fill="url(#shade)"/>
+
+  <!-- side wing, in shade -->
+  <rect x="580" y="112" width="62" height="276" fill="#D5A693"/>
+  <rect x="576" y="102" width="72" height="12" rx="2" fill="#35285A"/>
+  <g fill="#3A2F6E">
+    <rect x="600" y="130" width="22" height="26"/>
+    <rect x="600" y="180" width="22" height="26"/>
+    <rect x="600" y="280" width="22" height="26"/>
+    <rect x="600" y="330" width="22" height="26"/>
+  </g>
+  <rect x="600" y="230" width="22" height="26" fill="#FFD98A"/>
+
+  <!-- main block -->
+  <rect x="280" y="84" width="300" height="304" fill="#F3D2B4"/>
+  <rect x="280" y="84" width="7" height="304" fill="#FFE9D2"/>
+  <rect x="280" y="84" width="300" height="8" fill="#D9AC98"/>
+  <!-- roof: stair head, aerial, slab -->
+  <rect x="500" y="44" width="52" height="30" fill="#D5A693"/>
+  <rect x="494" y="38" width="64" height="8" rx="2" fill="#35285A"/>
+  <path d="M452 72V22M440 34H464M444 46H460" fill="none" stroke="#35285A" stroke-width="3" stroke-linecap="round"/>
+  <rect x="268" y="70" width="324" height="16" rx="3" fill="#35285A"/>
+  <rect x="268" y="70" width="324" height="5" rx="2.500" fill="#6E5A9C"/>
+
+  <!-- five floors of flats -->
+  <use href="#bayDark" transform="translate(280 88)"/>
+  <use href="#bayLit" transform="translate(380 88)"/>
+  <use href="#bayDark" transform="translate(480 88)"/>
+  <use href="#bayLit" transform="translate(280 138)"/>
+  <use href="#bayDark" transform="translate(380 138)"/>
+  <use href="#bayLit" transform="translate(480 138)"/>
+  <use href="#bayDark" transform="translate(280 188)"/>
+  <use href="#bayDark" transform="translate(380 188)"/>
+  <use href="#bayLit" transform="translate(480 188)"/>
+  <use href="#bayLit" transform="translate(280 238)"/>
+  <use href="#bayLit" transform="translate(380 238)"/>
+  <use href="#bayDark" transform="translate(480 238)"/>
+  <use href="#bayDark" transform="translate(280 288)"/>
+  <use href="#bayLit" transform="translate(380 288)"/>
+  <use href="#bayDark" transform="translate(480 288)"/>
+
+  <!-- ground floor: a lit lobby under a canopy -->
+  <rect x="296" y="346" width="268" height="42" fill="#FFD98A"/>
+  <path d="M340 346V388M384 346V388M476 346V388M520 346V388" fill="none" stroke="#B98A86" stroke-width="3"/>
+  <rect x="408" y="350" width="44" height="38" fill="#3A2F6E"/>
+  <rect x="428.500" y="350" width="3" height="38" fill="#FFD98A"/>
+  <rect x="372" y="338" width="116" height="9" rx="2" fill="#35285A"/>
+
+  <!-- pavement and palms in front -->
+  <rect x="250" y="388" width="420" height="9" fill="#59477C"/>
+  <use href="#palm" transform="translate(212 160)" fill="#241A4A"/>
+  <use href="#palm" transform="translate(716 196) scale(-0.840 0.840)" fill="#241A4A"/>
+</svg>

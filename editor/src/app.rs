@@ -1,0 +1,3190 @@
+//! The editor window: premises list, top-down plan, properties, library,
+//! checks and the vehicles screen.
+
+use crate::checks::{check_premises, check_vehicle, Issue, Picture, Severity, Target};
+use crate::folder;
+use crate::geom::{self, View};
+use crate::scene3d;
+use crate::library::{self, LibProp, Library, CATEGORIES};
+use crate::live;
+use crate::mapscan;
+use crate::model::{self, Door, Premises, Prop, Vehicle, KINDS, POCKET_LIMIT};
+use crate::overview;
+use crate::preview::{self, PropReport, PropState};
+use crate::settings::{self, user_library_file, Settings};
+use crate::store::{import_picture, picture_state, Doc, Store};
+use crate::templates::TEMPLATES;
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, FontId, Key, Modifiers, Pos2, Rect, Sense, Shape,
+    Stroke, StrokeKind, Ui, Vec2,
+};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+use vodka_view3d::{Click, DragPhase, View3d};
+
+// ---------------------------------------------------------------------------
+// Colours
+
+const ACCENT: Color32 = Color32::from_rgb(86, 186, 172);
+const AMBER: Color32 = Color32::from_rgb(226, 170, 80);
+const RED: Color32 = Color32::from_rgb(226, 104, 96);
+const GREEN: Color32 = Color32::from_rgb(124, 196, 106);
+const DOOR: Color32 = Color32::from_rgb(214, 140, 80);
+const CANVAS_BG: Color32 = Color32::from_rgb(20, 22, 26);
+const PROP_FILL: Color32 = Color32::from_rgba_premultiplied(40, 62, 84, 150);
+const PROP_STROKE: Color32 = Color32::from_rgb(118, 160, 204);
+const WEAK: Color32 = Color32::from_rgb(140, 146, 156);
+
+const NOT_USED_YET: &str = "Stored in the file; the mod does not use it yet.";
+const HEADING_NOTE: &str = "Degrees, counter-clockwise from north (0 = north, 90 = west).";
+const GAME_NOT_RUNNING: &str = "Start the game with the mod: live.json must be fresh";
+
+pub fn run(folder_arg: Option<PathBuf>) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("VodkaEdit")
+            .with_inner_size([1300.0, 740.0])
+            .with_min_inner_size([960.0, 600.0]),
+        // The 3D view needs a depth buffer.
+        depth_buffer: 24,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "VodkaEdit",
+        options,
+        Box::new(move |cc| {
+            apply_theme(&cc.egui_ctx);
+            Ok(Box::new(EditorApp::new(folder_arg)))
+        }),
+    )
+}
+
+fn apply_theme(ctx: &egui::Context) {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = Color32::from_rgb(30, 33, 39);
+    v.window_fill = Color32::from_rgb(36, 40, 47);
+    v.extreme_bg_color = Color32::from_rgb(21, 23, 27);
+    v.faint_bg_color = Color32::from_rgb(37, 41, 48);
+    v.selection.bg_fill = Color32::from_rgb(44, 104, 97);
+    v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(170, 230, 220));
+    v.hyperlink_color = ACCENT;
+    v.warn_fg_color = AMBER;
+    v.error_fg_color = RED;
+    v.window_corner_radius = CornerRadius::same(8);
+    v.window_stroke = Stroke::new(1.0, Color32::from_rgb(56, 62, 72));
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(48, 53, 61));
+    ctx.set_visuals_of(egui::Theme::Dark, v);
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.all_styles_mut(|s| {
+        s.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        s.spacing.button_padding = Vec2::new(8.0, 4.0);
+        s.spacing.interact_size.y = 24.0;
+        use egui::TextStyle::*;
+        s.text_styles.insert(Body, FontId::proportional(14.0));
+        s.text_styles.insert(Button, FontId::proportional(14.0));
+        s.text_styles.insert(Heading, FontId::proportional(18.0));
+        s.text_styles.insert(Small, FontId::proportional(11.5));
+        s.text_styles.insert(Monospace, FontId::monospace(12.5));
+    });
+}
+
+// ---------------------------------------------------------------------------
+// State
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Premises,
+    Vehicles,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Sel {
+    None,
+    Prop(usize),
+    Door(usize),
+}
+
+struct Drag {
+    what: Sel,
+    /// Pointer position minus the item's offset, in metres.
+    grab: [f64; 2],
+}
+
+#[derive(Clone)]
+enum Pending {
+    Close,
+    OpenFolder(PathBuf),
+    Reload,
+}
+
+enum Dialog {
+    DeletePremises(usize),
+    DeleteVehicle(usize),
+    Template,
+    Folder { text: String },
+    AddModel { model: String, label: String, category: usize, w: f64, d: f64, tried: bool },
+    Import { text: String },
+    Unsaved(Pending),
+    /// "Scan the whole map": asks first, because the game cannot be played meanwhile.
+    ScanAll,
+}
+
+struct PicCache {
+    checked: Instant,
+    modified: Option<SystemTime>,
+    state: Option<Picture>,
+    tex: Option<egui::TextureHandle>,
+    tex_failed: bool,
+}
+
+struct LibDrag(String);
+
+pub struct EditorApp {
+    settings: Settings,
+    lib: Library,
+    store: Option<Store>,
+    tab: Tab,
+    cur: Option<usize>,
+    cur_vehicle: Option<usize>,
+    sel: Sel,
+    view: View,
+    fit_pending: bool,
+    drag: Option<Drag>,
+    live: live::Status,
+    live_polled: Option<Instant>,
+    search: String,
+    lib_search: String,
+    lib_cat: Option<&'static str>,
+    dialog: Option<Dialog>,
+    status: Option<(String, bool, Instant)>,
+    pictures: HashMap<PathBuf, PicCache>,
+    close_ok: bool,
+    focus_field: Option<&'static str>,
+    title: String,
+    welcome_text: String,
+    /// The "Live preview" switch.
+    preview_on: bool,
+    /// Writes preview.json into the open folder; made on the first write.
+    preview: Option<preview::Writer>,
+    /// The "go" counter of preview.json ("Go there").
+    preview_go: u64,
+    /// The last readable preview-state.json.
+    preview_state: Option<preview::State>,
+    /// The last write error, so it is reported once.
+    preview_error: Option<String>,
+    /// The 3D view in the centre (the plan is the other choice).
+    view3d: View3d,
+    /// Frame the 3D view on the place after the next frame is shown.
+    frame3d_pending: bool,
+    /// The prop being moved in the 3D view; holds back undo steps until the drag ends.
+    drag3d: Option<usize>,
+    /// The egui id of the 3D view once it had the keyboard focus.
+    view3d_focus: Option<egui::Id>,
+    /// Map scan tiles around the 3D camera, in full detail.
+    map: mapscan::TileStore,
+    /// The coarse overview of every tile, for the rest of the map.
+    overview: overview::OverviewStore,
+    /// "Top view" is on: the camera as it was before.
+    top_view: Option<vodka_view3d::Camera>,
+    /// "Move place here" waits for a click on the ground.
+    move_place: bool,
+    /// The map's ground in the scene of the place shown last in 3D.
+    ground: Option<vodka_view3d::Ground>,
+    /// Writes scan.json into the open folder; made on the first scan.
+    scan: Option<mapscan::ScanRequest>,
+    /// The last readable scan-state.json.
+    scan_state: Option<mapscan::ScanState>,
+}
+
+impl EditorApp {
+    fn new(folder_arg: Option<PathBuf>) -> Self {
+        let settings = Settings::load();
+        let (lib, lib_err) = Library::load(user_library_file().as_deref());
+        let mut app = EditorApp {
+            preview_on: settings.live_preview,
+            preview: None,
+            preview_go: 0,
+            preview_state: None,
+            preview_error: None,
+            view3d: View3d::new(),
+            frame3d_pending: true,
+            drag3d: None,
+            view3d_focus: None,
+            map: {
+                let mut m = mapscan::TileStore::new(mapscan::map_dir());
+                m.radius = settings.detail_radius();
+                m
+            },
+            overview: overview::OverviewStore::new(mapscan::map_dir()),
+            top_view: None,
+            move_place: false,
+            ground: None,
+            scan: None,
+            scan_state: None,
+            settings,
+            lib,
+            store: None,
+            tab: Tab::Premises,
+            cur: None,
+            cur_vehicle: None,
+            sel: Sel::None,
+            view: View::default(),
+            fit_pending: true,
+            drag: None,
+            live: live::Status::Missing,
+            live_polled: None,
+            search: String::new(),
+            lib_search: String::new(),
+            lib_cat: None,
+            dialog: None,
+            status: None,
+            pictures: HashMap::new(),
+            close_ok: false,
+            focus_field: None,
+            title: String::new(),
+            welcome_text: String::new(),
+        };
+        let folder = folder_arg.or_else(|| app.settings.mod_folder.clone());
+        if let Some(f) = folder {
+            if f.is_dir() {
+                app.open_folder(f, false);
+            } else {
+                app.welcome_text = f.display().to_string();
+                app.say_error(format!("The folder {} does not exist", f.display()));
+            }
+        }
+        if let Some(e) = lib_err {
+            app.say_error(e);
+        }
+        app
+    }
+
+    fn say(&mut self, text: impl Into<String>) {
+        self.status = Some((text.into(), false, Instant::now()));
+    }
+
+    fn say_error(&mut self, text: impl Into<String>) {
+        self.status = Some((text.into(), true, Instant::now()));
+    }
+
+    fn open_folder(&mut self, picked: PathBuf, remember: bool) {
+        // The game's folder picked instead of the mod's: open the mod inside.
+        let resolved = folder::resolve(&picked);
+        let folder = resolved.folder;
+        // A saved setting that pointed at the game's folder is corrected.
+        let remember = remember || (resolved.moved && self.settings.mod_folder.as_deref() == Some(picked.as_path()));
+        // Another folder: the game stops showing the old place. A reload of
+        // the same folder keeps the preview going.
+        if self.preview.as_ref().is_some_and(|w| w.folder() != folder.as_path()) {
+            self.preview_finish();
+            self.preview = None;
+            self.preview_state = None;
+        }
+        // The same for a map scan asked of the old folder's game.
+        if self.scan.as_ref().is_some_and(|r| r.folder() != folder.as_path()) {
+            self.scan_stop();
+            self.scan = None;
+            self.scan_state = None;
+        }
+        let store = Store::load(&folder);
+        let n = store.premises.len();
+        let v = store.vehicles.len();
+        let broken = store.broken.len();
+        self.store = Some(store);
+        self.cur = if n > 0 { Some(0) } else { None };
+        self.cur_vehicle = if v > 0 { Some(0) } else { None };
+        self.sel = Sel::None;
+        self.drag = None;
+        self.drag3d = None;
+        self.request_fit();
+        self.pictures.clear();
+        self.live_polled = None;
+        self.welcome_text = folder.display().to_string();
+        if remember {
+            self.settings.mod_folder = Some(folder.clone());
+            if let Err(e) = self.settings.save() {
+                self.say_error(format!("Could not save the settings: {e}"));
+                return;
+            }
+        }
+        let mut msg = if resolved.moved {
+            format!(
+                "Opened the mod folder {} (found in {}): {n} premises, {v} vehicles",
+                folder.display(),
+                picked.display()
+            )
+        } else {
+            format!("Opened {}: {n} premises, {v} vehicles", folder.display())
+        };
+        if broken > 0 {
+            msg.push_str(&format!(", {broken} file(s) could not be read"));
+            self.say_error(msg);
+        } else {
+            self.say(msg);
+        }
+    }
+
+    /// Runs `action` now, or first asks about unsaved changes.
+    fn guarded(&mut self, action: Pending) {
+        let dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
+        if dirty > 0 {
+            self.dialog = Some(Dialog::Unsaved(action));
+        } else {
+            self.do_pending(action, None);
+        }
+    }
+
+    fn do_pending(&mut self, action: Pending, ctx: Option<&egui::Context>) {
+        match action {
+            Pending::Close => {
+                self.close_ok = true;
+                if let Some(ctx) = ctx {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            Pending::OpenFolder(f) => self.open_folder(f, true),
+            Pending::Reload => {
+                if let Some(f) = self.store.as_ref().map(|s| s.folder.clone()) {
+                    let keep_cur = self.cur;
+                    self.open_folder(f, false);
+                    if let (Some(c), Some(s)) = (keep_cur, &self.store) {
+                        if c < s.premises.len() {
+                            self.cur = Some(c);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn cur_doc(&mut self) -> Option<&mut Doc<Premises>> {
+        let i = self.cur?;
+        self.store.as_mut()?.premises.get_mut(i)
+    }
+
+    fn picture(&mut self, dir: &Path, name: &str) -> Option<Picture> {
+        if name.trim().is_empty() {
+            return None;
+        }
+        let path = dir.join(name);
+        let now = Instant::now();
+        if let Some(c) = self.pictures.get_mut(&path) {
+            if now.duration_since(c.checked) < Duration::from_secs(2) {
+                return c.state;
+            }
+            let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+            c.checked = now;
+            if modified == c.modified {
+                return c.state;
+            }
+        }
+        let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let state = picture_state(dir, name);
+        self.pictures.insert(
+            path,
+            PicCache { checked: now, modified, state, tex: None, tex_failed: false },
+        );
+        state
+    }
+
+    fn picture_texture(&mut self, ctx: &egui::Context, dir: &Path, name: &str) -> Option<egui::TextureHandle> {
+        self.picture(dir, name)?;
+        let path = dir.join(name);
+        let c = self.pictures.get_mut(&path)?;
+        if c.tex.is_none() && !c.tex_failed {
+            match image::open(&path) {
+                Ok(img) => {
+                    let small = img.thumbnail(256, 256).to_rgba8();
+                    let size = [small.width() as usize, small.height() as usize];
+                    let ci = egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
+                    c.tex = Some(ctx.load_texture(path.display().to_string(), ci, egui::TextureOptions::LINEAR));
+                }
+                Err(_) => c.tex_failed = true,
+            }
+        }
+        c.tex.clone()
+    }
+
+    fn premises_issues(&mut self, i: usize) -> Vec<Issue> {
+        let Some(store) = self.store.as_ref() else { return Vec::new() };
+        let dir = store.premises_dir();
+        let pic_name = store.premises[i].data.picture.clone();
+        let pic = self.picture(&dir, &pic_name);
+        let store = self.store.as_ref().unwrap();
+        check_premises(&store.premises[i].data, &store.other_premises_ids(i), &self.lib, pic)
+    }
+
+    fn vehicle_issues(&mut self, i: usize) -> Vec<Issue> {
+        let Some(store) = self.store.as_ref() else { return Vec::new() };
+        let dir = store.vehicles_dir();
+        let pic_name = store.vehicles[i].data.picture.clone();
+        let pic = self.picture(&dir, &pic_name);
+        let store = self.store.as_ref().unwrap();
+        check_vehicle(&store.vehicles[i].data, &store.other_vehicle_ids(i), pic)
+    }
+
+    fn poll_live(&mut self) {
+        let due = self
+            .live_polled
+            .map(|t| t.elapsed() >= Duration::from_millis(500))
+            .unwrap_or(true);
+        if !due {
+            return;
+        }
+        self.live_polled = Some(Instant::now());
+        self.live = match &self.store {
+            Some(s) => live::read(&s.folder, SystemTime::now()),
+            None => live::Status::Missing,
+        };
+        match (&self.store, self.preview_on) {
+            (Some(s), true) => match preview::read_state(&s.folder) {
+                Ok(st) => self.preview_state = st,
+                // Half-written or broken: keep what we had, try again later.
+                Err(()) => {}
+            },
+            _ => self.preview_state = None,
+        }
+        // The map scan's answer; new tiles are looked for when it says more
+        // are done.
+        if let Some(r) = self.scan.as_ref().filter(|r| r.seq() > 0) {
+            if let Ok(st) = mapscan::read_state(r.folder()) {
+                let done = |s: &Option<mapscan::ScanState>| s.as_ref().map(|s| (s.seq, s.tiles_done));
+                if done(&st) != done(&self.scan_state) {
+                    self.map.refresh();
+                    self.overview.refresh();
+                }
+                self.scan_state = st;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Map scan
+
+    fn scan_start(&mut self, center: [f64; 2]) {
+        let Some(folder) = self.store.as_ref().map(|s| s.folder.clone()) else { return };
+        let Some(cache) = self.map.dir().map(Path::to_path_buf) else {
+            self.say_error("Map scan: there is no folder for map tiles on this PC");
+            return;
+        };
+        let _ = std::fs::create_dir_all(&cache);
+        let r = self.scan.get_or_insert_with(|| mapscan::ScanRequest::new(&folder));
+        match r.start(&cache, center) {
+            Ok(()) => {
+                self.scan_state = None;
+                self.live_polled = None;
+                self.say("Asked the game to scan the area around the place. New map tiles show up as they come.");
+            }
+            Err(e) => self.say_error(format!("Map scan: {e}")),
+        }
+    }
+
+    /// "Scan the whole map" (after the confirmation): starts where the
+    /// player stands, else at the selected place.
+    fn scan_start_all(&mut self) {
+        let Some(folder) = self.store.as_ref().map(|s| s.folder.clone()) else { return };
+        let Some(cache) = self.map.dir().map(Path::to_path_buf) else {
+            self.say_error("Map scan: there is no folder for map tiles on this PC");
+            return;
+        };
+        let center = match (self.live.player(), self.cur.and_then(|i| self.store.as_ref()?.premises.get(i))) {
+            (Some(pl), _) => [pl.position[0], pl.position[1]],
+            (None, Some(d)) => [d.data.position[0], d.data.position[1]],
+            (None, None) => [0.0, 0.0],
+        };
+        let _ = std::fs::create_dir_all(&cache);
+        let r = self.scan.get_or_insert_with(|| mapscan::ScanRequest::new(&folder));
+        match r.start_all(&cache, center) {
+            Ok(()) => {
+                self.scan_state = None;
+                self.live_polled = None;
+                self.say("Asked the game to scan the whole map. The game cannot be played until it is done or stopped.");
+            }
+            Err(e) => self.say_error(format!("Map scan: {e}")),
+        }
+    }
+
+    /// Tells the game to stop scanning, if it was asked to scan.
+    fn scan_stop(&mut self) {
+        if let Some(Err(e)) = self.scan.as_mut().map(|r| r.stop()) {
+            self.say_error(format!("Map scan: {e}"));
+        }
+    }
+
+    fn scan_status(&self) -> mapscan::ScanStatus {
+        let (seq, active) = self.scan.as_ref().map(|r| (r.seq(), r.active())).unwrap_or((0, false));
+        mapscan::combine(&self.live, self.scan_state.as_ref(), seq, active)
+    }
+
+    // -----------------------------------------------------------------------
+    // Live preview
+
+    /// Writes preview.json if the selected place changed (or one last
+    /// inactive file when the switch is off or no place is selected).
+    fn preview_tick(&mut self, ctx: &egui::Context) {
+        let Some(store) = self.store.as_ref() else { return };
+        let place = if self.preview_on {
+            self.cur.and_then(|i| store.premises.get(i)).map(|d| &d.data)
+        } else {
+            None
+        };
+        let now = Instant::now();
+        if place.is_some() && self.preview.is_none() {
+            self.preview = Some(preview::Writer::new(&store.folder));
+        }
+        let Some(w) = self.preview.as_mut() else { return };
+        let res = w.update(place, self.preview_go, now);
+        match res {
+            Ok(preview::Outcome::Later(d)) => ctx.request_repaint_after(d),
+            Ok(_) => self.preview_error = None,
+            Err(e) => {
+                if self.preview_error.as_ref() != Some(&e) {
+                    self.say_error(format!("Live preview: {e}"));
+                    self.preview_error = Some(e);
+                }
+            }
+        }
+    }
+
+    /// One last inactive preview.json, if the game was shown something.
+    fn preview_finish(&mut self) {
+        let go = self.preview_go;
+        if let Some(Err(e)) = self.preview.as_mut().map(|w| w.finish(go)) {
+            self.say_error(format!("Live preview: {e}"));
+        }
+    }
+
+    fn set_preview(&mut self, on: bool) {
+        self.preview_on = on;
+        self.preview_state = None;
+        self.live_polled = None;
+        self.settings.live_preview = on;
+        if let Err(e) = self.settings.save() {
+            self.say_error(format!("Could not save the settings: {e}"));
+        } else if on {
+            self.say("Live preview on: the selected place is shown in the running game. Nothing is saved by it.");
+        } else {
+            self.say("Live preview off");
+        }
+    }
+
+    fn preview_status(&self) -> preview::Status {
+        let (seq, n) = self.preview.as_ref().map(|w| (w.seq(), w.sent_props())).unwrap_or((0, 0));
+        preview::combine(&self.live, self.preview_state.as_ref(), seq, n)
+    }
+
+    /// Whether the game's report answers the last (active) file written.
+    fn preview_is_current(&self) -> bool {
+        self.preview_on
+            && self.cur.is_some()
+            && self.preview.as_ref().is_some_and(|w| w.active())
+            && self.preview_status().is_current()
+    }
+
+    /// What the game reports for each prop of the selected place, by key.
+    /// Empty unless the report belongs to the last file written.
+    fn preview_marks(&self) -> HashMap<u64, PropReport> {
+        let mut out = HashMap::new();
+        if !self.preview_is_current() {
+            return out;
+        }
+        let (Some(st), Some(d)) = (
+            self.preview_state.as_ref(),
+            self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)),
+        ) else {
+            return out;
+        };
+        for pr in &d.data.props {
+            if let Some(r) = st.prop(&pr.key.to_string()) {
+                out.insert(pr.key, r.clone());
+            }
+        }
+        out
+    }
+
+    // -----------------------------------------------------------------------
+    // Document actions
+
+    fn save_current(&mut self) {
+        let Some(store) = self.store.as_mut() else { return };
+        let res = match self.tab {
+            Tab::Premises => self.cur.map(|i| store.save_premises(i)),
+            Tab::Vehicles => self.cur_vehicle.map(|i| store.save_vehicle(i)),
+        };
+        match res {
+            Some(Ok(p)) => self.say(format!("Saved {}", p.display())),
+            Some(Err(e)) => self.say_error(format!("Not saved: {e}")),
+            None => {}
+        }
+    }
+
+    fn save_all(&mut self) -> bool {
+        let Some(store) = self.store.as_mut() else { return true };
+        let n = store.dirty_count();
+        let errors = store.save_all();
+        if errors.is_empty() {
+            self.say(format!("Saved {n} file(s)"));
+            true
+        } else {
+            self.say_error(format!("Not everything was saved: {}", errors.join("; ")));
+            false
+        }
+    }
+
+    fn undo(&mut self) {
+        let done = match self.tab {
+            Tab::Premises => self.cur_doc().map(|d| d.undo()).unwrap_or(false),
+            Tab::Vehicles => self.cur_vehicle_doc().map(|d| d.undo()).unwrap_or(false),
+        };
+        if done {
+            self.fix_selection();
+        }
+    }
+
+    fn redo(&mut self) {
+        let done = match self.tab {
+            Tab::Premises => self.cur_doc().map(|d| d.redo()).unwrap_or(false),
+            Tab::Vehicles => self.cur_vehicle_doc().map(|d| d.redo()).unwrap_or(false),
+        };
+        if done {
+            self.fix_selection();
+        }
+    }
+
+    fn cur_vehicle_doc(&mut self) -> Option<&mut Doc<Vehicle>> {
+        let i = self.cur_vehicle?;
+        self.store.as_mut()?.vehicles.get_mut(i)
+    }
+
+    fn fix_selection(&mut self) {
+        let (np, nd) = self
+            .cur_doc()
+            .map(|d| (d.data.props.len(), d.data.doors.len()))
+            .unwrap_or((0, 0));
+        self.sel = match self.sel {
+            Sel::Prop(i) if i < np => Sel::Prop(i),
+            Sel::Door(i) if i < nd => Sel::Door(i),
+            _ => Sel::None,
+        };
+        self.drag = None;
+    }
+
+    fn select_premises(&mut self, i: usize) {
+        if self.cur != Some(i) {
+            if let Some(d) = self.cur_doc() {
+                d.commit();
+            }
+            self.cur = Some(i);
+            self.sel = Sel::None;
+            self.drag = None;
+            self.drag3d = None;
+            self.request_fit();
+        }
+    }
+
+    /// Fits the plan and frames the 3D view on the place.
+    fn request_fit(&mut self) {
+        self.fit_pending = true;
+        self.frame3d_pending = true;
+    }
+
+    fn add_premises(&mut self, mut p: Premises) {
+        let Some(store) = self.store.as_mut() else { return };
+        let ids: Vec<String> = store.premises.iter().map(|d| d.data.id.clone()).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        p.id = model::unique_id(&p.id, &refs);
+        store.premises.push(Doc::new_unsaved(p));
+        let i = store.premises.len() - 1;
+        self.cur = Some(i);
+        self.sel = Sel::None;
+        self.request_fit();
+        self.tab = Tab::Premises;
+    }
+
+    fn new_premises(&mut self, template: usize) {
+        let mut p = (TEMPLATES[template].build)(&self.lib);
+        if p.position == [0.0; 3] {
+            if let Some(pl) = self.live.player() {
+                p.position = round3(pl.position);
+            }
+        }
+        let name = p.name.clone();
+        self.add_premises(p);
+        self.say(format!("New premises '{name}' (not saved yet)"));
+    }
+
+    fn duplicate_premises(&mut self) {
+        let Some(d) = self.cur_doc() else { return };
+        let mut p = d.data.clone();
+        p.props = p.props.iter().map(Prop::duplicate).collect();
+        p.id = format!("{}_copy", p.id);
+        p.name = format!("{} (copy)", p.name);
+        self.add_premises(p);
+        self.say("Duplicated (not saved yet)");
+    }
+
+    fn new_vehicle(&mut self) {
+        let Some(store) = self.store.as_mut() else { return };
+        let ids: Vec<String> = store.vehicles.iter().map(|d| d.data.id.clone()).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let v = Vehicle {
+            id: model::unique_id("car.new_car", &refs),
+            name: "New car".into(),
+            ..Default::default()
+        };
+        store.vehicles.push(Doc::new_unsaved(v));
+        self.cur_vehicle = Some(store.vehicles.len() - 1);
+    }
+
+    fn duplicate_vehicle(&mut self) {
+        let Some(i) = self.cur_vehicle else { return };
+        let Some(store) = self.store.as_mut() else { return };
+        let mut v = store.vehicles[i].data.clone();
+        let ids: Vec<String> = store.vehicles.iter().map(|d| d.data.id.clone()).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        v.id = model::unique_id(&format!("{}_copy", v.id), &refs);
+        v.name = format!("{} (copy)", v.name);
+        store.vehicles.push(Doc::new_unsaved(v));
+        self.cur_vehicle = Some(store.vehicles.len() - 1);
+    }
+
+    /// Adds a library prop at `at` (metres from the position), on the ground.
+    fn add_prop(&mut self, model: &str, at: [f64; 2]) {
+        self.add_prop_at(model, [at[0], at[1], -1.0]);
+    }
+
+    /// Adds a library prop at the offset `o` (`o[2]` as in the files: -1.0
+    /// is the ground at the place).
+    fn add_prop_at(&mut self, model: &str, o: [f64; 3]) {
+        let at = [o[0], o[1]];
+        let label = self.lib.find(model).map(|l| l.label.clone()).unwrap_or_default();
+        let Some(d) = self.cur_doc() else { return };
+        let mut x = geom::snap(at[0], 0.1);
+        let y = geom::snap(at[1], 0.1);
+        // Do not drop it exactly onto another prop.
+        for _ in 0..20 {
+            if d.data
+                .props
+                .iter()
+                .any(|p| geom::dist2([p.offset[0], p.offset[1]], [x, y]) < 0.3)
+            {
+                x = geom::snap(x + 0.5, 0.1);
+            } else {
+                break;
+            }
+        }
+        d.data.props.push(Prop::new(model, &label, [x, y, o[2]]));
+        let i = d.data.props.len() - 1;
+        self.sel = Sel::Prop(i);
+    }
+
+    fn delete_selected(&mut self) {
+        let sel = self.sel;
+        let Some(d) = self.cur_doc() else { return };
+        match sel {
+            Sel::Prop(i) if i < d.data.props.len() => {
+                d.data.props.remove(i);
+            }
+            Sel::Door(i) if i < d.data.doors.len() => {
+                d.data.doors.remove(i);
+            }
+            _ => return,
+        }
+        self.sel = Sel::None;
+    }
+
+    fn duplicate_selected(&mut self) {
+        let sel = self.sel;
+        let Some(d) = self.cur_doc() else { return };
+        match sel {
+            Sel::Prop(i) if i < d.data.props.len() => {
+                let mut p = d.data.props[i].duplicate();
+                p.offset[0] = geom::snap(p.offset[0] + 0.5, 0.1);
+                p.offset[1] = geom::snap(p.offset[1] - 0.5, 0.1);
+                d.data.props.push(p);
+                self.sel = Sel::Prop(d.data.props.len() - 1);
+            }
+            Sel::Door(i) if i < d.data.doors.len() => {
+                let mut p = d.data.doors[i].clone();
+                p.offset[0] = geom::snap(p.offset[0] + 0.5, 0.1);
+                d.data.doors.push(p);
+                self.sel = Sel::Door(d.data.doors.len() - 1);
+            }
+            _ => {}
+        }
+    }
+
+    fn nudge_selected(&mut self, dx: f64, dy: f64) {
+        let sel = self.sel;
+        if let Some(d) = self.cur_doc() {
+            if let Some(o) = offset_of(&mut d.data, sel) {
+                o[0] = geom::snap(o[0] + dx, 0.01);
+                o[1] = geom::snap(o[1] + dy, 0.01);
+            }
+        }
+    }
+
+    fn rotate_selected(&mut self, deg: f64) {
+        let sel = self.sel;
+        if let Some(d) = self.cur_doc() {
+            if let Sel::Prop(i) = sel {
+                if let Some(p) = d.data.props.get_mut(i) {
+                    p.heading = geom::wrap_heading(geom::snap(p.heading + deg, 0.1));
+                }
+            }
+        }
+    }
+
+    fn fit_view(&mut self, size: Vec2) {
+        let Some(d) = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)) else { return };
+        let mut min = [0.0f64, 0.0];
+        let mut max = [0.0f64, 0.0];
+        let pts = d
+            .data
+            .props
+            .iter()
+            .map(|p| p.offset)
+            .chain(d.data.doors.iter().map(|p| p.offset));
+        for o in pts {
+            min = [min[0].min(o[0] - 1.0), min[1].min(o[1] - 1.0)];
+            max = [max[0].max(o[0] + 1.0), max[1].max(o[1] + 1.0)];
+        }
+        self.view.fit(min, max, [size.x as f64, size.y as f64]);
+    }
+
+    fn import_names_from_text(&mut self, text: &str) {
+        let (added, skipped) = self.lib.import_text(text);
+        if added > 0 {
+            if let Err(e) = self.save_user_library() {
+                self.say_error(e);
+                return;
+            }
+        }
+        self.say(format!(
+            "Imported {added} model(s) as 'not tried in the game'; {skipped} line(s) skipped (known models or not a model name)"
+        ));
+    }
+
+    fn save_user_library(&self) -> Result<(), String> {
+        let path = user_library_file().ok_or("no settings folder on this system")?;
+        self.lib.save_user(&path).map_err(|e| format!("Could not save your library: {e}"))
+    }
+
+    // -----------------------------------------------------------------------
+    // Keyboard
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let save = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S));
+        if save {
+            self.save_current();
+        }
+        if ctx.text_edit_focused() {
+            return;
+        }
+        let redo = ctx.input_mut(|i| {
+            i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+                || i.consume_key(Modifiers::COMMAND, Key::Y)
+        });
+        let undo = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Z));
+        if redo {
+            self.redo();
+        } else if undo {
+            self.undo();
+        }
+        if self.tab != Tab::Premises || self.cur.is_none() {
+            return;
+        }
+        let dup = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::D));
+        if dup {
+            self.duplicate_selected();
+        }
+        let (shift, cmd, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.command, i.modifiers.alt));
+        if cmd || alt {
+            return;
+        }
+        let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
+        if pressed(Key::Delete) || pressed(Key::Backspace) {
+            self.delete_selected();
+        }
+        if pressed(Key::R) {
+            self.rotate_selected(if shift { -15.0 } else { 15.0 });
+        }
+        if pressed(Key::Escape) {
+            self.sel = Sel::None;
+        }
+        if pressed(Key::F) {
+            self.request_fit();
+        }
+        let step = if shift { 1.0 } else { 0.1 };
+        if pressed(Key::ArrowLeft) {
+            self.nudge_selected(-step, 0.0);
+        }
+        if pressed(Key::ArrowRight) {
+            self.nudge_selected(step, 0.0);
+        }
+        if pressed(Key::ArrowUp) {
+            self.nudge_selected(0.0, step);
+        }
+        if pressed(Key::ArrowDown) {
+            self.nudge_selected(0.0, -step);
+        }
+    }
+}
+
+fn round3(v: [f64; 3]) -> [f64; 3] {
+    v.map(|x| (x * 100.0).round() / 100.0)
+}
+
+fn offset_of(p: &mut Premises, sel: Sel) -> Option<&mut [f64; 3]> {
+    match sel {
+        Sel::Prop(i) => p.props.get_mut(i).map(|x| &mut x.offset),
+        Sel::Door(i) => p.doors.get_mut(i).map(|x| &mut x.offset),
+        Sel::None => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Frame
+
+impl eframe::App for EditorApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll_live();
+        if self.store.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+
+        // Closing with unsaved changes asks first.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.close_ok {
+            let dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
+            if dirty > 0 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.dialog = Some(Dialog::Unsaved(Pending::Close));
+            }
+        }
+
+        self.shortcuts(&ctx);
+        self.update_title(&ctx);
+
+        egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
+        egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+
+        if self.store.is_none() {
+            egui::CentralPanel::default().show(ui, |ui| self.welcome(ui));
+        } else {
+            egui::Panel::left("list")
+                .resizable(true)
+                .default_size(250.0)
+                .size_range(200.0..=420.0)
+                .show(ui, |ui| self.left_panel(ui));
+            match self.tab {
+                Tab::Premises if self.cur.is_some() => {
+                    egui::Panel::right("props")
+                        .resizable(true)
+                        .default_size(340.0)
+                        .size_range(290.0..=520.0)
+                        .show(ui, |ui| self.right_panel(ui));
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ui, |ui| {
+                            egui::Panel::bottom("checks")
+                                .resizable(true)
+                                .default_size(120.0)
+                                .size_range(60.0..=320.0)
+                                .show(ui, |ui| self.checks_panel(ui));
+                            egui::CentralPanel::default()
+                                .frame(egui::Frame::NONE)
+                                .show(ui, |ui| self.centre(ui));
+                        });
+                }
+                Tab::Premises => {
+                    egui::CentralPanel::default().show(ui, |ui| self.empty_premises(ui));
+                }
+                Tab::Vehicles => {
+                    egui::CentralPanel::default().show(ui, |ui| self.vehicles_screen(ui));
+                }
+            }
+        }
+
+        self.dialogs(&ctx);
+
+        // Undo steps are recorded once an edit has settled.
+        if !ctx.egui_is_using_pointer() && !ctx.text_edit_focused() && self.drag.is_none() && self.drag3d.is_none() {
+            if let Some(d) = self.cur_doc() {
+                d.commit();
+            }
+            if let Some(d) = self.cur_vehicle_doc() {
+                d.commit();
+            }
+        }
+
+        // The game follows every change of the selected place.
+        self.preview_tick(&ctx);
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.preview_finish();
+        self.scan_stop();
+        if let Some(gl) = gl {
+            self.view3d.destroy(gl);
+        }
+    }
+}
+
+impl EditorApp {
+    fn update_title(&mut self, ctx: &egui::Context) {
+        let dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
+        let mut t = String::from("VodkaEdit");
+        if let Some(s) = &self.store {
+            t.push_str(" - ");
+            t.push_str(&s.folder.display().to_string());
+        }
+        if dirty > 0 {
+            t.push_str(&format!("  ({dirty} unsaved)"));
+        }
+        if t != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone()));
+            self.title = t;
+        }
+    }
+
+    fn top_bar(&mut self, ui: &mut Ui) {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("VodkaEdit").strong().size(16.0).color(ACCENT));
+            ui.separator();
+            let folder = self
+                .store
+                .as_ref()
+                .map(|s| s.folder.display().to_string())
+                .unwrap_or_else(|| "No mod folder".into());
+            ui.label(egui::RichText::new(folder).color(WEAK))
+                .on_hover_text("The mod folder: premises\\ and vehicles\\ are inside it");
+            if ui.button("Folder...").on_hover_text("Open another mod folder").clicked() {
+                let text = self.store.as_ref().map(|s| s.folder.display().to_string()).unwrap_or_default();
+                self.dialog = Some(Dialog::Folder { text });
+            }
+            if self.store.is_some() && ui.button("Reload").on_hover_text("Read the files again from the disk").clicked() {
+                self.guarded(Pending::Reload);
+            }
+            if self.store.is_none() {
+                return;
+            }
+            ui.separator();
+            let (can_undo, can_redo, dirty) = match self.tab {
+                Tab::Premises => self
+                    .cur
+                    .and_then(|i| self.store.as_ref()?.premises.get(i))
+                    .map(|d| (d.can_undo(), d.can_redo(), d.is_dirty()))
+                    .unwrap_or((false, false, false)),
+                Tab::Vehicles => self
+                    .cur_vehicle
+                    .and_then(|i| self.store.as_ref()?.vehicles.get(i))
+                    .map(|d| (d.can_undo(), d.can_redo(), d.is_dirty()))
+                    .unwrap_or((false, false, false)),
+            };
+            if ui.add_enabled(dirty, egui::Button::new("Save")).on_hover_text("Save this file (Ctrl+S)").clicked() {
+                self.save_current();
+            }
+            let any_dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0) > 0;
+            if ui.add_enabled(any_dirty, egui::Button::new("Save all")).clicked() {
+                self.save_all();
+            }
+            if ui.add_enabled(can_undo, egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() {
+                self.undo();
+            }
+            if ui.add_enabled(can_redo, egui::Button::new("Redo")).on_hover_text("Ctrl+Y").clicked() {
+                self.redo();
+            }
+            ui.separator();
+            self.preview_controls(ui);
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let (color, text, tip) = match &self.live {
+                    live::Status::Fresh(l) if l.in_world => (
+                        GREEN,
+                        format!("Game: player at {:.1}, {:.1}, {:.1}", l.position[0], l.position[1], l.position[2]),
+                        "live.json is fresh: the player is shown in the view",
+                    ),
+                    live::Status::Fresh(_) => (AMBER, "Game: running, not in the world".to_string(), "Loading or in a menu"),
+                    live::Status::Unreadable => (AMBER, "Game: live.json unreadable".to_string(), "The file is fresh but could not be read"),
+                    live::Status::Stale => (WEAK, "Game: not running".to_string(), "live.json is older than 5 s"),
+                    live::Status::Missing => (WEAK, "Game: not running".to_string(), "No live.json in the mod folder"),
+                };
+                ui.label(egui::RichText::new(text).color(color)).on_hover_text(tip);
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                ui.painter().circle_filled(r.center(), 4.5, color);
+            });
+        });
+        ui.add_space(2.0);
+    }
+
+    /// The "Live preview" switch, its status chip and "Go there".
+    fn preview_controls(&mut self, ui: &mut Ui) {
+        const ABOUT: &str = "Shows the selected place in the running game as you edit it, saved or not. \
+            Needs the game running with the mod. Nothing is saved by the preview.";
+        let usable = self.cur.is_some() || self.preview_on;
+        let mut on = self.preview_on;
+        ui.add_enabled_ui(usable, |ui| {
+            let r = toggle(ui, &mut on);
+            if usable {
+                r.on_hover_text(ABOUT);
+            } else {
+                r.on_disabled_hover_text("Select a place first");
+            }
+            ui.label("Live preview").on_hover_text(ABOUT);
+        });
+        if on != self.preview_on {
+            self.set_preview(on);
+        }
+        if !self.preview_on {
+            return;
+        }
+        let status = self.preview_status();
+        let (text, color, tip) = if self.cur.is_none() {
+            ("No place selected".to_string(), WEAK, "Pick a place on the left to show it in the game.".to_string())
+        } else {
+            let tip = match &status {
+                preview::Status::GameNotRunning => "live.json is missing or older than 5 s. Start the game with the mod.".to_string(),
+                preview::Status::Waiting => "The game has not answered the last change yet. If this stays, check that \
+                    \"live_preview\" is not false in shop.json."
+                    .to_string(),
+                preview::Status::NotInWorld => "The game has the place and shows it once the player is in the world.".to_string(),
+                preview::Status::Showing { failed, .. } if *failed > 0 => {
+                    "Some props failed: they are marked red in the view. Hover one to see why.".to_string()
+                }
+                preview::Status::Showing { .. } => "What the game shows now.".to_string(),
+            };
+            let color = match &status {
+                preview::Status::GameNotRunning => WEAK,
+                preview::Status::Waiting => WEAK,
+                preview::Status::NotInWorld => AMBER,
+                preview::Status::Showing { failed, .. } if *failed > 0 => RED,
+                preview::Status::Showing { loading, .. } if *loading > 0 => AMBER,
+                preview::Status::Showing { .. } => GREEN,
+            };
+            (status.text(), color, tip)
+        };
+        egui::Frame::new()
+            .fill(color.gamma_multiply(0.16))
+            .corner_radius(CornerRadius::same(9))
+            .inner_margin(egui::Margin::symmetric(8, 2))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new(text).color(color).small());
+            })
+            .response
+            .on_hover_text(tip);
+        let game_up = matches!(self.live, live::Status::Fresh(_) | live::Status::Unreadable);
+        let b = ui.add_enabled(game_up && self.cur.is_some(), egui::Button::new("Go there"));
+        let b = if game_up {
+            b.on_hover_text("Move the player in the game to this place's position")
+        } else {
+            b.on_disabled_hover_text("Start the game with the mod: live.json must be fresh")
+        };
+        if b.clicked() {
+            self.preview_go += 1;
+            self.say("Moving the player to the place");
+        }
+    }
+
+    fn status_bar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if let Some((text, error, at)) = &self.status {
+                if at.elapsed() < Duration::from_secs(12) || *error {
+                    let c = if *error { RED } else { WEAK };
+                    ui.label(egui::RichText::new(text).color(c).small());
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
+                if dirty > 0 {
+                    ui.label(egui::RichText::new(format!("{dirty} unsaved")).color(AMBER).small());
+                } else if self.store.is_some() {
+                    ui.label(egui::RichText::new("All saved").color(WEAK).small());
+                }
+                // The mod's one-line note about the preview.
+                if self.preview_on && self.preview_status().is_current() {
+                    if let Some(note) = self.preview_state.as_ref().map(|s| s.note.trim()).filter(|n| !n.is_empty()) {
+                        ui.separator();
+                        ui.label(egui::RichText::new(format!("Game: {note}")).color(AMBER).small())
+                            .on_hover_text("A note from the mod about the live preview");
+                    }
+                }
+            });
+        });
+    }
+
+    fn welcome(&mut self, ui: &mut Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() * 0.2);
+            ui.heading("Choose the mod folder");
+            ui.add_space(6.0);
+            ui.label("It is the folder that holds premises\\ and vehicles\\, for example ...\\mods\\VodkaShop.");
+            ui.label(egui::RichText::new("Any folder works for trying things out; the two subfolders are made on the first save.").color(WEAK));
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let w = 460.0f32.min(ui.available_width() - 200.0);
+                ui.add_space(((ui.available_width() - w - 180.0) / 2.0).max(0.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.welcome_text).desired_width(w).hint_text("Folder path"));
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if ui.button("Browse...").clicked() {
+                    if let Some(f) = rfd::FileDialog::new().pick_folder() {
+                        self.welcome_text = f.display().to_string();
+                    }
+                }
+                if ui.button("Open").clicked() || enter {
+                    let f = PathBuf::from(self.welcome_text.trim());
+                    if f.is_dir() {
+                        self.open_folder(f, true);
+                    } else {
+                        self.say_error(format!("{} is not a folder", f.display()));
+                    }
+                }
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Left: lists
+
+    fn left_panel(&mut self, ui: &mut Ui) {
+        ui.add_space(6.0);
+        let (np, nv) = self
+            .store
+            .as_ref()
+            .map(|s| (s.premises.len(), s.vehicles.len()))
+            .unwrap_or((0, 0));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.tab, Tab::Premises, format!("Premises ({np})"));
+            ui.selectable_value(&mut self.tab, Tab::Vehicles, format!("Vehicles ({nv})"));
+        });
+        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(f32::INFINITY));
+        ui.horizontal_wrapped(|ui| match self.tab {
+            Tab::Premises => {
+                if ui.button("New").on_hover_text("An empty place (at the player's position when the game runs)").clicked() {
+                    self.new_premises(2);
+                }
+                if ui.button("Template...").clicked() {
+                    self.dialog = Some(Dialog::Template);
+                }
+                let has = self.cur.is_some();
+                if ui.add_enabled(has, egui::Button::new("Duplicate")).clicked() {
+                    self.duplicate_premises();
+                }
+                if ui.add_enabled(has, egui::Button::new("Delete")).clicked() {
+                    if let Some(i) = self.cur {
+                        self.dialog = Some(Dialog::DeletePremises(i));
+                    }
+                }
+            }
+            Tab::Vehicles => {
+                if ui.button("New").clicked() {
+                    self.new_vehicle();
+                }
+                let has = self.cur_vehicle.is_some();
+                if ui.add_enabled(has, egui::Button::new("Duplicate")).clicked() {
+                    self.duplicate_vehicle();
+                }
+                if ui.add_enabled(has, egui::Button::new("Delete")).clicked() {
+                    if let Some(i) = self.cur_vehicle {
+                        self.dialog = Some(Dialog::DeleteVehicle(i));
+                    }
+                }
+            }
+        });
+        ui.separator();
+
+        let needle = self.search.trim().to_lowercase();
+        let rows: Vec<(usize, String, String, bool, bool, usize, usize)> = match self.tab {
+            Tab::Premises => (0..np)
+                .filter_map(|i| {
+                    let issues = self.premises_issues(i);
+                    let d = &self.store.as_ref()?.premises[i];
+                    let p = &d.data;
+                    let hay = format!("{} {} {} {}", p.name, p.id, p.kind, p.place).to_lowercase();
+                    if !needle.is_empty() && !hay.contains(&needle) {
+                        return None;
+                    }
+                    let e = issues.iter().filter(|x| x.severity == Severity::Error).count();
+                    Some((
+                        i,
+                        if p.name.is_empty() { "(no name)".into() } else { p.name.clone() },
+                        format!("{} - {}", p.kind, p.id),
+                        p.for_sale,
+                        d.is_dirty(),
+                        e,
+                        issues.len() - e,
+                    ))
+                })
+                .collect(),
+            Tab::Vehicles => (0..nv)
+                .filter_map(|i| {
+                    let issues = self.vehicle_issues(i);
+                    let d = &self.store.as_ref()?.vehicles[i];
+                    let v = &d.data;
+                    let hay = format!("{} {} {} {}", v.name, v.id, v.model, v.category).to_lowercase();
+                    if !needle.is_empty() && !hay.contains(&needle) {
+                        return None;
+                    }
+                    let e = issues.iter().filter(|x| x.severity == Severity::Error).count();
+                    Some((
+                        i,
+                        if v.name.is_empty() { "(no name)".into() } else { v.name.clone() },
+                        format!("{} - {}", if v.model.is_empty() { "no model" } else { &v.model }, v.id),
+                        v.for_sale,
+                        d.is_dirty(),
+                        e,
+                        issues.len() - e,
+                    ))
+                })
+                .collect(),
+        };
+        let current = match self.tab {
+            Tab::Premises => self.cur,
+            Tab::Vehicles => self.cur_vehicle,
+        };
+
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if rows.is_empty() {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(if needle.is_empty() { "Nothing here yet." } else { "No match." }).color(WEAK));
+            }
+            for (i, title, sub, for_sale, dirty, errors, warnings) in rows {
+                if list_row(ui, current == Some(i), &title, &sub, for_sale, dirty, errors, warnings).clicked() {
+                    match self.tab {
+                        Tab::Premises => self.select_premises(i),
+                        Tab::Vehicles => self.cur_vehicle = Some(i),
+                    }
+                }
+            }
+            if let Some(s) = &self.store {
+                if !s.broken.is_empty() {
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new("Could not be read (left untouched):").color(RED).small());
+                    for b in &s.broken {
+                        let name = b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        ui.label(egui::RichText::new(name).small()).on_hover_text(&b.error);
+                    }
+                }
+            }
+        });
+    }
+
+    fn empty_premises(&mut self, ui: &mut Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() * 0.25);
+            ui.heading("No premises selected");
+            ui.label(egui::RichText::new("Make a new one, start from a template, or pick one on the left.").color(WEAK));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.add_space((ui.available_width() - 260.0).max(0.0) / 2.0);
+                if ui.button("New premises").clicked() {
+                    self.new_premises(2);
+                }
+                if ui.button("New from template...").clicked() {
+                    self.dialog = Some(Dialog::Template);
+                }
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // Right: properties and library
+
+    fn right_panel(&mut self, ui: &mut Ui) {
+        egui::Panel::bottom("library")
+            .resizable(true)
+            .default_size(300.0)
+            .size_range(150.0..=600.0)
+            .show(ui, |ui| self.library_panel(ui));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.add_space(6.0);
+                self.place_properties(ui);
+                ui.add_space(4.0);
+                self.selected_properties(ui);
+                self.preview_problems(ui);
+                ui.add_space(4.0);
+                self.doors_panel(ui);
+                ui.add_space(8.0);
+            });
+        });
+    }
+
+    fn focus(&mut self, key: &'static str, r: &egui::Response) {
+        if self.focus_field == Some(key) {
+            r.request_focus();
+            r.scroll_to_me(Some(Align::Center));
+            self.focus_field = None;
+        }
+    }
+
+    fn place_properties(&mut self, ui: &mut Ui) {
+        let player = self.live.player().cloned();
+        let Some(i) = self.cur else { return };
+        let ctx = ui.ctx().clone();
+        let Some(dir) = self.store.as_ref().map(|s| s.premises_dir()) else { return };
+        let Some(p) = self.store.as_ref().map(|s| s.premises[i].data.clone()) else { return };
+        let mut p2 = p.clone();
+        let pic_state = self.picture(&dir, &p.picture);
+        let tex = if p.picture.trim().is_empty() { None } else { self.picture_texture(&ctx, &dir, &p.picture) };
+        let mut pick_picture = false;
+        let file_name = self.store.as_ref().map(|s| s.premises[i].file_name()).unwrap_or_default();
+
+        section(ui, "Place", Some(&file_name));
+        egui::Grid::new("place_grid").num_columns(2).spacing([10.0, 6.0]).striped(false).show(ui, |ui| {
+            ui.label("Name");
+            let r = ui.add(egui::TextEdit::singleline(&mut p2.name).desired_width(f32::INFINITY).hint_text("Shown in the phone app"));
+            self.focus("name", &r);
+            ui.end_row();
+
+            ui.label("ID").on_hover_text("Unique among all files. Letters, digits, '.', '_' and '-'.");
+            let r = ui.add(egui::TextEdit::singleline(&mut p2.id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+            self.focus("id", &r);
+            ui.end_row();
+
+            ui.label("Kind");
+            let r = egui::ComboBox::from_id_salt("kind")
+                .selected_text(p2.kind.clone())
+                .width(160.0)
+                .show_ui(ui, |ui| {
+                    for k in KINDS {
+                        ui.selectable_value(&mut p2.kind, k.to_string(), k);
+                    }
+                })
+                .response;
+            self.focus("kind", &r);
+            ui.end_row();
+
+            ui.label("For sale");
+            ui.horizontal(|ui| {
+                toggle(ui, &mut p2.for_sale);
+                ui.label(egui::RichText::new(if p2.for_sale { "Listed in Real Estate" } else { "Not listed" }).color(WEAK));
+            });
+            ui.end_row();
+
+            ui.label("Price");
+            ui.vertical(|ui| {
+                let r = ui.add(egui::DragValue::new(&mut p2.price).range(0..=10_000_000).speed(10.0).prefix("$ "));
+                self.focus("price", &r);
+                if p2.price > POCKET_LIMIT {
+                    ui.label(egui::RichText::new("Over the pocket limit: the pocket holds at most $20,000 and must hold more than the price.").color(RED).small());
+                }
+            });
+            ui.end_row();
+
+            ui.label("Area").on_hover_text("The district or area shown in the app (the 'place' key)");
+            ui.add(egui::TextEdit::singleline(&mut p2.place).desired_width(f32::INFINITY).hint_text("e.g. Bayside"));
+            ui.end_row();
+
+            ui.label("Description");
+            ui.add(egui::TextEdit::multiline(&mut p2.description).desired_rows(2).desired_width(f32::INFINITY));
+            ui.end_row();
+
+            ui.label("Picture");
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut p2.picture).desired_width(150.0).hint_text("file beside the json"));
+                    self.focus("picture", &r);
+                    if ui.button("Choose...").on_hover_text("Pick a PNG or JPG; it is copied beside the json").clicked() {
+                        pick_picture = true;
+                    }
+                });
+                picture_preview(ui, tex.as_ref(), pic_state, &p2.picture);
+            });
+            ui.end_row();
+
+            ui.label("Position").on_hover_text("World metres: x east, y north, z = ground + 1.0 (the middle of a standing character)");
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    let r = ui.add(egui::DragValue::new(&mut p2.position[0]).speed(0.1).fixed_decimals(2).prefix("x "));
+                    self.focus("position", &r);
+                    ui.add(egui::DragValue::new(&mut p2.position[1]).speed(0.1).fixed_decimals(2).prefix("y "));
+                    ui.add(egui::DragValue::new(&mut p2.position[2]).speed(0.05).fixed_decimals(2).prefix("z "));
+                });
+                let b = ui.add_enabled(player.is_some(), egui::Button::new("Set place to player's position"));
+                let b = if player.is_some() {
+                    b.on_hover_text("Props keep their offsets, so they move with the place")
+                } else {
+                    b.on_disabled_hover_text("Start the game with the mod: live.json must be fresh")
+                };
+                if b.clicked() {
+                    if let Some(pl) = &player {
+                        p2.position = round3(pl.position);
+                        p2.heading = (pl.heading * 10.0).round() / 10.0;
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label("Heading").on_hover_text(HEADING_NOTE);
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut p2.heading).range(0.0..=360.0).speed(1.0).suffix(" deg"))
+                    .on_hover_text(HEADING_NOTE);
+            });
+            ui.end_row();
+
+            ui.label("Notes").on_hover_text(NOT_USED_YET);
+            ui.add(egui::TextEdit::multiline(&mut p2.notes).desired_rows(1).desired_width(f32::INFINITY).hint_text("for you; not used by the mod yet"))
+                .on_hover_text(NOT_USED_YET);
+            ui.end_row();
+        });
+
+        if pick_picture {
+            if let Some(src) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
+                match import_picture(&src, &dir) {
+                    Ok(name) => {
+                        p2.picture = name.clone();
+                        self.pictures.remove(&dir.join(&name));
+                        self.say(format!("Picture {name} is beside the json"));
+                    }
+                    Err(e) => self.say_error(format!("Picture not added: {e}")),
+                }
+            }
+        }
+        if p2 != p {
+            if let Some(s) = self.store.as_mut() {
+                s.premises[i].data = p2;
+            }
+        }
+    }
+
+    /// The props the game reports as failed or still loading; click one to
+    /// select it.
+    fn preview_problems(&mut self, ui: &mut Ui) {
+        let marks = self.preview_marks();
+        let Some(d) = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)) else { return };
+        let rows: Vec<(usize, String, PropReport)> = d
+            .data
+            .props
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let r = marks.get(&p.key)?;
+                if !matches!(r.state, PropState::Failed | PropState::Loading) {
+                    return None;
+                }
+                let name = if p.label.is_empty() { p.model.clone() } else { p.label.clone() };
+                Some((i, name, r.clone()))
+            })
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        ui.add_space(4.0);
+        section(ui, "In the game", Some("live preview"));
+        for (i, name, r) in rows {
+            let (text, c) = match r.state {
+                PropState::Failed if r.error.is_empty() => (format!("Prop {} - {name}: failed", i + 1), RED),
+                PropState::Failed => (format!("Prop {} - {name}: failed ({})", i + 1, r.error), RED),
+                _ => (format!("Prop {} - {name}: loading", i + 1), AMBER),
+            };
+            let l = ui.add(egui::Label::new(egui::RichText::new(text).color(c).small()).sense(Sense::click()));
+            if l.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Select this prop").clicked() {
+                self.go_to(Target::Prop(i));
+            }
+        }
+    }
+
+    fn selected_properties(&mut self, ui: &mut Ui) {
+        let player = self.live.player().cloned();
+        let marks = self.preview_marks();
+        let preview_current = self.preview_is_current();
+        let sel = self.sel;
+        let Some(i) = self.cur else { return };
+        let Sel::Prop(pi) = sel else {
+            if matches!(sel, Sel::None) {
+                section(ui, "Selected prop", None);
+                ui.label(egui::RichText::new("Click a prop in the view, or add one from the library below.").color(WEAK));
+            }
+            return;
+        };
+        let Some(store) = self.store.as_mut() else { return };
+        let place = &mut store.premises[i].data;
+        let position = place.position;
+        let count = place.props.len();
+        let Some(prop) = place.props.get_mut(pi) else { return };
+        let mut delete = false;
+        let mut duplicate = false;
+        section(ui, &format!("Selected prop ({} of {count})", pi + 1), None);
+        let lib_entry = self.lib.find(&prop.model).cloned();
+        egui::Grid::new("prop_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label("Model");
+            ui.vertical(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut prop.model).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                match &lib_entry {
+                    Some(l) if l.tried => {
+                        ui.label(egui::RichText::new(format!("{} - {}", l.label, l.category)).color(WEAK).small());
+                    }
+                    Some(l) => {
+                        ui.label(egui::RichText::new(format!("{} - not tried in the game", l.label)).color(AMBER).small());
+                    }
+                    None => {
+                        ui.label(egui::RichText::new("Not in the library").color(AMBER).small());
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("Label");
+            ui.add(egui::TextEdit::singleline(&mut prop.label).desired_width(f32::INFINITY));
+            ui.end_row();
+            ui.label("Offset").on_hover_text("Metres from the place's position along the world axes: x east, y north");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut prop.offset[0]).speed(0.05).fixed_decimals(2).prefix("x "));
+                ui.add(egui::DragValue::new(&mut prop.offset[1]).speed(0.05).fixed_decimals(2).prefix("y "));
+            });
+            ui.end_row();
+            ui.label("Height").on_hover_text("Height above the ground at the place's position. 0 = standing on the ground. Stored as dz = height - 1.0. Props do not fall by themselves.");
+            let mut h = prop.height_above_ground();
+            if ui.add(egui::DragValue::new(&mut h).speed(0.02).fixed_decimals(2).suffix(" m above ground")).changed() {
+                prop.set_height_above_ground(h);
+            }
+            ui.end_row();
+            ui.label("Heading").on_hover_text(HEADING_NOTE);
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut prop.heading).range(0.0..=360.0).speed(1.0).suffix(" deg")).on_hover_text(HEADING_NOTE);
+            });
+            ui.end_row();
+            if preview_current {
+                ui.label("In the game").on_hover_text("What the live preview reports for this prop");
+                let (text, c) = match marks.get(&prop.key) {
+                    Some(r) => match &r.state {
+                        PropState::Shown => ("Shown".to_string(), GREEN),
+                        PropState::Loading => ("Loading".to_string(), AMBER),
+                        PropState::Failed if r.error.is_empty() => ("Failed".to_string(), RED),
+                        PropState::Failed => (format!("Failed: {}", r.error), RED),
+                        PropState::Other(s) => (s.clone(), WEAK),
+                    },
+                    None => ("Not reported by the game".to_string(), WEAK),
+                };
+                ui.add(egui::Label::new(egui::RichText::new(text).color(c)).wrap());
+                ui.end_row();
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let b = ui.add_enabled(player.is_some(), egui::Button::new("Put at player's position"));
+            let b = if player.is_some() { b } else { b.on_disabled_hover_text("Start the game with the mod: live.json must be fresh") };
+            if b.clicked() {
+                if let Some(pl) = &player {
+                    prop.offset = [
+                        geom::snap(pl.position[0] - position[0], 0.01),
+                        geom::snap(pl.position[1] - position[1], 0.01),
+                        // On the ground at the player's feet.
+                        geom::snap(pl.position[2] - 1.0 - position[2], 0.01),
+                    ];
+                }
+            }
+            if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
+                duplicate = true;
+            }
+            if ui.button("Delete").on_hover_text("Delete key").clicked() {
+                delete = true;
+            }
+        });
+        if duplicate {
+            self.duplicate_selected();
+        }
+        if delete {
+            self.delete_selected();
+        }
+    }
+
+    fn doors_panel(&mut self, ui: &mut Ui) {
+        let player = self.live.player().cloned();
+        let Some(i) = self.cur else { return };
+        let sel = self.sel;
+        let mut new_sel = None;
+        let Some(store) = self.store.as_mut() else { return };
+        let place = &mut store.premises[i].data;
+        let position = place.position;
+        let n = place.doors.len();
+        egui::CollapsingHeader::new(format!("Doors ({n}) - planned: not used by the mod yet"))
+            .id_salt("doors")
+            .default_open(matches!(sel, Sel::Door(_)))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new("Doors are stored in the file for later. The mod ignores them for now; whether doors can be opened is still being researched.").color(WEAK).small());
+                let mut remove = None;
+                for (di, d) in place.doors.iter_mut().enumerate() {
+                    let selected = sel == Sel::Door(di);
+                    egui::Frame::group(ui.style())
+                        .stroke(Stroke::new(1.0, if selected { DOOR } else { Color32::from_rgb(50, 55, 63) }))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.add(egui::TextEdit::singleline(&mut d.label).desired_width(120.0).hint_text("Label"));
+                                ui.checkbox(&mut d.locked, "locked");
+                                if ui.small_button("Select").clicked() {
+                                    new_sel = Some(Sel::Door(di));
+                                }
+                                if ui.small_button("Remove").clicked() {
+                                    remove = Some(di);
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.add(egui::DragValue::new(&mut d.offset[0]).speed(0.05).fixed_decimals(2).prefix("x "));
+                                ui.add(egui::DragValue::new(&mut d.offset[1]).speed(0.05).fixed_decimals(2).prefix("y "));
+                                ui.add(egui::DragValue::new(&mut d.offset[2]).speed(0.05).fixed_decimals(2).prefix("dz "));
+                            });
+                        });
+                }
+                if let Some(r) = remove {
+                    place.doors.remove(r);
+                    new_sel = Some(Sel::None);
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Add door").clicked() {
+                        let off = match &player {
+                            Some(pl) => [
+                                geom::snap(pl.position[0] - position[0], 0.01),
+                                geom::snap(pl.position[1] - position[1], 0.01),
+                                geom::snap(pl.position[2] - position[2], 0.01),
+                            ],
+                            None => [0.0; 3],
+                        };
+                        place.doors.push(Door::new(&format!("Door {}", place.doors.len() + 1), off));
+                        new_sel = Some(Sel::Door(place.doors.len() - 1));
+                    }
+                    if player.is_some() {
+                        ui.label(egui::RichText::new("added at the player's position").color(WEAK).small());
+                    }
+                });
+            });
+        if let Some(s) = new_sel {
+            self.sel = s;
+        }
+    }
+
+    fn library_panel(&mut self, ui: &mut Ui) {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Library").strong());
+            ui.label(egui::RichText::new("click to add in the middle of the view, or drag onto the view").color(WEAK).small());
+        });
+        ui.add(egui::TextEdit::singleline(&mut self.lib_search).hint_text("Search models").desired_width(f32::INFINITY));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+            if ui.selectable_label(self.lib_cat.is_none(), "all").clicked() {
+                self.lib_cat = None;
+            }
+            for c in CATEGORIES {
+                if ui.selectable_label(self.lib_cat == Some(c), c).clicked() {
+                    self.lib_cat = if self.lib_cat == Some(c) { None } else { Some(c) };
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Add model...").on_hover_text("Add a model name by hand to your own library").clicked() {
+                self.dialog = Some(Dialog::AddModel {
+                    model: String::new(),
+                    label: String::new(),
+                    category: 7,
+                    w: 0.8,
+                    d: 0.8,
+                    tried: false,
+                });
+            }
+            if ui.button("Import names...").on_hover_text("One model per line; a line may be: name | what it is | anything").clicked() {
+                self.dialog = Some(Dialog::Import { text: String::new() });
+            }
+        });
+        ui.separator();
+        let needle = self.lib_search.trim().to_lowercase();
+        let items: Vec<(LibProp, bool)> = self
+            .lib
+            .all()
+            .filter(|(p, _)| self.lib_cat.map(|c| p.category == c).unwrap_or(true))
+            .filter(|(p, _)| {
+                needle.is_empty()
+                    || p.model.to_lowercase().contains(&needle)
+                    || p.label.to_lowercase().contains(&needle)
+                    || p.category.contains(&needle)
+            })
+            .map(|(p, u)| (p.clone(), u))
+            .collect();
+        let mut add: Option<String> = None;
+        let mut remove_user: Option<String> = None;
+        let mut toggle_tried: Option<String> = None;
+        egui::ScrollArea::vertical().id_salt("lib_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            if items.is_empty() {
+                ui.label(egui::RichText::new("No model matches.").color(WEAK));
+            }
+            for (p, user) in &items {
+                let r = library_row(ui, p, *user);
+                if r.clicked() {
+                    add = Some(p.model.clone());
+                }
+                if r.drag_started() {
+                    r.dnd_set_drag_payload(LibDrag(p.model.clone()));
+                }
+                if *user {
+                    r.context_menu(|ui| {
+                        let flip = if p.tried { "Mark as not tried in the game" } else { "Mark as tried in the game" };
+                        if ui.button(flip).clicked() {
+                            toggle_tried = Some(p.model.clone());
+                            ui.close();
+                        }
+                        if ui.button("Remove from my library").clicked() {
+                            remove_user = Some(p.model.clone());
+                            ui.close();
+                        }
+                    });
+                }
+            }
+        });
+        if let Some(m) = add {
+            // In 3D: where the middle of the view meets the ground.
+            let in_3d = if self.settings.plan_view {
+                None
+            } else {
+                scene3d::ground_hit(&self.view3d.ray(self.view3d.rect().center()), self.ground.as_ref())
+            };
+            match in_3d {
+                Some(hit) => self.add_prop_at(&m, scene3d::drop_offset(hit)),
+                None => self.add_prop(&m, self.view.center),
+            }
+        }
+        if let Some(m) = toggle_tried {
+            if let Some(p) = self.lib.user.iter_mut().find(|p| p.model == m) {
+                p.tried = !p.tried;
+            }
+            if let Err(e) = self.save_user_library() {
+                self.say_error(e);
+            }
+        }
+        if let Some(m) = remove_user {
+            self.lib.user.retain(|p| p.model != m);
+            match self.save_user_library() {
+                Ok(()) => self.say(format!("Removed {m} from your library")),
+                Err(e) => self.say_error(e),
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Checks
+
+    fn checks_panel(&mut self, ui: &mut Ui) {
+        let Some(i) = self.cur else { return };
+        let issues = self.premises_issues(i);
+        ui.add_space(4.0);
+        let e = issues.iter().filter(|x| x.severity == Severity::Error).count();
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Checks").strong());
+            if issues.is_empty() {
+                ui.label(egui::RichText::new("No problems found").color(GREEN));
+            } else {
+                ui.label(egui::RichText::new(format!("{e} error(s), {} warning(s) - click one to go there", issues.len() - e)).color(WEAK));
+            }
+        });
+        if let Some(t) = issues_list(ui, &issues) {
+            self.go_to(t);
+        }
+    }
+
+    fn go_to(&mut self, t: Target) {
+        let Some(d) = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)) else { return };
+        match t {
+            Target::Prop(i) => {
+                if let Some(p) = d.data.props.get(i) {
+                    self.view.center = [p.offset[0], p.offset[1]];
+                    if !self.settings.plan_view {
+                        let size = scene3d::prop_size(&self.lib, &p.model);
+                        self.view3d.frame_box(scene3d::prop_center(p.offset, size[2]), size, p.heading as f32);
+                    }
+                    self.sel = Sel::Prop(i);
+                }
+            }
+            Target::Door(i) => {
+                if let Some(p) = d.data.doors.get(i) {
+                    self.view.center = [p.offset[0], p.offset[1]];
+                    self.sel = Sel::Door(i);
+                }
+            }
+            Target::Field(f) => self.focus_field = Some(f),
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Centre: "3D | Plan" and the 3D view
+
+    fn centre(&mut self, ui: &mut Ui) {
+        let mut plan = self.settings.plan_view;
+        let player = self.live.player().cloned();
+        let mut frame_all = false;
+        let mut look = false;
+        let place_pos = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)).map(|d| d.data.position);
+        let game_up = matches!(self.live, live::Status::Fresh(_) | live::Status::Unreadable);
+        let scan_status = self.scan_status();
+        // "Stop" only while there is something to stop: not once the mod says done.
+        let scanning = self.scan.as_ref().is_some_and(|r| r.active()) && !scan_status.done();
+        let scan_note = self.scan_state.as_ref().map(|s| s.note.clone()).unwrap_or_default();
+        let map_tiles = self.overview.overview().tile_count().max(self.map.count());
+        let mut scan_click = false;
+        let mut scan_all_click = false;
+        let mut stop_click = false;
+        let mut top_click = false;
+        let mut move_click = false;
+        let top_on = self.top_view.is_some();
+        let move_on = self.move_place;
+        let mut radius = self.settings.detail_radius();
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if ui.selectable_label(!plan, "3D").on_hover_text("The place in 3D").clicked() {
+                    plan = false;
+                }
+                if ui.selectable_label(plan, "Plan").on_hover_text("The place seen from above, north up").clicked() {
+                    plan = true;
+                }
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if plan {
+                    return;
+                }
+                ui.separator();
+                if ui.button("Go to place").on_hover_text("Fly back to the place and show all of it (F)").clicked() {
+                    frame_all = true;
+                }
+                if ui.selectable_label(top_on, "Top view").on_hover_text("Look straight down from high up; click the ground to go there (T)").clicked() {
+                    top_click = true;
+                }
+                let b = ui.add_enabled(player.is_some(), egui::Button::new("Look from the player"));
+                let b = if player.is_some() {
+                    b.on_hover_text("Put the camera where the player stands in the game, facing the same way")
+                } else {
+                    b.on_disabled_hover_text(GAME_NOT_RUNNING)
+                };
+                if b.clicked() {
+                    look = true;
+                }
+                if ui
+                    .selectable_label(move_on, "Move place here")
+                    .on_hover_text("Then click the ground in the view: the place's position goes there (1 m above the ground). Esc cancels.")
+                    .clicked()
+                {
+                    move_click = true;
+                }
+                ui.separator();
+                ui.menu_button("Map", |ui| {
+                    let b = ui.add_enabled(game_up && place_pos.is_some(), egui::Button::new("Scan this area"));
+                    let b = if game_up {
+                        b.on_hover_text(
+                            "Ask the game to measure the ground and buildings within 192 m of the place. \
+                             The mod may move the player around while it scans.",
+                        )
+                    } else {
+                        b.on_disabled_hover_text(GAME_NOT_RUNNING)
+                    };
+                    if b.clicked() {
+                        scan_click = true;
+                        ui.close();
+                    }
+                    let b = ui.add_enabled(game_up, egui::Button::new("Scan the whole map..."));
+                    let b = if game_up {
+                        b.on_hover_text("Ask the game to measure the whole map. It takes long and the game cannot be played meanwhile.")
+                    } else {
+                        b.on_disabled_hover_text(GAME_NOT_RUNNING)
+                    };
+                    if b.clicked() {
+                        scan_all_click = true;
+                        ui.close();
+                    }
+                    if ui.add_enabled(scanning, egui::Button::new("Stop the scan")).clicked() {
+                        stop_click = true;
+                        ui.close();
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label("Full detail within");
+                        let (lo, hi) = (*settings::DETAIL_RADIUS_RANGE.start(), *settings::DETAIL_RADIUS_RANGE.end());
+                        ui.add(egui::DragValue::new(&mut radius).range(lo..=hi).speed(5.0).suffix(" m"))
+                            .on_hover_text("Map tiles this close to the camera are drawn in full detail; the rest of the map is coarse");
+                    });
+                });
+                if scanning && ui.button("Stop").on_hover_text("Stop the map scan").clicked() {
+                    stop_click = true;
+                }
+                let text = scan_status.text();
+                let shown = if !text.is_empty() {
+                    Some(text)
+                } else if map_tiles > 0 {
+                    Some(format!("Map: {map_tiles} tiles"))
+                } else {
+                    None
+                };
+                if let Some(t) = shown {
+                    let color = if scan_status.running() || scan_status == mapscan::ScanStatus::NotInWorld {
+                        AMBER
+                    } else if scan_status.done() {
+                        GREEN
+                    } else {
+                        WEAK
+                    };
+                    let hover = if scan_note.is_empty() {
+                        "The shape of the world, measured in the game: ground and buildings as blocks, no textures".to_string()
+                    } else {
+                        format!("The mod says: {scan_note}")
+                    };
+                    ui.label(egui::RichText::new(t).color(color).small()).on_hover_text(hover);
+                }
+                ui.separator();
+                ui.add(egui::Label::new(
+                    egui::RichText::new("Right mouse button: look   W A S D: move   Shift: faster   Wheel: speed")
+                        .color(WEAK)
+                        .small(),
+                ).truncate())
+                .on_hover_text(
+                    "Click a prop to select it. Drag a selected prop to move it along the ground; Shift+drag changes its height. \
+                     E or Space: up, Q: down. Higher up you fly faster. T: top view.",
+                );
+            });
+        });
+        if (radius - self.settings.detail_radius()).abs() > 1e-9 {
+            self.settings.map_detail_radius = Some(radius);
+            self.map.radius = self.settings.detail_radius();
+            if let Err(e) = self.settings.save() {
+                self.say_error(format!("Could not save the settings: {e}"));
+            }
+        }
+        if scan_all_click {
+            self.dialog = Some(Dialog::ScanAll);
+        }
+        if top_click {
+            self.toggle_top_view();
+        }
+        if move_click {
+            self.move_place = !self.move_place;
+            if self.move_place {
+                self.say("Click the ground in the 3D view where the place should be (Esc cancels)");
+            }
+        }
+        if plan != self.settings.plan_view {
+            self.settings.plan_view = plan;
+            self.drag = None;
+            self.drag3d = None;
+            if let Err(e) = self.settings.save() {
+                self.say_error(format!("Could not save the settings: {e}"));
+            }
+        }
+        if frame_all {
+            // A view of the place is not the top view: leave it first (the camera
+            // as it was before, so the place is not framed from straight above).
+            if let Some(saved) = self.top_view.take() {
+                self.view3d.camera = saved;
+            }
+            self.frame3d_pending = true;
+        }
+        if scan_click {
+            if let Some(p) = place_pos {
+                self.scan_start([p[0], p[1]]);
+            }
+        }
+        if stop_click {
+            let whole = self.scan.as_ref().is_some_and(|r| r.whole_map());
+            self.scan_stop();
+            self.say(if whole {
+                "Asked the game to stop the whole-map scan; the mod puts the player back where they stood"
+            } else {
+                "Asked the game to stop the map scan"
+            });
+        }
+        if look {
+            let pos = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)).map(|d| d.data.position);
+            if let (Some(pl), Some(pos)) = (&player, pos) {
+                // Looking from the player ends the top view (it would keep the camera pointing down).
+                if let Some(saved) = self.top_view.take() {
+                    self.view3d.camera = saved;
+                }
+                self.view3d.look_from(scene3d::player_eye(pos, pl.position), pl.heading as f32);
+            }
+        }
+        if plan {
+            self.canvas(ui);
+        } else {
+            self.view_3d(ui);
+        }
+    }
+
+    /// "Top view" on: straight down from high above the point the view looks
+    /// at; off: back to the camera as it was.
+    fn toggle_top_view(&mut self) {
+        if let Some(saved) = self.top_view.take() {
+            self.view3d.camera = saved;
+            return;
+        }
+        let saved = self.view3d.camera;
+        let p = saved.position;
+        let under = self.ground.as_ref().and_then(|g| g.height(p.x, p.y)).unwrap_or(0.0);
+        let target = scene3d::ground_hit(&self.view3d.ray(self.view3d.rect().center()), self.ground.as_ref())
+            .filter(|t| (t[0] - p.x).hypot(t[1] - p.y) < 3000.0)
+            .unwrap_or([p.x, p.y, under]);
+        let c = &mut self.view3d.camera;
+        c.position = scene3d::top_view_position(target, p.z).into();
+        c.heading = 0.0;
+        c.pitch = vodka_view3d::camera::MIN_PITCH;
+        self.top_view = Some(saved);
+    }
+
+    /// "Move place here": the place's position goes 1 m above the ground
+    /// point `hit` (scene), as one undo step; the camera stays where it is in
+    /// the world.
+    fn move_place_to(&mut self, ci: usize, hit: [f32; 3]) {
+        let Some(doc) = self.store.as_mut().and_then(|s| s.premises.get_mut(ci)) else { return };
+        let old = doc.data.position;
+        let new = scene3d::place_on_ground(scene3d::scene_to_world(old, hit));
+        doc.commit();
+        doc.data.position = new;
+        doc.commit();
+        let c = &mut self.view3d.camera;
+        c.position = scene3d::camera_after_move(c.position.to_array(), old, new).into();
+        if let Some(saved) = &mut self.top_view {
+            saved.position = scene3d::camera_after_move(saved.position.to_array(), old, new).into();
+        }
+        self.move_place = false;
+        self.say(format!("Moved the place to x {:.2}, y {:.2}, z {:.2}", new[0], new[1], new[2]));
+    }
+
+    fn view_3d(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let player = self.live.player().cloned();
+        let marks = self.preview_marks();
+        let Some(ci) = self.cur else { return };
+        let (selected_prop, selected_door) = match self.sel {
+            Sel::Prop(i) => (Some(i), None),
+            Sel::Door(i) => (None, Some(i)),
+            Sel::None => (None, None),
+        };
+        let Some(place) = self.store.as_ref().and_then(|s| s.premises.get(ci)).map(|d| &d.data) else { return };
+        let no_props = place.props.is_empty();
+        let mut scene = scene3d::build_scene(&scene3d::SceneInput {
+            place,
+            lib: &self.lib,
+            selected_prop,
+            selected_door,
+            marks: &marks,
+            player: player.as_ref(),
+        });
+
+        // The map: full tiles near the camera, the coarse overview for the
+        // rest, both built off this thread.
+        let pos = place.position;
+        let now = Instant::now();
+        let cam = self.view3d.camera.position;
+        let cam_world = [pos[0] + cam.x as f64, pos[1] + cam.y as f64];
+        self.map.height = scene3d::height_above_ground(cam.to_array(), self.ground.as_ref()).max(0.0) as f64;
+        let mut map_changed = self.map.update(cam_world, now);
+        map_changed |= self.overview.update(now);
+        if map_changed {
+            ctx.request_repaint();
+        }
+        if self.map.busy() || self.overview.busy() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        let detail = self.map.detail_keys();
+        let mut meshes = self.overview.instances(pos, &detail);
+        meshes.extend(self.map.instances(pos));
+        scene3d::add_map(&mut scene, meshes);
+        let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
+        if let Some(e) = errors.into_iter().next() {
+            self.say_error(format!("Map: {e}"));
+        }
+        let ground = Arc::new(mapscan::MapGround { tiles: self.map.tiles(), overview: Some(self.overview.overview()) });
+        self.ground = (!ground.is_empty()).then(|| ground.for_scene(pos));
+        scene.ground = self.ground.clone();
+
+        // A camera for a big world: faster higher up, seeing kilometres.
+        let height = scene3d::height_above_ground(cam.to_array(), self.ground.as_ref());
+        self.view3d.speed_scale = scene3d::speed_scale(height);
+        self.view3d.camera.fit_clip(height, scene3d::VIEW_DISTANCE);
+        self.view3d.style.fog = Some(scene3d::FOG);
+
+        // A library model dragged over the view: a see-through box on the ground.
+        let payload = egui::DragAndDrop::payload::<LibDrag>(&ctx);
+        let pointer = ctx.input(|i| i.pointer.latest_pos());
+        let last_rect = self.view3d.rect();
+        if let (Some(p), Some(at)) = (&payload, pointer.filter(|p| last_rect.contains(*p))) {
+            if let Some(g) = scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref()) {
+                scene.boxes.push(scene3d::ghost_box(&self.lib, &p.0, g));
+            }
+        }
+
+        let ev = self.view3d.show(ui, &scene);
+        let rect = self.view3d.rect();
+        if self.frame3d_pending {
+            self.top_view = None;
+            self.view3d.frame_scene(&scene3d::framing_scene(&scene));
+            self.frame3d_pending = false;
+            ctx.request_repaint();
+        }
+
+        // Arrow keys nudge the selection; they must not move the keyboard
+        // focus away from the view.
+        let (any_pressed, primary_pressed, released) =
+            ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_pressed(), i.pointer.any_released()));
+        let in_view = pointer.is_some_and(|p| rect.contains(p));
+        if any_pressed && in_view {
+            if let Some(id) = ctx.memory(|m| m.focused()) {
+                if ctx.read_response(id).is_some_and(|r| r.rect == rect) {
+                    self.view3d_focus = Some(id);
+                }
+            }
+        }
+        if let Some(id) = self.view3d_focus {
+            let filter = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+            ctx.memory_mut(|m| m.set_focus_lock_filter(id, filter));
+        }
+
+        // Keys of the view: T toggles the top view, Esc cancels "Move place here".
+        let view_focused = self.view3d_focus.is_some() && ctx.memory(|m| m.focused()) == self.view3d_focus;
+        if view_focused && !ctx.text_edit_focused() && self.dialog.is_none() {
+            let (t, esc, mods) = ctx.input(|i| (i.key_pressed(Key::T), i.key_pressed(Key::Escape), i.modifiers.any()));
+            if t && !mods {
+                self.toggle_top_view();
+            }
+            if esc && self.move_place {
+                self.move_place = false;
+                self.say("Move place: cancelled");
+            }
+        }
+
+        // Selecting: a press on a prop selects it at once, so it can be
+        // dragged straight away; a click on nothing clears the selection.
+        // "Move place here" and the top view use the click on the ground.
+        let is_prop = |id: u64| id != scene3d::GHOST_ID;
+        if primary_pressed && in_view && !self.move_place {
+            if let Some(id) = ev.hovered.filter(|id| is_prop(*id)) {
+                self.sel = Sel::Prop(id as usize);
+            }
+        }
+        if let Some(c) = ev.clicked {
+            let hit = pointer.and_then(|at| scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref()));
+            if self.move_place {
+                match hit {
+                    Some(h) => self.move_place_to(ci, h),
+                    None => self.say_error("Click on the ground to move the place there"),
+                }
+            } else if self.top_view.is_some() && c == Click::Empty && hit.is_some() {
+                let (p, heading, pitch) = scene3d::arrive_at(hit.unwrap_or_default());
+                self.top_view = None;
+                let cam = &mut self.view3d.camera;
+                cam.position = p.into();
+                cam.heading = heading;
+                cam.pitch = pitch;
+            } else {
+                self.sel = match c {
+                    Click::Box(id) if is_prop(id) => Sel::Prop(id as usize),
+                    _ => Sel::None,
+                };
+            }
+        }
+
+        // Moving: one undo step per drag, recorded once it ends.
+        if let Some(d) = ev.drag.filter(|d| is_prop(d.id)) {
+            let i = d.id as usize;
+            if let Some(doc) = self.store.as_mut().and_then(|s| s.premises.get_mut(ci)) {
+                match d.phase {
+                    DragPhase::Started => {
+                        doc.commit();
+                        self.drag3d = Some(i);
+                    }
+                    DragPhase::Moved | DragPhase::Finished => {
+                        if let Some(p) = doc.data.props.get_mut(i) {
+                            let h = scene3d::prop_size(&self.lib, &p.model)[2];
+                            p.offset = scene3d::drag_to_offset(p.offset, h, d.center);
+                        }
+                        if d.phase == DragPhase::Finished {
+                            self.drag3d = None;
+                        }
+                    }
+                }
+            }
+        }
+        if self.drag3d.is_some() && !self.view3d.is_dragging() {
+            self.drag3d = None;
+        }
+
+        // Dropping a library model: where the mouse ray meets the ground.
+        if released && in_view {
+            if let Some(p) = egui::DragAndDrop::take_payload::<LibDrag>(&ctx) {
+                match pointer.and_then(|at| scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref())) {
+                    Some(g) => self.add_prop_at(&p.0, scene3d::drop_offset(g)),
+                    None => self.say_error("Drop it on the ground, below the horizon"),
+                }
+            }
+        }
+
+        // ---- over the picture
+        let painter = ui.painter_at(rect);
+        if no_props && payload.is_none() {
+            painter.text(rect.center() + Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, "Add props from the library on the right", FontId::proportional(14.0), WEAK);
+        }
+        // The hovered prop's label, and what the game says about it.
+        let hovered = ev.hovered.filter(|id| is_prop(*id) && self.drag3d.is_none());
+        let prop = hovered.and_then(|id| self.store.as_ref()?.premises.get(ci)?.data.props.get(id as usize));
+        if let (Some(pr), Some(at)) = (prop, pointer.filter(|p| rect.contains(*p))) {
+            let mut lines = vec![if pr.label.is_empty() { pr.model.clone() } else { pr.label.clone() }];
+            if !pr.label.is_empty() {
+                lines.push(pr.model.clone());
+            }
+            if let Some(r) = marks.get(&pr.key) {
+                match r.state {
+                    PropState::Failed if r.error.is_empty() => lines.push("In the game: failed".into()),
+                    PropState::Failed => lines.push(format!("In the game: failed - {}", r.error)),
+                    PropState::Loading => lines.push("In the game: still loading".into()),
+                    _ => {}
+                }
+            }
+            let galley = painter.layout_no_wrap(lines.join("\n"), FontId::proportional(12.5), Color32::from_rgb(232, 236, 242));
+            let size = galley.size();
+            let mut pos = at + Vec2::new(16.0, 18.0);
+            pos.x = pos.x.min(rect.right() - size.x - 6.0).max(rect.left() + 6.0);
+            pos.y = pos.y.min(rect.bottom() - size.y - 6.0).max(rect.top() + 6.0);
+            let bg = Rect::from_min_size(pos, size).expand(4.0);
+            painter.rect_filled(bg, CornerRadius::same(4), Color32::from_rgba_premultiplied(15, 17, 20, 225));
+            painter.galley(pos, galley, Color32::WHITE);
+        }
+        if self.drag3d.is_some() || (payload.is_some() && in_view) {
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if (self.move_place || self.top_view.is_some()) && in_view {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        let banner = if self.move_place {
+            Some("Click the ground where the place should be   (Esc: cancel)")
+        } else if self.top_view.is_some() {
+            Some("Top view: click the ground to go there   W/S: lower/higher   T: back")
+        } else {
+            None
+        };
+        if let Some(b) = banner {
+            let galley = painter.layout_no_wrap(b.to_owned(), FontId::proportional(13.0), Color32::from_rgb(240, 242, 246));
+            let at = Pos2::new(rect.center().x - galley.size().x / 2.0, rect.top() + 10.0);
+            painter.rect_filled(Rect::from_min_size(at, galley.size()).expand(6.0), CornerRadius::same(5), Color32::from_rgba_premultiplied(15, 17, 20, 210));
+            painter.galley(at, galley, Color32::WHITE);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Centre: the plan
+
+    fn canvas(&mut self, ui: &mut Ui) {
+        let player = self.live.player().cloned();
+        let marks = self.preview_marks();
+        let Some(ci) = self.cur else { return };
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+        let rect = resp.rect;
+        if self.fit_pending {
+            self.fit_view(rect.size());
+            self.fit_pending = false;
+        }
+        let sc = [rect.center().x as f64, rect.center().y as f64];
+        let shift = ui.input(|i| i.modifiers.shift);
+        let hover = resp.hover_pos();
+
+        // Zoom (wheel, to the cursor) and pan (middle or right drag).
+        if let Some(hp) = hover {
+            let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+            let mut factor = 1.0f64;
+            if scroll != 0.0 {
+                factor *= (scroll as f64 * 0.0025).exp();
+            }
+            if zoom != 1.0 {
+                factor *= zoom as f64;
+            }
+            if factor != 1.0 {
+                self.view.zoom_at(factor, [hp.x as f64, hp.y as f64], sc);
+            }
+        }
+        if resp.dragged_by(egui::PointerButton::Middle) || resp.dragged_by(egui::PointerButton::Secondary) {
+            let d = resp.drag_delta();
+            self.view.pan_by_screen([d.x as f64, d.y as f64]);
+        }
+        let view = self.view;
+        let to_s = |w: [f64; 2]| {
+            let s = view.to_screen(w, sc);
+            Pos2::new(s[0] as f32, s[1] as f32)
+        };
+        let to_w = |p: Pos2| view.to_world([p.x as f64, p.y as f64], sc);
+
+        // Select and move with the left button.
+        let lib = &self.lib;
+        let hit = |data: &Premises, p: Pos2| -> Sel {
+            for (i, d) in data.doors.iter().enumerate().rev() {
+                if to_s([d.offset[0], d.offset[1]]).distance(p) <= 9.0 {
+                    return Sel::Door(i);
+                }
+            }
+            let w = to_w(p);
+            let min = 10.0 / view.scale;
+            for (i, pr) in data.props.iter().enumerate().rev() {
+                let size = lib.size_of(&pr.model);
+                let size = [size[0].max(min), size[1].max(min)];
+                if geom::point_in_rotated_rect(w, [pr.offset[0], pr.offset[1]], size, pr.heading) {
+                    return Sel::Prop(i);
+                }
+            }
+            Sel::None
+        };
+        let Some(store) = self.store.as_mut() else { return };
+        let doc = &mut store.premises[ci];
+
+        if resp.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(origin) = ui.input(|i| i.pointer.press_origin()) {
+                let h = hit(&doc.data, origin);
+                self.sel = h;
+                self.drag = offset_of(&mut doc.data, h).map(|o| {
+                    let w = to_w(origin);
+                    Drag { what: h, grab: [w[0] - o[0], w[1] - o[1]] }
+                });
+            }
+        }
+        if resp.clicked_by(egui::PointerButton::Primary) {
+            if let Some(p) = resp.interact_pointer_pos() {
+                self.sel = hit(&doc.data, p);
+            }
+        }
+        if let (Some(drag), true) = (&self.drag, resp.dragged_by(egui::PointerButton::Primary)) {
+            if let Some(p) = resp.interact_pointer_pos() {
+                let w = to_w(p);
+                let mut nx = w[0] - drag.grab[0];
+                let mut ny = w[1] - drag.grab[1];
+                if !shift {
+                    nx = geom::snap(nx, 0.1);
+                    ny = geom::snap(ny, 0.1);
+                } else {
+                    nx = geom::snap(nx, 0.01);
+                    ny = geom::snap(ny, 0.01);
+                }
+                if let Some(o) = offset_of(&mut doc.data, drag.what) {
+                    o[0] = nx;
+                    o[1] = ny;
+                }
+            }
+        }
+        if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+            self.drag = None;
+        }
+
+        // A library item dropped onto the plan.
+        let drop = resp.dnd_release_payload::<LibDrag>();
+        let hovering_drag = resp.dnd_hover_payload::<LibDrag>();
+
+        // ---- painting
+        painter.rect_filled(rect, CornerRadius::ZERO, CANVAS_BG);
+        let top_left = to_w(rect.left_top());
+        let bottom_right = to_w(rect.right_bottom());
+        let step = geom::grid_step(view.scale);
+        let minor = Color32::from_rgba_premultiplied(255, 255, 255, 9);
+        let major = Color32::from_rgba_premultiplied(255, 255, 255, 24);
+        let mut x = (top_left[0] / step).floor() * step;
+        while x <= bottom_right[0] {
+            let k = (x / step).round() as i64;
+            let c = if k % 5 == 0 { major } else { minor };
+            let sx = to_s([x, 0.0]).x;
+            painter.line_segment([Pos2::new(sx, rect.top()), Pos2::new(sx, rect.bottom())], Stroke::new(1.0, c));
+            x += step;
+        }
+        let mut y = (bottom_right[1] / step).floor() * step;
+        while y <= top_left[1] {
+            let k = (y / step).round() as i64;
+            let c = if k % 5 == 0 { major } else { minor };
+            let sy = to_s([0.0, y]).y;
+            painter.line_segment([Pos2::new(rect.left(), sy), Pos2::new(rect.right(), sy)], Stroke::new(1.0, c));
+            y += step;
+        }
+        // Axes through the position.
+        let axis = Stroke::new(1.0, Color32::from_rgba_premultiplied(86, 186, 172, 60));
+        let o = to_s([0.0, 0.0]);
+        painter.line_segment([Pos2::new(o.x, rect.top()), Pos2::new(o.x, rect.bottom())], axis);
+        painter.line_segment([Pos2::new(rect.left(), o.y), Pos2::new(rect.right(), o.y)], axis);
+        // The 60 m limit.
+        painter.add(Shape::circle_stroke(o, (60.0 * view.scale) as f32, Stroke::new(1.0, Color32::from_rgba_premultiplied(226, 170, 80, 50))));
+
+        let data = &doc.data;
+        let font = FontId::proportional(12.0);
+        for (i, pr) in data.props.iter().enumerate() {
+            let entry = self.lib.find(&pr.model);
+            let size = entry.map(|e| e.size).unwrap_or([0.6, 0.6]);
+            let corners = geom::rect_corners([pr.offset[0], pr.offset[1]], size, pr.heading);
+            let pts: Vec<Pos2> = corners.iter().map(|c| to_s(*c)).collect();
+            let selected = self.sel == Sel::Prop(i);
+            let ok = entry.map(|e| e.tried).unwrap_or(false);
+            let game = marks.get(&pr.key).map(|r| &r.state);
+            let (fill, stroke) = if selected {
+                (Color32::from_rgba_premultiplied(40, 96, 90, 190), Stroke::new(2.0, ACCENT))
+            } else if game == Some(&PropState::Failed) {
+                (Color32::from_rgba_premultiplied(90, 34, 30, 170), Stroke::new(1.5, RED))
+            } else if ok {
+                (PROP_FILL, Stroke::new(1.0, PROP_STROKE))
+            } else {
+                (Color32::from_rgba_premultiplied(80, 60, 30, 150), Stroke::new(1.0, AMBER))
+            };
+            painter.add(Shape::convex_polygon(pts.clone(), fill, stroke));
+            // A tick on the front edge shows the heading.
+            let front = geom::rotate([0.0, size[1] / 2.0], pr.heading);
+            let c = to_s([pr.offset[0], pr.offset[1]]);
+            let f = to_s([pr.offset[0] + front[0], pr.offset[1] + front[1]]);
+            painter.line_segment([c.lerp(f, 0.6), f], Stroke::new(1.5, stroke.color));
+            // The live preview's report: a badge on the top right corner.
+            let badge = match game {
+                Some(PropState::Failed) => Some(("!", RED)),
+                Some(PropState::Loading) => Some(("...", AMBER)),
+                _ => None,
+            };
+            if let Some((t, bc)) = badge {
+                let corner = pts.iter().fold(Pos2::new(f32::NEG_INFINITY, f32::INFINITY), |a, p| {
+                    Pos2::new(a.x.max(p.x), a.y.min(p.y))
+                });
+                painter.circle(corner, 7.5, bc, Stroke::new(1.0, Color32::BLACK));
+                painter.text(corner, Align2::CENTER_CENTER, t, FontId::proportional(11.0), Color32::BLACK);
+            }
+            let label =if pr.label.is_empty() { pr.model.as_str() } else { pr.label.as_str() };
+            let box_w = (size[0].min(size[1]) * view.scale) as f32;
+            if selected || box_w > 34.0 {
+                let galley = painter.layout_no_wrap(label.to_string(), font.clone(), Color32::from_rgb(225, 230, 236));
+                let pos = if selected && galley.size().x > (size[0] * view.scale) as f32 {
+                    let top = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+                    Pos2::new(c.x - galley.size().x / 2.0, top - galley.size().y - 3.0)
+                } else {
+                    c - galley.size() / 2.0
+                };
+                if selected || galley.size().x < (size[0] * view.scale) as f32 * 1.6 {
+                    let bg = Rect::from_min_size(pos, galley.size()).expand(2.0);
+                    painter.rect_filled(bg, CornerRadius::same(3), Color32::from_rgba_premultiplied(15, 17, 20, 170));
+                    painter.galley(pos, galley, Color32::WHITE);
+                }
+            }
+        }
+
+        // Doors.
+        for (i, d) in data.doors.iter().enumerate() {
+            let c = to_s([d.offset[0], d.offset[1]]);
+            let r = 7.0;
+            let pts = vec![c + Vec2::new(0.0, -r), c + Vec2::new(r, 0.0), c + Vec2::new(0.0, r), c + Vec2::new(-r, 0.0)];
+            let selected = self.sel == Sel::Door(i);
+            let fill = if d.locked { DOOR } else { Color32::from_rgba_premultiplied(60, 40, 25, 200) };
+            painter.add(Shape::convex_polygon(pts, fill, Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { Color32::WHITE } else { DOOR })));
+            painter.text(c + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, &d.label, FontId::proportional(11.5), DOOR);
+        }
+
+        // The place's position.
+        painter.circle_stroke(o, 6.0, Stroke::new(2.0, ACCENT));
+        painter.line_segment([o + Vec2::new(-11.0, 0.0), o + Vec2::new(11.0, 0.0)], Stroke::new(1.0, ACCENT));
+        painter.line_segment([o + Vec2::new(0.0, -11.0), o + Vec2::new(0.0, 11.0)], Stroke::new(1.0, ACCENT));
+        painter.text(o + Vec2::new(9.0, 9.0), Align2::LEFT_TOP, "position", FontId::proportional(11.0), ACCENT);
+
+        // The player from live.json.
+        let mut player_local = None;
+        if let Some(pl) = &player {
+            let local = [pl.position[0] - data.position[0], pl.position[1] - data.position[1]];
+            player_local = Some(local);
+            let c = to_s(local);
+            let dir = geom::rotate([0.0, 1.0], pl.heading);
+            let fwd = Vec2::new(dir[0] as f32, -dir[1] as f32);
+            let side = Vec2::new(-fwd.y, fwd.x);
+            let tri = vec![c + fwd * 11.0, c - fwd * 7.0 + side * 7.0, c - fwd * 7.0 - side * 7.0];
+            painter.add(Shape::convex_polygon(tri, GREEN, Stroke::new(1.0, Color32::BLACK)));
+            painter.text(c + Vec2::new(12.0, -12.0), Align2::LEFT_BOTTOM, "player", FontId::proportional(11.5), GREEN);
+        }
+
+        // A library item being dragged over the plan.
+        // While something else is dragged the plan is not "hovered", so use
+        // the raw pointer position.
+        let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p));
+        if let (Some(payload), Some(hp)) = (&hovering_drag, pointer) {
+            let size = self.lib.size_of(&payload.0);
+            let w = to_w(hp);
+            let pts: Vec<Pos2> = geom::rect_corners(w, size, 0.0).iter().map(|c| to_s(*c)).collect();
+            painter.add(Shape::convex_polygon(pts, Color32::from_rgba_premultiplied(40, 96, 90, 120), Stroke::new(1.0, ACCENT)));
+        }
+
+        // North arrow and legend.
+        let n = Pos2::new(rect.right() - 26.0, rect.top() + 40.0);
+        painter.arrow(n + Vec2::new(0.0, 14.0), Vec2::new(0.0, -26.0), Stroke::new(2.0, WEAK));
+        painter.text(n + Vec2::new(0.0, -16.0), Align2::CENTER_BOTTOM, "N", FontId::proportional(13.0), WEAK);
+        let legend = format!(
+            "Plan view, north up.  Grid {} m, bold every {} m.  Prop sizes are approximate.",
+            step,
+            step * 5.0
+        );
+        painter.text(rect.left_top() + Vec2::new(10.0, 8.0), Align2::LEFT_TOP, legend, FontId::proportional(11.5), WEAK);
+        if let Some(hp) = hover {
+            let w = to_w(hp);
+            let ruler = format!(
+                "Cursor: {:+.2}, {:+.2} m from the position   world x {:.2}, y {:.2}",
+                w[0],
+                w[1],
+                data.position[0] + w[0],
+                data.position[1] + w[1]
+            );
+            painter.text(rect.left_bottom() + Vec2::new(10.0, -8.0), Align2::LEFT_BOTTOM, ruler, FontId::monospace(12.0), Color32::from_rgb(200, 206, 214));
+        }
+        // What the live preview says about the prop under the cursor.
+        let mut game_tip = None;
+        if let Some(hp) = hover {
+            if let Sel::Prop(i) = hit(data, hp) {
+                if let Some(r) = data.props.get(i).and_then(|p| marks.get(&p.key)) {
+                    game_tip = match r.state {
+                        PropState::Failed if r.error.is_empty() => Some("In the game: failed".to_string()),
+                        PropState::Failed => Some(format!("In the game: failed - {}", r.error)),
+                        PropState::Loading => Some("In the game: still loading".to_string()),
+                        _ => None,
+                    };
+                }
+            }
+        }
+        if data.props.is_empty() && hovering_drag.is_none() {
+            painter.text(rect.center() + Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, "Add props from the library on the right", FontId::proportional(14.0), WEAK);
+        }
+        painter.text(
+            rect.right_bottom() + Vec2::new(-10.0, -8.0),
+            Align2::RIGHT_BOTTOM,
+            "drag: move (Shift: no snap)   wheel: zoom   right/middle drag: pan   R: rotate   Del: delete   F: fit",
+            FontId::proportional(11.0),
+            WEAK,
+        );
+
+        // Buttons over the plan.
+        let bar = Rect::from_min_size(Pos2::new(rect.right() - 230.0, rect.top() + 70.0), Vec2::new(220.0, 26.0));
+        let mut fit = false;
+        let mut go_player = false;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::right_to_left(Align::Center)), |ui| {
+            if ui.button("Fit").on_hover_text("Show the whole place (F)").clicked() {
+                fit = true;
+            }
+            if player_local.is_some() && ui.button("Go to player").clicked() {
+                go_player = true;
+            }
+        });
+
+        if let Some(payload) = drop {
+            if let Some(hp) = pointer {
+                let w = to_w(hp);
+                self.add_prop(&payload.0, w);
+            }
+        }
+        if fit {
+            self.fit_pending = true;
+        }
+        if go_player {
+            if let Some(l) = player_local {
+                self.view.center = l;
+            }
+        }
+        if self.drag.is_some() || hovering_drag.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if let Some(t) = game_tip {
+            if self.drag.is_none() {
+                resp.on_hover_text_at_pointer(t);
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Vehicles
+
+    fn vehicles_screen(&mut self, ui: &mut Ui) {
+        egui::Frame::new()
+            .fill(Color32::from_rgb(58, 47, 28))
+            .stroke(Stroke::new(1.0, AMBER))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(egui::RichText::new("Saved for later: the mod does not deliver vehicles yet.").color(AMBER).strong());
+                ui.label(egui::RichText::new("You can prepare the cars for the shop now; they are stored in vehicles\\ and will be used once the mod can deliver them.").small());
+            });
+        ui.add_space(8.0);
+        let Some(i) = self.cur_vehicle else {
+            ui.label(egui::RichText::new("No vehicle yet. Press New on the left.").color(WEAK));
+            return;
+        };
+        let ctx = ui.ctx().clone();
+        let Some(dir) = self.store.as_ref().map(|s| s.vehicles_dir()) else { return };
+        let Some(v) = self.store.as_ref().and_then(|s| s.vehicles.get(i)).map(|d| d.data.clone()) else { return };
+        let file_name = self.store.as_ref().map(|s| s.vehicles[i].file_name()).unwrap_or_default();
+        let pic_state = self.picture(&dir, &v.picture);
+        let tex = if v.picture.trim().is_empty() { None } else { self.picture_texture(&ctx, &dir, &v.picture) };
+        let mut v2 = v.clone();
+        let mut pick = false;
+        let issues = self.vehicle_issues(i);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_max_width(640.0);
+            section(ui, "Vehicle", Some(&file_name));
+            egui::Grid::new("veh_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.label("Name");
+                ui.add(egui::TextEdit::singleline(&mut v2.name).desired_width(f32::INFINITY));
+                ui.end_row();
+                ui.label("ID").on_hover_text("Unique among the vehicle files. Letters, digits, '.', '_' and '-'.");
+                ui.add(egui::TextEdit::singleline(&mut v2.id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                ui.end_row();
+                ui.label("Model").on_hover_text("The game's vehicle model name");
+                ui.add(egui::TextEdit::singleline(&mut v2.model).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                ui.end_row();
+                ui.label("Category");
+                ui.add(egui::TextEdit::singleline(&mut v2.category).desired_width(f32::INFINITY).hint_text("e.g. compact, sports, van"));
+                ui.end_row();
+                ui.label("For sale");
+                toggle(ui, &mut v2.for_sale);
+                ui.end_row();
+                ui.label("Price");
+                ui.vertical(|ui| {
+                    ui.add(egui::DragValue::new(&mut v2.price).range(0..=10_000_000).speed(10.0).prefix("$ "));
+                    if v2.price > POCKET_LIMIT {
+                        ui.label(egui::RichText::new("Over the pocket limit: the pocket holds at most $20,000 and must hold more than the price.").color(RED).small());
+                    }
+                });
+                ui.end_row();
+                ui.label("Description");
+                ui.add(egui::TextEdit::multiline(&mut v2.description).desired_rows(2).desired_width(f32::INFINITY));
+                ui.end_row();
+                ui.label("Picture");
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut v2.picture).desired_width(180.0).hint_text("file beside the json"));
+                        if ui.button("Choose...").clicked() {
+                            pick = true;
+                        }
+                    });
+                    picture_preview(ui, tex.as_ref(), pic_state, &v2.picture);
+                });
+                ui.end_row();
+            });
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("Checks").strong());
+            if issues.is_empty() {
+                ui.label(egui::RichText::new("No problems found").color(GREEN));
+            } else {
+                issues_list(ui, &issues);
+            }
+        });
+        if pick {
+            if let Some(src) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
+                match import_picture(&src, &dir) {
+                    Ok(name) => {
+                        v2.picture = name.clone();
+                        self.pictures.remove(&dir.join(&name));
+                    }
+                    Err(e) => self.say_error(format!("Picture not added: {e}")),
+                }
+            }
+        }
+        if v2 != v {
+            if let Some(s) = self.store.as_mut() {
+                s.vehicles[i].data = v2;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Dialogs
+
+    fn dialogs(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.dialog.take() else { return };
+        let mut keep = true;
+        let id = egui::Id::unique("dialog");
+        let resp = egui::Modal::new(id).show(ctx, |ui| {
+            ui.set_max_width(460.0);
+            match &mut dialog {
+                Dialog::DeletePremises(_) | Dialog::DeleteVehicle(_) => {
+                    let is_p = matches!(dialog, Dialog::DeletePremises(_));
+                    let i = match &dialog {
+                        Dialog::DeletePremises(i) | Dialog::DeleteVehicle(i) => *i,
+                        _ => unreachable!(),
+                    };
+                    let (name, file, saved) = self
+                        .store
+                        .as_ref()
+                        .and_then(|s| {
+                            if is_p {
+                                s.premises.get(i).map(|d| (d.data.name.clone(), d.file_name(), d.path.is_some()))
+                            } else {
+                                s.vehicles.get(i).map(|d| (d.data.name.clone(), d.file_name(), d.path.is_some()))
+                            }
+                        })
+                        .unwrap_or_default();
+                    ui.heading(format!("Delete '{name}'?"));
+                    ui.add_space(4.0);
+                    if saved {
+                        ui.label(format!(
+                            "This deletes {}\\{file} from the disk. It cannot be undone.",
+                            if is_p { "premises" } else { "vehicles" }
+                        ));
+                    } else {
+                        ui.label("It was never saved, so nothing is deleted from the disk.");
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new(egui::RichText::new("Delete").color(Color32::WHITE)).fill(Color32::from_rgb(150, 56, 50))).clicked() {
+                            let res = self.store.as_mut().map(|s| if is_p { s.delete_premises(i) } else { s.delete_vehicle(i) });
+                            match res {
+                                Some(Ok(())) => {
+                                    self.say(format!("Deleted '{name}'"));
+                                    if is_p {
+                                        let n = self.store.as_ref().map(|s| s.premises.len()).unwrap_or(0);
+                                        self.cur = if n == 0 { None } else { Some(i.min(n - 1)) };
+                                        self.sel = Sel::None;
+                                        self.request_fit();
+                                    } else {
+                                        let n = self.store.as_ref().map(|s| s.vehicles.len()).unwrap_or(0);
+                                        self.cur_vehicle = if n == 0 { None } else { Some(i.min(n - 1)) };
+                                    }
+                                }
+                                Some(Err(e)) => self.say_error(e),
+                                None => {}
+                            }
+                            keep = false;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::ScanAll => {
+                    ui.heading("Scan the whole map?");
+                    ui.add_space(4.0);
+                    ui.label(
+                        "The game moves the player over the whole map, one spot after another, \
+                         and measures the ground at each. You cannot play while this runs. \
+                         It takes a long time.",
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        "When it is done or stopped, the player is put back where they stood. \
+                         You can stop it at any time and start it again later: parts already \
+                         scanned are skipped.",
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Scan the whole map").clicked() {
+                            self.scan_start_all();
+                            keep = false;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::Template => {
+                    ui.heading("New from template");
+                    ui.label(egui::RichText::new("Starting sets built from the models in the library.").color(WEAK));
+                    ui.add_space(6.0);
+                    for (ti, t) in TEMPLATES.iter().enumerate() {
+                        let r = ui.add_sized([ui.available_width(), 46.0], egui::Button::new(
+                            egui::RichText::new(format!("{}\n{}", t.name, t.about)),
+                        ).wrap_mode(egui::TextWrapMode::Wrap));
+                        if r.clicked() {
+                            self.new_premises(ti);
+                            keep = false;
+                        }
+                    }
+                    ui.add_space(4.0);
+                    if ui.button("Cancel").clicked() {
+                        keep = false;
+                    }
+                }
+                Dialog::Folder { text } => {
+                    ui.heading("Open a mod folder");
+                    ui.label("The folder that holds premises\\ and vehicles\\ (any folder works for trying things out).");
+                    ui.add_space(4.0);
+                    let r = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).hint_text("Folder path"));
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Browse...").clicked() {
+                            if let Some(f) = rfd::FileDialog::new().pick_folder() {
+                                *text = f.display().to_string();
+                            }
+                        }
+                        if ui.button("Open").clicked() || enter {
+                            let f = PathBuf::from(text.trim());
+                            if f.is_dir() {
+                                keep = false;
+                                self.guarded(Pending::OpenFolder(f));
+                            } else {
+                                self.say_error(format!("{} is not a folder", f.display()));
+                            }
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::AddModel { model, label, category, w, d, tried } => {
+                    ui.heading("Add a model to your library");
+                    ui.label(egui::RichText::new("Type the game's model name. It goes into your own library (props-user.json).").color(WEAK));
+                    ui.add_space(4.0);
+                    egui::Grid::new("add_model").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label("Model name");
+                        ui.add(egui::TextEdit::singleline(model).desired_width(260.0).font(egui::TextStyle::Monospace));
+                        ui.end_row();
+                        ui.label("Label");
+                        ui.add(egui::TextEdit::singleline(label).desired_width(260.0).hint_text("what it is"));
+                        ui.end_row();
+                        ui.label("Category");
+                        egui::ComboBox::from_id_salt("add_cat").selected_text(CATEGORIES[*category]).show_ui(ui, |ui| {
+                            for (ci, c) in CATEGORIES.iter().enumerate() {
+                                ui.selectable_value(category, ci, *c);
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Size").on_hover_text("Approximate, for drawing only");
+                        ui.horizontal(|ui| {
+                            ui.add(egui::DragValue::new(w).range(0.1..=30.0).speed(0.05).fixed_decimals(1).prefix("w ").suffix(" m"));
+                            ui.add(egui::DragValue::new(d).range(0.1..=30.0).speed(0.05).fixed_decimals(1).prefix("d ").suffix(" m"));
+                        });
+                        ui.end_row();
+                        ui.label("Tried");
+                        ui.checkbox(tried, "I have seen it appear in the game");
+                        ui.end_row();
+                    });
+                    let name = model.trim().to_string();
+                    let valid = library::model_name_is_valid(&name);
+                    let exists = self.lib.contains(&name);
+                    if !name.is_empty() && !valid {
+                        ui.label(egui::RichText::new("A model name uses only letters, digits, '_', '-' and '.'").color(RED).small());
+                    } else if exists {
+                        ui.label(egui::RichText::new("This model is already in the library").color(AMBER).small());
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(valid && !exists, egui::Button::new("Add")).clicked() {
+                            self.lib.user.push(LibProp {
+                                model: name.clone(),
+                                label: if label.trim().is_empty() { name.clone() } else { label.trim().to_string() },
+                                category: CATEGORIES[*category].to_string(),
+                                size: [*w, *d],
+                                tried: *tried,
+                            });
+                            match self.save_user_library() {
+                                Ok(()) => self.say(format!("Added {name} to your library")),
+                                Err(e) => self.say_error(e),
+                            }
+                            keep = false;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::Import { text } => {
+                    ui.heading("Import model names");
+                    ui.label("One model per line. A line may be:  name | what it is | anything");
+                    ui.label(egui::RichText::new("The category is guessed from words such as bed, sofa, fridge, lamp or tool. Imported models are marked 'not tried in the game'.").color(WEAK).small());
+                    ui.add_space(4.0);
+                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(text).desired_rows(8).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).hint_text("prop_example_01 | what it is"));
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("From a file...").clicked() {
+                            if let Some(f) = rfd::FileDialog::new().add_filter("Text", &["txt", "csv", "list"]).add_filter("Any file", &["*"]).pick_file() {
+                                match std::fs::read_to_string(&f) {
+                                    Ok(t) => *text = t,
+                                    Err(e) => self.say_error(format!("Could not read {}: {e}", f.display())),
+                                }
+                            }
+                        }
+                        if ui.add_enabled(!text.trim().is_empty(), egui::Button::new("Import")).clicked() {
+                            let t = text.clone();
+                            self.import_names_from_text(&t);
+                            keep = false;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Dialog::Unsaved(pending) => {
+                    let n = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
+                    ui.heading("Unsaved changes");
+                    ui.label(format!("{n} file(s) have changes that are not saved."));
+                    ui.add_space(8.0);
+                    let pending = pending.clone();
+                    ui.horizontal(|ui| {
+                        if ui.button("Save all and continue").clicked() {
+                            keep = false;
+                            if self.save_all() {
+                                self.do_pending(pending.clone(), Some(ctx));
+                            }
+                        }
+                        if ui.button("Discard changes").clicked() {
+                            keep = false;
+                            self.do_pending(pending.clone(), Some(ctx));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+            }
+        });
+        if resp.should_close() {
+            keep = false;
+        }
+        if keep && self.dialog.is_none() {
+            self.dialog = Some(dialog);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small widgets
+
+fn section(ui: &mut Ui, title: &str, right: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(title).strong().size(15.0));
+        if let Some(r) = right {
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.label(egui::RichText::new(r).color(WEAK).small());
+            });
+        }
+    });
+    ui.separator();
+}
+
+/// An on/off switch.
+fn toggle(ui: &mut Ui, on: &mut bool) -> egui::Response {
+    let size = Vec2::new(36.0, 20.0);
+    let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let t = ui.ctx().animate_bool(resp.id, *on);
+    let bg = if *on { Color32::from_rgb(44, 120, 110) } else { Color32::from_rgb(60, 65, 74) };
+    ui.painter().rect_filled(rect, CornerRadius::same(10), bg);
+    let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, t);
+    ui.painter().circle_filled(Pos2::new(x, rect.center().y), 7.0, Color32::from_rgb(235, 238, 242));
+    resp
+}
+
+#[allow(clippy::too_many_arguments)]
+fn list_row(ui: &mut Ui, selected: bool, title: &str, sub: &str, for_sale: bool, dirty: bool, errors: usize, warnings: usize) -> egui::Response {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 42.0), Sense::click());
+    let p = ui.painter();
+    let bg = if selected {
+        Color32::from_rgb(40, 74, 71)
+    } else if resp.hovered() {
+        Color32::from_rgb(40, 44, 52)
+    } else {
+        Color32::TRANSPARENT
+    };
+    p.rect_filled(rect, CornerRadius::same(5), bg);
+    let dot = Pos2::new(rect.left() + 11.0, rect.top() + 14.0);
+    if for_sale {
+        p.circle_filled(dot, 4.5, GREEN);
+    } else {
+        p.circle_stroke(dot, 4.0, Stroke::new(1.2, WEAK));
+    }
+    let mut t = title.to_string();
+    if dirty {
+        t.push_str("  *");
+    }
+    let text_clip = Rect::from_min_max(rect.min, Pos2::new(rect.right() - 36.0, rect.bottom()));
+    let tp = p.with_clip_rect(text_clip);
+    tp.text(Pos2::new(rect.left() + 22.0, rect.top() + 4.0), Align2::LEFT_TOP, t, FontId::proportional(14.0), Color32::from_rgb(228, 232, 238));
+    tp.text(Pos2::new(rect.left() + 22.0, rect.top() + 23.0), Align2::LEFT_TOP, sub, FontId::proportional(11.5), WEAK);
+    if errors + warnings > 0 {
+        let (c, n) = if errors > 0 { (RED, errors + warnings) } else { (AMBER, warnings) };
+        let text = format!("{n}");
+        let badge = Rect::from_center_size(Pos2::new(rect.right() - 18.0, rect.center().y), Vec2::new(24.0, 18.0));
+        p.rect_filled(badge, CornerRadius::same(9), c.gamma_multiply(0.25));
+        p.text(badge.center(), Align2::CENTER_CENTER, text, FontId::proportional(11.5), c);
+    }
+    let tip = if for_sale { "For sale" } else { "Not for sale" };
+    let mut tip = tip.to_string();
+    if dirty {
+        tip.push_str(", unsaved changes");
+    }
+    if errors + warnings > 0 {
+        tip.push_str(&format!(", {errors} error(s), {warnings} warning(s)"));
+    }
+    resp.on_hover_text(tip)
+}
+
+fn library_row(ui: &mut Ui, p: &LibProp, user: bool) -> egui::Response {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 38.0), Sense::click_and_drag());
+    let painter = ui.painter();
+    if resp.hovered() {
+        painter.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(40, 44, 52));
+    }
+    let label = if p.label.is_empty() { &p.model } else { &p.label };
+    painter.text(rect.left_top() + Vec2::new(6.0, 3.0), Align2::LEFT_TOP, label, FontId::proportional(13.5), Color32::from_rgb(226, 230, 236));
+    painter.text(rect.left_top() + Vec2::new(6.0, 21.0), Align2::LEFT_TOP, &p.model, FontId::monospace(11.0), WEAK);
+    let mut x = rect.right() - 6.0;
+    let mut tag = |text: &str, c: Color32| {
+        let g = painter.layout_no_wrap(text.to_string(), FontId::proportional(11.0), c);
+        let r = Rect::from_min_size(Pos2::new(x - g.size().x - 8.0, rect.top() + 4.0), Vec2::new(g.size().x + 8.0, 16.0));
+        painter.rect_filled(r, CornerRadius::same(8), c.gamma_multiply(0.18));
+        painter.galley(r.min + Vec2::new(4.0, 1.0), g, c);
+        x = r.left() - 4.0;
+    };
+    tag(&p.category, ACCENT);
+    if !p.tried {
+        tag("not tried in the game", AMBER);
+    }
+    if user {
+        tag("yours", WEAK);
+    }
+    painter.text(rect.right_bottom() + Vec2::new(-6.0, -3.0), Align2::RIGHT_BOTTOM, format!("approx. {:.1} x {:.1} m", p.size[0], p.size[1]), FontId::proportional(10.5), WEAK);
+    resp.on_hover_text(if p.tried {
+        "Click: add in the middle of the view. Drag: drop onto the view."
+    } else {
+        "Not tried in the game: it may not appear. Click to add, or drag onto the view."
+    })
+}
+
+fn picture_preview(ui: &mut Ui, tex: Option<&egui::TextureHandle>, state: Option<Picture>, name: &str) {
+    let box_size = Vec2::splat(112.0);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(box_size, Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(22, 24, 28));
+        p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, Color32::from_rgb(56, 62, 72)), StrokeKind::Inside);
+        if let Some(t) = tex {
+            let s = t.resolution_vec2();
+            let k = (box_size.x / s.x).min(box_size.y / s.y);
+            let r = Rect::from_center_size(rect.center(), s * k);
+            p.image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        } else {
+            p.text(rect.center(), Align2::CENTER_CENTER, "no picture", FontId::proportional(11.5), WEAK);
+        }
+        ui.vertical(|ui| {
+            let (text, c) = match state {
+                None if name.trim().is_empty() => ("None yet".to_string(), WEAK),
+                None => ("Not checked".to_string(), WEAK),
+                Some(Picture::Missing) => ("File not found beside the json".to_string(), RED),
+                Some(Picture::Unreadable) => ("Not a readable PNG or JPG".to_string(), RED),
+                Some(Picture::Size(w, h)) if w == h => (format!("{w} x {h}, square"), GREEN),
+                Some(Picture::Size(w, h)) => (format!("{w} x {h}: not square"), AMBER),
+            };
+            ui.label(egui::RichText::new(text).color(c).small());
+            ui.label(egui::RichText::new("Shown 512 x 512 in the game").color(WEAK).small());
+        });
+    });
+}
+
+/// Draws a list of problems; returns the one that was clicked.
+fn issues_list(ui: &mut Ui, issues: &[Issue]) -> Option<Target> {
+    let mut clicked = None;
+    egui::ScrollArea::vertical().id_salt("issues").auto_shrink([false, true]).show(ui, |ui| {
+        for is in issues {
+            let (tag, c) = match is.severity {
+                Severity::Error => ("Error", RED),
+                Severity::Warning => ("Warning", AMBER),
+            };
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(tag).color(c).small().strong());
+                if ui.add(egui::Label::new(&is.text).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    clicked = Some(is.target);
+                }
+            });
+        }
+    });
+    clicked
+}

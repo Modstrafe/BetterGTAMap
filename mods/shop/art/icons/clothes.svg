@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: spare icon for a clothes shop. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#D440E4"/>
+      <stop offset="1" stop-color="#A51CB8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- T-shirt -->
+  <path d="M98 74H158L202 98L186 128L168 119V184H88V119L70 128L54 98Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+  <!-- neck -->
+  <path d="M104 62a24 26 0 0 0 48 0Z" fill="url(#bg)"/>
+</svg>

@@ -1,0 +1,113 @@
+# VodkaEdit: the premises editor
+
+VodkaEdit is a small desktop program for laying out the properties that VodkaShop sells in the game's Real Estate app. You work outside the game: pick a place, give it a name, a kind and a price, drop props from a library onto a plan, and save. Each property is one file that the mod reads the next time the game starts. No DLL has to be rebuilt.
+
+This page says what state the editor is in, how to build it, and how to use it together with the game. Keys, file formats, the checks and the coordinate rules are in [editor/README.md](../editor/README.md).
+
+## State (14 December 2026)
+
+| What | State |
+|---|---|
+| Reading and writing the files, undo, the checks, the prop library, `live.json`, the live preview files, the map tiles and overview, the 3D scene and the mod folder search | 87 unit tests pass; the 3D view's own crate has 41 more |
+| The window | **worked in on 14 December 2026**, driven by a script with the real mouse and keys and photographed at each step: the 3D view with the whole map, "Top view" with W/S, "Go to place", selecting a prop by a click, moving it with the arrow keys and turning it with R, dragging a prop along the ground, adding a prop from the library, "Template...", "Move place here" with a click on the map, "Save", the "Map" menu and its two scan buttons. A person has still not designed a place in it from start to end |
+| A property made in the editor, bought in the game | **tried in the game** (13 December): two files written with `--template` were listed in Real Estate, one was bought, furnished, and furnished again after a restart |
+| Live preview | **tried from the editor's window with the game running** (14 December): the switch put 7 props up in the game, a move and a turn in the editor arrived in the game, "Go there" moved the player, switching it off took the props down. Seen once |
+| The player's live position | the editor showed "Game: player at ..." while the game ran and "Game: not running" after it closed (14 December) |
+| The game's map in the 3D view | **the whole map is there as a shape** (14 December): the mod measured 9,762 tiles of 128 m in the running game and the editor shows them: ground, buildings as blocks, the sea. No textures, no real models, no interiors; those would need the archive reader, which still reads headers only |
+
+Treat the first session with the window as a test: if something does not work, the files are plain JSON and can be fixed by hand.
+
+## Build
+
+You need Rust (stable). The editor is not part of `tools\build.ps1`.
+
+```
+cd editor
+cargo build --release
+cargo test
+```
+
+The program is `editor\target\release\VodkaEdit.exe`, one file of about 9 MB. It draws with OpenGL and redraws only when something changes, so it stays light on a weak PC. It does not read anything of the game and does not need the game to be installed.
+
+The editor is built from third-party Rust libraries (eframe/egui, serde, serde_json, rfd, image, dirs and what they depend on, 279 packages in `Cargo.lock`, all MIT or Apache-2.0 at the top level). Under the project's rules they need a review before a built editor is handed to anyone else. Until then, build it yourself from the source.
+
+## Use it with the game
+
+1. **Install the mod** (`tools\install.ps1`, or the package). The mod's folder is `mods\VodkaShop` beside `vodka.exe`; the install makes an empty `premises` folder in it.
+2. **Start VodkaEdit** and pick that folder as the mod folder. It is remembered in `%APPDATA%\VodkaEdit\settings.json`.
+3. **New place**: from a template (Workshop yard, Pool lounge, Empty) or by duplicating one. Set the name, the kind (house, apartment, garage, workshop, lounge, shop, other), whether it is for sale, the price (at most $19,999: the game's pocket holds $20,000 and must hold more than the price), the area, and a square picture of your own.
+4. **Where it is.** Start the game with the mod and walk to the spot. While the game runs, the mod writes the player's position to `live.json` twice a second and the editor shows it: "Set place to player's position" takes it over. Without the game, type the three numbers.
+5. **Props.** Click a model in the library to add it, drag it on the plan, press R to turn it. The plan is in metres, north up. "Put at player's position" places the selected prop where the player stands in the game.
+6. **Heights.** Props do not fall in the game: a prop stays at the height it is given. The editor shows "height above ground", where 0 means on the ground at the place's position. On a slope, props further away need a little more or less; this has to be looked at in the game.
+7. **Check.** The list of problems is updated as you work. Errors (no position, a bad id, a price too high) should be fixed before saving; warnings are advice.
+8. **Save** (Ctrl+S). The file goes to `mods\VodkaShop\premises\<name>.json`.
+9. **Restart the game.** The mod reads the premises files only when the game starts. In `mods\VodkaShop\VodkaShop.log` look for `premises: N file(s) in ...: K loaded, M skipped`; a skipped file has a line of its own that says why. About three minutes after the game started, the property is at the end of the list in the Real Estate app. "Set Destination" takes you there, "Buy" takes the price from the pocket and puts up the props.
+
+A property that is not for sale is not listed, unless the player already owns it.
+
+## Without the window
+
+```
+VodkaEdit.exe --check <mod folder> > check.txt
+VodkaEdit.exe --template "Workshop yard" <mod folder> > out.txt
+```
+
+`--check` loads everything the window would load, runs the checks, prints a summary and ends with code 0 when there are no errors. `--template` writes one of the templates as a new premises file. Both print only into a file or a pipe, because the program has no console of its own.
+
+## A home needs a bed and a kitchen
+
+For the kinds `house` and `apartment` the editor warns until the place has at least one prop of the category "bed" and one of the category "kitchen".
+
+The shipped library has neither. It holds only the 18 models that somebody has seen appear in the game (workshop tools, a sofa, a coffee table, a lamp, a parasol and the like). Other model names can be added to your own library ("Add model…", or "Import names…" with one name per line). They are marked "not tried in the game" until you have seen them appear; then right-click the model and mark it as tried. Your library is kept in `%APPDATA%\VodkaEdit\props-user.json` and is not part of the repository.
+
+A model name that the game does not know puts up nothing; the mod's log says which prop failed.
+
+## What the mod does not use yet
+
+The editor stores these, and the mod ignores them for now:
+
+- **The heading of a place.** Props are placed along the world axes; each prop has its own heading, which the mod applies.
+- **Doors.** The editor keeps a list of doors with "locked" or not. No command of the game that opens or locks a door of the world is known by name.
+- **Vehicles.** The vehicles screen saves files to `mods\VodkaShop\vehicles\`. The mod cannot hand over a vehicle yet, and has no place in the game's phone to sell one.
+- **Notes** and the **kind**. They are for people.
+
+## The map
+
+An empty grid is not enough to design a place, so the decision of 13 December 2026 (D-022 in [kb/rozhodnutia.md](kb/rozhodnutia.md)) went several ways at once. This is where each stands.
+
+**The whole map as a shape, in the editor (works).** The mod measures the height of the ground and of the roofs in the running game, every 2 m, and writes it as tiles of 128 m to `%LOCALAPPDATA%\VodkaEdit\map` on the author's PC. The editor shows all of it in 3D: detailed near the camera, coarse far away, with the sea. On 14 December 2026 the whole map was measured in one run of 125 minutes: 9,762 tiles, 12.5 by 17.7 km. It is the shape only: ground, buildings and trees as blocks. There are no textures, no real models and no interiors. How it works and what the files look like: [MAP-SCAN.md](MAP-SCAN.md).
+
+- "Map" > "Scan the whole map..." asks the game for it (the game cannot be played meanwhile; start the game again before you play). A second request skips what is already there, so on a full map it ends at once.
+- "Map" > "Scan this area" measures 192 m around the place again.
+- "Top view" looks straight down; W/S change the height; a click on the ground flies there.
+- "Move place here", then a click on the ground: the place goes there, 1 m above the ground of the map.
+- The tiles never go into the repository, a package or the mod's folder. A player does not need them: the mod builds a place into the game's own map from the place's file.
+
+**The game as the 3D view (works).** With the game running and "Live preview" on, the editor sends the place being edited to the mod, which puts it up in the world at once: you walk around it in the game and move things in the editor. The two files that carry it are described in [LIVE-PREVIEW.md](LIVE-PREVIEW.md). A place saved in the editor is listed in Real Estate only after the game is started again: the mod reads the place files at its start.
+
+**The editor's own reader of the game's archives (stopped).** It would give the real look of the map: models and textures. The crate `editor/gamefiles` reads the archives' headers; the step that needs a key from the game's program was refused by the session's automatic check and has not been run. The conditions stay as decided:
+
+- the game's folder is only read, never written;
+- keys are taken at run time from the game's program on the owner's PC and are kept nowhere;
+- nothing that comes out of the archives goes into the repository, a package or to other people;
+- the reader is our own code written from public descriptions of the format; no third-party tool is run.
+
+Placing any model that is already in the game, by name, works today. New car or object models put into the game do not: they would need rebuilt archives and a patch that switches off the game's check of them.
+
+What the running game could still add (named by public sources, not tried here): a point chosen on the game's map sent to the editor, the real size of a prop, whether a point is inside a building. The research is in [research/editor-map-vehicles-doors.md](research/editor-map-vehicles-doors.md).
+
+## Where the files are
+
+| File | Who writes it | What |
+|---|---|---|
+| `mods\VodkaShop\premises\*.json` | the editor, or you by hand | one property each; read by the mod at every start |
+| `mods\VodkaShop\vehicles\*.json` | the editor | vehicles, kept for later |
+| `mods\VodkaShop\live.json` | the mod | the player's position while the game runs; removed when the game ends. `"live_position": false` in `shop.json` switches it off |
+| `%APPDATA%\VodkaEdit\settings.json` | the editor | the mod folder it opened last, the Live preview switch, the detail radius of the map |
+| `%LOCALAPPDATA%\VodkaEdit\map\*.vmt`, `overview.vmo` | the mod (tiles), the editor (overview) | the measured shape of the map; only on the author's PC |
+| `mods\VodkaShop\preview.json`, `scan.json` | the editor | what the editor asks of the running game: the live preview and a map scan |
+| `mods\VodkaShop\preview-state.json`, `scan-state.json` | the mod | its answers |
+| `%APPDATA%\VodkaEdit\props-user.json` | the editor | your own prop library |
+| `editor\data\props.json` | the repository | the shipped library, built into the program |
+
+The file format is described in [MODDING.md](MODDING.md) (what the mod reads) and in [editor/README.md](../editor/README.md) (what the editor writes).

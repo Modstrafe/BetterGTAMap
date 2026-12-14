@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- VodkaShop: spare icon for any shop. A shop front with an awning. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="128" y1="2" x2="128" y2="254">
+      <stop offset="0" stop-color="#655CF2"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#bg)"/>
+
+  <!-- shop front with a door and a window -->
+  <path d="M70 118H186V186a10 10 0 0 1-10 10H80a10 10 0 0 1-10-10Z" fill="#FFFFFF"/>
+  <path d="M88 196V164a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v32Z" fill="url(#bg)"/>
+  <rect x="134" y="158" width="36" height="24" rx="6" fill="url(#bg)"/>
+
+  <!-- awning: a gap in the disc colour, then four scalloped stripes -->
+  <path d="M74 66H182L206 114a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0Z" fill="url(#bg)" stroke="url(#bg)" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M74 66H182L206 114a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0a19.500 19.500 0 0 1-39 0Z" fill="#FFFFFF"/>
+  <path d="M101 66H128V114a19.500 19.500 0 0 1-39 0Z" fill="url(#bg)" fill-opacity="0.42"/>
+  <path d="M155 66H182L206 114a19.500 19.500 0 0 1-39 0Z" fill="url(#bg)" fill-opacity="0.42"/>
+  <rect x="66" y="56" width="124" height="14" rx="7" fill="#FFFFFF"/>
+</svg>

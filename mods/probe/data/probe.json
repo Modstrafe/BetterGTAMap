@@ -1,0 +1,22 @@
+// VodkaProbe: nastavenia. Súbor patrí do mods\VodkaProbe\ vedľa vodka.exe.
+{
+  "title": { "min_size_mb": 32 },
+
+  // Záznam: kláves uloží obrázok okna hry a snímku pamäte do
+  // mods\VodkaProbe\rec\<čas>\. Kroky záznamu sú v session.txt (riadok = krok).
+  "rec": {
+    "key": "F11",          // "none" = kláves vypnutý
+    "picture": true,       // ukladať aj obrázok okna hry
+    "sound": true,         // pípnutie na začiatku a na konci uloženia
+    "max_gb": 60,          // viac než toľko záznam na disku nezaberie
+    "min_free_gb": 20,     // s menej voľným miestom sa snímka nezačne
+    "text": {
+      "start": "Záznam je pripravený. Krok 1 z {m}: {next} Potom stlač {key}.",
+      "saving": "Krok {n}: ukladám (prvý raz asi pol minúty, potom pár sekúnd). Nič nemeň, kým nepípne.",
+      "next": "Krok {n} z {m} je uložený. Teraz: {next} Potom stlač {key}.",
+      "done": "Všetkých {m} krokov je uložených. Ďakujem – hru môžeš vypnúť.",
+      "plain": "Snímka {n} je uložená.",
+      "failed": "Krok {n} sa neuložil: {error}"
+    }
+  }
+}

@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- VodkaShop item picture: a garage with four doors. No text. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2A6E"/>
+      <stop offset="0.42" stop-color="#8E3F8D"/>
+      <stop offset="0.76" stop-color="#F26F7E"/>
+      <stop offset="1" stop-color="#FFC27A"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D2E5C"/>
+      <stop offset="1" stop-color="#231A3B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140D26" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#140D26" stop-opacity="0.12"/>
+    </linearGradient>
+    <g id="palm">
+      <path d="M-5 0C-3 70 4 150 12 230H26C17 150 9 70 6 0Z"/>
+      <path d="M0 0C28-40 78-46 112-16C78-24 38-14 0 4Z"/>
+      <path d="M0 0C42-14 90 6 104 52C80 22 42 10 0 6Z"/>
+      <path d="M2 0C32 8 56 40 54 84C42 50 24 24-2 8Z"/>
+      <path d="M0 0C-28-40-78-46-112-16C-78-24-38-14 0 4Z"/>
+      <path d="M0 0C-42-14-90 6-104 52C-80 22-42 10 0 6Z"/>
+      <path d="M-2 0C-32 8-56 40-54 84C-42 50-24 24 2 8Z"/>
+      <path d="M-4 2C-10-34 4-68 36-82C20-56 12-28 6 2Z"/>
+      <path d="M4 2C0-30-22-58-54-66C-34-46-14-22-6 2Z"/>
+    </g>
+    <!-- one closed sectional door, 120 x 132, origin at its top left -->
+    <g id="door">
+      <rect x="-7" y="-7" width="134" height="139" fill="#C99C8C"/>
+      <rect width="120" height="132" fill="#EEE9F5"/>
+      <path d="M0 22H120M0 44H120M0 66H120M0 88H120M0 110H120" fill="none" stroke="#C6BCD9" stroke-width="3"/>
+      <rect width="120" height="10" fill="#2A1F45" opacity="0.22"/>
+      <rect x="48" y="96" width="24" height="5" rx="2.500" fill="#A99DBE"/>
+    </g>
+    <path id="glow" d="M-34 104L-9 8H9L34 104Z" fill="#FFE9A8" opacity="0.2"/>
+    <g id="lamp">
+      <rect x="-11" y="0" width="22" height="8" rx="3" fill="#35285A"/>
+      <rect x="-7" y="8" width="14" height="4" rx="2" fill="#FFE9A8"/>
+    </g>
+  </defs>
+
+  <!-- sky, sun, far skyline -->
+  <rect width="800" height="352" fill="url(#sky)"/>
+  <circle cx="60" cy="286" r="164" fill="#FFD9A0" opacity="0.16"/>
+  <circle cx="60" cy="286" r="92" fill="#FFE6B0"/>
+  <path d="M800 330V268h-22v-30h-26v46h-20v-24h-24v70Z" fill="#7B4092" opacity="0.6"/>
+  <!-- sea -->
+  <rect y="322" width="800" height="30" fill="#54398A"/>
+  <path d="M6 328h70M18 336h46M28 344h28" fill="none" stroke="#FFC79A" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  <!-- palms behind the building -->
+  <use href="#palm" transform="translate(742 126) scale(-1 1)" fill="#241A4A"/>
+  <use href="#palm" transform="translate(640 74) scale(0.720)" fill="#3B2868"/>
+  <!-- ground -->
+  <rect y="352" width="800" height="148" fill="url(#road)"/>
+  <rect y="352" width="800" height="6" fill="#5A487E"/>
+
+  <!-- long shadow of the building -->
+  <path d="M112 384H700L840 500H252Z" fill="url(#shade)"/>
+
+  <!-- building: wall, shaded strip under the roof, accent band, roof slab -->
+  <rect x="100" y="162" width="600" height="222" fill="#F3D2B4"/>
+  <rect x="100" y="162" width="600" height="20" fill="#D9AC98"/>
+  <rect x="100" y="198" width="600" height="14" fill="#14A89A"/>
+  <rect x="86" y="146" width="628" height="20" rx="3" fill="#35285A"/>
+  <rect x="86" y="146" width="628" height="5" rx="2.500" fill="#6E5A9C"/>
+
+  <!-- doors -->
+  <use href="#door" transform="translate(124 252)"/>
+  <use href="#door" transform="translate(412 252)"/>
+  <use href="#door" transform="translate(556 252)"/>
+  <!-- the second door stands half open: a car waits inside -->
+  <g transform="translate(268 252)">
+    <rect x="-7" y="-7" width="134" height="139" fill="#C99C8C"/>
+    <rect width="120" height="132" fill="#1C1431"/>
+    <path d="M14 132V104C14 96 18 92 26 90L34 70C36 64 40 62 46 62H74C80 62 84 64 86 70L94 90C102 92 106 96 106 104V132Z" fill="#3A2D5E"/>
+    <path d="M40 88L45 72H75L80 88Z" fill="#1C1431"/>
+    <rect x="20" y="98" width="20" height="9" rx="4.500" fill="#FFE9A8"/>
+    <rect x="80" y="98" width="20" height="9" rx="4.500" fill="#FFE9A8"/>
+    <rect width="120" height="50" fill="#EEE9F5"/>
+    <path d="M0 22H120M0 44H120" fill="none" stroke="#C6BCD9" stroke-width="3"/>
+    <rect width="120" height="10" fill="#2A1F45" opacity="0.22"/>
+    <rect y="50" width="120" height="8" fill="#000000" opacity="0.3"/>
+  </g>
+
+  <!-- lamps: a glow on the closed doors only -->
+  <use href="#glow" transform="translate(184 228)"/>
+  <use href="#glow" transform="translate(472 228)"/>
+  <use href="#glow" transform="translate(616 228)"/>
+  <use href="#lamp" transform="translate(184 228)"/>
+  <use href="#lamp" transform="translate(328 228)"/>
+  <use href="#lamp" transform="translate(472 228)"/>
+  <use href="#lamp" transform="translate(616 228)"/>
+
+  <!-- apron in front of the doors -->
+  <rect x="86" y="384" width="628" height="10" fill="#59477C"/>
+</svg>
