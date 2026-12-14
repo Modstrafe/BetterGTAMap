@@ -358,19 +358,23 @@ function statusBlock(lang) {
 ${t.next}: ${topOpen(6)}.
 <!-- /STATUS:AUTO -->`;
 }
+// Returns 'updated' (rewritten), 'current' (markers present, already in sync),
+// 'absent' (no markers) or 'missing' (no such file).
 function updateReadme(rel, lang) {
   const p = path.join(ROOT, rel);
-  if (!fs.existsSync(p)) return false;
-  let text = fs.readFileSync(p, 'utf8');
+  if (!fs.existsSync(p)) return 'missing';
+  const text = fs.readFileSync(p, 'utf8');
   const re = /<!-- STATUS:AUTO[\s\S]*?<!-- \/STATUS:AUTO -->/;
-  if (!re.test(text)) return false;
+  if (!re.test(text)) return 'absent';
   const next = text.replace(re, statusBlock(lang));
-  if (next !== text) { fs.writeFileSync(p, next); return true; }
-  return false;
+  if (next !== text) { fs.writeFileSync(p, next); return 'updated'; }
+  return 'current';
 }
-const readmeHits = ['README.md', 'README.sk.md'].map(f => updateReadme(f, f.includes('.sk.') ? 'sk' : 'en') ? f : null).filter(Boolean);
+const readmeResults = ['README.md', 'README.sk.md']
+  .map(f => ({ f, r: updateReadme(f, f.includes('.sk.') ? 'sk' : 'en') }))
+  .filter(x => x.r === 'updated' || x.r === 'current');
 
 console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
 console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, dashboard/index.html, dashboard/progress.svg');
-if (readmeHits.length) console.log('updated README status block: ' + readmeHits.join(', '));
+if (readmeResults.length) console.log('README status block: ' + readmeResults.map(x => `${x.f} (${x.r})`).join(', '));
 else console.log('README STATUS:AUTO markers not found — add them to auto-generate the status block');
