@@ -1,9 +1,114 @@
-# Ordered implementation backlog
+# Implementation plan
 
-1. **Transaction integrity, offline.** Factor the estate purchase sequence into a service with a test wallet and durable entitlement store. Inject failure before and after each persistence and delivery step. Require idempotent retry, no second debit, and reconciliation after restart. Establish whether the game exposes a reliable recovery mechanism before enabling live testing.
-2. **Capabilities and isolation.** Add a versioned runtime response with game build, mod version, profile identity and supported operations. Reject unknown or stale claims for activation. Establish a disposable single-player profile, verify its location and backup and record clean removal before any live test.
-3. **Geometry.** Establish an authorized source for placements and local meshes. While blocked, build an original multilevel scene fixture with floor, wall, door and separate collision. Test picking, clipping, occlusion, scale, texture assignment and frame budgets. Compare a permitted real building when available.
-4. **Access.** Separate door identity, lock, interaction, traversal and collision evidence. Require reversible entry and exit on a verified build. Keep new room construction separate from existing rooms.
-5. **Commerce.** Verify native photo display, listing counts, ownership reload and removal on the isolated profile. Add signed provenance, conflict reporting and recovery for interrupted installs.
-6. **Vehicles.** Require validated model and customization descriptors, dedicated preview, preset application and restoration before native tuning listings.
-7. **Production.** Run the remaining regression and human workflows, record performance and dependency licenses, and obtain a publishing decision.
+The backlog, ordered. Statuses use the labels of [PROGRESS.md](PROGRESS.md). "Needs" names what stops an item; an item with no "needs" can be worked on today.
+
+Three things stop most of what is left. They are the owner's to decide and are listed first because the order of everything below depends on them.
+
+| # | Decision | What it unlocks |
+|---|---|---|
+| D1 | When the computer is free for runs of the game | Every `unknown` capability; verification of this cycle's work |
+| D2 | A disposable game profile (`LARP_DATA_DIR`, untried) or runs on the owner's save with a backup | Any run that buys, moves the player or scans |
+| D3 | Whether the archive reader may read key material from the game's executable | Authentic geometry, the 1:1 map, door and interior data, vehicle models |
+
+## Milestone 0 — Audit, baseline, records
+
+| Item | Status |
+|---|---|
+| Local git baseline, no remote | done (`8d697c6`) |
+| Audit with classification | done ([ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md)) |
+| Build and tests reproducible from a clean tree | done ([ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)) |
+
+## Milestone 1 — Commerce that cannot lose money
+
+| Item | Status | Needs |
+|---|---|---|
+| Transactional purchase, recovery at start | UNIT TESTED | D1+D2 to verify in game |
+| Record never overwritten when unreadable | UNIT TESTED | |
+| `buy_without_money` off by default | IMPLEMENTED | |
+| Editor warns on a price the pocket cannot hold ($20,000 and more) | NOT IMPLEMENTED | |
+| Remove `buy` from the exported developer console in player builds | NOT IMPLEMENTED | |
+| Integration test of the estate glue in the fake host | NOT IMPLEMENTED | a fake of the app's data model |
+| Correct "N Properties Available" | UNSUPPORTED (S-015) | D1: find where the app keeps the number |
+| "Owned" on a bought listing | UNSUPPORTED (S-014) | D1 |
+| A message to the player after a purchase | UNSUPPORTED | D1: a native for notifications |
+| Destination as a map marker, not a teleport | EXPERIMENTAL (teleports) | D1: blip or waypoint natives |
+
+## Milestone 2 — Capabilities and packages
+
+| Item | Status | Needs |
+|---|---|---|
+| One capability table in mod and editor | UNIT TESTED | |
+| Per-run report by the mod, read by the editor | UNIT TESTED (both ends apart) | D1 to see a real report |
+| Package schema 2: mod loader | INTEGRATION TESTED | D1 to verify in game |
+| Package schema 2: editor export, import, inspect, install, disable, remove | INTEGRATION TESTED (command line) | a window session to verify the buttons |
+| Package manager window in the editor (list, switch, remove) | NOT IMPLEMENTED | the commands exist; UI only |
+| Objects of a removed package disappear within a run | NOT IMPLEMENTED | |
+| Publisher identity (signature) | NOT IMPLEMENTED | a product decision on keys |
+| Layer version in the build check | NOT IMPLEMENTED | D1 |
+
+## Milestone 3 — A real 3D editor
+
+| Item | Status | Needs |
+|---|---|---|
+| Orbit camera, focus on selection, go to coordinates | NOT IMPLEMENTED | |
+| Keyboard: modifiers must not move the camera | NOT IMPLEMENTED | |
+| Move/rotate gizmo, multi-select, copy/paste | NOT IMPLEMENTED | |
+| Placement above ground and inside (no forced ground follow) | NOT IMPLEMENTED | |
+| Work on a project copy, publish to the mod folder on demand | NOT IMPLEMENTED | |
+| Split `app.rs` | NOT IMPLEMENTED | best done with the items above |
+| Authentic geometry, textures, collision | BLOCKED | D3 |
+| See-through and wireframe inspection of real geometry | BLOCKED | D3 |
+
+The camera, input and gizmo math lives in `view3d` and can be unit tested without a window; what is drawn needs a window session.
+
+## Milestone 4 — Doors and existing interiors (Journeys A, B)
+
+| Step | Status | Needs |
+|---|---|---|
+| Door survey with the lab module: shape tests around the player, entity under the crosshair, model, collision | never run | D1+D2 |
+| Is a door an object of its own or part of the building? Can it be hidden, moved, or its collision turned off? | UNKNOWN | D1+D2 |
+| Is there anything behind it (interior id at a point, collision probes)? | UNKNOWN | D1+D2, or D3 |
+| Door data model: identity, kind, state, lock, collision, what is behind, evidence per field | NOT IMPLEMENTED | the survey's answers |
+| Apply a door definition from a package; restore on removal | NOT IMPLEMENTED | `door.access` |
+
+No substitute is planned here. A stuck-on door or a teleport does not count as a door that opens.
+
+## Milestone 5 — Changing and building interiors (Journeys C, D)
+
+Needs Milestone 4 and `interior.existing`. Furniture in an existing interior is the same mechanism as objects at a property once an interior can be entered.
+
+## Milestone 6 — Photography
+
+| Item | Status | Needs |
+|---|---|---|
+| Pictures from the editor's view | UNSUPPORTED | real models (D3); a height field makes no sellable picture |
+| Pictures from the game with a controlled camera | UNKNOWN | D1: camera natives, hiding the interface |
+
+## Milestone 7 — Vehicles (Journeys F, G)
+
+| Item | Status | Needs |
+|---|---|---|
+| Spawn a vehicle | UNKNOWN | D1+D2 |
+| Looks, handling, persistence | UNKNOWN | D1+D2 |
+| Vehicle model in the editor | BLOCKED | D3 |
+| An app in the game's phone to sell from | EXPERIMENTAL (inert tile, lab only) | D1 |
+
+## Milestone 8 — Sharing, removal, recovery (Journeys H, I, J)
+
+| Item | Status |
+|---|---|
+| Share one file, recipient needs no map | INTEGRATION TESTED without the game |
+| Disable or remove a package | INTEGRATION TESTED without the game; world overrides do not exist yet |
+| Incompatible package, missing dependency, unsupported operation → clear error, nothing changed | UNIT TESTED |
+| Failed or interrupted purchase | UNIT TESTED |
+| Interrupted connection to the game (preview, scan) | partly; F-0043 is unresolved |
+
+## Milestone 9 — Production
+
+Licence decision, dependency licences, a build for players without developer exports, a second machine.
+
+## Next, in this order
+
+1. With D1 and D2: install the build, verify purchase order and package loading in game, read the first real `capabilities.json`.
+2. Same session: the door survey (Milestone 4, first three rows). Its result decides the door data model.
+3. Without the game, any time: Milestone 3 camera and input, the price warning, the package manager window.

@@ -174,6 +174,46 @@ premises: 3 file(s) in C:\...\mods\VodkaShop\premises: 2 loaded, 1 skipped
 
 A missing `premises` folder is not an error: the summary then says 0 files. In the test host's phone a premises property joins the first shop that sells a property, or a new shop "Real Estate" when there is none.
 
+## Packages: one file from a creator
+
+A creator's work travels as one `.vodka` file. The player puts it into `mods\VodkaShop\packages\` (or lets the editor do it: `VodkaEdit --package install <mod folder> <file>`) and starts the game. Nothing else is edited or registered by hand.
+
+A package is a ZIP archive whose entries are stored, not compressed, so any ZIP tool opens it:
+
+| Entry | Content |
+|---|---|
+| `manifest.json` | id, name, version, creator, the least version of the mod, the builds of the game it was checked with, the capabilities it requires and the ones it uses when it can, dependencies, conflicts, and the size and SHA-256 of every other entry |
+| `commerce/properties.json` | `{"properties": [...]}`: premises as described above, the picture named as `photography/<file>.png` |
+| `photography/*.png` | listing pictures |
+| `doors/definitions.json` | door plans. The mod does not act on them yet and says so. |
+
+It carries the creator's own text and pictures. Models are named, never included.
+
+At the start of the game the mod reads every `*.vodka` in the folder, in name order, and writes what it did to `mods\VodkaShop\packages-state.json` and the log:
+
+```
+packages: ann.yard.vodka (ann.yard 1.0.0 by Ann) is in: 1 property(ies)
+[warn] packages: ann.yard.vodka: doors/definitions.json: the door plan(s) in it are not applied: ... (door.access) is unknown ...
+[warn] packages: b.vodka (b.thing 2.0.0 by Bob) was refused: it requires something this version of the mod cannot do: ...
+packages: 2 in C:\...\mods\VodkaShop\packages: 1 in, 1 refused, 0 switched off
+```
+
+A package is taken whole or refused whole. It is refused when the file is damaged or was changed after it was made, when it needs a newer mod, when it was made for another build of the game, when a capability it requires is not usable, when a package it depends on is missing, when it conflicts with one that is active, or when one of its ids is already taken (by the catalog, a premises file or an earlier package).
+
+To switch a package off, move it into `packages\disabled\`; to remove it, delete the file. Both take effect at the next start. What the player bought stays in the ownership record: a package that comes back returns the property and does not charge again.
+
+The limits: 32 MiB a file, 8 MiB an entry, 16 properties a package, 256 objects a property.
+
+## What the mod can do: `capabilities.json`
+
+`sdk/data/capabilities.json` lists every capability with a status (`verified`, `experimental`, `unverified`, `unsupported`, `blocked`, `unknown`), the evidence, and what to know. The table is built into the mod and the editor; [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) is generated from it.
+
+A package may be activated only when everything it requires is `verified`, `experimental` or `unverified`. `unknown` means nobody has tried, and counts as not usable.
+
+When the game starts, the mod writes the table as it holds in that run to `mods\VodkaShop\capabilities.json`: on another build of the game, without the native runner, without the bridge to the Real Estate app or with a feature switched off in `shop.json`, the capabilities that depend on it are turned off, each with the reason. The editor shows that report ("Capabilities" in the top bar, or `VodkaEdit --capabilities <mod folder>`).
+
+To change a status, edit the JSON, give the finding as evidence, and run `VodkaEdit --capabilities --markdown > docs\CAPABILITY_MATRIX.md`. A test fails when the two differ.
+
 ## The live position: `live.json`
 
 With `"live_position": true` in `shop.json` (the default), the mod writes `mods\VodkaShop\live.json` for the premises editor (`mods/shop/src/live.cpp`). It is one line:
