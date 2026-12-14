@@ -259,7 +259,8 @@
       "impl": "partial",
       "verify": "verified_in_editor",
       "evidence": [
-        "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj"
+        "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj",
+        "MeshData now carries per-vertex texture coordinates: from_obj parses vt and a/t/n faces, dedupes by (pos,uv,normal) so a shared position with distinct UVs splits correctly, and flips OBJ v to the top-left texture origin. Unit tested (view3d 48 passing). Prerequisite for textured drawing; GL sampler wiring (needs a window to verify) pending."
       ],
       "blockers": [],
       "updated": "2026-12-14"

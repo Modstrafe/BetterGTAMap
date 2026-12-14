@@ -157,6 +157,9 @@ pub struct MeshData {
     /// Empty, or one colour per vertex (sRGB, 0 to 1) that multiplies the
     /// instance's colour.
     pub colors: Vec<[f32; 3]>,
+    /// Empty, or one texture coordinate per vertex (u, v). Present when the mesh
+    /// carries a diffuse texture (e.g. an authentic drawable exported with UVs).
+    pub uvs: Vec<[f32; 2]>,
 }
 
 impl MeshData {
@@ -188,6 +191,9 @@ impl MeshData {
         if !self.colors.is_empty() && self.colors.len() != self.positions.len() {
             return Err(format!("{} positions but {} colours", self.positions.len(), self.colors.len()));
         }
+        if !self.uvs.is_empty() && self.uvs.len() != self.positions.len() {
+            return Err(format!("{} positions but {} texture coords", self.positions.len(), self.uvs.len()));
+        }
         if self.indices.len() % 3 != 0 {
             return Err(format!("{} indices is not a whole number of triangles", self.indices.len()));
         }
@@ -215,18 +221,22 @@ impl MeshData {
         Some((lo, hi))
     }
 
-    /// Parse a Wavefront OBJ (`v`, `vn`, `f`) into a mesh. Faces may be
-    /// triangles or larger polygons (fan-triangulated) and may carry normal
-    /// indices (`a//n`, `a/t/n`); negative (relative) indices are supported.
-    /// When the file has no usable normals, flat face normals are generated.
-    /// Ignores everything else (texture coords, materials, groups).
+    /// Parse a Wavefront OBJ (`v`, `vn`, `vt`, `f`) into a mesh. Faces may be
+    /// triangles or larger polygons (fan-triangulated) and may carry texture and
+    /// normal indices (`a//n`, `a/t`, `a/t/n`); negative (relative) indices are
+    /// supported. When the file has no usable normals, flat face normals are
+    /// generated. Texture coordinates, when present, are kept per vertex (OBJ's
+    /// v axis is flipped to the top-left origin textures use). Ignores materials
+    /// and groups; `map_Kd` is resolved separately by the caller from the `.mtl`.
     pub fn from_obj(text: &str) -> Result<MeshData, String> {
         let mut pos_in: Vec<[f32; 3]> = Vec::new();
         let mut nrm_in: Vec<[f32; 3]> = Vec::new();
-        // Deduplicate (position, normal) pairs into mesh vertices.
-        let mut combo: std::collections::HashMap<(i64, i64), u32> = std::collections::HashMap::new();
+        let mut uv_in: Vec<[f32; 2]> = Vec::new();
+        // Deduplicate (position, normal, uv) triples into mesh vertices.
+        let mut combo: std::collections::HashMap<(i64, i64, i64), u32> = std::collections::HashMap::new();
         let mut m = MeshData::default();
         let mut any_normal = false;
+        let mut any_uv = false;
 
         let parse3 = |it: &mut std::str::SplitWhitespace| -> Result<[f32; 3], String> {
             let mut v = [0.0f32; 3];
@@ -236,6 +246,13 @@ impl MeshData {
                     .ok_or("short vector")?
                     .parse::<f32>()
                     .map_err(|_| "bad float".to_string())?;
+            }
+            Ok(v)
+        };
+        let parse2 = |it: &mut std::str::SplitWhitespace| -> Result<[f32; 2], String> {
+            let mut v = [0.0f32; 2];
+            for k in 0..2 {
+                v[k] = it.next().ok_or("short uv")?.parse::<f32>().map_err(|_| "bad float".to_string())?;
             }
             Ok(v)
         };
@@ -258,25 +275,27 @@ impl MeshData {
             match it.next() {
                 Some("v") => pos_in.push(parse3(&mut it)?),
                 Some("vn") => nrm_in.push(parse3(&mut it)?),
+                Some("vt") => uv_in.push(parse2(&mut it)?),
                 Some("f") => {
-                    // Collect the face's (position, normal) vertex indices.
-                    let mut verts: Vec<(usize, Option<usize>)> = Vec::new();
+                    // Collect the face's (position, uv, normal) vertex indices.
+                    let mut verts: Vec<(usize, Option<usize>, Option<usize>)> = Vec::new();
                     for tok in it {
                         let mut parts = tok.split('/');
                         let vi_raw: i64 = parts.next().and_then(|s| s.parse().ok()).ok_or("bad face index")?;
-                        let _ti = parts.next();
+                        let ti_raw: Option<i64> = parts.next().and_then(|s| s.parse().ok());
                         let ni_raw: Option<i64> = parts.next().and_then(|s| s.parse().ok());
                         let vi = resolve(vi_raw, pos_in.len()).ok_or("face position index out of range")?;
+                        let ti = ti_raw.and_then(|r| resolve(r, uv_in.len()));
                         let ni = ni_raw.and_then(|r| resolve(r, nrm_in.len()));
-                        verts.push((vi, ni));
+                        verts.push((vi, ti, ni));
                     }
                     if verts.len() < 3 {
                         continue;
                     }
-                    // Fan-triangulate, deduplicating vertices by (pos, normal).
+                    // Fan-triangulate, deduplicating vertices by (pos, uv, normal).
                     let mut mesh_idx = Vec::with_capacity(verts.len());
-                    for &(vi, ni) in &verts {
-                        let key = (vi as i64, ni.map(|x| x as i64).unwrap_or(-1));
+                    for &(vi, ti, ni) in &verts {
+                        let key = (vi as i64, ti.map(|x| x as i64).unwrap_or(-1), ni.map(|x| x as i64).unwrap_or(-1));
                         let idx = *combo.entry(key).or_insert_with(|| {
                             let out = m.positions.len() as u32;
                             m.positions.push(pos_in[vi]);
@@ -286,6 +305,15 @@ impl MeshData {
                                     any_normal = true;
                                 }
                                 None => m.normals.push([0.0, 0.0, 0.0]),
+                            }
+                            // OBJ's v axis runs bottom-up; flip to the top-left
+                            // origin our textures use.
+                            match ti {
+                                Some(t) => {
+                                    m.uvs.push([uv_in[t][0], 1.0 - uv_in[t][1]]);
+                                    any_uv = true;
+                                }
+                                None => m.uvs.push([0.0, 0.0]),
                             }
                             out
                         });
@@ -302,7 +330,15 @@ impl MeshData {
         if m.positions.is_empty() {
             return Err("no vertices".to_string());
         }
-        // Without real normals, regenerate flat face normals.
+        // A mesh with no texture coordinates carries none (keeps the "empty or
+        // one per vertex" invariant and leaves it untextured).
+        if !any_uv {
+            m.uvs.clear();
+        }
+        // Without real normals, regenerate flat face normals. This rebuilds the
+        // vertex list, so per-vertex texture coordinates cannot be carried
+        // through; drop them (authentic drawables ship real normals and keep
+        // their UVs via the path above).
         if !any_normal {
             let positions = std::mem::take(&mut m.positions);
             let indices = std::mem::take(&mut m.indices);
@@ -383,12 +419,37 @@ mod tests {
     }
 
     #[test]
+    fn obj_texture_coords_are_kept_and_v_flipped() {
+        // Two triangles sharing a diffuse texture: UVs preserved per vertex.
+        let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\n\
+                   vt 0 0\nvt 1 0\nvt 0 1\n\
+                   vn 0 0 1\n\
+                   f 1/1/1 2/2/1 3/3/1\n";
+        let m = MeshData::from_obj(obj).unwrap();
+        assert_eq!(m.uvs.len(), m.positions.len());
+        // OBJ v axis is flipped to top-left origin: (0,0)->(0,1), (0,1)->(0,0).
+        assert_eq!(m.uvs[0], [0.0, 1.0]);
+        assert_eq!(m.uvs[2], [0.0, 0.0]);
+        assert!(m.validate().is_ok());
+        // A mesh without vt carries no UVs (stays untextured).
+        let plain = MeshData::from_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n").unwrap();
+        assert!(plain.uvs.is_empty());
+        // Distinct UVs on a shared position split the vertex (no over-dedup).
+        let split = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 1\nvn 0 0 1\n\
+                     f 1/1/1 2/1/1 3/1/1\nf 1/2/1 2/2/1 3/2/1\n";
+        let ms = MeshData::from_obj(split).unwrap();
+        assert!(ms.uvs.len() >= 4, "shared position with two UVs must split");
+        assert!(ms.validate().is_ok());
+    }
+
+    #[test]
     fn mesh_validation_and_bounds() {
         let mut m = MeshData {
             positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, -1.0]],
             normals: vec![[0.0, 0.0, 1.0]; 3],
             indices: vec![0, 1, 2],
             colors: vec![],
+            uvs: vec![],
         };
         assert!(m.validate().is_ok());
         assert_eq!(m.bounds(), Some(([0.0, 0.0, -1.0], [1.0, 2.0, 0.0])));
@@ -409,6 +470,7 @@ mod tests {
             normals: vec![[0.0, 0.0, 1.0]; 3],
             indices: vec![0, 1, 2],
             colors: vec![],
+            uvs: vec![],
         };
         assert!(m.validate().is_ok(), "no colours: the instance colour alone");
         m.colors = vec![[0.5, 0.6, 0.7]; 3];
