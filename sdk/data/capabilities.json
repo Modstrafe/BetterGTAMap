@@ -1,0 +1,326 @@
+{
+  "format": 1,
+  "runtime": "0.2.0",
+  "updated": "2026-12-14",
+  "builds": [
+    {
+      "id": "b99f876b74d4a77f",
+      "name": "Xbox Series master 1.0.2.1",
+      "layer": "VODKA 0.6.3"
+    }
+  ],
+  "statuses": {
+    "verified": "Seen working in the game at least twice, once after a restart of the game.",
+    "experimental": "Seen working in the game once, or only through a developer tool. May fail.",
+    "unverified": "Implemented and tested without the game. Not yet seen in the game in this form.",
+    "unsupported": "Not implemented, or tried in the game and it did not work.",
+    "blocked": "Cannot be done until a named decision or permission is given.",
+    "unknown": "Nobody has tried it in this build of the game."
+  },
+  "capabilities": [
+    {
+      "id": "estate.listing",
+      "area": "commerce",
+      "title": "Listings in the game's Real Estate app",
+      "status": "verified",
+      "evidence": "F-0032, F-0036, F-0038",
+      "note": "At most 16 listings of the mod. They need at least one listing of the game's own in the app to copy from."
+    },
+    {
+      "id": "estate.listing_count",
+      "area": "commerce",
+      "title": "Correct \"N Properties Available\" header",
+      "status": "unsupported",
+      "evidence": "S-015",
+      "note": "The header keeps the game's own number. One attempt to change it failed; the place of the number is not found yet."
+    },
+    {
+      "id": "estate.photo",
+      "area": "commerce",
+      "title": "Own picture on a listing (512 x 512)",
+      "status": "experimental",
+      "evidence": "F-0030, F-0038",
+      "note": "At most 32 pictures per run of the game. Larger than 512 pixels was not tried."
+    },
+    {
+      "id": "estate.purchase",
+      "area": "commerce",
+      "title": "Buy with the pocket cash of the game",
+      "status": "unverified",
+      "evidence": "F-0034, F-0038 for the earlier order of steps; unit tests for the new one",
+      "note": "The purchase is written down before the money is asked for (since runtime 0.2.0). That order has not run in the game yet. A price of $20,000 or more cannot be paid: the game's pocket holds less."
+    },
+    {
+      "id": "estate.ownership",
+      "area": "commerce",
+      "title": "Ownership kept across restarts of the game",
+      "status": "verified",
+      "evidence": "F-0038",
+      "note": "Kept by the mod per slot name, not inside the game's save. Loading an older save of the game does not take a property away."
+    },
+    {
+      "id": "estate.owned_label",
+      "area": "commerce",
+      "title": "\"Owned\" shown on a bought listing",
+      "status": "unsupported",
+      "evidence": "S-014",
+      "note": "A bought listing shows an empty price line. Own texts with the game's formatter did not work."
+    },
+    {
+      "id": "estate.destination",
+      "area": "commerce",
+      "title": "Set Destination and View on Map",
+      "status": "experimental",
+      "evidence": "F-0038",
+      "note": "Both buttons move the player to the property. No route or map marker is set: no native for a blip or waypoint is known in this build."
+    },
+    {
+      "id": "estate.feedback",
+      "area": "commerce",
+      "title": "Message to the player after a purchase or a refusal",
+      "status": "unsupported",
+      "evidence": "F-0038",
+      "note": "The app's sheet closes without a message. The reason is written to the mod's log only."
+    },
+    {
+      "id": "phone.app_tile",
+      "area": "commerce",
+      "title": "Own app tile in the game's phone",
+      "status": "experimental",
+      "evidence": "F-0028",
+      "note": "Shown once in a lab module; selecting it does nothing. Not part of the mod."
+    },
+    {
+      "id": "tuning.listing",
+      "area": "commerce",
+      "title": "Tuning packages sold in the game's phone",
+      "status": "unsupported",
+      "evidence": "F-0019, F-0026",
+      "note": "No vehicle, car-sales or tuning app is known in the game's phone. Needs phone.app_tile first."
+    },
+    {
+      "id": "vehicle.sale",
+      "area": "commerce",
+      "title": "Whole vehicles sold in the game's phone",
+      "status": "unsupported",
+      "evidence": "",
+      "note": "Not implemented. Needs vehicle.spawn, vehicle.persist and phone.app_tile."
+    },
+    {
+      "id": "world.props",
+      "area": "world",
+      "title": "Objects of the game placed at a property",
+      "status": "verified",
+      "evidence": "F-0033, F-0036",
+      "note": "18 object models were seen to appear. Other model names are untried and may not exist."
+    },
+    {
+      "id": "world.prop_heading",
+      "area": "world",
+      "title": "Turning a placed object",
+      "status": "experimental",
+      "evidence": "F-0039",
+      "note": "Turned about the vertical axis only. Seen in one run."
+    },
+    {
+      "id": "world.prop_streaming",
+      "area": "world",
+      "title": "Objects appear and disappear with distance",
+      "status": "unsupported",
+      "evidence": "",
+      "note": "Not implemented: all objects of all owned properties are made at the start of the game."
+    },
+    {
+      "id": "world.entity_override",
+      "area": "world",
+      "title": "Hiding, moving or changing objects the game placed itself",
+      "status": "unknown",
+      "evidence": "",
+      "note": "The natives are in the lab module with public names only; none was ever called in the game."
+    },
+    {
+      "id": "world.custom_models",
+      "area": "world",
+      "title": "New models and textures that are not in the game",
+      "status": "blocked",
+      "evidence": "D-019",
+      "note": "Needs rebuilt game archives and a patched signature check. Outside the project's rules."
+    },
+    {
+      "id": "world.heightmap",
+      "area": "world",
+      "title": "Ground heights measured through the running game",
+      "status": "experimental",
+      "evidence": "F-0040, F-0041, F-0042",
+      "note": "The top surface only: roofs, no walls, nothing under a roof. Not the game's own geometry."
+    },
+    {
+      "id": "asset.archives",
+      "area": "assets",
+      "title": "Reading the game's own archives (models, textures, placements, collision, interiors)",
+      "status": "blocked",
+      "evidence": "D-022, docs/research/archive-reader.md",
+      "note": "Archive headers are read. The table of contents is encrypted and needs key material from the game's executable; the automatic security check refused that step twice and it was not worked around. The project owner decides."
+    },
+    {
+      "id": "door.discover",
+      "area": "doors",
+      "title": "Finding the doors the game already has",
+      "status": "unknown",
+      "evidence": "",
+      "note": "Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called."
+    },
+    {
+      "id": "door.state",
+      "area": "doors",
+      "title": "Reading whether a door of the game is open, closed or locked",
+      "status": "unknown",
+      "evidence": "",
+      "note": "IS_DOOR_CLOSED has a public name only."
+    },
+    {
+      "id": "door.access",
+      "area": "doors",
+      "title": "Unlocking, locking or opening a door of the game",
+      "status": "unknown",
+      "evidence": "",
+      "note": "No door setter has a public name in this build. Packages may carry door plans; the mod does nothing with them and says so."
+    },
+    {
+      "id": "door.replace",
+      "area": "doors",
+      "title": "Replacing a door that is an object of its own",
+      "status": "unknown",
+      "evidence": "",
+      "note": "Needs world.entity_override."
+    },
+    {
+      "id": "interior.detect",
+      "area": "interiors",
+      "title": "Telling what is behind a door or wall",
+      "status": "unknown",
+      "evidence": "F-0040",
+      "note": "The height map cannot answer it. Needs asset.archives or probing through the running game."
+    },
+    {
+      "id": "interior.existing",
+      "area": "interiors",
+      "title": "Using an interior the game already has",
+      "status": "unknown",
+      "evidence": "",
+      "note": "Interior natives have public names only. No list of interiors exists."
+    },
+    {
+      "id": "interior.custom",
+      "area": "interiors",
+      "title": "A new interior built from objects of the game",
+      "status": "unsupported",
+      "evidence": "",
+      "note": "Not implemented. Objects can be placed (world.props), but walls, floors, collision and a way in are not solved."
+    },
+    {
+      "id": "interior.transition",
+      "area": "interiors",
+      "title": "An entrance that moves the player to an interior elsewhere",
+      "status": "unsupported",
+      "evidence": "F-0033",
+      "note": "Not implemented. Moving the player works; a trigger at a door and a way back do not exist. A fallback, not the goal."
+    },
+    {
+      "id": "vehicle.spawn",
+      "area": "vehicles",
+      "title": "Making a vehicle of the game appear",
+      "status": "unknown",
+      "evidence": "",
+      "note": "The native's address is checked on the file; it was never called by this project."
+    },
+    {
+      "id": "vehicle.customize",
+      "area": "vehicles",
+      "title": "Paint, wheels, parts and other looks of a vehicle",
+      "status": "unknown",
+      "evidence": "docs/research/editor-map-vehicles-doors.md",
+      "note": "Public sources say this build has no colour setter; looks are built from part \"recipes\". Nothing was tried."
+    },
+    {
+      "id": "vehicle.handling",
+      "area": "vehicles",
+      "title": "Engine, brakes, grip and other handling of a vehicle",
+      "status": "unknown",
+      "evidence": "",
+      "note": "Sources are silent."
+    },
+    {
+      "id": "vehicle.persist",
+      "area": "vehicles",
+      "title": "A vehicle or its tuning kept across restarts of the game",
+      "status": "unknown",
+      "evidence": "",
+      "note": "Nothing public about garages or saved vehicles."
+    },
+    {
+      "id": "vehicle.view3d",
+      "area": "vehicles",
+      "title": "The vehicle's real model in the editor",
+      "status": "blocked",
+      "evidence": "D-022",
+      "note": "Needs asset.archives."
+    },
+    {
+      "id": "preview.live",
+      "area": "preview",
+      "title": "Live preview of a property in the running game",
+      "status": "experimental",
+      "evidence": "F-0038, F-0042",
+      "note": "Places and moves objects and can move the player. Does not touch money or ownership."
+    },
+    {
+      "id": "preview.player_position",
+      "area": "preview",
+      "title": "Where the player is, shown in the editor",
+      "status": "experimental",
+      "evidence": "F-0042",
+      "note": ""
+    },
+    {
+      "id": "photo.editor",
+      "area": "photography",
+      "title": "Pictures rendered by the editor",
+      "status": "unsupported",
+      "evidence": "",
+      "note": "Not implemented. The editor has no real models or textures to render."
+    },
+    {
+      "id": "photo.game",
+      "area": "photography",
+      "title": "Pictures taken in the game with a camera the editor controls",
+      "status": "unknown",
+      "evidence": "F-0037",
+      "note": "The game's window can be captured by a developer tool. No camera control and no way to hide the game's interface is known."
+    },
+    {
+      "id": "package.v2",
+      "area": "packages",
+      "title": "One .vodka file read by the mod itself",
+      "status": "unverified",
+      "evidence": "unit and contract tests",
+      "note": "Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game."
+    },
+    {
+      "id": "package.live_reload",
+      "area": "packages",
+      "title": "Packages picked up without restarting the game",
+      "status": "unsupported",
+      "evidence": "",
+      "note": "Not implemented: packages and property files are read once, at the start of the game."
+    },
+    {
+      "id": "save.isolated_profile",
+      "area": "safety",
+      "title": "A separate game profile for tests",
+      "status": "unknown",
+      "evidence": "",
+      "note": "The layer documents LARP_DATA_DIR for moving its data folder; it was never tried. Until it is, every test in the game runs on the player's own save (with a backup)."
+    }
+  ]
+}

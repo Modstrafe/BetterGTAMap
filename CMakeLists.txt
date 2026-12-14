@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vodka_mods VERSION 0.1.0 LANGUAGES CXX)
+project(vodka_mods VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,7 +35,18 @@ add_library(vmodsdk STATIC
   sdk/src/world.cpp
 )
 target_include_directories(vmodsdk PUBLIC sdk/include)
-target_link_libraries(vmodsdk PUBLIC psapi user32 gdi32 gdiplus ole32 windowscodecs uuid)
+target_link_libraries(vmodsdk PUBLIC psapi user32 gdi32 gdiplus ole32 windowscodecs uuid bcrypt)
+
+# ---- The capability table (sdk/data/capabilities.json) as bytes in a header:
+# the mod and the editor are built from the same file.
+set(VODKA_CAPS_JSON "${CMAKE_SOURCE_DIR}/sdk/data/capabilities.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VODKA_CAPS_JSON}")
+file(READ "${VODKA_CAPS_JSON}" VODKA_CAPS_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," VODKA_CAPS_BYTES "${VODKA_CAPS_HEX}")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/capabilities_data.h"
+     CONTENT "// Generated from sdk/data/capabilities.json. Do not edit.\nstatic const unsigned char kCapabilitiesData[] = {${VODKA_CAPS_BYTES}};\n"
+     @ONLY)
 
 # ---- Shop: the logic (no window, no DLL entry) so tests can link it
 add_library(shopcore STATIC
@@ -45,6 +56,8 @@ add_library(shopcore STATIC
   mods/shop/src/menu.cpp
   mods/shop/src/wallet.cpp
   mods/shop/src/purchases.cpp
+  mods/shop/src/capabilities.cpp
+  mods/shop/src/package.cpp
   mods/shop/src/premises.cpp
   mods/shop/src/live.cpp
   mods/shop/src/preview.cpp
@@ -52,6 +65,7 @@ add_library(shopcore STATIC
   mods/shop/src/gamebridge.cpp
 )
 target_include_directories(shopcore PUBLIC mods/shop/src)
+target_include_directories(shopcore PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(shopcore PUBLIC vmodsdk)
 
 add_executable(property_contract tests/property_contract.cpp)
@@ -96,7 +110,7 @@ set_target_properties(WorldLab PROPERTIES PREFIX "")
 # ---- Tests: no game needed
 add_executable(vmod_unit tests/unit/unit.cpp tests/unit/world_tests.cpp tests/unit/estate_tests.cpp
     tests/unit/picture_tests.cpp tests/unit/preview_tests.cpp tests/unit/scan_tests.cpp
-    tests/unit/purchase_tests.cpp)
+    tests/unit/purchase_tests.cpp tests/unit/package_tests.cpp)
 target_link_libraries(vmod_unit PRIVATE shopcore probecore)
 
 # A stand-in for the title: mapped under the name the layer gives the real one.

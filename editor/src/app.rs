@@ -11,6 +11,7 @@ use crate::mapscan;
 use crate::model::{self, Door, Premises, Prop, Vehicle, KINDS, POCKET_LIMIT};
 use crate::overview;
 use crate::preview::{self, PropReport, PropState};
+use crate::capability::Status;
 use crate::settings::{self, user_library_file, Settings};
 use crate::store::{import_picture, picture_state, Doc, Store};
 use crate::templates::TEMPLATES;
@@ -129,6 +130,8 @@ enum Dialog {
     Unsaved(Pending),
     /// "Scan the whole map": asks first, because the game cannot be played meanwhile.
     ScanAll,
+    /// What the mod can do in the game, and how sure that is.
+    Capabilities { filter: String },
 }
 
 struct PicCache {
@@ -144,6 +147,13 @@ struct LibDrag(String);
 pub struct EditorApp {
     map_source: &'static str,
     creator: String,
+    /// What the mod can do: the built-in table, with the last run's report
+    /// of the mod in the open folder laid over it.
+    caps: crate::capability::Table,
+    /// Where `caps` comes from, for the Capabilities window.
+    caps_note: Option<String>,
+    /// What the last export said (kept until the next one).
+    export_notes: Vec<String>,
     inspection: scene3d::Inspection,
     settings: Settings,
     lib: Library,
@@ -212,6 +222,9 @@ impl EditorApp {
                 "Custom map · unverified"
             } else { "Height scan · approximate" },
             creator: "Anonymous".into(),
+            caps: crate::capability::Table::built_in(),
+            caps_note: None,
+            export_notes: Vec::new(),
             inspection: Default::default(),
             // Connecting to a running game must be an explicit per-session action.
             preview_on: false,
@@ -287,6 +300,33 @@ impl EditorApp {
         self.status = Some((text.into(), true, Instant::now()));
     }
 
+    /// "Export…": the selected property as a package of schema 2.
+    fn export_package(&mut self) {
+        let (Some(store), Some(index)) = (self.store.as_ref(), self.cur) else { return };
+        let Some(doc) = store.premises.get(index) else { return };
+        let meta = crate::package::v2::Meta::for_property(&doc.data, &self.creator);
+        let name = format!("{}.vodka", if meta.id.is_empty() { "property" } else { meta.id.as_str() });
+        let Some(path) = rfd::FileDialog::new().add_filter("VODKA package", &["vodka"]).set_file_name(name).save_file() else {
+            return;
+        };
+        match crate::package::export(store, &[index], &path, &meta, &self.lib, &self.caps) {
+            Ok(summary) => {
+                self.export_notes = summary.notes.clone();
+                self.say(format!(
+                    "Exported {} ({} picture(s), {} door plan(s), {} KB)",
+                    path.display(),
+                    summary.pictures,
+                    summary.doors,
+                    summary.bytes.div_ceil(1024)
+                ));
+            }
+            Err(e) => {
+                self.export_notes.clear();
+                self.say_error(e);
+            }
+        }
+    }
+
     fn open_folder(&mut self, picked: PathBuf, remember: bool) {
         // The game's folder picked instead of the mod's: open the mod inside.
         let resolved = folder::resolve(&picked);
@@ -306,6 +346,9 @@ impl EditorApp {
             self.scan = None;
             self.scan_state = None;
         }
+        let (caps, caps_note) = crate::capabilities_for(Some(&folder));
+        self.caps = caps;
+        self.caps_note = caps_note;
         let store = Store::load(&folder);
         let n = store.premises.len();
         let v = store.vehicles.len();
@@ -1106,6 +1149,13 @@ impl EditorApp {
             if self.store.is_some() && ui.button("Reload").on_hover_text("Read the files again from the disk").clicked() {
                 self.guarded(Pending::Reload);
             }
+            if ui
+                .button("Capabilities")
+                .on_hover_text("What the mod can do in the game, and how sure that is")
+                .clicked()
+            {
+                self.dialog = Some(Dialog::Capabilities { filter: String::new() });
+            }
             if self.store.is_none() {
                 return;
             }
@@ -1336,33 +1386,45 @@ impl EditorApp {
             egui::CollapsingHeader::new("Property packages").default_open(true).show(ui, |ui| {
                 ui.label("Creator name");
                 ui.text_edit_singleline(&mut self.creator);
-                ui.label(egui::RichText::new("One property + optional cover. Game compatibility unknown.").small().color(AMBER));
+                let (text, color) = match self.caps.find("package.v2").map(|c| c.status) {
+                    Some(Status::Verified) => ("The mod reads packages itself: verified in the game.", GREEN),
+                    _ if self.caps.usable("package.v2") => ("The mod reads packages itself. Tested without the game; not yet seen in the game.", AMBER),
+                    _ => ("This version of the mod cannot read packages.", RED),
+                };
+                ui.label(egui::RichText::new(text).small().color(color));
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(self.cur.is_some(), egui::Button::new("Export…")).clicked() {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("Property", &["vodka"])
-                            .set_file_name("property.vodka").save_file() {
-                            match crate::package::export(self.store.as_ref().unwrap(), self.cur.unwrap(), &path, &self.creator) {
-                                Ok(()) => self.say(format!("Exported {}", path.display())),
-                                Err(e) => self.say_error(e),
-                            }
-                        }
+                    if ui
+                        .add_enabled(self.cur.is_some(), egui::Button::new("Export…"))
+                        .on_hover_text("Writes the selected property, its picture and its door plans as one .vodka file")
+                        .clicked()
+                    {
+                        self.export_package();
                     }
                     if ui.add_enabled(!self.preview_on, egui::Button::new("Import…"))
                         .on_disabled_hover_text("Turn off live preview before importing")
-                        .on_hover_text("Adds a file to this folder. Use an offline project.")
+                        .on_hover_text("Unpacks a package into this folder so that it can be edited. Use an offline project.")
                         .clicked() {
                         if let Some(path) = rfd::FileDialog::new().add_filter("Property", &["vodka"]).pick_file() {
                             match crate::package::import(self.store.as_mut().unwrap(), &path) {
-                                Ok(i) => {
+                                Ok(added) => {
                                     self.search.clear();
-                                    self.select_premises(i);
-                                    self.say("Property added to this folder. Runtime listing requires a compatible game and mod restart.");
+                                    if let Some(&i) = added.first() {
+                                        self.select_premises(i);
+                                    }
+                                    self.say(format!(
+                                        "{} propert{} added to this folder for editing.",
+                                        added.len(),
+                                        if added.len() == 1 { "y" } else { "ies" }
+                                    ));
                                 }
                                 Err(e) => self.say_error(e),
                             }
                         }
                     }
                 });
+                for note in &self.export_notes {
+                    ui.label(egui::RichText::new(note).small().color(AMBER));
+                }
             });
         }
         let needle = self.search.trim().to_lowercase();
@@ -2879,8 +2941,68 @@ impl EditorApp {
         let mut keep = true;
         let id = egui::Id::unique("dialog");
         let resp = egui::Modal::new(id).show(ctx, |ui| {
-            ui.set_max_width(460.0);
+            ui.set_max_width(if matches!(dialog, Dialog::Capabilities { .. }) { 780.0 } else { 460.0 });
             match &mut dialog {
+                Dialog::Capabilities { filter } => {
+                    ui.heading("What the mod can do in the game");
+                    let mut about = format!("Version {} of the mod, table of {}.", self.caps.runtime, self.caps.updated);
+                    if let Some(note) = &self.caps_note {
+                        about.push(' ');
+                        about.push_str(note);
+                    }
+                    ui.label(egui::RichText::new(about).color(WEAK).small());
+                    ui.horizontal(|ui| {
+                        ui.label("Find");
+                        ui.text_edit_singleline(filter);
+                        if ui.button("Close").clicked() {
+                            keep = false;
+                        }
+                    });
+                    ui.add_space(4.0);
+                    let needle = filter.trim().to_lowercase();
+                    egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                        ui.set_min_width(740.0);
+                        for area in self.caps.areas() {
+                            let rows: Vec<_> = self
+                                .caps
+                                .list
+                                .iter()
+                                .filter(|c| c.area == area)
+                                .filter(|c| {
+                                    needle.is_empty()
+                                        || [&c.id, &c.title, &c.note, &c.evidence].iter().any(|t| t.to_lowercase().contains(&needle))
+                                        || c.status.name().contains(&needle)
+                                })
+                                .collect();
+                            if rows.is_empty() {
+                                continue;
+                            }
+                            ui.add_space(6.0);
+                            ui.label(egui::RichText::new(area.to_uppercase()).strong().small());
+                            for c in rows {
+                                let color = match c.status {
+                                    Status::Verified => GREEN,
+                                    Status::Experimental | Status::Unverified => AMBER,
+                                    Status::Unsupported | Status::Blocked => RED,
+                                    Status::Unknown => WEAK,
+                                };
+                                ui.horizontal_top(|ui| {
+                                    ui.add_sized([210.0, 16.0], egui::Label::new(egui::RichText::new(c.status.label()).color(color).small()).truncate())
+                                        .on_hover_text(c.status.label());
+                                    ui.vertical(|ui| {
+                                        ui.label(format!("{}  ({})", c.title, c.id));
+                                        if !c.note.is_empty() {
+                                            ui.label(egui::RichText::new(&c.note).color(WEAK).small());
+                                        }
+                                        if !c.evidence.is_empty() {
+                                            ui.label(egui::RichText::new(format!("Evidence: {}", c.evidence)).color(WEAK).small());
+                                        }
+                                    });
+                                });
+                            }
+                        }
+                    });
+                }
                 Dialog::DeletePremises(_) | Dialog::DeleteVehicle(_) => {
                     let is_p = matches!(dialog, Dialog::DeletePremises(_));
                     let i = match &dialog {

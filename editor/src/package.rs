@@ -1,6 +1,14 @@
-//! One property delta per file. Only the final premises JSON activates a listing.
+//! Packages: what a creator hands to a player.
+//!
+//! Written here as schema 2 ([`v2`]): a ZIP the mod reads itself, with a
+//! manifest, one or more properties, their pictures and door plans. The first
+//! format (schema 1: one JSON text holding one property) is still read, so a
+//! package made by an earlier editor opens; it is no longer written.
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod v2_tests;
+pub mod v2;
 use crate::{
     checks::{self, Picture, Severity},
     library::Library,
@@ -139,7 +147,34 @@ fn stage(path: &Path, bytes: &[u8]) -> Result<NamedTempFile, String> {
     Ok(t)
 }
 
-pub fn export(store: &Store, index: usize, path: &Path, creator: &str) -> Result<(), String> {
+/// Writes the properties `indices` as one package of schema 2.
+pub fn export(
+    store: &Store,
+    indices: &[usize],
+    path: &Path,
+    meta: &v2::Meta,
+    lib: &Library,
+    caps: &crate::capability::Table,
+) -> Result<v2::Summary, String> {
+    v2::export(store, indices, path, meta, lib, caps)
+}
+
+/// Unpacks a package of either schema into the project, for editing.
+/// Returns the indices of the new documents.
+pub fn import(store: &mut Store, path: &Path) -> Result<Vec<usize>, String> {
+    let bytes = read(path, v2::MAX_FILE)?;
+    if v2::looks_like_v2(&bytes) {
+        v2::import(store, &bytes)
+    } else if bytes.len() as u64 > MAX_PACKAGE {
+        Err("Package exceeds 8 MiB".into())
+    } else {
+        import_v1(store, &bytes).map(|i| vec![i])
+    }
+}
+
+/// The writer of schema 1: kept for the tests of its reader.
+#[cfg(test)]
+fn export_v1(store: &Store, index: usize, path: &Path, creator: &str) -> Result<(), String> {
     if path.extension().and_then(|x| x.to_str()) != Some("vodka") {
         return Err("Choose a new .vodka file".into());
     }
@@ -253,8 +288,8 @@ fn check_catalog(folder: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn import(store: &mut Store, path: &Path) -> Result<usize, String> {
-    let (mut p, cover) = verify(&read(path, MAX_PACKAGE)?)?;
+fn import_v1(store: &mut Store, bytes: &[u8]) -> Result<usize, String> {
+    let (mut p, cover) = verify(bytes)?;
     check_catalog(&store.folder, &p.id)?;
     let dir = store.premises_dir();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

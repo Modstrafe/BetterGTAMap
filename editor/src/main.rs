@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod capability;
 mod checks;
 mod folder;
 mod geom;
@@ -173,26 +174,153 @@ fn mod_folder_for_console(picked: &std::path::Path) -> PathBuf {
     r.folder
 }
 
+const PACKAGE_USAGE: &str = "\
+VodkaEdit --export <folder> <id[,id...]> <file.vodka> <creator>
+                                          write properties of a project as one package, no window
+VodkaEdit --import <folder> <file.vodka>  unpack a package into a project for editing, no window
+VodkaEdit --package info <file.vodka>     what a package holds and what the mod would do with it
+VodkaEdit --package install <mod folder> <file.vodka>
+VodkaEdit --package list <mod folder>
+VodkaEdit --package disable|enable|remove <mod folder> <package id>
+                                          the mod reads its packages folder when the game starts
+VodkaEdit --capabilities [mod folder]     what the mod can do; with a folder, as its last run reported
+VodkaEdit --capabilities --markdown       the same table as docs/CAPABILITY_MATRIX.md";
+
+/// The table built into the editor, with the last run's report of the mod in
+/// `folder` laid over it when there is one.
+fn capabilities_for(folder: Option<&std::path::Path>) -> (capability::Table, Option<String>) {
+    let mut table = capability::Table::built_in();
+    let Some(folder) = folder else { return (table, None) };
+    let note = match std::fs::read_to_string(folder.join("capabilities.json")) {
+        Ok(text) => match table.overlay(&text) {
+            Ok(_) => "As the mod in that folder reported in its last run.".to_string(),
+            Err(e) => format!("The mod's report in that folder was not used: {e}"),
+        },
+        Err(_) => "No report from the mod in that folder: this is the table built into the editor.".to_string(),
+    };
+    (table, Some(note))
+}
+
+/// The commands that work on packages and capabilities, without a window.
+fn package_command(args: &[String]) -> Result<Vec<String>, String> {
+    use package::v2;
+    use std::path::Path;
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut out = Vec::new();
+    match words.as_slice() {
+        ["--export", folder, ids, path, creator] => {
+            let store = store::Store::load(Path::new(folder));
+            let mut indices = Vec::new();
+            for id in ids.split(',') {
+                indices.push(store.premises.iter().position(|d| d.data.id == id).ok_or_else(|| format!("Unknown property {id}"))?);
+            }
+            let (lib, _) = library::Library::load(settings::user_library_file().as_deref());
+            let first = &store.premises[indices[0]].data;
+            let mut meta = v2::Meta::for_property(first, creator);
+            if indices.len() > 1 {
+                let stem = Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let who = model::slug(creator);
+                let what = model::slug(&stem);
+                meta.id = if who.is_empty() { what.clone() } else { format!("{who}.{what}") };
+                meta.name = stem;
+                meta.description = format!("{} properties", indices.len());
+            }
+            let summary = package::export(&store, &indices, Path::new(path), &meta, &lib, &capability::Table::built_in())?;
+            out.push(format!(
+                "Wrote {path}: package {}, {} propert{}, {} picture(s), {} door plan(s), {} bytes.",
+                summary.package_id,
+                summary.properties,
+                if summary.properties == 1 { "y" } else { "ies" },
+                summary.pictures,
+                summary.doors,
+                summary.bytes
+            ));
+            out.extend(summary.notes.iter().map(|n| format!("Note: {n}")));
+            out.push("Not yet seen working in the game in this form (package.v2 is implemented, not verified in game).".into());
+        }
+        ["--import", folder, path] if Path::new(folder).is_dir() => {
+            let mut store = store::Store::load(Path::new(folder));
+            let added = package::import(&mut store, Path::new(path))?;
+            for i in added {
+                out.push(format!("Added {} to {folder}", store.premises[i].data.id));
+            }
+        }
+        ["--package", "info", file] => {
+            let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+            let seen = v2::inspect(&bytes, &capability::Table::built_in())?;
+            let m = &seen.manifest;
+            out.push(format!("{} {} by {} ({})", m.name, m.version, m.creator, m.id));
+            if !m.description.is_empty() {
+                out.push(m.description.clone());
+            }
+            out.push(format!("Needs the mod {} or newer; game build {}", m.runtime, if m.game_builds.is_empty() { "not stated".into() } else { m.game_builds.join(", ") }));
+            out.push(format!("Requires: {}", if m.requires.is_empty() { "nothing".into() } else { m.requires.join(", ") }));
+            if !m.optional.is_empty() {
+                out.push(format!("Uses when it can: {}", m.optional.join(", ")));
+            }
+            out.push(format!("Properties ({}): {}", seen.properties.len(), seen.properties.join(", ")));
+            out.push(format!("Pictures: {}, door plans: {}", seen.pictures, seen.doors));
+            out.extend(seen.notes.iter().map(|n| format!("Note: {n}")));
+            match &seen.refused {
+                Some(why) => out.push(format!("The mod would REFUSE it: {why}")),
+                None => out.push("The mod of this version would take it.".into()),
+            }
+        }
+        ["--package", "install", folder, file] if Path::new(folder).is_dir() => {
+            let seen = v2::install(Path::new(folder), Path::new(file), &capability::Table::built_in())?;
+            out.push(format!(
+                "Installed {} {} into {}. It is read when the game starts.",
+                seen.manifest.id,
+                seen.manifest.version,
+                v2::packages_dir(Path::new(folder)).display()
+            ));
+            out.extend(seen.notes.iter().map(|n| format!("Note: {n}")));
+        }
+        ["--package", "list", folder] => {
+            let all = v2::installed(Path::new(folder));
+            if all.is_empty() {
+                out.push(format!("No packages in {}", v2::packages_dir(Path::new(folder)).display()));
+            }
+            for p in all {
+                out.push(if p.problem.is_empty() {
+                    format!("{:<9} {} {} by {} ({}) - {}", if p.disabled { "disabled" } else { "on" }, p.id, p.version, p.creator, p.name, p.file)
+                } else {
+                    format!("{:<9} {} - {}", "unusable", p.file, p.problem)
+                });
+            }
+        }
+        ["--package", "remove", folder, id] => {
+            let file = v2::remove(Path::new(folder), id)?;
+            out.push(format!("Removed {file}. What was bought from it stays in the ownership record."));
+        }
+        ["--package", verb @ ("enable" | "disable"), folder, id] => {
+            let file = v2::set_enabled(Path::new(folder), id, *verb == "enable")?;
+            out.push(format!("{id} is {}d ({file}); the game reads this when it starts.", verb));
+        }
+        ["--capabilities", "--markdown"] => out.push(capability::Table::built_in().to_markdown().trim_end().to_string()),
+        ["--capabilities"] => out = capabilities_for(None).0.to_lines(),
+        ["--capabilities", folder] => {
+            let (table, note) = capabilities_for(Some(Path::new(folder)));
+            out = table.to_lines();
+            out.extend(note);
+        }
+        _ => return Err(PACKAGE_USAGE.to_string()),
+    }
+    Ok(out)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--export" | "--import") => {
+        Some("--export" | "--import" | "--capabilities" | "--package") => {
             attach_parent_console();
-            let result = match args.as_slice() {
-                [cmd, folder, id, path, creator] if cmd == "--export" => {
-                    let store = store::Store::load(std::path::Path::new(folder));
-                    store.premises.iter().position(|d| d.data.id == *id)
-                        .ok_or_else(|| format!("Unknown property {id}"))
-                        .and_then(|i| package::export(&store, i, path.as_ref(), creator))
+            match package_command(&args) {
+                Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
                 }
-                [cmd, folder, path] if cmd == "--import" && std::path::Path::new(folder).is_dir() => {
-                    let mut store = store::Store::load(folder.as_ref());
-                    package::import(&mut store, path.as_ref()).map(|_| ())
-                }
-                _ => Err("Use --export <existing folder> <id> <file.vodka> <creator> or --import <existing folder> <file.vodka>".into()),
-            };
-            if let Err(e) = result { eprintln!("{e}"); std::process::exit(1); }
-            println!("Property package operation succeeded. Game compatibility remains unverified.");
+            }
         }
         Some("--check") => {
             attach_parent_console();
@@ -233,8 +361,9 @@ fn main() {
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
-            println!("VodkaEdit --export <folder> <id> <new.vodka> <creator>");
-            println!("VodkaEdit --import <folder> <file.vodka>");
+            for line in PACKAGE_USAGE.lines() {
+                println!("{line}");
+            }
             println!("VodkaEdit --check [mod folder]            check the files without opening a window");
             println!("VodkaEdit --template <name> <mod folder>  write a template as a new premises file, no window");
             println!("VodkaEdit --fake-map <folder> [x y z] [--tiles N]");

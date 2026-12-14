@@ -14,13 +14,13 @@ fn round_trip_and_conflicts() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("listing.vodka");
     let source = workshop(root.path());
-    export(&source, 0, &file, "Test").unwrap();
-    assert!(export(&source, 0, &file, "Test").is_err());
+    export_v1(&source, 0, &file, "Test").unwrap();
+    assert!(export_v1(&source, 0, &file, "Test").is_err());
     let json = fs::read_to_string(&file).unwrap();
     assert!(!json.contains("private drafting notes"));
     let mut target = Store::load(root.path());
-    import(&mut target, &file).unwrap();
-    assert!(import(&mut target, &file).is_err());
+    import(&mut target, &file).map(|_| ()).unwrap();
+    assert!(import(&mut target, &file).map(|_| ()).is_err());
     let loaded = Store::load(root.path());
     assert_eq!(loaded.premises.len(), 1);
     assert_eq!(loaded.premises[0].data.props, source.premises[0].data.props);
@@ -34,7 +34,7 @@ fn round_trip_and_conflicts() {
 fn refuses_tampering_and_unsupported_schema() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("listing.vodka");
-    export(&workshop(root.path()), 0, &file, "Test").unwrap();
+    export_v1(&workshop(root.path()), 0, &file, "Test").unwrap();
     let mut pkg: Package = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     pkg.property["price"] = json!(1);
     assert!(verify(&serde_json::to_vec(&pkg).unwrap())
@@ -60,24 +60,24 @@ fn local_cover_and_rollback() {
         .unwrap();
     source.premises[0].data.picture = "source.png".into();
     let file = root.path().join("listing.vodka");
-    export(&source, 0, &file, "Test").unwrap();
+    export_v1(&source, 0, &file, "Test").unwrap();
     let mut target = Store::load(root.path());
     let dest = dir.join("package-prop.workshop_yard.json");
     fs::create_dir(&dest).unwrap();
-    assert!(import(&mut target, &file).is_err());
+    assert!(import(&mut target, &file).map(|_| ()).is_err());
     assert!(!dir.join("package-prop.workshop_yard.png").exists());
     fs::remove_dir(dest).unwrap();
-    import(&mut target, &file).unwrap();
+    import(&mut target, &file).map(|_| ()).unwrap();
     assert_eq!(
         image::image_dimensions(dir.join(&target.premises[0].data.picture)).unwrap(),
         (512, 512)
     );
     target.delete_premises(0).unwrap();
-    import(&mut target, &file).unwrap();
+    import(&mut target, &file).map(|_| ()).unwrap();
     target.delete_premises(0).unwrap();
     let saved = dir.join("package-prop.workshop_yard.png");
     fs::write(&saved, b"unrelated").unwrap();
-    assert!(import(&mut target, &file).is_err());
+    assert!(import(&mut target, &file).map(|_| ()).is_err());
     assert_eq!(fs::read(saved).unwrap(), b"unrelated");
 }
 
@@ -90,10 +90,10 @@ fn rejects_unsupported_changes() {
         .data
         .doors
         .push(Door::new("Front", [0.; 3]));
-    assert!(export(&store, 0, &file, "Test").is_err());
+    assert!(export_v1(&store, 0, &file, "Test").is_err());
     store.premises[0].data.doors.clear();
     store.premises[0].data.props[0].model = "unknown".into();
-    assert!(export(&store, 0, &file, "Test").is_err());
+    assert!(export_v1(&store, 0, &file, "Test").is_err());
     assert!(!file.exists());
 }
 

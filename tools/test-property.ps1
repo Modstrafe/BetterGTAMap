@@ -18,8 +18,41 @@ $env:VODKAEDIT_MAP_DIR = "$root/map"
 $editor = 'editor/target/debug/VodkaEdit.exe'
 Copy-Item mods/shop/data/catalog.json $target
 Invoke-CheckedProgram $editor @('--template','Workshop yard',$source)
-Invoke-CheckedProgram $editor @('--export',$source,'prop.workshop_yard',"$root/yard.vodka",'QA')
-Invoke-CheckedProgram $editor @('--import',$target,"$root/yard.vodka")
+
+# A picture and a door plan, as a creator would add them in the editor.
+$file = (Get-ChildItem "$source/premises/*.json" | Select-Object -First 1).FullName
+$text = [IO.File]::ReadAllText($file)
+if ($text -notmatch '"picture": ""' -or $text -notmatch '"doors": \[\]') { throw 'The template file is not as this test expects' }
+$text = $text.Replace('"picture": ""', '"picture": "cover.png"').Replace('"doors": []', '"doors": [{"label": "Front door", "offset": [1.5, -2, 0], "locked": true}]')
+[IO.File]::WriteAllText($file, $text)
+Add-Type -AssemblyName System.Drawing
+$bitmap = New-Object System.Drawing.Bitmap 640, 360
+$graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+$graphics.Clear([System.Drawing.Color]::FromArgb(40, 90, 140))
+$graphics.Dispose()
+$bitmap.Save("$source/premises/cover.png", [System.Drawing.Imaging.ImageFormat]::Png)
+$bitmap.Dispose()
+
+# Editor -> package -> the mod's own loader.
+$package = "$root/yard.vodka"
+Invoke-CheckedProgram $editor @('--export',$source,'prop.workshop_yard',$package,'QA')
+Invoke-CheckedProgram $editor @('--package','info',$package)
+$mod = (New-Item -ItemType Directory -Path "$root/mod").FullName
+Invoke-CheckedProgram $editor @('--package','install',$mod,$package)
+Invoke-CheckedProgram $editor @('--package','list',$mod)
+Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--packages',"$mod/packages")
+Invoke-CheckedProgram $editor @('--package','disable',$mod,'qa.workshop_yard')
+Invoke-CheckedProgram $editor @('--package','enable',$mod,'qa.workshop_yard')
+Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--packages',"$mod/packages")
+Invoke-CheckedProgram $editor @('--package','remove',$mod,'qa.workshop_yard')
+if (Get-ChildItem "$mod/packages" -Filter *.vodka -Recurse) { throw 'A removed package left a file behind' }
+
+# The mod's code -> package -> the editor.
+Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--write',"$root/from-mod.vodka")
+Invoke-CheckedProgram $editor @('--package','info',"$root/from-mod.vodka")
+
+# Package -> another creator's project -> the mod's premises reader.
+Invoke-CheckedProgram $editor @('--import',$target,$package)
 Invoke-CheckedProgram $editor @('--check',$target)
 Invoke-CheckedProgram 'build-contract/property_contract.exe' @("$target/premises")
 if ($Visual) {

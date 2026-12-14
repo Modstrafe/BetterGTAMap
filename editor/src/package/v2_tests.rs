@@ -1,0 +1,392 @@
+use super::v2::*;
+use crate::{
+    capability::{Status, Table},
+    library::{LibProp, Library},
+    model::{Door, Premises},
+    store::{Doc, Store},
+    templates::TEMPLATES,
+};
+use serde_json::{json, Value};
+use std::{fs, path::Path};
+
+fn lib() -> Library {
+    Library::load(None).0
+}
+
+fn workshop() -> Premises {
+    let mut p = (TEMPLATES[0].build)(&lib());
+    p.notes = "private drafting notes".into();
+    p
+}
+
+fn project(root: &Path, list: Vec<Premises>) -> Store {
+    let mut store = Store::load(root);
+    for p in list {
+        store.premises.push(Doc::new_unsaved(p));
+    }
+    store
+}
+
+fn meta(id: &str) -> Meta {
+    Meta { id: id.into(), name: "Test package".into(), version: "1.2.0".into(), creator: "Test".into(), description: "For tests".into() }
+}
+
+fn exported(store: &Store, indices: &[usize], file: &Path) -> Summary {
+    export(store, indices, file, &meta("test.pack"), &lib(), &Table::built_in()).unwrap()
+}
+
+fn json_of(pkg: &Opened, path: &str) -> Value {
+    serde_json::from_slice(&pkg.find(path).unwrap().data).unwrap()
+}
+
+#[test]
+fn checksums_and_paths() {
+    assert_eq!(crc32(b""), 0);
+    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    for good in ["manifest.json", "commerce/properties.json", "photography/prop.a-b_c.png", "a/b/c/d.e"] {
+        assert!(safe_path(good), "{good}");
+    }
+    for bad in [
+        "", "/a", "a/", "a//b", "..", "a/../b", "a/./b", "a\\b", "C:/a", "a:b", "a b", "a/b.", "...", "é.json", "a\0b", "nul?", "a*b",
+    ] {
+        assert!(!safe_path(bad), "{bad:?}");
+    }
+    assert!(!safe_path(&"a".repeat(201)));
+    assert_eq!(compare_versions("0.2.0", "0.2"), std::cmp::Ordering::Equal);
+    assert_eq!(compare_versions("0.10.0", "0.9.9"), std::cmp::Ordering::Greater);
+    assert_eq!(compare_versions("1.0.0-rc1", "1.0.1"), std::cmp::Ordering::Less);
+}
+
+#[test]
+fn a_zip_reads_back_and_damage_is_noticed() {
+    let entries = vec![
+        Entry { path: "a.txt".into(), data: b"first".to_vec() },
+        Entry { path: "dir/b.bin".into(), data: (0..=255u8).collect() },
+        Entry { path: "empty".into(), data: Vec::new() },
+    ];
+    let bytes = write_zip(&entries);
+    assert_eq!(read_zip(&bytes).unwrap(), entries);
+    assert_eq!(write_zip(&entries), bytes, "the same content gives the same bytes");
+    assert_eq!(read_zip(&write_zip(&[])).unwrap(), Vec::<Entry>::new());
+
+    // Cut anywhere: an error, never a panic, never a part of the content.
+    for cut in 0..bytes.len() {
+        assert!(read_zip(&bytes[..cut]).is_err(), "cut at {cut}");
+    }
+    // One wrong bit anywhere: an error, or the content exactly as it was.
+    for at in 0..bytes.len() {
+        for bit in 0..8 {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 1 << bit;
+            if let Ok(read) = read_zip(&damaged) {
+                let same_data = read.iter().map(|e| &e.data).eq(entries.iter().map(|e| &e.data));
+                assert!(same_data, "byte {at} bit {bit} changed the content unnoticed");
+            }
+        }
+    }
+    // Things a package never has.
+    let mut twice = entries.clone();
+    twice.push(Entry { path: "A.TXT".into(), data: Vec::new() });
+    assert!(read_zip(&write_zip(&twice)).unwrap_err().contains("twice"));
+    let unsafe_name = write_zip(&[Entry { path: "../up.txt".into(), data: Vec::new() }]);
+    assert!(read_zip(&unsafe_name).unwrap_err().contains("unsafe"));
+    let mut compressed = bytes.clone();
+    let central = compressed.windows(4).position(|w| w == [0x50, 0x4b, 0x01, 0x02]).unwrap();
+    compressed[central + 10] = 8;
+    assert!(read_zip(&compressed).unwrap_err().contains("compressed"));
+    let mut encrypted = bytes.clone();
+    encrypted[central + 8] = 1;
+    assert!(read_zip(&encrypted).unwrap_err().contains("encrypted"));
+    assert!(read_zip(b"{\"manifest\":{}}").is_err());
+}
+
+#[test]
+fn an_export_holds_the_property_its_picture_and_its_doors() {
+    let root = tempfile::tempdir().unwrap();
+    let mut p = workshop();
+    p.picture = "source.jpg".into();
+    p.doors.push(Door::new("Front door", [1.5, -2.0, 0.0]));
+    p.doors.push({
+        let mut d = Door::new("Back", [0.0, 4.0, 0.0]);
+        d.locked = true;
+        d
+    });
+    p.extra.insert("someone_elses_field".into(), json!(42));
+    let store = project(root.path(), vec![p.clone()]);
+    fs::create_dir_all(store.premises_dir()).unwrap();
+    image::RgbImage::new(10, 12).save(store.premises_dir().join("source.jpg")).unwrap();
+
+    let file = root.path().join("out.vodka");
+    let summary = exported(&store, &[0], &file);
+    assert_eq!((summary.properties, summary.pictures, summary.doors), (1, 1, 2));
+    assert!(summary.notes.iter().any(|n| n.contains("door.access")), "{:?}", summary.notes);
+    assert!(summary.notes.iter().any(|n| n.contains("left out")), "{:?}", summary.notes);
+
+    let bytes = fs::read(&file).unwrap();
+    assert_eq!(bytes.len(), summary.bytes);
+    assert!(looks_like_v2(&bytes));
+    let pkg = open(&bytes).unwrap();
+    let m = &pkg.manifest;
+    let caps = Table::built_in();
+    assert_eq!((m.id.as_str(), m.version.as_str(), m.creator.as_str()), ("test.pack", "1.2.0", "Test"));
+    assert_eq!(m.runtime, caps.runtime);
+    assert_eq!(m.game_builds, vec![caps.builds[0].id.clone()]);
+    assert_eq!(m.requires, ["estate.listing", "world.props"]);
+    assert_eq!(m.optional, ["door.access"]);
+    assert_eq!(
+        pkg.entries.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
+        ["commerce/properties.json", "photography/prop.workshop_yard.png", "doors/definitions.json"]
+    );
+
+    // The property as the mod reads it: no drafting notes, no door plans, no foreign fields.
+    let text = String::from_utf8(pkg.find("commerce/properties.json").unwrap().data.clone()).unwrap();
+    assert!(!text.contains("private drafting notes") && !text.contains("someone_elses_field"));
+    let property = &json_of(&pkg, "commerce/properties.json")["properties"][0];
+    assert_eq!(property["id"], "prop.workshop_yard");
+    assert_eq!(property["picture"], "photography/prop.workshop_yard.png");
+    assert_eq!(property["price"], 4500);
+    assert_eq!(property["props"].as_array().unwrap().len(), p.props.len());
+    assert!(property.get("doors").is_none() && property.get("notes").is_none());
+
+    let picture = &pkg.find("photography/prop.workshop_yard.png").unwrap().data;
+    let decoded = image::load_from_memory(picture).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (512, 512));
+
+    let doors = json_of(&pkg, "doors/definitions.json");
+    assert_eq!(doors["format"], 1);
+    assert_eq!(doors["doors"][0], json!({"property": "prop.workshop_yard", "label": "Front door", "offset": [1.5, -2.0, 0.0], "locked": false}));
+    assert_eq!(doors["doors"][1]["locked"], true);
+
+    // Nothing of the creator's machine travels.
+    let whole = String::from_utf8_lossy(&bytes);
+    assert!(!whole.contains(&root.path().display().to_string()) && !whole.contains("source.jpg"));
+
+    // The same project gives the same file, and an existing file is replaced.
+    exported(&store, &[0], &file);
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+}
+
+#[test]
+fn an_export_refuses_what_could_not_work() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("out.vodka");
+    let caps = Table::built_in();
+    let mut odd = workshop();
+    odd.id = "prop.odd".into();
+    odd.props[0].model = "prop_nobody_tried".into();
+    let store = project(root.path(), vec![workshop(), odd]);
+    let go = |indices: &[usize], path: &Path, meta: &Meta, lib: &Library, caps: &Table| export(&store, indices, path, meta, lib, caps);
+
+    assert!(go(&[0], &root.path().join("out.zip"), &meta("a"), &lib(), &caps).unwrap_err().contains(".vodka"));
+    assert!(go(&[], &file, &meta("a"), &lib(), &caps).is_err());
+    assert!(go(&[7], &file, &meta("a"), &lib(), &caps).is_err());
+    assert!(go(&[0, 0], &file, &meta("a"), &lib(), &caps).unwrap_err().contains("twice"));
+    assert!(go(&[0], &file, &meta("bad id"), &lib(), &caps).unwrap_err().contains("package ID"));
+    assert!(go(&[0], &file, &Meta { creator: "  ".into(), ..meta("a") }, &lib(), &caps).unwrap_err().contains("creator"));
+    assert!(go(&[0; 17], &file, &meta("a"), &lib(), &caps).unwrap_err().contains("at most 16"));
+
+    // A model nobody has seen appear does not travel...
+    assert!(go(&[1], &file, &meta("a"), &lib(), &caps).unwrap_err().contains("not marked as tried"));
+    // ...until the creator's own library says it was tried.
+    let mut own = lib();
+    own.user.push(LibProp { model: "prop_nobody_tried".into(), label: String::new(), category: "other".into(), size: [1.0, 1.0], tried: false });
+    assert!(go(&[1], &file, &meta("a"), &own, &caps).is_err());
+    own.user[0].tried = true;
+    go(&[1], &file, &meta("a"), &own, &caps).unwrap();
+    fs::remove_file(&file).unwrap();
+
+    // What the mod cannot do, a package is not made for.
+    let mut no_props = caps.clone();
+    no_props.list.iter_mut().find(|c| c.id == "world.props").unwrap().status = Status::Unsupported;
+    assert!(go(&[0], &file, &meta("a"), &lib(), &no_props).unwrap_err().contains("world.props"));
+
+    // A picture that is not beside the property file.
+    let mut away = workshop();
+    away.picture = "..\\elsewhere.png".into();
+    let store = project(root.path(), vec![away]);
+    assert!(export(&store, &[0], &file, &meta("a"), &lib(), &caps).unwrap_err().contains("picture"));
+    assert!(!file.exists(), "a refused export writes nothing");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0, "and leaves no temporary file");
+}
+
+#[test]
+fn several_properties_travel_together_and_come_back_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let mut second = workshop();
+    second.id = "prop.second".into();
+    second.name = "Second yard".into();
+    second.picture = "second.png".into();
+    second.doors.push(Door::new("Gate", [3.0, 0.0, 0.0]));
+    let source = project(root.path(), vec![workshop(), second]);
+    fs::create_dir_all(source.premises_dir()).unwrap();
+    image::RgbImage::new(40, 20).save(source.premises_dir().join("second.png")).unwrap();
+    let file = root.path().join("two.vodka");
+    let summary = exported(&source, &[0, 1], &file);
+    assert_eq!((summary.properties, summary.pictures, summary.doors), (2, 1, 1));
+
+    let other = tempfile::tempdir().unwrap();
+    let mut target = Store::load(other.path());
+    let added = super::import(&mut target, &file).unwrap();
+    assert_eq!(added, [0, 1]);
+    let loaded = Store::load(other.path());
+    assert_eq!(loaded.premises.len(), 2);
+    let back = loaded.premises.iter().find(|d| d.data.id == "prop.second").unwrap();
+    assert_eq!(back.data.props, source.premises[1].data.props);
+    assert_eq!(back.data.doors, source.premises[1].data.doors);
+    assert_eq!(back.data.picture, "package-prop.second.png");
+    assert_eq!(image::image_dimensions(loaded.premises_dir().join(&back.data.picture)).unwrap(), (512, 512));
+    assert!(back.data.notes.is_empty());
+    assert!(!target.premises[0].is_dirty());
+
+    // A second import is refused whole and changes nothing.
+    let before: Vec<_> = fs::read_dir(loaded.premises_dir()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(super::import(&mut target, &file).unwrap_err().contains("already exists"));
+    let after: Vec<_> = fs::read_dir(loaded.premises_dir()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(before.len(), after.len());
+
+    // All or none: the second property cannot get its file, so the first is taken back.
+    let third = tempfile::tempdir().unwrap();
+    let mut target = Store::load(third.path());
+    let dir = target.premises_dir();
+    fs::create_dir_all(dir.join("package-prop.second.json")).unwrap();
+    assert!(super::import(&mut target, &file).is_err());
+    assert!(target.premises.is_empty());
+    assert!(!dir.join("package-prop.workshop_yard.json").exists());
+    assert!(!dir.join("package-prop.second.png").exists());
+}
+
+fn packed(manifest: Manifest, properties: Value) -> Vec<u8> {
+    build(manifest, &[Entry { path: "commerce/properties.json".into(), data: properties.to_string().into_bytes() }])
+}
+
+fn plain_manifest() -> Manifest {
+    let caps = Table::built_in();
+    Manifest {
+        id: "someone.thing".into(),
+        name: "Thing".into(),
+        version: "1.0.0".into(),
+        creator: "Someone".into(),
+        runtime: caps.runtime.clone(),
+        game_builds: vec![caps.builds[0].id.clone()],
+        requires: vec!["estate.listing".into()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_changed_or_foreign_package_is_refused() {
+    let one = json!({"properties": [workshop().to_json()]});
+    let good = packed(plain_manifest(), one.clone());
+    let pkg = open(&good).unwrap();
+    assert_eq!(pkg.manifest.files.len(), 1);
+
+    // An entry changed after the package was made: the archive is rebuilt
+    // around the new content, so only the manifest's hash can notice.
+    let mut entries = read_zip(&good).unwrap();
+    entries[1].data = one.to_string().replace("4500", "1").into_bytes();
+    assert!(open(&write_zip(&entries)).unwrap_err().contains("another size"));
+    let mut entries = read_zip(&good).unwrap();
+    entries[1].data = one.to_string().replace("4500", "9999").into_bytes();
+    assert!(open(&write_zip(&entries)).unwrap_err().contains("SHA-256"));
+    // An entry the manifest does not list, and one it lists that is gone.
+    let mut entries = read_zip(&good).unwrap();
+    entries.push(Entry { path: "extra.bin".into(), data: vec![1] });
+    assert!(open(&write_zip(&entries)).unwrap_err().contains("other entries"));
+    let mut entries = read_zip(&good).unwrap();
+    entries.truncate(1);
+    assert!(open(&write_zip(&entries)).is_err());
+    assert!(open(&write_zip(&[])).unwrap_err().contains("manifest.json"));
+
+    for (change, word) in [
+        (r#""schema": 2"#, "schema"),
+        (r#""id": "someone.thing""#, "\"id\""),
+        (r#""creator": "Someone""#, "creator"),
+        (r#""version": "1.0.0""#, "version"),
+    ] {
+        let mut entries = read_zip(&good).unwrap();
+        let text = String::from_utf8(entries[0].data.clone()).unwrap();
+        assert!(text.contains(change), "{change} in {text}");
+        let key = change.split(':').next().unwrap();
+        entries[0].data = text.replace(change, &format!("{key}: \"\"")).into_bytes();
+        assert!(open(&write_zip(&entries)).unwrap_err().contains(word), "{change}");
+    }
+}
+
+#[test]
+fn inspecting_says_what_the_mod_would_do() {
+    let caps = Table::built_in();
+    let one = json!({"properties": [workshop().to_json()]});
+    let seen = inspect(&packed(plain_manifest(), one.clone()), &caps).unwrap();
+    assert_eq!(seen.properties, ["prop.workshop_yard"]);
+    assert_eq!(seen.refused, None);
+
+    let newer = Manifest { runtime: "99.0.0".into(), ..plain_manifest() };
+    assert!(inspect(&packed(newer, one.clone()), &caps).unwrap().refused.unwrap().contains("99.0.0"));
+    let other_game = Manifest { game_builds: vec!["0000000000000000".into()], ..plain_manifest() };
+    assert!(inspect(&packed(other_game, one.clone()), &caps).unwrap().refused.unwrap().contains("0000000000000000"));
+    let needs_doors = Manifest { requires: vec!["estate.listing".into(), "door.access".into()], ..plain_manifest() };
+    assert!(inspect(&packed(needs_doors, one.clone()), &caps).unwrap().refused.unwrap().contains("door.access"));
+    let from_the_future = Manifest { requires: vec!["teleport.moon".into()], ..plain_manifest() };
+    assert!(inspect(&packed(from_the_future, one.clone()), &caps).unwrap().refused.unwrap().contains("teleport.moon"));
+    let any_game = Manifest { game_builds: Vec::new(), ..plain_manifest() };
+    let seen = inspect(&packed(any_game, one.clone()), &caps).unwrap();
+    assert!(seen.refused.is_none() && seen.notes.iter().any(|n| n.contains("any build")));
+
+    // Sections the mod does not act on are named, not passed over in silence.
+    let extra = build(
+        plain_manifest(),
+        &[
+            Entry { path: "commerce/properties.json".into(), data: one.to_string().into_bytes() },
+            Entry { path: "vehicles/presets.json".into(), data: b"{}".to_vec() },
+            Entry { path: "doors/definitions.json".into(), data: br#"{"format":1,"doors":[{"property":"prop.workshop_yard","label":"x","offset":[0,0,0],"locked":false}]}"#.to_vec() },
+        ],
+    );
+    let seen = inspect(&extra, &caps).unwrap();
+    assert_eq!(seen.doors, 1);
+    assert!(seen.notes.iter().any(|n| n.contains("vehicles/presets.json")));
+    assert!(seen.notes.iter().any(|n| n.contains("door plan")));
+}
+
+#[test]
+fn a_package_is_installed_switched_off_and_removed() {
+    let caps = Table::built_in();
+    let work = tempfile::tempdir().unwrap();
+    let mod_folder = work.path().join("VodkaShop");
+    fs::create_dir(&mod_folder).unwrap();
+    let file = work.path().join("thing.vodka");
+    fs::write(&file, packed(plain_manifest(), json!({"properties": [workshop().to_json()]}))).unwrap();
+
+    assert!(installed(&mod_folder).is_empty());
+    let seen = install(&mod_folder, &file, &caps).unwrap();
+    assert_eq!(seen.manifest.id, "someone.thing");
+    let placed = packages_dir(&mod_folder).join("someone.thing.vodka");
+    assert_eq!(fs::read(&placed).unwrap(), fs::read(&file).unwrap());
+    assert!(install(&mod_folder, &file, &caps).unwrap_err().contains("installed already"));
+
+    let list = installed(&mod_folder);
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].id.as_str(), list[0].disabled, list[0].problem.as_str()), ("someone.thing", false, ""));
+
+    assert_eq!(set_enabled(&mod_folder, "someone.thing", false).unwrap(), "someone.thing.vodka");
+    assert!(!placed.exists());
+    let list = installed(&mod_folder);
+    assert_eq!((list[0].file.as_str(), list[0].disabled), ("disabled/someone.thing.vodka", true));
+    // Installing it again while it is switched off would give two of them.
+    assert!(install(&mod_folder, &file, &caps).is_err());
+    set_enabled(&mod_folder, "someone.thing", false).unwrap(); // already off: nothing to do
+    set_enabled(&mod_folder, "someone.thing", true).unwrap();
+    assert!(placed.exists());
+
+    assert_eq!(remove(&mod_folder, "someone.thing").unwrap(), "someone.thing.vodka");
+    assert!(installed(&mod_folder).is_empty());
+    assert!(remove(&mod_folder, "someone.thing").is_err());
+
+    // What the mod would refuse is not put in; a damaged file is listed as such.
+    let newer = work.path().join("newer.vodka");
+    fs::write(&newer, packed(Manifest { runtime: "99.0.0".into(), ..plain_manifest() }, json!({"properties": []}))).unwrap();
+    assert!(install(&mod_folder, &newer, &caps).unwrap_err().contains("refuse"));
+    fs::write(packages_dir(&mod_folder).join("junk.vodka"), b"not a package").unwrap();
+    let list = installed(&mod_folder);
+    assert_eq!(list.len(), 1);
+    assert!(list[0].id.is_empty() && !list[0].problem.is_empty());
+}

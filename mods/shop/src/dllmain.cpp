@@ -26,9 +26,11 @@
 
 #include <windows.h>
 
+#include "capabilities.h"
 #include "gamebridge.h"
 #include "live.h"
 #include "menu.h"
+#include "package.h"
 #include "premises.h"
 #include "preview.h"
 #include "purchases.h"
@@ -595,6 +597,32 @@ void tell_purchases(const std::vector<shop::Purchases::Event>& events) {
 /// go now: written down, then paid for, then owned.
 void take_purchases() { tell_purchases(g_purchases.step()); }
 
+/// capabilities.json in the mod's folder: what holds in this run of the game
+/// (capabilities.h), for the editor. `init` and `bridged` are what was found;
+/// nullptr: the build of the game is not the one this mod was made for.
+void write_capabilities(const vmod::world::Init* init, bool runner, bool bridged) {
+    namespace caps = shop::caps;
+    caps::Table table = caps::built_in();
+    if (!init) {
+        table.turn_off("", std::string("this build of the game (") + g_title.build + ") is not the one this version of the mod was made for (" +
+                               vmod::native::kBuild + ")");
+    } else {
+        if (!runner) table.turn_off("", "the mod could not attach to the game's scripts in this run");
+        if (!bridged) table.turn_off("estate.", "the game's Real Estate app was not as expected in this run");
+        if (!init->can_spawn) table.turn_off("world.props", "the native that makes objects was not as expected in this run");
+        if (!init->can_turn) table.turn_off("world.prop_heading", "the native that turns objects was not as expected in this run");
+        if (!init->can_ground) table.turn_off("world.heightmap", "the native that reads ground height was not as expected in this run");
+        if (!init->can_spawn || !g_live_preview.load()) {
+            table.turn_off("preview.live", g_live_preview.load() ? "objects cannot be made in this run"
+                                                                 : "switched off in shop.json (\"live_preview\")");
+        }
+        if (!g_live_position.load()) table.turn_off("preview.player_position", "switched off in shop.json (\"live_position\")");
+    }
+    if (!vmod::write_file_atomic(g_data / "capabilities.json", caps::report_text(table, g_title.build, vmod::timestamp_iso()))) {
+        VWARN("capabilities.json could not be written");
+    }
+}
+
 DWORD WINAPI estate_thread(void*) {
     namespace native = vmod::native;
     namespace world = vmod::world;
@@ -602,6 +630,7 @@ DWORD WINAPI estate_thread(void*) {
     if (title.build != native::kBuild) {
         VLOG("estate: build %s is not %s: the Real Estate app and the world are left alone", title.build.c_str(),
              native::kBuild);
+        write_capabilities(nullptr, false, false);
         return 0;
     }
     native::open_trace();
@@ -609,12 +638,14 @@ DWORD WINAPI estate_thread(void*) {
     // to go in: this thread waits for them, nothing of the game does.
     const world::Init init = world::init(title);
     for (const std::string& note : init.notes) VLOG("world: %s", note.c_str());
+    bool runner = false;
     if (!init.can_read) {
         VWARN("world: the natives that read where the player is are not all as expected: no props, no teleport");
     } else if (!g_stop.load()) {
         const native::Bound& tick = world::bound("PLAYER_PED_ID");
         const ULONGLONG began = GetTickCount64();
         const vmod::HookResult hooked = native::start_runner(tick.address, tick.steal);
+        runner = hooked.ok;
         if (hooked.ok) {
             VLOG("world: the native runner is up on PLAYER_PED_ID (%llu ms); spawn %d, teleport %d, delete %d",
                  static_cast<unsigned long long>(GetTickCount64() - began), init.can_spawn ? 1 : 0,
@@ -645,6 +676,7 @@ DWORD WINAPI estate_thread(void*) {
     callbacks.on_buy = on_buy;
     callbacks.on_go = [](const std::string& id) { premises::go(id); };
     const bool bridged = !g_stop.load() && gamebridge::start(title, std::move(callbacks), &g_stop);
+    write_capabilities(&init, runner, bridged);
 
     if (g_live_position.load()) live::start(g_data / "live.json");
     if (g_live_preview.load()) preview::start(g_data);
@@ -695,6 +727,36 @@ DWORD WINAPI main_thread(void*) {
     for (const std::string& warning : premises_load.warnings) VWARN("premises: %s", warning.c_str());
     VLOG("premises: %zu file(s) in %s: %zu loaded, %zu skipped", premises_load.files,
          vmod::narrow(premises_folder.wstring()).c_str(), premises_load.loaded, premises_load.skipped());
+    // What creators share: one .vodka file each, read by the mod itself.
+    {
+        namespace package = shop::package;
+        const fs::path packages_folder = g_data / "packages";
+        package::Options options;
+        options.runtime_version = VMOD_VERSION;
+        options.game_build = vmod::native::kBuild;
+        options.cache = packages_folder / ".cache";
+        const package::Report report = package::add_folder(catalog, packages_folder, options);
+        for (const package::Result& r : report.packages) {
+            const std::string who = r.id.empty() ? r.file : r.file + " (" + r.id + " " + r.version + " by " + r.creator + ")";
+            if (r.state == package::State::Active) {
+                VLOG("packages: %s is in: %zu property(ies)", who.c_str(), r.properties.size());
+            } else if (r.state == package::State::Refused) {
+                VWARN("packages: %s was refused: %s", who.c_str(), r.reason.c_str());
+            } else {
+                VLOG("packages: %s is switched off (it is in the disabled folder)", who.c_str());
+            }
+            for (const std::string& note : r.notes) VWARN("packages: %s: %s", r.file.c_str(), note.c_str());
+        }
+        VLOG("packages: %zu in %s: %zu in, %zu refused, %zu switched off", report.packages.size(),
+             vmod::narrow(packages_folder.wstring()).c_str(), report.count(package::State::Active),
+             report.count(package::State::Refused), report.count(package::State::Disabled));
+        // Written only where there is something to say, so that a mod without
+        // packages leaves no file behind.
+        std::error_code ec;
+        if (!report.packages.empty() || fs::exists(g_data / "packages-state.json", ec)) {
+            vmod::write_file_atomic(g_data / "packages-state.json", package::state_text(report, vmod::timestamp_iso()));
+        }
+    }
     g_shop.set_catalog(std::move(catalog));
     if (!g_shop.open_store(g_data / "saves", settings.slot)) {
         g_shop.add_problem("the ownership record of slot \"" + settings.slot + "\" is unreadable");

@@ -53,6 +53,13 @@ bool write_file_atomic(const std::filesystem::path& path, std::string_view data)
 /// for, not for files written by the thousand.
 bool write_file_durable(const std::filesystem::path& path, std::string_view data);
 
+/// SHA-256 of the bytes as 64 lower-case hex digits; empty when the system's
+/// hash provider cannot be opened.
+std::string sha256_hex(std::string_view data);
+
+/// CRC-32 as ZIP files use it (polynomial 0xEDB88320).
+uint32_t crc32(std::string_view data);
+
 /// Jenkins one-at-a-time over the lower-cased text: how RAGE titles name
 /// models and other assets.
 uint32_t joaat(std::string_view text);

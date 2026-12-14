@@ -5,6 +5,8 @@
 #include <fstream>
 #include <sstream>
 
+#include <bcrypt.h>
+
 namespace vmod {
 
 std::wstring widen(std::string_view utf8) {
@@ -113,6 +115,50 @@ bool write_file_durable(const std::filesystem::path& path, std::string_view data
         return false;
     }
     return true;
+}
+
+std::string sha256_hex(std::string_view data) {
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) return {};
+    unsigned char digest[32] = {};
+    bool ok = true;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    ok = BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) >= 0;
+    size_t done = 0;
+    while (ok && done < data.size()) {
+        const ULONG part = static_cast<ULONG>(std::min<size_t>(data.size() - done, 1u << 24));
+        ok = BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(data.data() + done)), part, 0) >= 0;
+        done += part;
+    }
+    ok = ok && BCryptFinishHash(hash, digest, sizeof digest, 0) >= 0;
+    if (hash) BCryptDestroyHash(hash);
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+    if (!ok) return {};
+    static const char kHex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(64);
+    for (unsigned char byte : digest) {
+        out += kHex[byte >> 4];
+        out += kHex[byte & 15];
+    }
+    return out;
+}
+
+uint32_t crc32(std::string_view data) {
+    static uint32_t table[256];
+    static bool made = false;
+    if (!made) {
+        // Racing threads write the same values.
+        for (uint32_t n = 0; n < 256; ++n) {
+            uint32_t c = n;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[n] = c;
+        }
+        made = true;
+    }
+    uint32_t crc = 0xFFFFFFFFu;
+    for (char raw : data) crc = table[(crc ^ static_cast<unsigned char>(raw)) & 0xFF] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFFu;
 }
 
 uint32_t joaat(std::string_view text) {
