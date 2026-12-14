@@ -2,6 +2,39 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 8 — 14 December 2026 — authentic cross-archive textured model
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code
+only.
+
+- IMPLEMENTED — cross-archive textured export. The world's render drawables
+  bind their material textures by **global name-hash resolved at load**, not by
+  a resolvable pointer (textures are separate type-5 resources). Confirmed:
+  core_restofworld 55/60 and story000 drawables reference `textures.rpf`
+  (1972 distinct hashes; 218 matches in the first 60 core drawables, clustered
+  in the shader parameter blocks). `textured-export` now pre-indexes the shared
+  texture archive, resolves each drawable's referenced diffuse hash against it,
+  decodes the texture and writes `model.obj` (positions + normals + UVs) +
+  `model.mtl` (`map_Kd`) + the diffuse PNG — an authored pairing (the texture
+  the drawable itself names), not a guess.
+- FIXED (decode correctness) — `tex_pixels`: a texture's pixel span runs from
+  its pixel pointer to the **next** texture's pixel pointer (or the block end
+  for the last), because level 0 is stored last within each texture's own
+  region. Bounding by `usize::MAX` overshot into the following texture and
+  noised the lower part of multi-texture-dictionary decodes; bounding by the
+  neighbour pointer is correct for both single- and multi-texture dictionaries.
+- VISUALLY VERIFIED —
+  - a real **story000 main-world drawable**: 21244 vertices / 21244 UVs /
+    23035 faces, its referenced diffuse resolved cross-archive to a clean
+    2048×1024 BC7 from `textures.rpf`, exported as OBJ+MTL+PNG;
+  - a character **normal map** (2048×2048 BC1) and a **BC7 detail atlas** from
+    `core_restofworld.rpf` decoded to crisp, anatomically coherent detail.
+- UNIT TESTED — full library suite 28 passing. New diagnostics: `shader-dump`
+  (shader-group structure), `tex-dump` (header fields + resource sizes).
+
+Dashboard after this cycle: implementation 51.8%, verified 33.1%, 6 blockers.
+MAT-01 and REND-01 done + visually verified; M-TEXMESH milestone reached.
+
 ## Cycle 7 — 14 December 2026 — BC6H (HDR) decode
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers

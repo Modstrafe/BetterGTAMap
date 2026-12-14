@@ -21,9 +21,9 @@
     },
     {
       "id": "M-TEXMESH",
-      "title": "Authored textured model rendered in MapMaster Studio",
-      "status": "blocked",
-      "blocker": "MAT-03"
+      "title": "Authentic world drawable exported with its referenced texture (OBJ+MTL+PNG)",
+      "status": "done",
+      "date": "2026-12-14"
     },
     {
       "id": "M-WORLD",
