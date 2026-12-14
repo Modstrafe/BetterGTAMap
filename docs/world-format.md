@@ -301,19 +301,47 @@ per-entity archetype reference:
 | 0x28   | 4,259   | +0x3c  | 84            | 98.8 %     |
 | 0x30   | 4,048   | +0x34  | 162           | 85.2 %     |
 
-But this is **not yet uniform**: the dominant family **0x20** (82,417 records)
-stays diffuse (best +0x28 at 80 %, many offsets 46–78 %), and **0x90** (11,397
-records) exposes no hash in 0x04..0x40 (only a 2-value flag). So the per-entity
-archetype field is **located for several families, open for the two largest**.
-The earlier figure of "1,809 references at 95–100 %" is superseded by 1,038
-after removing constants, and the per-family offsets changed — treat the Cycle-22
-entity-side numbers as corrected here.
+**The family analysis was partly a red herring.** Dumping actual resources
+(`mapdata-hdr`) shows the stride-based "families" from `arch-link` mix two very
+different resource kinds, and the aggregate offsets were unreliable:
 
-**Net:** the archetype→drawable half of the chain is confirmed and readable in
-bytes; the entity→archetype half is partially located. The remaining work is to
-nail the per-entity archetype reference for the 0x20/0x90 families (likely by
-following the `CMapData` header's own block pointers to a per-resource archetype
-list rather than guessing record offsets), then a resolver that walks
+- A **stride-0x20** resource has a **degenerate unit AABB** (`X[-0..0] Y[-0..1]
+  Z[-1..0]`) and records full of rotation-matrix values (`1.0`, `0.683`,
+  `-0.259`) — it is **not a world-placement tile** (normalized/local data,
+  likely interior/instance). Its "archetype field" was diffuse because it holds
+  no world placements at all.
+- The "stride-0x90 archetype field +0x08" was just **position Z** (a float),
+  with |E|=2 noise — meaningless.
+
+### Entity record layout — real placement family (VERIFIED IN READER)
+
+A **stride-0x90** resource with a real AABB (`X[-696.2..-693.3] Y[6642.4..6645.6]
+Z[1.7..3.7]` — a genuine street cluster, 9 entities) decodes cleanly, giving the
+first trustworthy per-entity layout (record = 0x90 B):
+
+```
++0x00  position Vec3   (e.g. -695.35, 6644.28, 2.84 — real world metres)
++0x10  packed sizes    (0x0090, 0x0018)
++0x1c  1.0, 1.0        (scale?)
++0x38  small flag (0x0e)
++0x3c  64-bit reference (e.g. 0xd67c630d / 0xf6d53268 — huge-magnitude = a hash,
+       not a float; constant across this resource's entities): the archetype /
+       drawable reference candidate (arch-link scored +0x3c at 52 % into type-74)
++0x48  per-entity varying id/index (0x3624, 0x360f, …)
++0x60..+0x7c  rotation quaternion (e.g. -0.707, 0.707 = a 90° turn) + more
+```
+
+So for the **real** family the per-entity archetype reference is a 64-bit hash at
+**record+0x3c**, and the record also carries a **quaternion rotation** (~+0x70) —
+the rotation that was previously UNKNOWN. This supersedes the stride-family
+offset table above for placement data.
+
+**Net:** archetype→drawable is confirmed in bytes; for real placements the entity
+record carries position (+0x00), a 64-bit archetype/drawable reference (+0x3c),
+and a rotation quaternion (~+0x70). Remaining: confirm whether +0x3c resolves as
+an archetype (type-74) or directly a drawable (type-2) by checking its 64-bit
+value against both stores; filter placement resources (real AABB) from the
+normalized/interior ones; then a resolver walking
 `entity → archetype def → drawable → geometry` for a region — the gate for a
 *textured* render.
 
@@ -333,8 +361,11 @@ list rather than guessing record offsets), then a resolver that walks
   **0%** of type-6 (vs **100%** of type-2 at offset 0). Type 6 carries no
   embedded plain-drawable geometry at a shallow offset; its `BvhDrawable` header
   layout (from the resource constructor above) is needed to reach any geometry.
-- **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
-  object orientation/scale would come from the `CMapData` entity layout.
+- **Rotation — LOCATED (VERIFIED IN READER); scale — likely +0x1c.** A real
+  stride-0x90 entity record carries a **rotation quaternion at ~record+0x70**
+  (e.g. `-0.707, 0.707` = a 90° turn) and a probable **scale pair at +0x1c**
+  (`1.0, 1.0`), alongside position at +0x00. See the entity-record layout above.
+  Per-family offsets still need confirming across the placement families.
 - **Archetype → drawable — CONFIRMED (VISUALLY VERIFIED); entity → archetype —
   PARTIAL.** See "Evidence: type-74 archetype def → drawable link" above. A
   type-74 archetype def is keyed by a `name_hash64` at def+0x00 and carries a

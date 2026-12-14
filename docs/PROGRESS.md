@@ -2,6 +2,30 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 24 — 14 December 2026 — real entity-record layout (position + 64-bit ref + quaternion); family red-herring
+
+EVIDENCE: VERIFIED IN READER. `mapdata-hdr` dumps a whole type-73 CMapData and
+locates the real transform array by in-AABB Vec3 density, correcting the
+stride-family picture.
+
+- The `arch-link` stride "families" mixed two resource kinds. A stride-0x20
+  resource has a **degenerate unit AABB** (X[-0..0] Y[-0..1] Z[-1..0]) and
+  rotation-matrix records — **not a world placement** (normalized/interior). And
+  "stride-0x90 field +0x08" was just position Z. So the earlier per-family
+  offset table does not describe placements.
+- A real **stride-0x90** resource (AABB X[-696..-693] Y[6642..6645] Z[1.7..3.7],
+  a street cluster) gives the first trustworthy record layout (0x90 B): position
+  Vec3 @ +0x00; a **64-bit reference @ +0x3c** (huge-magnitude = hash, constant
+  across the resource's entities; arch-link scored +0x3c at 52% into type-74) —
+  the archetype/drawable reference; a per-entity id/index @ +0x48; and a
+  **rotation quaternion @ ~+0x70** (−0.707, 0.707 = 90°). Rotation was previously
+  UNKNOWN; scale is likely the 1.0,1.0 pair @ +0x1c.
+
+So for real placements: position(+0x00) + archetype ref(+0x3c) + quaternion
+(~+0x70). Written up in `docs/world-format.md`. NEXT: test whether +0x3c resolves
+as a type-74 archetype or a type-2 drawable, filter placement resources (real
+AABB) from normalized/interior ones, then a region resolver. Reader git-ignored.
+
 ## Cycle 23 — 14 December 2026 — correction + byte-level confirmation of the archetype → drawable def
 
 EVIDENCE: VISUALLY VERIFIED (def → drawable); entity → archetype PARTIAL. A
