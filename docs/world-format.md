@@ -11,13 +11,24 @@ GAME). Each claim below is labelled with how it was established.
 
 ## Summary
 
-- **Placement source — VERIFIED IN READER.** World geometry is placed through
-  the engine's BVH drawable store. In the level archive's table of contents
-  each resource carries a one-byte *type*; the type used for placed world
-  geometry is **type 6**. Each type-6 resource is a world-positioned drawable
-  *tile*: it begins with a world-space bounding sphere and axis-aligned
-  bounding box, followed by the drawable's geometry and an embedded BVH. The
-  set of type-6 resources tiles the whole map.
+- **Placement layer — VERIFIED IN READER.** In the level archive's table of
+  contents each resource carries a one-byte *type*. **Type 6** is the engine's
+  BVH drawable store: each type-6 resource is world-positioned — its header
+  carries a world-space bounding sphere and axis-aligned bounding box (radius at
+  +0x14; world x,y at +0x20/+0x30/+0x40). The set of type-6 resources tiles the
+  whole map, so type 6 is the world *positioning* layer.
+- **Geometry layer — VERIFIED IN READER.** The renderable geometry lives in
+  **type 2** (plain drawables). A `tile-drawable 2` pass decodes **100%** of
+  them with the existing GEOM-01 drawable decoder (600 sampled → 6.1M vertices,
+  8.7M triangles). Their bound vectors are **local**, a uniform 64×64 m
+  footprint centred on the origin (bound_a ≈ (−32,−32,z), bound_b ≈ (32,32,z)):
+  so type-2 geometry is stored in local tile space and *placed* by the world
+  layer, not pre-positioned. By contrast a `tile-drawable 6` pass decodes **0%**
+  with the plain-drawable decoder: type 6 is a *BvhDrawable* with a different
+  header, so reaching its inner geometry needs a BvhDrawable adapter (the plain
+  decoder targets the type-2 header). This corrects the earlier wording that a
+  type-6 resource is itself a directly-decodable drawable — its *bounds* are in
+  world space, but its *geometry* is not reachable by the type-2 path.
 - **Not placement — VERIFIED IN READER.** The "map data" family (type 73) is
   **not** a list of entity transforms. Dumping those resources shows a tagged
   hash/pointer metadata table (a four-byte tag at +0x10, hash pairs, pointers,
@@ -92,15 +103,22 @@ no game bytes, names, or keys cross into the repo.
 
 ## Open items
 
+- **Positioning-layer ↔ geometry-layer link — NOT IMPLEMENTED.** The next slice
+  is the association between a type-6 world-positioned bound and the type-2
+  local geometry it places. Two candidate routes: (a) a BvhDrawable header
+  adapter that reaches the geometry *inside* a type-6 resource, and/or (b) a
+  spatial/index link from the type-6 BVH to type-2 drawables. Once linked, the
+  existing GEOM-01/MAT pipeline renders each positioned tile directly (type-2
+  decode is already 100%).
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
   tile orientation/scale (if any beyond the AABB) is not yet parsed.
-- **Archetype association — NOT IMPLEMENTED.** Linking each tile to its
-  `MapTypesStore` (type 74) archetype, and thence to original meshes,
-  textures, and materials, is the next slice.
-- **Streaming / LOD — NOT IMPLEMENTED.** The BVH in each tile is preserved for
-  a future spatial index, streaming set, LOD selection, and collision.
+- **Archetype association — NOT IMPLEMENTED.** Linking a placed object to its
+  `MapTypesStore` (type 74) archetype, and thence to original meshes, textures,
+  and materials, for instanced (non-tile) objects.
+- **Streaming / LOD — NOT IMPLEMENTED.** The type-6 BVH is preserved for a
+  future spatial index, streaming set, LOD selection, and collision.
 - **Interiors & doors — NOT IMPLEMENTED.** Hidden-interior discovery and door
-  classification build on archetype association.
+  classification build on the above.
 
 ## Method note
 

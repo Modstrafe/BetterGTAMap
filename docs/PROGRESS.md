@@ -2,6 +2,34 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 17 — 14 December 2026 — geometry layer found: type 2 = local tile drawables (100% decode); type 6 is a BvhDrawable wrapper
+
+Verified where the renderable world geometry lives, and corrected a Cycle-16
+over-statement. New reader command `tile-drawable <type> [limit]` runs the
+existing GEOM-01 drawable decoder over every resource of a type and reports
+decode rate, vertex/triangle totals, and the range of the drawable's own bound
+vectors (local vs world). EVIDENCE: VERIFIED IN READER (levels.rpf).
+
+- **Type 2 = the geometry layer.** 600/600 sampled type-2 resources decode
+  (100%) to real meshes — **6.1M vertices, 8.7M triangles** in the sample. Their
+  bounds are uniform and **local**: bound_a ≈ (−32,−32,z), bound_b ≈ (32,32,z),
+  i.e. a 64×64 m footprint centred on the origin. So type-2 geometry is stored
+  in local tile space and *placed* elsewhere — it is not pre-positioned.
+- **Type 6 is NOT a plain drawable.** 0/1500 sampled type-6 resources decode
+  with the plain-drawable decoder: type 6 is a *BvhDrawable* with a different
+  header. Its world-space AABB (the Cycle-16 placement layer) is real, but its
+  inner geometry is not reachable by the type-2 path. This corrects the
+  Cycle-16 wording "each type-6 resource is a world-positioned drawable whose
+  geometry/BVH follow": the *bounds* are world-space; the *geometry* is behind a
+  BvhDrawable header.
+
+Refined model: **type 2 = local drawable geometry (100% decodable now), type 6 =
+world-positioned BVH bounds (the placement layer)**. The committed type-6 AABB
+placement (Cycle 16) stands as the positioning layer. Next slice: link a type-6
+world bound to the type-2 geometry it places (a BvhDrawable header adapter and/or
+a BVH→drawable index), after which the existing GEOM-01/MAT pipeline renders each
+positioned tile directly. Committed knowledge updated in docs/world-format.md.
+
 ## Cycle 16 — 14 December 2026 — WORLD-02: authentic world region reconstructed from placed type-6 tiles
 
 Cycle 15 left WORLD-02 pointing at `MapDataStore` (type 73) as the placement

@@ -289,7 +289,8 @@
         "PROVEN from the game code (Cycle 15): levels.rpf type 6 is registered by BvhDrawableStore/BvhFragmentStore = embedded BVH bounds over drawables = spatial/physics/visibility structure",
         "PROVEN from the bytes (Cycle 16): each type-6 resource header carries a world-space bounding sphere + AABB (radius @ +0x14; world x,y @ +0x20/+0x30/+0x40). The set of type-6 resources tiles the whole map, so type 6 is also the placement anchor",
         "Type 74 = MapTypesStore (archetype/type definitions). Type 73 = MapDataStore, a tagged hash/pointer METADATA table, NOT entity transforms (refuted the earlier map-data-list guess by its own bytes)",
-        "Open: per-tile rotation/scale (UNKNOWN) and archetype association (NOT IMPLEMENTED). See docs/world-format.md"
+        "Geometry layer (Cycle 17, VERIFIED IN READER): type 2 = plain drawables, 100% decodable with GEOM-01 (600 sampled -> 6.1M verts/8.7M tris), LOCAL 64x64 m footprint bounds (placed, not pre-positioned). Type 6 decodes 0% as a plain drawable = a BvhDrawable wrapper; its world AABB is the placement layer, its geometry is behind a BvhDrawable header",
+        "Open: link a type-6 world bound to the type-2 geometry it places; per-tile rotation/scale (UNKNOWN); archetype association (NOT IMPLEMENTED). See docs/world-format.md"
       ],
       "blockers": [],
       "updated": "2026-12-14"
