@@ -38,9 +38,10 @@ What the product does not do, or does in a way a user should know about. The per
 
 ## Editor
 
-- Free-fly camera only. One selection. No gizmos, copy/paste or autosave.
+- One selection. No gizmos, copy/paste of several objects, or autosave.
+- Orbit (Alt + left drag), pan (middle drag), "Go to…" and F on a selection were added on 14 December and have not been used by a person yet.
 - Edits are written to the opened folder. If that is the installed mod's folder, they are live at the next start of the game.
-- Dragging with "follow ground" puts an object on the height field, which is wrong inside or above a building.
+- A dragged object follows the height field only when it stands on it. The height field is the roof, so a new object dropped onto a building lands on its roof; to put it inside, lower it (Shift + drag or the height field), after which drags keep that height.
 
 ## Safety of test runs
 

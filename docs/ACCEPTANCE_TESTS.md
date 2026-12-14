@@ -5,8 +5,8 @@
 From `vodka-mods`, on Windows with Rust, Visual Studio's C++ tools, and MinGW g++ with CMake and Ninja on the path. None of these opens a window or touches the game, its saves, or the installed mod.
 
 ```powershell
-cargo test --locked --manifest-path editor/Cargo.toml          # 106 tests
-cargo test --locked --manifest-path editor/view3d/Cargo.toml   # 41 tests
+cargo test --locked --manifest-path editor/Cargo.toml          # 108 tests
+cargo test --locked --manifest-path editor/view3d/Cargo.toml   # 45 tests
 .\tools\build.ps1 -BuildDir build-audit                        # MSVC, /W4
 .\tools\test.ps1  -BuildDir build-audit -Quiet                 # unit: 2,581 checks; 8 host sessions
 powershell -NoProfile -File tools\test-property.ps1            # editor <-> mod, built with g++
@@ -63,4 +63,10 @@ Then the door survey in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), Milest
 
 ## A person at the editor
 
-Not done this cycle. Open a project, press "Capabilities", export the selected property, import it into an empty project, and compare. Check that the notes under "Export…" name the door plans when there are any.
+Not done this cycle. In an offline project:
+
+1. Press "Capabilities": the list opens, "Find" narrows it, unknown items read UNKNOWN.
+2. Export the selected property, import it into an empty project, and compare. The notes under "Export…" name the door plans when there are any.
+3. In the 3D view: select a prop, hold Alt and drag with the left button (the camera goes around the prop, the prop is not moved); drag with the middle button (the view slides); press F (the prop fills the view); press Ctrl+S (the file is saved, the camera stays).
+4. "Go to…": type `-461, 1223.5` and press Enter; the camera looks at that point.
+5. Lift a prop with Shift + drag, let go, drag it sideways: it keeps its height. Drag a prop that stands on the ground across a building: it climbs onto the roof, as before.

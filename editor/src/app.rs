@@ -154,6 +154,8 @@ pub struct EditorApp {
     caps_note: Option<String>,
     /// What the last export said (kept until the next one).
     export_notes: Vec<String>,
+    /// The text of "Go to…" in the 3D view: a position in the world.
+    goto_text: String,
     inspection: scene3d::Inspection,
     settings: Settings,
     lib: Library,
@@ -225,6 +227,7 @@ impl EditorApp {
             caps: crate::capability::Table::built_in(),
             caps_note: None,
             export_notes: Vec::new(),
+            goto_text: String::new(),
             inspection: Default::default(),
             // Connecting to a running game must be an explicit per-session action.
             preview_on: false,
@@ -976,7 +979,11 @@ impl EditorApp {
             self.sel = Sel::None;
         }
         if pressed(Key::F) {
-            self.request_fit();
+            // The selection when there is one, else the whole place.
+            match self.sel {
+                Sel::Prop(i) if !self.settings.plan_view => self.go_to(Target::Prop(i)),
+                _ => self.request_fit(),
+            }
         }
         let step = if shift { 1.0 } else { 0.1 };
         if pressed(Key::ArrowLeft) {
@@ -2081,6 +2088,7 @@ impl EditorApp {
         let mut stop_click = false;
         let mut top_click = false;
         let mut move_click = false;
+        let mut goto_click = false;
         let top_on = self.top_view.is_some();
         let move_on = self.move_place;
         let mut radius = self.settings.detail_radius();
@@ -2104,6 +2112,21 @@ impl EditorApp {
                 if ui.selectable_label(top_on, "Top view").on_hover_text("Look straight down from high up; click the ground to go there (T)").clicked() {
                     top_click = true;
                 }
+                ui.menu_button("Go to…", |ui| {
+                    ui.label("A position in the world: x y, or x y z");
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.goto_text).hint_text("-461, 1223.5, 3.1").desired_width(190.0));
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    let ok = scene3d::parse_coordinates(&self.goto_text).is_some();
+                    if !ok && !self.goto_text.trim().is_empty() {
+                        ui.label(egui::RichText::new("Two or three numbers").color(AMBER).small());
+                    }
+                    if (ui.add_enabled(ok, egui::Button::new("Go")).clicked() || enter) && ok {
+                        goto_click = true;
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text("Fly the camera to a position in the world");
                 let b = ui.add_enabled(player.is_some(), egui::Button::new("Look from the player"));
                 let b = if player.is_some() {
                     b.on_hover_text("Put the camera where the player stands in the game, facing the same way")
@@ -2233,6 +2256,22 @@ impl EditorApp {
         if scan_click {
             if let Some(p) = place_pos {
                 self.scan_start([p[0], p[1]]);
+            }
+        }
+        if goto_click {
+            if let (Some(([x, y], z)), Some(place)) = (scene3d::parse_coordinates(&self.goto_text), place_pos) {
+                // Without a height: the ground there when the map knows it, else the place's own level.
+                let mut at = scene3d::world_to_scene(place, [x, y, z.unwrap_or(place[2])]);
+                if z.is_none() {
+                    at[2] = self.ground.as_ref().and_then(|g| g.height(at[0], at[1])).unwrap_or(0.0);
+                }
+                let (p, heading, pitch) = scene3d::arrive_at(at);
+                self.top_view = None;
+                let cam = &mut self.view3d.camera;
+                cam.position = p.into();
+                cam.heading = heading;
+                cam.pitch = pitch;
+                self.say(format!("The camera looks at x {x}, y {y}"));
             }
         }
         if stop_click {
@@ -2365,6 +2404,16 @@ impl EditorApp {
             }
         }
 
+        // Alt + left drag goes around the selected prop, else around the place.
+        self.view3d.pivot = Some(
+            scene
+                .boxes
+                .iter()
+                .find(|b| b.selected)
+                .map_or([0.0, 0.0, 1.0], |b| b.center),
+        );
+        self.view3d.navigation = self.top_view.is_none() && !self.move_place;
+
         let ev = self.view3d.show(ui, &scene);
         let rect = self.view3d.rect();
         if self.frame3d_pending {
@@ -2408,7 +2457,8 @@ impl EditorApp {
         // dragged straight away; a click on nothing clears the selection.
         // "Move place here" and the top view use the click on the ground.
         let is_prop = |id: u64| id != scene3d::GHOST_ID;
-        if primary_pressed && in_view && !self.move_place {
+        let alt = ctx.input(|i| i.modifiers.alt);
+        if primary_pressed && in_view && !self.move_place && !(alt && self.view3d.navigation) {
             if let Some(id) = ev.hovered.filter(|id| is_prop(*id)) {
                 self.sel = Sel::Prop(id as usize);
             }

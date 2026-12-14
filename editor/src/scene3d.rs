@@ -185,6 +185,44 @@ pub fn top_view_position(target: [f32; 3], camera_z: f32) -> [f32; 3] {
     [target[0], target[1], (target[2] + TOP_VIEW_HEIGHT).max(camera_z)]
 }
 
+/// A position in the world as a scene point: the inverse of [`scene_to_world`].
+pub fn world_to_scene(place: [f64; 3], world: [f64; 3]) -> [f32; 3] {
+    [
+        (world[0] - place[0]) as f32,
+        (world[1] - place[1]) as f32,
+        (world[2] - place[2] + GROUND_BELOW_POSITION) as f32,
+    ]
+}
+
+/// Reads "x y" or "x y z" as a person types or pastes it: the numbers may be
+/// divided by spaces, commas or semicolons and may carry "x:", "y=" and the
+/// like in front, as in the game's own position texts. `None` for anything
+/// that is not two or three finite numbers within the game's world.
+pub fn parse_coordinates(text: &str) -> Option<([f64; 2], Option<f64>)> {
+    let mut numbers = Vec::new();
+    for word in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '(' | ')' | '[' | ']')) {
+        // "x:" or "y=" in front of a number, or alone before it.
+        let word = match word.rfind([':', '=']) {
+            Some(at) if word[..at].chars().all(|c| c.is_ascii_alphabetic()) => &word[at + 1..],
+            Some(_) => return None,
+            None => word,
+        };
+        if word.is_empty() {
+            continue;
+        }
+        let n: f64 = word.parse().ok()?;
+        if !n.is_finite() || n.abs() > 100_000.0 {
+            return None;
+        }
+        numbers.push(n);
+    }
+    match numbers.as_slice() {
+        [x, y] => Some(([*x, *y], None)),
+        [x, y, z] => Some(([*x, *y], Some(*z))),
+        _ => None,
+    }
+}
+
 /// Where the camera goes when a point on the ground is picked from the top
 /// view: 30 m south of it and 20 m up, looking north and down at it.
 pub fn arrive_at(point: [f32; 3]) -> ([f32; 3], f32, f32) {
@@ -305,6 +343,30 @@ pub fn add_map(scene: &mut Scene, tiles: Vec<vodka_view3d::MeshInstance>) {
 mod tests {
     use super::*;
     use crate::model::{Door, Prop};
+
+    #[test]
+    fn coordinates_as_people_write_them() {
+        assert_eq!(parse_coordinates("-461 1223.5"), Some(([-461.0, 1223.5], None)));
+        assert_eq!(parse_coordinates("  -461, 1223.5 , 3.1 "), Some(([-461.0, 1223.5], Some(3.1))));
+        assert_eq!(parse_coordinates("x: -461; y: 1223.5; z: 3.1"), Some(([-461.0, 1223.5], Some(3.1))));
+        assert_eq!(parse_coordinates("[10, 20, 30]"), Some(([10.0, 20.0], Some(30.0))));
+        assert_eq!(parse_coordinates("x=1 y=2"), Some(([1.0, 2.0], None)));
+        for bad in ["", "12", "1 2 3 4", "a b", "1 two", "nan 1", "1e9 0", "inf 0 0", "1,,x"] {
+            assert_eq!(parse_coordinates(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn world_and_scene_points_are_inverse() {
+        let place = [-461.0, 1223.5, 3.1];
+        let world = [-400.25, 1300.0, 12.5];
+        let back = scene_to_world(place, world_to_scene(place, world));
+        for k in 0..3 {
+            assert!((back[k] - world[k]).abs() < 1e-3, "{back:?}");
+        }
+        // The place's own position is one metre above the scene's ground.
+        assert_eq!(world_to_scene(place, place), [0.0, 0.0, GROUND_BELOW_POSITION as f32]);
+    }
     use vodka_view3d::{MarkerKind, Vec3};
 
     fn close(a: f64, b: f64) -> bool {

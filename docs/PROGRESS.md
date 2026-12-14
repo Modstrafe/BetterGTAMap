@@ -20,6 +20,7 @@ Conditions: the owner was using the computer, so the game was not run and no edi
 | Editor: "Capabilities" window; export notes; export of doors and pictures | IMPLEMENTED | compiles; not seen on screen |
 | SHA-256 and CRC-32 in the SDK | UNIT TESTED | known vectors |
 | `docs/CAPABILITY_MATRIX.md` generated from the table | UNIT TESTED | a test fails when they differ |
+| 3D view: orbit around the selection (Alt + left drag), pan (middle drag), F on a selected prop, "Go to…" a position in the world | UNIT TESTED (camera math, coordinate parsing); wiring IMPLEMENTED | `view3d/src/camera.rs`, `scene3d.rs` tests; not seen on screen |
 
 ### Repaired
 
@@ -31,6 +32,9 @@ Conditions: the owner was using the computer, so the game was not run and no edi
 | Two quick presses of Buy | could charge twice | the second is refused |
 | `buy_without_money` | on by default in code and in the shipped settings | off |
 | Package (schema 1) refused doors, any unknown field, any model outside the 18 built in, and an existing target file | — | schema 2 carries doors, leaves unknown fields out with a note, accepts the creator's own tried models, replaces a file the dialog already asked about |
+
+| W/A/S/D with Ctrl or Alt held | moved the camera, so Ctrl+S saved and flew backwards | shortcuts do not fly (UNIT TESTED) |
+| Dragging a prop that was lifted, or that stands inside a building | thrown onto the height field, which is the roof | keeps its height; only a prop standing on the ground follows it (UNIT TESTED) |
 
 ### Replaced
 
@@ -46,8 +50,8 @@ Schema 1 packages are read and no longer written. The editor's `--export` now ta
 
 | Suite | Result |
 |---|---|
-| editor `cargo test --locked` | 106 passed, 0 failed |
-| view3d `cargo test --locked` | 41 passed, 0 failed |
+| editor `cargo test --locked` | 108 passed, 0 failed |
+| view3d `cargo test --locked` | 45 passed, 0 failed |
 | MSVC build | no errors, no warnings |
 | `vmod_unit` | 2,581 checks, 0 failed |
 | `tools\test.ps1 -Quiet` | all sections 0 failed |

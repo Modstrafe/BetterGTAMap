@@ -105,6 +105,9 @@ pub fn ray_ground(ray: &Ray, ground: &dyn Fn(f32, f32) -> Option<f32>, max_dist:
 /// box does not jump to the horizon.
 pub const MAX_DRAG_DISTANCE: f32 = 1500.0;
 
+/// How far from the ground a box's bottom may be and still count as standing on it (metres).
+pub const ON_GROUND_TOLERANCE: f32 = 0.05;
+
 /// A box being moved with the mouse.
 ///
 /// Normal drag: the point that was grabbed slides on the horizontal plane at
@@ -115,7 +118,9 @@ pub const MAX_DRAG_DISTANCE: f32 = 1500.0;
 ///
 /// On the ground ([`DragState::update_with_ground`], not vertical): the box
 /// moves by as much as the point where the mouse ray meets the ground moves,
-/// and its bottom sits on the ground under its new centre.
+/// and its bottom sits on the ground under its new centre. A box that does
+/// not stand on the ground when it is grabbed (an upper floor, or a room under
+/// a roof) keeps its height as in a normal drag.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DragState {
     pub id: BoxId,
@@ -167,7 +172,14 @@ impl DragState {
         ground: Option<&dyn Fn(f32, f32) -> Option<f32>>,
         half_height: f32,
     ) -> Vec3 {
-        let on_ground = ground.is_some() && !vertical;
+        // A box that does not stand on the known ground was put there on
+        // purpose: on an upper floor, or under a roof (the ground of a height
+        // map is the roof). It keeps its height; only a box that stands on the
+        // ground follows it.
+        let lifted = ground
+            .and_then(|g| g(self.center.x, self.center.y))
+            .is_some_and(|z| (self.center.z - half_height - z).abs() > ON_GROUND_TOLERANCE);
+        let on_ground = ground.is_some() && !vertical && !lifted;
         if vertical != self.vertical || on_ground != self.on_ground {
             self.vertical = vertical;
             self.on_ground = on_ground;
@@ -398,6 +410,40 @@ mod tests {
         let mut p = DragState::begin(4, center, Vec3::new(0.0, 0.0, 1.0), false, fwd);
         let c = p.update_with_ground(&at(Vec3::new(2.0, 0.0, 1.0)), false, fwd, None, 0.5);
         assert!(close3(c, Vec3::new(2.0, 0.0, 0.5), 1e-3), "{c:?}");
+    }
+
+    #[test]
+    fn a_box_that_was_lifted_or_stands_under_a_roof_keeps_its_height() {
+        let eye = Vec3::new(0.0, -20.0, 12.0);
+        let fwd = Vec3::Y;
+        let at = |p: Vec3| Ray { origin: eye, dir: (p - eye).normalized() };
+        // Flat ground at 0, and a roof 10 m up over x in 20..30 (what a height map knows of a building).
+        let g: &dyn Fn(f32, f32) -> Option<f32> = &|x, _| Some(if (20.0..=30.0).contains(&x) { 10.0 } else { 0.0 });
+
+        // On an upper floor, 3 m above the ground: a drag slides it at that height.
+        let center = Vec3::new(0.0, 0.0, 3.5);
+        let grab = Vec3::new(0.0, 0.0, 4.0);
+        let mut d = DragState::begin(1, center, grab, false, fwd);
+        assert!(close3(d.update_with_ground(&at(grab), false, fwd, Some(g), 0.5), center, 1e-4));
+        let c = d.update_with_ground(&at(Vec3::new(5.0, 2.0, 4.0)), false, fwd, Some(g), 0.5);
+        assert!(close3(c, Vec3::new(5.0, 2.0, 3.5), 1e-3), "{c:?}");
+
+        // Inside the building, on its floor, 10 m under the roof: it stays on the floor.
+        let center = Vec3::new(25.0, 0.0, 0.5);
+        let grab = Vec3::new(25.0, 0.0, 1.0);
+        let mut d = DragState::begin(2, center, grab, false, fwd);
+        let c = d.update_with_ground(&at(Vec3::new(27.0, 1.0, 1.0)), false, fwd, Some(g), 0.5);
+        assert!(close3(c, Vec3::new(27.0, 1.0, 0.5), 1e-3), "not thrown onto the roof: {c:?}");
+        // Dragged out through the wall it is on the ground outside, and follows it from there.
+        let c = d.update_with_ground(&at(Vec3::new(33.0, 1.0, 1.0)), false, fwd, Some(g), 0.5);
+        assert!(close(c.z, 0.5, 1e-3) && c.x > 30.0, "{c:?}");
+
+        // A box that stands on the ground still climbs onto what the ground does.
+        let center = Vec3::new(0.0, 0.0, 0.5);
+        let mut d = DragState::begin(3, center, Vec3::new(0.0, 0.0, 1.0), false, fwd);
+        d.update_with_ground(&at(Vec3::new(0.0, 0.0, 0.0)), false, fwd, Some(g), 0.5);
+        let c = d.update_with_ground(&at(Vec3::new(25.0, 0.0, 10.0)), false, fwd, Some(g), 0.5);
+        assert!(close(c.z, 10.5, 1e-3), "{c:?}");
     }
 
     #[test]

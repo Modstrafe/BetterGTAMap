@@ -30,6 +30,39 @@ pub struct Fly {
     pub fast: bool,
 }
 
+/// The keys that matter to the camera, as held this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Keys {
+    pub w: bool,
+    pub a: bool,
+    pub s: bool,
+    pub d: bool,
+    pub e: bool,
+    pub q: bool,
+    pub space: bool,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+/// The flying that the held keys ask for.
+///
+/// With Ctrl or Alt held the letters belong to shortcuts (Ctrl+S saves,
+/// Ctrl+D duplicates, Alt orbits) and move nothing. The exception is Ctrl
+/// while the right mouse button looks around (`looking`): there it flies down.
+pub fn fly_from_keys(k: Keys, looking: bool) -> Fly {
+    if (k.ctrl || k.alt) && !looking {
+        return Fly { fast: k.shift, ..Fly::default() };
+    }
+    let axis = |pos: bool, neg: bool| (pos as i32 - neg as i32) as f32;
+    Fly {
+        forward: axis(k.w, k.s),
+        right: axis(k.d, k.a),
+        up: axis(k.e || k.space, k.q || (k.ctrl && looking)),
+        fast: k.shift,
+    }
+}
+
 pub const MIN_PITCH: f32 = -89.0;
 pub const MAX_PITCH: f32 = 89.0;
 pub const MIN_SPEED: f32 = 0.25;
@@ -128,6 +161,30 @@ impl Camera {
         self.pitch = (self.pitch - dy * degrees_per_point).clamp(MIN_PITCH, MAX_PITCH);
     }
 
+    /// Turns the camera about `pivot` by a mouse movement in points: the
+    /// pivot stays where it is in the picture and at its distance, and the
+    /// camera goes around it. With the pivot in the middle of the view this
+    /// is the orbit of a modelling program.
+    pub fn orbit(&mut self, pivot: Vec3, dx: f32, dy: f32, degrees_per_point: f32) {
+        let rel = pivot - self.position;
+        let (x, y, z) = (rel.dot(self.right()), rel.dot(self.up()), rel.dot(self.forward()));
+        self.look(dx, dy, degrees_per_point);
+        self.position = pivot - (self.right() * x + self.up() * y + self.forward() * z);
+    }
+
+    /// Slides the camera sideways and up or down by a mouse movement in
+    /// points, so that what lies `distance` metres ahead follows the mouse in
+    /// a view `view_height` points high.
+    pub fn pan(&mut self, dx: f32, dy: f32, distance: f32, view_height: f32) {
+        let per_point = 2.0 * distance.max(self.near) * (self.fov_y.to_radians() * 0.5).tan() / view_height.max(1.0);
+        self.position += self.right() * (-dx * per_point) + self.up() * (dy * per_point);
+    }
+
+    /// How far ahead of the camera `p` lies (negative: behind it).
+    pub fn depth_of(&self, p: Vec3) -> f32 {
+        (p - self.position).dot(self.forward())
+    }
+
     /// Moves for `dt` seconds.
     pub fn fly(&mut self, f: Fly, dt: f32) {
         let step = self.speed * if f.fast { 4.0 } else { 1.0 } * dt;
@@ -205,6 +262,96 @@ mod tests {
 
     fn level_north(at: Vec3) -> Camera {
         Camera { position: at, heading: 0.0, pitch: 0.0, ..Camera::default() }
+    }
+
+    #[test]
+    fn shortcut_keys_do_not_fly() {
+        let held = |f: fn(&mut Keys)| {
+            let mut k = Keys::default();
+            f(&mut k);
+            k
+        };
+        // Plain letters fly.
+        let k = held(|k| {
+            k.w = true;
+            k.d = true;
+            k.e = true;
+        });
+        assert_eq!(fly_from_keys(k, false), Fly { forward: 1.0, right: 1.0, up: 1.0, fast: false });
+        assert_eq!(fly_from_keys(held(|k| k.s = true), false).forward, -1.0);
+        assert_eq!(fly_from_keys(held(|k| k.space = true), false).up, 1.0);
+        // Opposite keys cancel.
+        let k = held(|k| {
+            k.w = true;
+            k.s = true;
+            k.a = true;
+            k.d = true;
+        });
+        assert_eq!(fly_from_keys(k, false), Fly::default());
+        // Ctrl+S saves, Ctrl+D duplicates, Ctrl+A, Alt+anything: the camera stays.
+        for with in [held(|k| k.ctrl = true), held(|k| k.alt = true)] {
+            let k = Keys { w: true, a: true, s: false, d: false, q: true, space: true, ..with };
+            assert_eq!(fly_from_keys(k, false), Fly::default(), "{k:?}");
+            assert_eq!(fly_from_keys(Keys { s: true, shift: true, ..with }, false), Fly { fast: true, ..Fly::default() });
+        }
+        // While the right button looks around, Ctrl flies down and the letters still fly.
+        let k = held(|k| {
+            k.ctrl = true;
+            k.w = true;
+        });
+        assert_eq!(fly_from_keys(k, true), Fly { forward: 1.0, right: 0.0, up: -1.0, fast: false });
+        assert!(fly_from_keys(held(|k| k.shift = true), false).fast);
+    }
+
+    #[test]
+    fn orbit_goes_around_the_pivot() {
+        let r = rect();
+        for (pivot, start) in [
+            (Vec3::new(0.0, 0.0, 0.5), Camera::default()),
+            (Vec3::new(4.0, 9.0, 2.0), Camera { position: Vec3::new(1.0, -3.0, 6.0), heading: 20.0, pitch: -35.0, ..Camera::default() }),
+        ] {
+            let mut c = start;
+            let (dist, depth, on_screen) = ((pivot - c.position).length(), c.depth_of(pivot), c.project(r, pivot).unwrap());
+            for (dx, dy) in [(40.0, 0.0), (-15.0, 25.0), (300.0, -60.0), (0.0, 80.0)] {
+                c.orbit(pivot, dx, dy, 0.25);
+                assert!(close((pivot - c.position).length(), dist, 1e-3), "distance kept");
+                assert!(close(c.depth_of(pivot), depth, 1e-3));
+                let now = c.project(r, pivot).unwrap();
+                assert!((now - on_screen).length() < 0.05, "the pivot stays put in the picture: {now:?} vs {on_screen:?}");
+            }
+            assert!(c.position != start.position && c.heading != start.heading);
+            assert!((MIN_PITCH..=MAX_PITCH).contains(&c.pitch));
+        }
+        // Dragging right takes the camera to the left of where it was: the scene turns with the mouse.
+        let pivot = Vec3::new(0.0, 10.0, 0.0);
+        let mut c = level_north(Vec3::ZERO);
+        c.orbit(pivot, 100.0, 0.0, 0.25);
+        assert!(c.position.x < -1.0 && close(c.position.z, 0.0, 1e-4));
+        // Dragging down lifts it: more of the top is seen.
+        let mut c = level_north(Vec3::ZERO);
+        c.orbit(pivot, 0.0, 100.0, 0.25);
+        assert!(c.position.z > 1.0 && c.pitch < -20.0);
+        // Against the stops the camera does not flip over the top.
+        for _ in 0..50 {
+            c.orbit(pivot, 0.0, 100.0, 0.25);
+        }
+        assert_eq!(c.pitch, MIN_PITCH);
+        assert!(close((pivot - c.position).length(), 10.0, 1e-2));
+    }
+
+    #[test]
+    fn pan_makes_the_scene_follow_the_mouse() {
+        let r = rect();
+        let target = Vec3::new(2.0, 14.0, 1.0);
+        for start in [level_north(Vec3::new(0.0, 0.0, 1.0)), Camera { position: Vec3::new(9.0, 3.0, 8.0), heading: 70.0, pitch: -25.0, ..Camera::default() }] {
+            let mut c = start;
+            let before = c.project(r, target).unwrap();
+            c.pan(30.0, -12.0, c.depth_of(target), r.height());
+            let after = c.project(r, target).unwrap();
+            assert!(((after - before) - vec2(30.0, -12.0)).length() < 0.05, "{:?}", after - before);
+            assert_eq!((c.heading, c.pitch), (start.heading, start.pitch));
+            assert!(close(c.depth_of(target), start.depth_of(target), 1e-3));
+        }
     }
 
     #[test]

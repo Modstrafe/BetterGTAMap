@@ -25,7 +25,7 @@ pub mod scene;
 mod style;
 mod view;
 
-pub use camera::{Camera, Fly, Ray};
+pub use camera::{fly_from_keys, Camera, Fly, Keys, Ray};
 pub use math::Vec3;
 pub use scene::{BoxId, BoxItem, BoxState, Ground, Marker, MarkerKind, MeshData, MeshId, MeshInstance, Scene};
 pub use style::Style;

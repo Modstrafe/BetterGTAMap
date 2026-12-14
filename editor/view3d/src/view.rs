@@ -1,7 +1,7 @@
 //! The widget: input, picking, the paint callback and the egui overlay.
 
 use crate::cache::MeshCache;
-use crate::camera::{aspect_of, Camera, Fly, Ray};
+use crate::camera::{aspect_of, fly_from_keys, Camera, Fly, Keys, Ray};
 use crate::frame;
 use crate::gl::{GpuMesh, Renderer};
 use crate::math::{Mat4, Vec3};
@@ -63,6 +63,15 @@ pub struct View3d {
     /// Multiplies the flying speed (the host may raise it with the height
     /// above the ground); 1 by default.
     pub speed_scale: f32,
+    /// What Alt + left drag goes around and what the middle button pans
+    /// with, scene metres: the host sets it to the selection. `None`: a point
+    /// 10 m ahead of the camera.
+    pub pivot: Option<[f32; 3]>,
+    /// Alt + left drag and the middle button move the camera (on by
+    /// default; the host turns it off while a click means something else).
+    pub navigation: bool,
+    /// Alt + left or the middle button is moving the camera now.
+    navigating: bool,
     rect: Rect,
     hovered: Option<BoxId>,
     drag: Option<DragState>,
@@ -81,6 +90,9 @@ impl View3d {
             camera: Camera::default(),
             style: Style::default(),
             speed_scale: 1.0,
+            pivot: None,
+            navigation: true,
+            navigating: false,
             rect: Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0)),
             hovered: None,
             drag: None,
@@ -101,7 +113,7 @@ impl View3d {
                 i.pointer.secondary_down(),
                 i.pointer.primary_released(),
                 i.modifiers.shift,
-                i.modifiers.ctrl,
+                i.modifiers.ctrl || i.modifiers.command,
                 i.stable_dt.clamp(0.0, 0.1),
                 i.pointer.delta(),
                 i.pointer.press_origin(),
@@ -116,6 +128,25 @@ impl View3d {
             response.request_focus();
         }
         let looking = secondary_down && response.is_pointer_button_down_on();
+        let (alt, primary_down, middle_down) = ui.input(|i| (i.modifiers.alt, i.pointer.primary_down(), i.pointer.middle_down()));
+
+        // Alt + left: around the pivot. Middle button: sideways. A drag that
+        // began as one of the two stays one until the button is let go, so
+        // letting go of Alt first does not start moving a box.
+        let on_view = response.is_pointer_button_down_on();
+        let orbiting = self.navigation && !looking && on_view && primary_down && (alt || self.navigating) && self.drag.is_none();
+        let panning = self.navigation && !looking && on_view && middle_down;
+        self.navigating = orbiting || panning;
+        if self.navigating {
+            let pivot = self.pivot.map_or(self.camera.position + self.camera.forward() * 10.0, Vec3::from);
+            if orbiting {
+                self.camera.orbit(pivot, pointer_delta.x, pointer_delta.y, self.style.degrees_per_point);
+            } else {
+                let ahead = self.camera.depth_of(pivot);
+                self.camera.pan(pointer_delta.x, pointer_delta.y, if ahead > 0.5 { ahead } else { 10.0 }, rect.height());
+            }
+        }
+        let navigating = self.navigating;
 
         // Mouse look.
         if looking {
@@ -125,13 +156,19 @@ impl View3d {
         // Keyboard flying, only when the view has focus or the right button is held.
         if looking || response.has_focus() {
             let k = |key: Key| ui.input(|i| i.key_down(key));
-            let axis = |pos: bool, neg: bool| (pos as i32 - neg as i32) as f32;
-            let fly = Fly {
-                forward: axis(k(Key::W), k(Key::S)),
-                right: axis(k(Key::D), k(Key::A)),
-                up: axis(k(Key::E) || k(Key::Space), k(Key::Q) || (ctrl && looking)),
-                fast: shift,
+            let keys = Keys {
+                w: k(Key::W),
+                a: k(Key::A),
+                s: k(Key::S),
+                d: k(Key::D),
+                e: k(Key::E),
+                q: k(Key::Q),
+                space: k(Key::Space),
+                shift,
+                ctrl,
+                alt,
             };
+            let fly = fly_from_keys(keys, looking);
             if fly != (Fly { fast: shift, ..Fly::default() }) {
                 self.camera.fly(fly, dt * self.speed_scale.max(0.0));
                 ui.ctx().request_repaint();
@@ -161,7 +198,7 @@ impl View3d {
         }
 
         // Dragging a selected box.
-        if response.drag_started_by(PointerButton::Primary) {
+        if response.drag_started_by(PointerButton::Primary) && !navigating && !(alt && self.navigation) {
             if let Some(origin) = press_origin {
                 let ray = self.camera.ray(rect, origin);
                 if let Some((i, t)) = pick(&ray, &scene.boxes) {
@@ -193,7 +230,7 @@ impl View3d {
         }
 
         // Clicking picks.
-        if response.clicked_by(PointerButton::Primary) {
+        if response.clicked_by(PointerButton::Primary) && !(alt && self.navigation) {
             if let Some(pos) = response.interact_pointer_pos() {
                 let ray = self.camera.ray(rect, pos);
                 ev.clicked = Some(match pick(&ray, &scene.boxes) {
@@ -206,7 +243,7 @@ impl View3d {
         // Hover.
         self.hovered = if let Some(d) = &self.drag {
             Some(d.id)
-        } else if looking {
+        } else if looking || navigating {
             None
         } else {
             response
@@ -299,7 +336,8 @@ impl View3d {
 
         if show_hint {
             let text = format!(
-                "Right mouse: look   W A S D: move   E/Q: up/down   Shift: faster   wheel: speed {:.1} m/s",
+                "Right mouse: look   {}W A S D: move   E/Q: up/down   Shift: faster   wheel: speed {:.1} m/s",
+                if self.navigation { "Alt+left: orbit   Middle: pan   " } else { "" },
                 self.camera.speed * self.speed_scale
             );
             painter.text(rect.left_bottom() + Vec2::new(8.0, -6.0), Align2::LEFT_BOTTOM, text, FontId::proportional(11.0), Color32::from_white_alpha(170));
@@ -329,6 +367,11 @@ impl View3d {
 
     pub fn is_dragging(&self) -> bool {
         self.drag.is_some()
+    }
+
+    /// Alt + left or the middle button was moving the camera last frame.
+    pub fn is_navigating(&self) -> bool {
+        self.navigating
     }
 
     /// Puts the camera at `position` (scene metres, eye height included)

@@ -14,8 +14,8 @@ Checks that were run, all from a clean tree:
 
 | Check | Baseline | Now |
 |---|---|---|
-| `cargo test --locked` (editor) | 93 passed | 106 passed |
-| `cargo test --locked` (view3d) | 41 passed | 41 passed |
+| `cargo test --locked` (editor) | 93 passed | 108 passed |
+| `cargo test --locked` (view3d) | 41 passed | 45 passed |
 | `tools\build.ps1` (MSVC, `/W4`, static CRT) | builds | builds, no warnings |
 | `vmod_unit` | 1,294 checks, 0 failed | 2,581 checks, 0 failed |
 | `tools\test.ps1 -Quiet` (unit + 8 host sessions) | all passed | all passed |
@@ -71,7 +71,7 @@ Categories as the directive defines them. "In game" always means the owner's gam
 | Capability display | New: implemented, not seen on screen | "Capabilities" window and export notes. |
 | `app.rs` | Technical debt | About 3,400 lines holding layout, input, polling and persistence. |
 
-Defects found by reading, not yet fixed: dragging with "follow ground" breaks placement inside or above a building; number fields clamp a loaded value that is out of range without telling (inferred from the code, not reproduced); W/A/S/D move the camera while Ctrl is held, so Ctrl+S also moves it (inferred); the live-preview write does a disk flush on the UI thread.
+Defects found by reading. Fixed later in this cycle, with unit tests and not yet seen on screen: dragging with "follow ground" broke placement inside or above a building; W/A/S/D moved the camera while Ctrl was held, so Ctrl+S also moved it. Not fixed: number fields clamp a loaded value that is out of range without telling (inferred from the code, not reproduced); the live-preview write does a disk flush on the UI thread.
 
 ### Build, tests, tooling
 
@@ -93,6 +93,6 @@ Defects found by reading, not yet fixed: dragging with "follow ground" breaks pl
 
 1. The game bridge writes into game objects found by a heap search, on assumptions verified for one build. A game or layer update turns these into crashes. The build id check stops the mod on another build; nothing checks the layer's version.
 2. `VodkaShop_Exec` is exported and accepts `buy`. Any code in the process can call it. It is a developer tool and should not exist in a build meant for players.
-3. Prices of $20,000 or more cannot be paid (the pocket holds less). Now a checked limit in the capability note; the editor does not warn yet.
+3. Prices of $20,000 or more cannot be paid (the pocket holds less). The editor's checks refuse such a price; the mod itself lists it and the purchase then fails.
 4. Objects are created once and never reconsidered; a model that fails to load is not retried.
 5. The fake host does not cover the estate path. Purchase logic is tested through `shop::Purchases` in isolation; the glue in `dllmain.cpp` is not.

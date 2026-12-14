@@ -89,7 +89,9 @@ own: send the output of `--check` and `--template` to a file or a pipe
 | R / Shift+R | turn the selected prop by +15 / -15 degrees |
 | Delete | delete the selection |
 | Ctrl+D | duplicate the selection |
-| F | fit the place into view |
+| F | 3D view with a prop selected: show that prop; otherwise fit the place into view |
+| Alt + left drag (3D view) | orbit around the selected prop, or around the place when nothing is selected |
+| Middle drag (3D view) | slide the camera sideways and up or down |
 | Esc | clear the selection |
 
 ## Files
@@ -314,7 +316,17 @@ Moving around a big map (3D view):
   by the height above the ground / 15 m (1 near the ground, 20 at 300 m, at
   most 60). The wheel goes from 0.25 to 1000 m/s; Shift is four times
   faster. The speed shown at the bottom of the view is the one in use.
-- **Go to place** flies back to the selected place and shows all of it (F).
+- **Go to place** flies back to the selected place and shows all of it (F
+  with nothing selected). With a prop selected, F shows that prop.
+- **Go to…** takes a position in the world, "x y" or "x y z" as the game
+  and the files write it (`-461, 1223.5, 3.1`), and puts the camera 30 m
+  south of it and 20 m up, looking at it. Without z the ground there is
+  used when the map knows it.
+- **Alt + left drag** turns the camera around the selected prop (around the
+  place when nothing is selected); the **middle button** slides it. Neither
+  works in the top view or while "Move place here" waits for a click.
+- W A S D do nothing while Ctrl or Alt is held, so Ctrl+S saves without
+  moving the camera.
 - **Top view** (or T while the view has the keyboard) looks straight down
   from 700 m above the point in the middle of the view. Click the ground to
   go there (the camera stops 30 m south of the point, 20 m up, looking at
@@ -331,8 +343,11 @@ Editing on the map:
   of the view) puts it on the real ground there: its offset z is the
   ground's height minus the place's z, so -1.0 is still the ground at the
   place, and a prop on a roof 7 m higher gets 6.0.
-- **Dragging a prop** moves it along the ground (onto roofs too); Shift+drag
-  changes only its height, as before.
+- **Dragging a prop** that stands on the ground moves it along the ground
+  (onto roofs too); Shift+drag changes only its height. A prop that does
+  not stand on the ground the map knows (lifted to an upper floor, or on
+  the floor of a building, which is under the roof the map shows) keeps
+  its height when it is dragged.
 - **Move place here**: press it, then click the ground in the 3D view. The
   place's position becomes that point, 1 m above the ground (the files'
   convention), rounded to 1 cm. It is one undo step. The props keep their

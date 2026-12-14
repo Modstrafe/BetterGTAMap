@@ -25,7 +25,7 @@ Three things stop most of what is left. They are the owner's to decide and are l
 | Transactional purchase, recovery at start | UNIT TESTED | D1+D2 to verify in game |
 | Record never overwritten when unreadable | UNIT TESTED | |
 | `buy_without_money` off by default | IMPLEMENTED | |
-| Editor warns on a price the pocket cannot hold ($20,000 and more) | NOT IMPLEMENTED | |
+| Editor refuses a price the pocket cannot hold ($20,000 and more) | UNIT TESTED (was there already: `checks.rs`) | |
 | Remove `buy` from the exported developer console in player builds | NOT IMPLEMENTED | |
 | Integration test of the estate glue in the fake host | NOT IMPLEMENTED | a fake of the app's data model |
 | Correct "N Properties Available" | UNSUPPORTED (S-015) | D1: find where the app keeps the number |
@@ -50,10 +50,10 @@ Three things stop most of what is left. They are the owner's to decide and are l
 
 | Item | Status | Needs |
 |---|---|---|
-| Orbit camera, focus on selection, go to coordinates | NOT IMPLEMENTED | |
-| Keyboard: modifiers must not move the camera | NOT IMPLEMENTED | |
+| Orbit camera, pan, focus on selection, go to coordinates | UNIT TESTED (camera math, parsing); wiring IMPLEMENTED | a window session |
+| Keyboard: modifiers must not move the camera | UNIT TESTED | a window session |
 | Move/rotate gizmo, multi-select, copy/paste | NOT IMPLEMENTED | |
-| Placement above ground and inside (no forced ground follow) | NOT IMPLEMENTED | |
+| Placement above ground and inside (no forced ground follow) | UNIT TESTED | a window session |
 | Work on a project copy, publish to the mod folder on demand | NOT IMPLEMENTED | |
 | Split `app.rs` | NOT IMPLEMENTED | best done with the items above |
 | Authentic geometry, textures, collision | BLOCKED | D3 |
@@ -111,4 +111,5 @@ Licence decision, dependency licences, a build for players without developer exp
 
 1. With D1 and D2: install the build, verify purchase order and package loading in game, read the first real `capabilities.json`.
 2. Same session: the door survey (Milestone 4, first three rows). Its result decides the door data model.
-3. Without the game, any time: Milestone 3 camera and input, the price warning, the package manager window.
+3. Without the game, any time: Milestone 3 gizmo and multi-select, working on a project copy, the package manager window, removing `buy` from the exported console.
+4. A window session with the owner away or watching: see everything listed as "not yet seen on screen" in [EDITOR.md](EDITOR.md).
