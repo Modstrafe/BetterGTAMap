@@ -2,6 +2,29 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 14 — 14 December 2026 — Ghidra provider installed (pending client restart) + translate-gizmo axis math
+
+Binary RE (owner consented to the install):
+- Installed Ghidra 12.2 (ghidra_12.2_PUBLIC_20261016.zip, 569,712,708 bytes) to
+  `C:\Users\Samo\ghidra\ghidra_12.2_PUBLIC`; JDK 25 (Temurin 25.0.2) already present.
+- Set `GHIDRA_INSTALL_DIR` persistently and ran `rea setup --yes`: wrote the REA MCP
+  registration into `.claude.json` (backup saved). `rea setup` doctor reports the
+  Ghidra provider **configured + available, version 12.2, all 10 host checks healthy**
+  (configuration, platform, architecture, installation, version, headless,
+  native_decompiler matches win32/x64, java, native_authority, temp_directory).
+- STATUS: the rea MCP server already running in this session predates the
+  registration, so it still reports `install_dir: null` (provider_unavailable).
+  A one-time **Claude Code restart** is required for the server to relaunch with
+  the new environment; after that the type-6 parser RE can proceed. BLOCKED only on
+  that restart, nothing else.
+
+Editor (parallel, unblocked):
+- Added `pick::ray_axis(ray, origin, axis)` — the closest point on an axis line to
+  the mouse ray, the mathematical core of axis-constrained translate-gizmo dragging
+  (complements the existing `ray_plane`/`ray_ground` plane handles). Pure, handles
+  non-unit axes, rejects rays parallel to the axis. EVIDENCE: UNIT TESTED
+  (`ray_axis_projects_onto_the_handle`, view3d lib 54 pass / 2 ignored).
+
 ## Cycle 13 — 14 December 2026 — type-6 reference test: zero matches against the full resource-identifier set
 
 Goal: without installing any new tool, add free data-driven evidence on whether

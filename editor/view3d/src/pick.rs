@@ -63,6 +63,33 @@ pub fn ray_plane(ray: &Ray, point: Vec3, normal: Vec3, max_dist: f32) -> Option<
     (t > 0.0 && t <= max_dist).then(|| ray.at(t))
 }
 
+/// The point on the axis line (through `origin`, along `axis`) that is closest
+/// to the mouse `ray` — the target for an axis-constrained translate-gizmo drag.
+///
+/// `axis` need not be unit length; the result is independent of its length. When
+/// the ray is (near) parallel to the axis the closest point is ill-defined, so
+/// this returns `None` and the caller should keep the handle where it was.
+pub fn ray_axis(ray: &Ray, origin: Vec3, axis: Vec3) -> Option<Vec3> {
+    let d1 = axis.normalized();
+    if d1 == Vec3::ZERO {
+        return None;
+    }
+    let d2 = ray.dir;
+    let r = origin - ray.origin;
+    // Lines A(s)=origin+s*d1 and R(t)=ray.origin+t*d2; minimise |A(s)-R(t)|.
+    let a = d1.dot(d1); // == 1 after normalize, kept for clarity
+    let b = d1.dot(d2);
+    let c = d2.dot(d2);
+    let d = d1.dot(r);
+    let e = d2.dot(r);
+    let denom = a * c - b * b;
+    if denom.abs() < 1e-9 {
+        return None; // ray parallel to the axis
+    }
+    let s = (b * e - c * d) / denom;
+    Some(origin + d1 * s)
+}
+
 /// Where the ray first goes from above the ground to below it, searched in
 /// steps along the ray (0.1 m near the camera, growing with the distance up
 /// to 16 m) and then narrowed down by halving. `ground` gives the ground's
@@ -374,6 +401,30 @@ mod tests {
 
     fn r_from(o: [f32; 3], d: [f32; 3]) -> Ray {
         ray(o, d)
+    }
+
+    #[test]
+    fn ray_axis_projects_onto_the_handle() {
+        let origin = Vec3::new(5.0, 5.0, 2.0);
+        // Mouse ray crosses the X axis handle above x = 8: looking straight
+        // down from (8, 5, 10). Closest point on the X axis line is (8,5,2).
+        let down = ray([8.0, 5.0, 10.0], [0.0, 0.0, -1.0]);
+        let p = ray_axis(&down, origin, Vec3::X).unwrap();
+        assert!(close3(p, Vec3::new(8.0, 5.0, 2.0), 1e-4), "{p:?}");
+        // Offset in Y: the X-constrained point ignores the Y miss, keeps x = 3.
+        let off = ray([3.0, 9.0, 10.0], [0.0, 0.0, -1.0]);
+        let p = ray_axis(&off, origin, Vec3::X).unwrap();
+        assert!(close(p.x, 3.0, 1e-4) && close(p.y, 5.0, 1e-6) && close(p.z, 2.0, 1e-6), "{p:?}");
+        // Z axis handle: a horizontal ray toward the gizmo pins the height.
+        let side = ray([5.0, -5.0, 7.5], [0.0, 1.0, 0.0]);
+        let p = ray_axis(&side, origin, Vec3::Z).unwrap();
+        assert!(close3(p, Vec3::new(5.0, 5.0, 7.5), 1e-4), "{p:?}");
+        // Axis length does not matter (non-unit input).
+        let p2 = ray_axis(&down, origin, Vec3::X * 42.0).unwrap();
+        assert!(close3(p2, Vec3::new(8.0, 5.0, 2.0), 1e-4), "{p2:?}");
+        // A ray parallel to the axis is rejected (ill-defined), as is a zero axis.
+        assert!(ray_axis(&ray([0.0, 5.0, 2.0], [1.0, 0.0, 0.0]), origin, Vec3::X).is_none());
+        assert!(ray_axis(&down, origin, Vec3::ZERO).is_none());
     }
 
     #[test]
