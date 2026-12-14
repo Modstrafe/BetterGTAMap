@@ -293,9 +293,9 @@ mod tests {
         assert!(t.list.len() > 20);
         assert_eq!(t.builds.len(), 1);
         assert!(t.usable("estate.listing") && t.usable("world.props") && t.usable("package.v2"));
-        assert!(!t.usable("door.access") && !t.usable("asset.archives") && !t.usable("no.such"));
+        assert!(!t.usable("door.access") && !t.usable("world.custom_models") && !t.usable("no.such"));
         assert!(t.why_not("estate.listing").is_none());
-        assert!(t.why_not("asset.archives").unwrap().contains("blocked"));
+        assert!(t.why_not("world.custom_models").unwrap().contains("blocked"));
         assert!(t.why_not("no.such").unwrap().contains("not known"));
         for c in &t.list {
             assert!(!c.title.is_empty() && !c.area.is_empty(), "{}", c.id);

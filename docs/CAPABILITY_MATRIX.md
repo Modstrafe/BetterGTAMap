@@ -7,10 +7,10 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Status | Meaning | Count |
 |---|---|---|
 | VERIFIED IN GAME | Seen working in the game at least twice, once after a restart of the game. | 3 |
-| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 7 |
+| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 8 |
 | IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 2 |
 | UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 10 |
-| BLOCKED | Cannot be done until a named decision or permission is given. | 3 |
+| BLOCKED | Cannot be done until a named decision or permission is given. | 2 |
 | UNKNOWN | Nobody has tried it in this build of the game. | 13 |
 
 ## Commerce
@@ -44,7 +44,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | BLOCKED | D-022, docs/research/archive-reader.md | Archive headers are read. The table of contents is encrypted and needs key material from the game's executable; the automatic security check refused that step twice and it was not worked around. The project owner decides. |
+| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | EXPERIMENTAL | docs/research/archive-reader.md Step 2; editor/gamefiles tests + gamefiles-toc (inventory/tree/extract-scan/mesh) on the 12 archives | The owner cleared reading key material from their own copy of the program (14 Dec 2026). The reader decrypts the table of contents with the game's own encoded block cipher, fully validates the columnar entry table (all 12 archives valid, 0 directories), recurses into nested archives (0 bad magic), and extracts resources: chunk-table decode plus an own DEFLATE/zlib decoder, verified on 400/400 unencrypted levels.rpf resources decompressing to the exact declared size. Drawable (.zdr) geometry is decoded to a compact triangle mesh (positions + normals + indices): verified on 200 real levels.rpf drawables (2.27M vertices, 3.44M triangles; decoded positions fall exactly inside each drawable's own bounding box; meshlet counts self-consistent in 7,770/7,770 geometries). Not yet: textures/materials, the other model carriers (.zdd/.zft/.zvert) and map placements, per-file AES-CTR, and wiring a mesh into the editor's 3D view. Keys stay in process memory; nothing from the game is committed, logged or packaged. |
 
 ## Doors
 

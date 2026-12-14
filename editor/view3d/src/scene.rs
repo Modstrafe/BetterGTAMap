@@ -214,6 +214,103 @@ impl MeshData {
         }
         Some((lo, hi))
     }
+
+    /// Parse a Wavefront OBJ (`v`, `vn`, `f`) into a mesh. Faces may be
+    /// triangles or larger polygons (fan-triangulated) and may carry normal
+    /// indices (`a//n`, `a/t/n`); negative (relative) indices are supported.
+    /// When the file has no usable normals, flat face normals are generated.
+    /// Ignores everything else (texture coords, materials, groups).
+    pub fn from_obj(text: &str) -> Result<MeshData, String> {
+        let mut pos_in: Vec<[f32; 3]> = Vec::new();
+        let mut nrm_in: Vec<[f32; 3]> = Vec::new();
+        // Deduplicate (position, normal) pairs into mesh vertices.
+        let mut combo: std::collections::HashMap<(i64, i64), u32> = std::collections::HashMap::new();
+        let mut m = MeshData::default();
+        let mut any_normal = false;
+
+        let parse3 = |it: &mut std::str::SplitWhitespace| -> Result<[f32; 3], String> {
+            let mut v = [0.0f32; 3];
+            for k in 0..3 {
+                v[k] = it
+                    .next()
+                    .ok_or("short vector")?
+                    .parse::<f32>()
+                    .map_err(|_| "bad float".to_string())?;
+            }
+            Ok(v)
+        };
+        // Resolve a 1-based or negative OBJ index against a list length.
+        let resolve = |raw: i64, len: usize| -> Option<usize> {
+            if raw > 0 {
+                let i = (raw - 1) as usize;
+                (i < len).then_some(i)
+            } else if raw < 0 {
+                let i = len as i64 + raw;
+                (i >= 0 && (i as usize) < len).then_some(i as usize)
+            } else {
+                None
+            }
+        };
+
+        for line in text.lines() {
+            let line = line.trim();
+            let mut it = line.split_whitespace();
+            match it.next() {
+                Some("v") => pos_in.push(parse3(&mut it)?),
+                Some("vn") => nrm_in.push(parse3(&mut it)?),
+                Some("f") => {
+                    // Collect the face's (position, normal) vertex indices.
+                    let mut verts: Vec<(usize, Option<usize>)> = Vec::new();
+                    for tok in it {
+                        let mut parts = tok.split('/');
+                        let vi_raw: i64 = parts.next().and_then(|s| s.parse().ok()).ok_or("bad face index")?;
+                        let _ti = parts.next();
+                        let ni_raw: Option<i64> = parts.next().and_then(|s| s.parse().ok());
+                        let vi = resolve(vi_raw, pos_in.len()).ok_or("face position index out of range")?;
+                        let ni = ni_raw.and_then(|r| resolve(r, nrm_in.len()));
+                        verts.push((vi, ni));
+                    }
+                    if verts.len() < 3 {
+                        continue;
+                    }
+                    // Fan-triangulate, deduplicating vertices by (pos, normal).
+                    let mut mesh_idx = Vec::with_capacity(verts.len());
+                    for &(vi, ni) in &verts {
+                        let key = (vi as i64, ni.map(|x| x as i64).unwrap_or(-1));
+                        let idx = *combo.entry(key).or_insert_with(|| {
+                            let out = m.positions.len() as u32;
+                            m.positions.push(pos_in[vi]);
+                            match ni {
+                                Some(n) => {
+                                    m.normals.push(nrm_in[n]);
+                                    any_normal = true;
+                                }
+                                None => m.normals.push([0.0, 0.0, 0.0]),
+                            }
+                            out
+                        });
+                        mesh_idx.push(idx);
+                    }
+                    for k in 1..mesh_idx.len() - 1 {
+                        m.indices.extend([mesh_idx[0], mesh_idx[k], mesh_idx[k + 1]]);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if m.positions.is_empty() {
+            return Err("no vertices".to_string());
+        }
+        // Without real normals, regenerate flat face normals.
+        if !any_normal {
+            let positions = std::mem::take(&mut m.positions);
+            let indices = std::mem::take(&mut m.indices);
+            m = MeshData::flat_from_triangles(&positions, &indices);
+        }
+        m.validate()?;
+        Ok(m)
+    }
 }
 
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
@@ -240,6 +337,49 @@ mod tests {
     fn standing_box_center() {
         let b = BoxItem::standing(7, [1.0, 2.0], 0.5, [1.0, 2.0, 3.0], 45.0);
         assert_eq!(b.center, [1.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn obj_with_normals_round_trips() {
+        let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n";
+        let m = MeshData::from_obj(obj).unwrap();
+        assert_eq!(m.positions.len(), 3);
+        assert_eq!(m.indices, vec![0, 1, 2]);
+        assert_eq!(m.normals[0], [0.0, 0.0, 1.0]);
+        assert!(m.validate().is_ok());
+    }
+
+    #[test]
+    fn obj_quad_fan_and_flat_normals() {
+        // A quad with no normals: fan-triangulated, flat normals generated.
+        let obj = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n";
+        let m = MeshData::from_obj(obj).unwrap();
+        assert_eq!(m.indices.len(), 6); // two triangles
+        assert_eq!(m.normals.len(), m.positions.len());
+        assert!(m.validate().is_ok());
+        // Negative (relative) indices resolve too.
+        let rel = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n";
+        assert_eq!(MeshData::from_obj(rel).unwrap().indices.len(), 3);
+        assert!(MeshData::from_obj("# empty\n").is_err());
+    }
+
+    // Loads a real extracted drawable OBJ into the editor's mesh type.
+    // Ignored by default (needs a file); run with the path in VODKA_OBJ_CHECK:
+    //   cargo test -p vodka-view3d real_obj_loads -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_obj_loads() {
+        let path = std::env::var("VODKA_OBJ_CHECK").expect("set VODKA_OBJ_CHECK");
+        let text = std::fs::read_to_string(&path).expect("read obj");
+        let m = MeshData::from_obj(&text).expect("parse obj");
+        m.validate().expect("valid mesh");
+        eprintln!(
+            "loaded {} vertices, {} triangles, bounds {:?}",
+            m.positions.len(),
+            m.indices.len() / 3,
+            m.bounds()
+        );
+        assert!(m.positions.len() > 1000 && m.indices.len() > 3000);
     }
 
     #[test]

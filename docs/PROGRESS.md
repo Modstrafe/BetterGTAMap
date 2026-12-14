@@ -2,6 +2,91 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 4 — 14 December 2026 — from archive to a triangle mesh
+
+Crate `editor/gamefiles` (git-ignored; keys stay in process memory, never
+printed, logged, committed, packaged or sent; numbers only in the docs). Own
+code only. The game was not run and no window was opened. This cycle carries the
+reader from a decrypted table of contents all the way to a verified triangle
+mesh of authentic world geometry.
+
+### Implemented
+
+| What | Label | Evidence |
+|---|---|---|
+| Strict TOC validation with the per-entry flags column decoded (D-array row width = flag-0 columns only; valid index `< distinct`) | VERIFIED IN READER | all 12 archives `inventory` valid, 0 directories |
+| Recursion into nested archives | VERIFIED IN READER | `tree`: 0 bad magic over script/audio/levels/textures; levels.rpf enumerates 1,812 nested archives, 274,260 entries |
+| Resource extraction: chunk-table decode (formats 2/3/4) + own DEFLATE/zlib (RFC 1951/1950) + size check | VERIFIED IN READER | `extract-scan` on levels.rpf: 400/400 unencrypted resources decompress to the exact declared size, 0 errors |
+| Own inflate implementation | UNIT TESTED | `tests/inflate.rs` — zlib + raw-deflate vectors incl. a 2 KB dynamic-Huffman block |
+| Resource memory map (virtual block at source base `0x5000_0000`, physical at `0x6000_0000`) and pointer resolution | UNIT TESTED | `resource.rs` tests |
+| Drawable (`.zdr`, type 2) → model → geometry → vertex buffer + declaration → meshlet → **compact triangle mesh** (positions, normals, indices) | UNIT TESTED + VERIFIED IN READER | `drawable.rs::synthetic_drawable_round_trip`; `mesh` tool on levels.rpf below |
+| `gamefiles-toc` tool: `extract-scan`, `tree`, `mesh` (writes Wavefront OBJ) | IMPLEMENTED | — |
+| Editor consumes an extracted mesh: `view3d::MeshData::from_obj` (OBJ → the editor's own mesh type, which the 3D view already renders) | UNIT TESTED | `view3d/src/scene.rs` tests; the 71 MB real drawable OBJ loads and `validate()`s via the ignored `real_obj_loads` test (76,074 verts, 128,749 tris) |
+
+Verified on real `levels.rpf` world geometry (`mesh` subcommand, 200 drawables):
+**2,271,818 vertices and 3,435,194 triangles** extracted; every drawable's
+decoded positions fall exactly inside the drawable's own stored bounding box
+(e.g. a 64 m map tile at ±32); the per-meshlet reference/triangle counts sum to
+the buffer totals in **7,770 / 7,770** geometries; all triangle indices are in
+range and all positions finite (200 / 200). Positions are the packed 64-bit
+format (DXGI 0x10) with per-tile scale/offset and axis permutation; normals the
+octahedral format (DXGI 0x29). A sample mesh was written to a Wavefront OBJ for
+inspection (derived geometry, written only outside the repo).
+
+### Not yet implemented
+
+- Textures (`.ztd`) and materials: decode the shader group's texture references
+  and the texture-dictionary pixels, so the mesh can be shown textured.
+- The three other model carriers: drawable dictionaries (`.zdd`, type 4),
+  fragments (`.zft`, type 3), and `.zvert`; map placements (`.zmap`) to put
+  entities at world coordinates.
+- Per-file AES-256-CTR, for resources that are separately encrypted.
+- Showing the loaded mesh on screen: the editor can already turn an extracted
+  OBJ into its `MeshData` (unit tested), but adding it to the live scene and
+  seeing it in the 3D view needs a window session, which the standing rule
+  defers while the owner is at the computer. The data path is complete and
+  verified; only the on-screen step is outstanding.
+
+Nothing in this cycle is verified on screen in the editor or in the game; the
+data pipeline (archive → mesh → the editor's mesh type) is verified by tests.
+
+## Cycle 3 — 14 December 2026 — the archive reader
+
+Crate `editor/gamefiles` (git-ignored, key material never committed). The owner
+cleared reading key material from their own copy of the program. All work is
+read-only on the owner's own files; keys stay in process memory and are never
+printed, logged, committed, packaged or sent. Numbers only in the docs. Own code
+only; no third-party tool was downloaded, built or run. The game was not run and
+no window was opened.
+
+### Implemented
+
+| What | Label | Evidence |
+|---|---|---|
+| The game's own encoded block cipher (input tables + 13 round tables from the program, per-key round keys + final tables from the key blob), transcribed from the decrypt routine at VA 0x145642C50 | VERIFIED IN READER | `keyblob.rs::decrypt_block_encoded`; synthetic regression test; decrypts real TOCs below |
+| Three-region AES-256-CBC TOC decryption with the static key + fixed IV and the section-B chunk-1 key/IV | VERIFIED IN READER | section A of appdata0 decodes to chunk ids {1,5,6,9} — the documented set |
+| Columnar TOC as a dictionary: descriptors → row-major index arrays → align-8 value region; entry locations (24-byte form) | VERIFIED IN READER (file entries) | `toc.rs::summarize`; `synthetic_archive_decrypts_and_validates` rebuilt in the real layout |
+| `gamefiles-toc` tool: `survey`, `decrypt-check`, `columns`, `inventory` (counts only) | IMPLEMENTED | runs on all 12 archives |
+
+Byte-exact on the three simplest archives (stored total just under file size):
+appdata0 (2 entries, 5,216 / 8,880), script (4,353,600 / 4,358,960), shaders
+(411,656,864 / 411,695,600). All 12 archives decrypt and parse into plausible
+inventories.
+
+### Not yet implemented
+
+- The per-entry flags column `0xB6F5BDB2C66DA2E9` (every archive, flag = 1) and
+  the directory/type encoding; the 20- and 16-byte location variants for
+  resources and nested archives. Until these are decoded the larger archives
+  parse but do not pass the strict in-file bounds validator. See
+  `docs/research/archive-reader.md` §Step 2.4. Likely needs the leonidaforge
+  `entries.md` / `type-registry.md` notes (not yet fetched).
+- Entry extraction (chunk tables, zlib/deflate, per-file AES-CTR), nested
+  archives, inner formats (drawables, textures, map placements), and feeding
+  real geometry into the 3D view. None started.
+
+Nothing in this cycle is verified in the editor or in the game.
+
 ## Cycle 2 — 14 December 2026
 
 Commits `28ea18e`, `d517473` and the documents after them. Local only.
