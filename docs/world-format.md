@@ -11,12 +11,14 @@ GAME). Each claim below is labelled with how it was established.
 
 ## Summary
 
-- **Placement layer — VERIFIED IN READER.** In the level archive's table of
+- **Bounds layer — VERIFIED IN READER.** In the level archive's table of
   contents each resource carries a one-byte *type*. **Type 6** is the engine's
   BVH drawable store: each type-6 resource is world-positioned — its header
   carries a world-space bounding sphere and axis-aligned bounding box (radius at
   +0x14; world x,y at +0x20/+0x30/+0x40). The set of type-6 resources tiles the
-  whole map, so type 6 is the world *positioning* layer.
+  whole map; it is the world *bounds / spatial* layer (collision, visibility),
+  parallel to the type-73 entity placement below — a useful positioning signal,
+  but not the entity list itself.
 - **Geometry layer — VERIFIED IN READER.** The renderable geometry lives in
   **type 2** (plain drawables). A `tile-drawable 2` pass decodes **100%** of
   them with the existing GEOM-01 drawable decoder (600 sampled → 6.1M vertices,
@@ -29,12 +31,22 @@ GAME). Each claim below is labelled with how it was established.
   decoder targets the type-2 header). This corrects the earlier wording that a
   type-6 resource is itself a directly-decodable drawable — its *bounds* are in
   world space, but its *geometry* is not reachable by the type-2 path.
-- **Not placement — VERIFIED IN READER.** The "map data" family (type 73) is
-  **not** a list of entity transforms. Dumping those resources shows a tagged
-  hash/pointer metadata table (a four-byte tag at +0x10, hash pairs, pointers,
-  and high-entropy name hashes), not positions/rotations/scales. The earlier
-  working guess that placement was a classic entity-definition list in a
-  separate map-data resource is therefore **refuted** by the bytes.
+- **Entity placement IS type 73 — VERIFIED IN READER (corrects an earlier
+  refutation).** Type 73 (`MapDataStore` / `CMapData`) begins with a metadata
+  header (a four-byte tag at +0x10, hash pairs, pointers, name hashes) — which is
+  why an earlier look called it "metadata, not transforms". But the resource
+  continues, deeper, with the **entity transform array**: a `mapdata-entities 73`
+  probe (scan for a unit rotation quaternion with a world-range position just
+  before it) finds, across the archive, records whose positions are realistic
+  world coordinates at ground level and whose rotations cluster. In the richest
+  resource, 231 records; a representative cluster is pos ≈ (1053.6, 3955.4,
+  31.5), (1068.6, 3955.3, 31.5), (1053.4, 3949.1, 31.5) — nearby positions all
+  sharing the **identical** quaternion (0.891, 0.454, 0, 0). Clustered identical
+  rotations at world positions are the fwMapData/`CEntityDef` signature and
+  cannot be float coincidence. So **type 73 is the placement layer** (position +
+  rotation, archetype hash and scale alongside — exact field layout is the next
+  slice). The type-6 world AABB is a parallel *bounds* layer, not the only
+  placement source.
 - **Spatial/physics structure — PROVEN from decompiled engine code.** Type 6 is
   registered by the engine as `BvhDrawableStore` (and the parallel
   `BvhFragmentStore`): embedded BVH bounds over drawables = the spatial,
@@ -53,15 +65,15 @@ it loads, a one-byte flag, and its store vtable. The relevant rows:
 | `BvhDrawableStore`   | 6                       | world-positioned drawable tiles |
 | `BvhFragmentStore`   | 6                       | parallel fragment tiles |
 | `BvhDwdStore`        | 7                       | drawable dictionaries |
-| `MapDataStore`       | 73                      | metadata table, **not** transforms |
+| `MapDataStore`       | 73                      | `CMapData`: metadata header + **entity transform array** (placement) |
 | `MapTypesStore`      | 74                      | archetype/type definitions |
 
 `MapDataStore`'s vtable shares slots 0–24 with `BvhDrawableStore` (the common
 `fwAssetStore` base) and differs only at the slot-pool management slots
 (allocate / free / is-valid). The resource *parser* for a map-data resource is
-installed by a separate factory, not reachable cheaply from the store vtable —
-which is consistent with type 73 being a metadata table loaded by the store,
-not an entity-placement list.
+installed by a separate factory, not reachable cheaply from the store vtable. A
+type-73 resource is a `CMapData`: a metadata header followed by the entity
+placement array (see the entity-placement finding above).
 
 ## Evidence: store architecture — PROVEN from decompiled code
 

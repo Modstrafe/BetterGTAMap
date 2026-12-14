@@ -2,6 +2,44 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 20 — 14 December 2026 — BREAKTHROUGH: type 73 (CMapData) carries the entity transform array (placement)
+
+Corrects the Cycle-16/17 refutation of type 73. EVIDENCE: VERIFIED IN READER.
+
+Established that type-6 BvhDrawable resources carry NO rmcDrawable geometry at
+all: a `bvh-inner 6` pass that scans the WHOLE virtual block (every 8-byte offset
+and every stored pointer, up to 128 KB) decodes 0% — so type 6 is genuinely
+bounds/BVH only, and the renderable geometry is all in type 2 (local archetype
+drawables). Rendering the authentic world therefore needs the entity placement
+(which archetype goes where), not type-6 geometry.
+
+Found the placement: a new `mapdata-entities <type>` probe scans each resource
+for a unit rotation quaternion with a world-range position just before it (the
+`CEntityDef` signature). **Type 73 is the strongest and only world-scale match**:
+records whose positions are realistic world coordinates at ground level, with
+rotations that cluster. The richest type-73 resource holds 231 such records; a
+representative cluster is pos ≈ (1053.6, 3955.4, 31.5), (1068.6, 3955.3, 31.5),
+(1053.4, 3949.1, 31.5) — nearby positions all sharing the **identical**
+quaternion (0.891, 0.454, 0, 0). Clustered identical rotations at world
+positions are the fwMapData signature and cannot be float coincidence. Other
+types: 74 (archetypes) and 4 match the probe but with local, non-world positions
+(archetype-local data, not placement).
+
+Corrected model:
+- **Type 73 = `CMapData` placement** — metadata header (the "hash/pointer table"
+  seen in Cycle 16) FOLLOWED by the entity transform array (position + rotation;
+  archetype hash + scale alongside). This is the real WORLD-02 placement source.
+- Type 2 = local archetype drawable geometry (100% decodable).
+- Type 6 = world bounds / BVH (collision, visibility) — a parallel positioning
+  signal, not the entity list.
+- Resolution chain: entity (type 73) → archetype hash → `GetSlotByHash` →
+  archetype (type 74) → drawable (type 2). All by name hash (Cycle 19).
+
+NOT complete: the exact `CEntityDef` field layout (position offset, quaternion
+component order, archetype-hash offset, scale, record stride) is the next slice,
+then archetype → drawable resolution and rendering placed geometry. World
+placement stays PARTIAL until real archetypes are positioned and verified.
+
 ## Cycle 19 — 14 December 2026 — store architecture via Ghidra; offscreen OBJ verification wired end-to-end
 
 Ran the authorized headless Ghidra analysis of the owner's executable (import
