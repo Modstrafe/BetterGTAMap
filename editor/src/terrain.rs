@@ -1108,6 +1108,7 @@ pub fn instance(key: TileKey, x0: f64, y0: f64, version: u64, mesh: Arc<MeshData
         heading: 0.0,
         // The vertex colours carry the look.
         color: Color32::WHITE,
+        texture: None,
     }
 }
 

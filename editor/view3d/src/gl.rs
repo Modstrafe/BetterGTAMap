@@ -24,16 +24,19 @@ const SOLID_VS: &str = r#"
 IN vec3 a_pos;
 IN vec3 a_normal;
 IN vec3 a_tint;
+IN vec2 a_uv;
 uniform mat4 u_mvp;
 uniform mat4 u_model;
 uniform mat4 u_normal_mat;
 OUT vec3 v_world;
 OUT vec3 v_normal;
 OUT vec3 v_tint;
+OUT vec2 v_uv;
 void main() {
     v_world = (u_model * vec4(a_pos, 1.0)).xyz;
     v_normal = (u_normal_mat * vec4(a_normal, 0.0)).xyz;
     v_tint = a_tint;
+    v_uv = a_uv;
     gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 "#;
@@ -42,6 +45,7 @@ const SOLID_FS: &str = r#"
 IN vec3 v_world;
 IN vec3 v_normal;
 IN vec3 v_tint;
+IN vec2 v_uv;
 uniform vec4 u_color;
 uniform vec3 u_camera;
 uniform vec3 u_light;
@@ -49,13 +53,18 @@ uniform float u_ambient;
 uniform vec2 u_fog;
 uniform vec3 u_fog_color;
 uniform vec4 u_clip;
+uniform sampler2D u_tex;
+uniform float u_textured;
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
     vec3 n = normalize(v_normal);
     // Light the side that faces the camera, whatever the winding.
     if (dot(n, u_camera - v_world) < 0.0) { n = -n; }
     float diffuse = max(dot(n, u_light), 0.0);
-    vec3 lin = pow(u_color.rgb * v_tint, vec3(2.2));
+    // Diffuse texture (sRGB) modulates the colour when one is bound.
+    vec3 albedo = u_color.rgb * v_tint;
+    if (u_textured > 0.5) { albedo *= TEX(u_tex, v_uv).rgb; }
+    vec3 lin = pow(albedo, vec3(2.2));
     vec3 c = pow(lin * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
     // Far away, fade into the horizon.
     if (u_fog.y > 0.0) {
@@ -143,6 +152,8 @@ pub fn shader_header(v: ShaderVersion, stage: Stage) -> String {
         (Stage::Fragment, true) => "#define IN in\nout vec4 out_color;\n",
         (Stage::Fragment, false) => "#define IN varying\n#define out_color gl_FragColor\n",
     });
+    // Texture sampling function name differs between the old and new interfaces.
+    s.push_str(if v.is_new_shader_interface() { "#define TEX texture\n" } else { "#define TEX texture2D\n" });
     s
 }
 
@@ -204,16 +215,43 @@ impl Program {
     }
 }
 
-/// One uploaded triangle mesh.
+/// One uploaded triangle mesh, optionally with a diffuse texture. A textured
+/// mesh uses the 11-float layout (adds `a_uv` at offset 36) and binds its
+/// texture when drawn; a plain mesh uses the 9-float layout and `u_textured` 0.
 pub struct GpuMesh {
     vao: glow::VertexArray,
     vbo: glow::Buffer,
     ibo: glow::Buffer,
     count: i32,
+    tex: Option<glow::Texture>,
 }
 
 impl GpuMesh {
+    /// Upload a plain (untextured) mesh in the 9-float layout.
     unsafe fn new(gl: &glow::Context, floats: &[f32], indices: &[u32]) -> Result<GpuMesh, String> {
+        unsafe { GpuMesh::upload(gl, floats, indices, mesh::SOLID_FLOATS, None) }
+    }
+
+    /// Upload a textured mesh in the 11-float layout with its diffuse texture.
+    unsafe fn new_textured(gl: &glow::Context, floats: &[f32], indices: &[u32], tex: &crate::scene::TextureData) -> Result<GpuMesh, String> {
+        unsafe {
+            let t = gl.create_texture()?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D, 0, glow::RGBA as i32,
+                tex.width as i32, tex.height as i32, 0,
+                glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(tex.rgba.as_slice())),
+            );
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            GpuMesh::upload(gl, floats, indices, mesh::TEXTURED_FLOATS, Some(t))
+        }
+    }
+
+    unsafe fn upload(gl: &glow::Context, floats: &[f32], indices: &[u32], layout: usize, tex: Option<glow::Texture>) -> Result<GpuMesh, String> {
         unsafe {
             let vao = gl.create_vertex_array()?;
             let vbo = gl.create_buffer()?;
@@ -221,18 +259,22 @@ impl GpuMesh {
             gl.bind_vertex_array(Some(vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &f32_bytes(floats), glow::STATIC_DRAW);
-            let stride = (mesh::SOLID_FLOATS * 4) as i32;
+            let stride = (layout * 4) as i32;
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, stride, 0);
             gl.enable_vertex_attrib_array(1);
             gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
             gl.enable_vertex_attrib_array(2);
             gl.vertex_attrib_pointer_f32(2, 3, glow::FLOAT, false, stride, 24);
+            if layout >= mesh::TEXTURED_FLOATS {
+                gl.enable_vertex_attrib_array(3);
+                gl.vertex_attrib_pointer_f32(3, 2, glow::FLOAT, false, stride, 36);
+            }
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ibo));
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &u32_bytes(indices), glow::STATIC_DRAW);
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
-            Ok(GpuMesh { vao, vbo, ibo, count: indices.len() as i32 })
+            Ok(GpuMesh { vao, vbo, ibo, count: indices.len() as i32, tex })
         }
     }
 
@@ -241,6 +283,9 @@ impl GpuMesh {
             gl.delete_vertex_array(self.vao);
             gl.delete_buffer(self.vbo);
             gl.delete_buffer(self.ibo);
+            if let Some(t) = self.tex {
+                gl.delete_texture(t);
+            }
         }
     }
 
@@ -314,8 +359,8 @@ impl Renderer {
                 version,
                 SOLID_VS,
                 SOLID_FS,
-                &["a_pos", "a_normal", "a_tint"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip"],
+                &["a_pos", "a_normal", "a_tint", "a_uv"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_tex", "u_textured"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -385,14 +430,25 @@ impl Renderer {
             let Some(m) = frame.meshes.iter().find(|m| m.id == id && m.version == version) else {
                 continue;
             };
+            let d = &m.data;
+            // A texture is used only when it is valid and the mesh has one UV
+            // per vertex; otherwise the mesh draws untextured.
+            let tex = m.texture.as_ref().filter(|t| t.validate().is_ok() && d.uvs.len() == d.positions.len());
             let gpu = match m.data.validate() {
-                Ok(()) if !m.data.indices.is_empty() => {
-                    let d = &m.data;
-                    let floats = mesh::solid_floats(
-                        d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))),
-                    );
-                    unsafe { GpuMesh::new(gl, &floats, &m.data.indices) }.ok()
-                }
+                Ok(()) if !m.data.indices.is_empty() => match tex {
+                    Some(t) => {
+                        let floats = mesh::textured_floats(
+                            (0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])),
+                        );
+                        unsafe { GpuMesh::new_textured(gl, &floats, &d.indices, t) }.ok()
+                    }
+                    None => {
+                        let floats = mesh::solid_floats(
+                            d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))),
+                        );
+                        unsafe { GpuMesh::new(gl, &floats, &d.indices) }.ok()
+                    }
+                },
                 _ => None,
             };
             cache.insert(id, version, gpu);
@@ -445,6 +501,8 @@ impl Renderer {
             gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
             gl.uniform_4_f32_slice(self.solid.loc("u_clip"), &frame.mesh_clip);
+            // The diffuse sampler reads from texture unit 0 for the whole pass.
+            gl.uniform_1_i32(self.solid.loc("u_tex"), 0);
             for m in &frame.meshes {
                 if let Some(Some(gpu)) = cache.get(m.id) {
                     self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color);
@@ -535,6 +593,18 @@ impl Renderer {
             self.solid.mat4(gl, "u_model", model);
             self.solid.mat4(gl, "u_normal_mat", normal_mat);
             gl.uniform_4_f32(self.solid.loc("u_color"), color[0], color[1], color[2], color[3]);
+            // Bind the diffuse texture on unit 0 and flag the shader to sample it.
+            match mesh.tex {
+                Some(t) => {
+                    gl.active_texture(glow::TEXTURE0);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(t));
+                    gl.uniform_1_f32(self.solid.loc("u_textured"), 1.0);
+                }
+                None => {
+                    gl.uniform_1_f32(self.solid.loc("u_textured"), 0.0);
+                    gl.bind_texture(glow::TEXTURE_2D, None);
+                }
+            }
             gl.bind_vertex_array(Some(mesh.vao));
             gl.draw_elements(glow::TRIANGLES, mesh.count, glow::UNSIGNED_INT, 0);
         }

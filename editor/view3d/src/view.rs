@@ -459,6 +459,7 @@ mod tests {
             offset: [0.0, -20.0, 0.0],
             heading: 0.0,
             color: Color32::WHITE,
+            texture: None,
         });
         let (lo, hi) = scene_bounds(&s).unwrap();
         assert_eq!(lo, Vec3::new(-1.0, -20.0, 0.0));

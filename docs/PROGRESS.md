@@ -22,9 +22,16 @@ No window opened; verified by unit + integration tests on real data.
   2037 vertices / 3246 triangles / 2037 UVs (one per vertex) and a 1024×512
   texture of exactly 2 097 152 bytes. So the authentic asset pipeline feeds the
   viewport's own mesh+texture types, proven without opening a window.
-- PENDING (needs a window to verify) — GL sampler + texture upload + the draw
-  path, to actually show the textured model on screen. The CPU side it depends
-  on is now all in place and tested.
+- IMPLEMENTED (not visually verified — needs a window) — the GL textured-draw
+  path. `MeshInstance`/`MeshDraw` carry an optional `TextureData`; the solid
+  shader gained `a_uv`/`v_uv`, a `u_tex` sampler and a `u_textured` flag (a `TEX`
+  macro maps `texture`/`texture2D` per GLSL interface); `GpuMesh::new_textured`
+  uploads the RGBA8 texture and the 11-float vertex layout (adds `a_uv` at offset
+  36); `sync_meshes` builds a textured mesh only when the texture validates and
+  every vertex has a UV; the draw binds the texture on unit 0 and sets
+  `u_textured`. Strictly additive and opt-in — a mesh with no texture renders
+  exactly as before. Builds clean; full suite green (view3d 53, editor 108). The
+  one remaining step — seeing the textured model on screen — is window-gated.
 - Also this cycle: dashboard-first README — a generated status block (impl /
   verified %, counts, test total, top open work) and an SVG progress-by-module
   chart (`dashboard/progress.svg`) are written from the registry into README.md

@@ -34,6 +34,8 @@ pub struct MeshDraw {
     pub model: Mat4,
     pub normal_mat: Mat4,
     pub color: [f32; 4],
+    /// Optional diffuse texture, carried through from the instance.
+    pub texture: Option<Arc<crate::scene::TextureData>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +143,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
                 let c = rgba(m.color);
                 [c[0], c[1], c[2], 1.0]
             },
+            texture: m.texture.clone(),
         });
     }
 
@@ -249,6 +252,7 @@ mod tests {
                 offset: [1.0, 2.0, 3.0],
                 heading: 0.0,
                 color: egui::Color32::GRAY,
+                texture: None,
             }],
             hide_grid: false,
             ground: None,

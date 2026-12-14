@@ -467,6 +467,10 @@ pub struct MeshInstance {
     pub heading: f32,
     /// One colour for the whole mesh; alpha is ignored (meshes are opaque).
     pub color: Color32,
+    /// Optional diffuse texture. When present and the mesh has UVs, the viewport
+    /// samples it; otherwise the mesh renders with its colour alone. Uploaded and
+    /// freed on the same schedule as the mesh (keyed by `id`/`version`).
+    pub texture: Option<Arc<TextureData>>,
 }
 
 #[cfg(test)]

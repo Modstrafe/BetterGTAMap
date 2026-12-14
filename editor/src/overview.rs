@@ -1103,6 +1103,7 @@ impl OverviewStore {
                 offset: terrain::tile_offset(c.x0, c.y0, place),
                 heading: 0.0,
                 color: eframe::egui::Color32::WHITE,
+                texture: None,
             });
         }
         self.meshes.retain(|k, _| keep.contains(k));
@@ -1116,6 +1117,7 @@ impl OverviewStore {
                 offset: terrain::tile_offset(x0, y0, place),
                 heading: 0.0,
                 color: eframe::egui::Color32::WHITE,
+                texture: None,
             });
         }
         out
