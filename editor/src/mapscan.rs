@@ -80,7 +80,12 @@ fn fake_map_beside(folder: &Path, real: Option<&Path>, place: [f64; 3], tiles: O
         Some(n) if (1..=MAX_FAKE_TILES).contains(&n) => terrain::write_fake_world(folder, place, n),
         Some(n) => return Err(format!("--tiles must be 1 to {MAX_FAKE_TILES}, not {n}")),
     };
-    written.map_err(|e| format!("could not write to {}: {e}", folder.display()))
+    let count = written.map_err(|e| format!("could not write to {}: {e}", folder.display()))?;
+    let marker = folder.join(".synthetic");
+    if !marker.exists() {
+        std::fs::File::create_new(marker).map_err(|e| format!("Could not mark synthetic tiles: {e}"))?;
+    }
+    Ok(count)
 }
 
 // ---------------------------------------------------------------------------

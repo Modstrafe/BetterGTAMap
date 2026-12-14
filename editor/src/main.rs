@@ -9,6 +9,7 @@ mod live;
 mod mapscan;
 mod model;
 mod overview;
+mod package;
 mod preview;
 mod scene3d;
 mod selfcheck;
@@ -175,6 +176,24 @@ fn mod_folder_for_console(picked: &std::path::Path) -> PathBuf {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("--export" | "--import") => {
+            attach_parent_console();
+            let result = match args.as_slice() {
+                [cmd, folder, id, path, creator] if cmd == "--export" => {
+                    let store = store::Store::load(std::path::Path::new(folder));
+                    store.premises.iter().position(|d| d.data.id == *id)
+                        .ok_or_else(|| format!("Unknown property {id}"))
+                        .and_then(|i| package::export(&store, i, path.as_ref(), creator))
+                }
+                [cmd, folder, path] if cmd == "--import" && std::path::Path::new(folder).is_dir() => {
+                    let mut store = store::Store::load(folder.as_ref());
+                    package::import(&mut store, path.as_ref()).map(|_| ())
+                }
+                _ => Err("Use --export <existing folder> <id> <file.vodka> <creator> or --import <existing folder> <file.vodka>".into()),
+            };
+            if let Err(e) = result { eprintln!("{e}"); std::process::exit(1); }
+            println!("Property package operation succeeded. Game compatibility remains unverified.");
+        }
         Some("--check") => {
             attach_parent_console();
             let folder = match args.get(1) {
@@ -214,6 +233,8 @@ fn main() {
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
+            println!("VodkaEdit --export <folder> <id> <new.vodka> <creator>");
+            println!("VodkaEdit --import <folder> <file.vodka>");
             println!("VodkaEdit --check [mod folder]            check the files without opening a window");
             println!("VodkaEdit --template <name> <mod folder>  write a template as a new premises file, no window");
             println!("VodkaEdit --fake-map <folder> [x y z] [--tiles N]");

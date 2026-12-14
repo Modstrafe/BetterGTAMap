@@ -15,6 +15,8 @@ pub type MeshId = u64;
 /// Everything to draw in one frame. Build it fresh every frame; it is cheap.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
+    /// Scene-space plane. Mesh fragments on the positive side are hidden.
+    pub mesh_clip: Option<[f32; 4]>,
     pub boxes: Vec<BoxItem>,
     pub markers: Vec<Marker>,
     pub meshes: Vec<MeshInstance>,

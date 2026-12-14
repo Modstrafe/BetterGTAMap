@@ -53,6 +53,9 @@ add_library(shopcore STATIC
 target_include_directories(shopcore PUBLIC mods/shop/src)
 target_link_libraries(shopcore PUBLIC vmodsdk)
 
+add_executable(property_contract tests/property_contract.cpp)
+target_link_libraries(property_contract PRIVATE shopcore)
+
 add_library(VodkaShop SHARED mods/shop/src/dllmain.cpp)
 target_link_libraries(VodkaShop PRIVATE shopcore)
 set_target_properties(VodkaShop PROPERTIES PREFIX "")

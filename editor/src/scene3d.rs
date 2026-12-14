@@ -260,6 +260,40 @@ pub fn framing_scene(scene: &Scene) -> Scene {
     s
 }
 
+pub struct Inspection {
+    pub labels: bool,
+    pub solo: bool,
+    pub cut: bool,
+    pub axis: usize,
+    pub offset: f32,
+    pub flip: bool,
+}
+
+impl Default for Inspection {
+    fn default() -> Self {
+        Self { labels: true, solo: false, cut: false, axis: 2, offset: 2.0, flip: false }
+    }
+}
+
+impl Inspection {
+    pub fn apply(&self, scene: &mut Scene) {
+        scene.mesh_clip = self.cut.then(|| {
+            let sign = if self.flip { -1.0 } else { 1.0 };
+            let mut plane = [0.0, 0.0, 0.0, -sign * self.offset];
+            plane[self.axis] = sign;
+            plane
+        });
+        if self.solo && scene.boxes.iter().any(|b| b.selected) {
+            scene.boxes.retain(|b| b.selected);
+            scene.meshes.clear();
+            scene.hide_grid = false;
+        }
+        if !self.labels {
+            for b in &mut scene.boxes { b.label.clear(); }
+        }
+    }
+}
+
 /// Adds the map tiles to the scene; with any shown, the flat grid at the
 /// place's ground height is hidden (the ground itself is there).
 pub fn add_map(scene: &mut Scene, tiles: Vec<vodka_view3d::MeshInstance>) {
@@ -275,6 +309,27 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-5
+    }
+
+    #[test]
+    fn inspection_retains_pick_ids_and_flips_the_plane() {
+        let mut scene = Scene::default();
+        for id in [3, 5] {
+            let mut b = BoxItem::standing(id, [0.0; 2], 0.0, [1.0; 3], 0.0);
+            b.selected = id == 5;
+            b.label = "test".into();
+            scene.boxes.push(b);
+        }
+        let mut i = Inspection { solo: true, labels: false, cut: true, ..Default::default() };
+        i.apply(&mut scene);
+        assert_eq!(scene.mesh_clip, Some([0.0, 0.0, 1.0, -2.0]));
+        assert_eq!(scene.boxes.len(), 1);
+        assert_eq!(scene.boxes[0].id, 5);
+        assert!(scene.boxes[0].label.is_empty());
+        i.flip = true;
+        i.axis = 0;
+        i.apply(&mut scene);
+        assert_eq!(scene.mesh_clip, Some([-1.0, 0.0, 0.0, 2.0]));
     }
 
     fn place() -> Premises {

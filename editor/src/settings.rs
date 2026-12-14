@@ -7,9 +7,6 @@ use std::path::PathBuf;
 pub struct Settings {
     #[serde(default)]
     pub mod_folder: Option<PathBuf>,
-    /// The "Live preview" switch, as it was left.
-    #[serde(default)]
-    pub live_preview: bool,
     /// The centre shows the 2D plan instead of the 3D view.
     #[serde(default)]
     pub plan_view: bool,
@@ -33,6 +30,9 @@ impl Settings {
 
 /// `%APPDATA%\VodkaEdit` (or the platform's config folder elsewhere).
 pub fn app_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("VODKAEDIT_CONFIG_DIR") {
+        return Some(PathBuf::from(dir)).filter(|p| p.is_absolute());
+    }
     dirs::config_dir().map(|d| d.join("VodkaEdit"))
 }
 

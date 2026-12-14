@@ -48,7 +48,9 @@ uniform vec3 u_light;
 uniform float u_ambient;
 uniform vec2 u_fog;
 uniform vec3 u_fog_color;
+uniform vec4 u_clip;
 void main() {
+    if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
     vec3 n = normalize(v_normal);
     // Light the side that faces the camera, whatever the winding.
     if (dot(n, u_camera - v_world) < 0.0) { n = -n; }
@@ -313,7 +315,7 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -442,11 +444,13 @@ impl Renderer {
             gl.uniform_1_f32(self.solid.loc("u_ambient"), frame.ambient);
             gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
+            gl.uniform_4_f32_slice(self.solid.loc("u_clip"), &frame.mesh_clip);
             for m in &frame.meshes {
                 if let Some(Some(gpu)) = cache.get(m.id) {
                     self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color);
                 }
             }
+            gl.uniform_4_f32(self.solid.loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
             for b in &frame.opaque {
                 self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color);
             }

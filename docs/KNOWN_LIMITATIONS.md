@@ -1,0 +1,8 @@
+# Known limitations
+
+* The Studio launcher selects a development folder. It does not sandbox the computer or create an isolated game profile. Avoid switching to live folders during testing. The normal editor still offers game actions.
+* Synthetic markers apply to newly generated maps. Older custom folders have unknown provenance. A slice removes rendered surfaces only. It cannot reveal missing interiors, change ground picks or validate door clearance. Solo hides the map while ground calculations continue.
+* Version 1 accepts one property with at most 128 built-in props. The ID is limited to 96 bytes, the cover input to 5 MiB and 4096 pixels per side, and the package to 8 MiB. No dependencies, version upgrades, spatial conflict detection, custom models, doors, vehicle packages or authenticated publisher identity. The runtime target is declarative. No verified game builds are advertised.
+* Use trusted local projects and a single writer. Catalog parsing supports JSON with whole-line // comments. Other dialects can halt import. Existing loose files still use permissive parsing. Errors while reading project directories and concurrent edits need stronger handling. Photo conversion runs synchronously. Removing a property leaves its image. No runtime uninstall or entitlement migration test.
+* The game’s native listing count, actual model spawning, crash-safe purchases, persistent ownership and restoration remain unverified. No safe disposable profile was identified. A backup alone does not establish isolation.
+* The Windows computer-use helper reported a missing native pipe. Render captures verified output. Mouse, keyboard and native file dialog acceptance remain open.

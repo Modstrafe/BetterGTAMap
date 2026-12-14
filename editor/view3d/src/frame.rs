@@ -54,6 +54,7 @@ pub struct LineDraw {
 /// Everything the GL callback needs for one frame.
 #[derive(Clone, Debug)]
 pub struct FrameData {
+    pub mesh_clip: [f32; 4],
     pub view_proj: Mat4,
     pub camera_pos: Vec3,
     /// View direction, and right / up scaled to the edges of the view.
@@ -86,6 +87,7 @@ fn rgb(c: egui::Color32) -> [f32; 3] {
 pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered: Option<BoxId>, drag: Option<(BoxId, Vec3)>) -> FrameData {
     let tan_y = (camera.fov_y.to_radians() * 0.5).tan();
     let mut f = FrameData {
+        mesh_clip: scene.mesh_clip.unwrap_or([0.0; 4]),
         view_proj: camera.view_proj(aspect),
         camera_pos: camera.position,
         sky_basis: [camera.forward(), camera.right() * (tan_y * aspect), camera.up() * tan_y],
@@ -238,6 +240,7 @@ mod tests {
         d.state = BoxState::Loading;
         Scene {
             boxes: vec![a, b, c, d],
+            mesh_clip: None,
             markers: vec![Marker::origin()],
             meshes: vec![MeshInstance {
                 id: 10,

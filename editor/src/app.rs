@@ -142,6 +142,9 @@ struct PicCache {
 struct LibDrag(String);
 
 pub struct EditorApp {
+    map_source: &'static str,
+    creator: String,
+    inspection: scene3d::Inspection,
     settings: Settings,
     lib: Library,
     store: Option<Store>,
@@ -203,7 +206,15 @@ impl EditorApp {
         let settings = Settings::load();
         let (lib, lib_err) = Library::load(user_library_file().as_deref());
         let mut app = EditorApp {
-            preview_on: settings.live_preview,
+            map_source: if mapscan::map_dir().is_some_and(|p| p.join(".synthetic").is_file()) {
+                "Synthetic fixture"
+            } else if std::env::var_os(mapscan::MAP_DIR_ENV).is_some() {
+                "Custom map · unverified"
+            } else { "Height scan · approximate" },
+            creator: "Anonymous".into(),
+            inspection: Default::default(),
+            // Connecting to a running game must be an explicit per-session action.
+            preview_on: false,
             preview: None,
             preview_go: 0,
             preview_state: None,
@@ -246,6 +257,13 @@ impl EditorApp {
             title: String::new(),
             welcome_text: String::new(),
         };
+        #[cfg(debug_assertions)]
+        if std::env::var_os("VODKAEDIT_QA_SCREENSHOT").is_some() && std::env::var_os("VODKAEDIT_QA_SLICE").is_some() {
+            app.inspection.cut = true;
+            app.inspection.axis = 0;
+            app.inspection.offset = 0.0;
+            app.inspection.labels = false;
+        }
         let folder = folder_arg.or_else(|| app.settings.mod_folder.clone());
         if let Some(f) = folder {
             if f.is_dir() {
@@ -560,11 +578,8 @@ impl EditorApp {
         self.preview_on = on;
         self.preview_state = None;
         self.live_polled = None;
-        self.settings.live_preview = on;
-        if let Err(e) = self.settings.save() {
-            self.say_error(format!("Could not save the settings: {e}"));
-        } else if on {
-            self.say("Live preview on: the selected place is shown in the running game. Nothing is saved by it.");
+        if on {
+            self.say("Live preview requested. Game autosaves may persist player changes.");
         } else {
             self.say("Live preview off");
         }
@@ -954,6 +969,24 @@ fn offset_of(p: &mut Premises, sel: Sel) -> Option<&mut [f64; 3]> {
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(debug_assertions)]
+        if let Some(path) = std::env::var_os("VODKAEDIT_QA_SCREENSHOT") {
+            if ctx.cumulative_frame_nr() < 12 {
+                ctx.request_repaint();
+            } else if ctx.cumulative_frame_nr() == 12 {
+                let window = ctx.clone();
+                ctx.request_screenshot(move |img| {
+                    let pixels: Vec<u8> = img.pixels().iter().flat_map(|p| p.to_array()).collect();
+                    let result = std::fs::File::create_new(path).and_then(|file| {
+                        image::write_buffer_with_format(&mut std::io::BufWriter::new(file), &pixels,
+                            img.width() as u32, img.height() as u32, image::ColorType::Rgba8,
+                            image::ImageFormat::Png).map_err(std::io::Error::other)
+                    });
+                    if let Err(e) = result { eprintln!("Screenshot failed: {e}"); }
+                    window.send_viewport_cmd(egui::ViewportCommand::Close);
+                });
+            }
+        }
         self.poll_live();
         if self.store.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -1063,8 +1096,9 @@ impl EditorApp {
                 .as_ref()
                 .map(|s| s.folder.display().to_string())
                 .unwrap_or_else(|| "No mod folder".into());
-            ui.label(egui::RichText::new(folder).color(WEAK))
-                .on_hover_text("The mod folder: premises\\ and vehicles\\ are inside it");
+            let width = (ui.available_width() - 795.0).clamp(72.0, 340.0);
+            ui.add_sized([width, 20.0], egui::Label::new(egui::RichText::new(&folder).color(WEAK)).truncate())
+                .on_hover_text(&folder);
             if ui.button("Folder...").on_hover_text("Open another mod folder").clicked() {
                 let text = self.store.as_ref().map(|s| s.folder.display().to_string()).unwrap_or_default();
                 self.dialog = Some(Dialog::Folder { text });
@@ -1126,7 +1160,7 @@ impl EditorApp {
     /// The "Live preview" switch, its status chip and "Go there".
     fn preview_controls(&mut self, ui: &mut Ui) {
         const ABOUT: &str = "Shows the selected place in the running game as you edit it, saved or not. \
-            Needs the game running with the mod. Nothing is saved by the preview.";
+            Use a disposable profile. Game autosaves may persist player changes.";
         let usable = self.cur.is_some() || self.preview_on;
         let mut on = self.preview_on;
         ui.add_enabled_ui(usable, |ui| {
@@ -1298,6 +1332,39 @@ impl EditorApp {
         });
         ui.separator();
 
+        if self.tab == Tab::Premises {
+            egui::CollapsingHeader::new("Property packages").default_open(true).show(ui, |ui| {
+                ui.label("Creator name");
+                ui.text_edit_singleline(&mut self.creator);
+                ui.label(egui::RichText::new("One property + optional cover. Game compatibility unknown.").small().color(AMBER));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(self.cur.is_some(), egui::Button::new("Export…")).clicked() {
+                        if let Some(path) = rfd::FileDialog::new().add_filter("Property", &["vodka"])
+                            .set_file_name("property.vodka").save_file() {
+                            match crate::package::export(self.store.as_ref().unwrap(), self.cur.unwrap(), &path, &self.creator) {
+                                Ok(()) => self.say(format!("Exported {}", path.display())),
+                                Err(e) => self.say_error(e),
+                            }
+                        }
+                    }
+                    if ui.add_enabled(!self.preview_on, egui::Button::new("Import…"))
+                        .on_disabled_hover_text("Turn off live preview before importing")
+                        .on_hover_text("Adds a file to this folder. Use an offline project.")
+                        .clicked() {
+                        if let Some(path) = rfd::FileDialog::new().add_filter("Property", &["vodka"]).pick_file() {
+                            match crate::package::import(self.store.as_mut().unwrap(), &path) {
+                                Ok(i) => {
+                                    self.search.clear();
+                                    self.select_premises(i);
+                                    self.say("Property added to this folder. Runtime listing requires a compatible game and mod restart.");
+                                }
+                                Err(e) => self.say_error(e),
+                            }
+                        }
+                    }
+                });
+            });
+        }
         let needle = self.search.trim().to_lowercase();
         let rows: Vec<(usize, String, String, bool, bool, usize, usize)> = match self.tab {
             Tab::Premises => (0..np)
@@ -1463,7 +1530,7 @@ impl EditorApp {
             ui.label("For sale");
             ui.horizontal(|ui| {
                 toggle(ui, &mut p2.for_sale);
-                ui.label(egui::RichText::new(if p2.for_sale { "Listed in Real Estate" } else { "Not listed" }).color(WEAK));
+                ui.label(egui::RichText::new(if p2.for_sale { "Request Real Estate listing" } else { "Not for sale" }).color(WEAK));
             });
             ui.end_row();
 
@@ -1911,6 +1978,31 @@ impl EditorApp {
     // Centre: "3D | Plan" and the 3D view
 
     fn centre(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(AMBER, format!("{}  ·  Interiors unknown", self.map_source))
+                .on_hover_text("Height scans and prop boxes cannot establish what is behind a door.");
+            if !self.settings.plan_view {
+                let inspect = &mut self.inspection;
+                ui.checkbox(&mut inspect.labels, "Labels");
+                if !matches!(self.sel, Sel::Prop(_)) { inspect.solo = false; }
+                ui.add_enabled_ui(matches!(self.sel, Sel::Prop(_)), |ui| {
+                    ui.checkbox(&mut inspect.solo, "Solo prop");
+                });
+                ui.checkbox(&mut inspect.cut, "Slice map")
+                    .on_hover_text("Visual cut only. Ground placement still uses the full height scan.");
+            }
+        });
+        if self.inspection.cut && !self.settings.plan_view {
+            let inspect = &mut self.inspection;
+            ui.horizontal_wrapped(|ui| {
+                for (i, label) in ["X", "Y", "Z"].iter().enumerate() {
+                    ui.selectable_value(&mut inspect.axis, i, *label);
+                }
+                ui.add(egui::Slider::new(&mut inspect.offset, -50.0..=50.0).suffix(" m"));
+                ui.checkbox(&mut inspect.flip, "Reverse");
+                ui.small("Visual only · ground unchanged");
+            });
+        }
         let mut plan = self.settings.plan_view;
         let player = self.live.player().cloned();
         let mut frame_all = false;
@@ -2186,6 +2278,7 @@ impl EditorApp {
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
         scene3d::add_map(&mut scene, meshes);
+        self.inspection.apply(&mut scene);
         let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
         if let Some(e) = errors.into_iter().next() {
             self.say_error(format!("Map: {e}"));
@@ -3107,7 +3200,7 @@ fn list_row(ui: &mut Ui, selected: bool, title: &str, sub: &str, for_sale: bool,
 }
 
 fn library_row(ui: &mut Ui, p: &LibProp, user: bool) -> egui::Response {
-    let w = ui.available_width();
+    let w = ui.available_width().min(ui.clip_rect().right() - ui.cursor().left()).max(1.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 38.0), Sense::click_and_drag());
     let painter = ui.painter();
     if resp.hovered() {
