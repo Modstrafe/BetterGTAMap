@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 58.2,
-    "verified_pct": 37.7,
+    "implementation_pct": 59.4,
+    "verified_pct": 38.7,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -272,9 +272,13 @@
       "module": "rendering",
       "desc": "Offscreen/headless render for automated verification",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "IMPLEMENTED: editor::worldmap::region_topdown renders a world region to a top-down PNG on the CPU - no GL context, no window (image crate). `VodkaEdit --world-region <csv> [x y r] [out.png]` writes it; 4 unit tests",
+        "VERIFIED IN EDITOR + VISUALLY VERIFIED: the 94,475-entity world rendered to a 1600x1600 PNG shows coherent clusters, linear street/building rows and empty voids (not noise) - offscreen visual verification corroborating the WORLD-02 4-angle position validation",
+        "Open: a true 3D/perspective offscreen raster (textured) for full scene verification; wiring a GL/headless path for the egui viewport"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },

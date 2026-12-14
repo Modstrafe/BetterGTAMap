@@ -24,9 +24,9 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">58.2%</div><div class="bar"><span class="impl" style="width:58.2%"></span><em>58.2%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">37.7%</div><div class="bar"><span class="ver" style="width:37.7%"></span><em>37.7%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">18 implemented · 1 not_implemented · 18 not_started · 8 partial</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">59.4%</div><div class="bar"><span class="impl" style="width:59.4%"></span><em>59.4%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">38.7%</div><div class="bar"><span class="ver" style="width:38.7%"></span><em>38.7%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">18 implemented · 1 not_implemented · 17 not_started · 9 partial</div></div>
  <div class="card"><div class="lbl">Open blockers</div><div class="big">6</div><div class="v">204 tests passing</div></div>
 </div>
 <h2>Modules</h2>
@@ -39,7 +39,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>material</td><td>5</td>
   <td><div class="bar"><span class="impl" style="width:76.9%"></span><em>76.9%</em></div></td><td><div class="bar"><span class="ver" style="width:53.1%"></span><em>53.1%</em></div></td></tr>
 <tr><td>rendering</td><td>3</td>
-  <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:38.2%"></span><em>38.2%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:64.3%"></span><em>64.3%</em></div></td><td><div class="bar"><span class="ver" style="width:50.4%"></span><em>50.4%</em></div></td></tr>
 <tr><td>world</td><td>4</td>
   <td><div class="bar"><span class="impl" style="width:72.2%"></span><em>72.2%</em></div></td><td><div class="bar"><span class="ver" style="width:54.2%"></span><em>54.2%</em></div></td></tr>
 <tr><td>inspector</td><td>3</td>
@@ -160,8 +160,8 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">REND-03</td><td>rendering</td><td>Offscreen/headless render for automated verification</td>
-  <td>high</td><td><span class="s s-not_started">not_started</span></td>
-  <td><span class="v">none</span></td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_editor</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">WORLD-01</td><td>world</td><td>Original world placement data (world-positioned BVH-drawable tiles: coords + AABB)</td>

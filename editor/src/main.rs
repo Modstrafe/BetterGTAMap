@@ -18,6 +18,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod worldmap;
 mod worldobj;
 mod worldregion;
 
@@ -116,17 +117,26 @@ fn map_stats_command(args: &[String]) -> i32 {
 /// No window, no game bytes: the CSV holds only centres and sizes in metres.
 /// See `docs/world-format.md`.
 fn world_region_command(args: &[String]) -> i32 {
-    let usage = "usage: VodkaEdit --world-region <tiles.csv> [focus_x focus_y radius] [out.obj]";
+    let usage = "usage: VodkaEdit --world-region <tiles.csv> [focus_x focus_y radius] [out.obj] [out.png]";
     let Some(path) = args.first() else {
         println!("{usage}");
         return 1;
     };
-    // Split off an optional trailing .obj output path.
+    // Split off optional trailing output paths (.obj wireframe and/or .png map,
+    // in any order).
     let mut rest: Vec<&String> = args[1..].iter().collect();
-    let obj_out = match rest.last() {
-        Some(a) if a.to_ascii_lowercase().ends_with(".obj") => Some(rest.pop().unwrap().clone()),
-        _ => None,
-    };
+    let mut obj_out: Option<String> = None;
+    let mut png_out: Option<String> = None;
+    while let Some(a) = rest.last() {
+        let lower = a.to_ascii_lowercase();
+        if lower.ends_with(".obj") && obj_out.is_none() {
+            obj_out = Some(rest.pop().unwrap().clone());
+        } else if lower.ends_with(".png") && png_out.is_none() {
+            png_out = Some(rest.pop().unwrap().clone());
+        } else {
+            break;
+        }
+    }
     let mut region = match worldregion::WorldRegion::load(std::path::Path::new(path)) {
         Ok(r) => r,
         Err(e) => {
@@ -189,6 +199,17 @@ fn world_region_command(args: &[String]) -> i32 {
                 let boxes = obj.lines().filter(|l| l.starts_with("l ")).count() / 12;
                 println!("Wrote {boxes} tile wireframes to {out} (open in any OBJ viewer to verify placement).");
             }
+            Err(e) => {
+                println!("{out}: {e}");
+                return 1;
+            }
+        }
+    }
+    if let Some(out) = png_out {
+        // Offscreen top-down raster (no GL window) — visual verification.
+        let (img, drawn) = worldmap::region_topdown(&region, obj_radius, 1600);
+        match img.save(&out) {
+            Ok(()) => println!("Wrote a {}x{} top-down map of {drawn} tiles to {out} (offscreen visual verification).", img.width(), img.height()),
             Err(e) => {
                 println!("{out}: {e}");
                 return 1;
@@ -469,7 +490,7 @@ fn main() {
             println!("                                          write made-up map tiles for the 3D view (3 by 3, or a");
             println!("                                          whole map of N by N), no window");
             println!("VodkaEdit --map-stats <folder> [--fresh]  count the map tiles and build the overview, no window");
-            println!("VodkaEdit --world-region <tiles.csv> [x y r] [out.obj]");
+            println!("VodkaEdit --world-region <tiles.csv> [x y r] [out.obj] [out.png]");
             println!("                                          report the placed world's extent from a reader CSV, and");
             println!("                                          optionally write a wireframe OBJ to verify it, no window");
         }

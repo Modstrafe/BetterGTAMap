@@ -15,11 +15,11 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **58.2%**, verified completion **37.7%**, across 45 requirements, 6 open blockers. 204 automated tests passing.
+**Progress (2026-12-14):** implementation **59.4%**, verified completion **38.7%**, across 45 requirements, 6 open blockers. 204 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
-Highest-priority open work: REND-02 (partial) · WORLD-02 (partial) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started) · REND-03 (not started).
+Highest-priority open work: REND-02 (partial) · WORLD-02 (partial) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started) · REND-03 (partial).
 <!-- /STATUS:AUTO -->
 
 Nothing above is claimed "verified in game" unless the registry says so. Protected
@@ -55,7 +55,7 @@ backed up to unauthorized locations.
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | available | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
 | PKG-01 — .mmgta package format (manifest, 3-layer, export/import/validate) | packages | intermediate | high | no | blocked | [#23](https://github.com/SamoM225/map_masterGTA/issues/23) |
 | PROD-02 — Independence from game install path + build (auto-discovery, adapters) | product | beginner | high | no | blocked | [#25](https://github.com/SamoM225/map_masterGTA/issues/25) |
-| REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | available | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
+| REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
 | GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | available | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | blocked | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
