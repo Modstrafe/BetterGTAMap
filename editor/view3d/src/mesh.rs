@@ -215,6 +215,18 @@ pub fn solid_floats<'a>(v: impl IntoIterator<Item = (&'a [f32; 3], &'a [f32; 3],
         .collect()
 }
 
+/// Floats per textured vertex: position, normal, colour, texture coordinate.
+/// The first nine match [`SOLID_FLOATS`], so the solid shader's attribute
+/// bindings carry over and only the extra `a_uv` at offset 36 bytes is added.
+pub const TEXTURED_FLOATS: usize = 11;
+
+/// Interleaves textured vertices as `px py pz nx ny nz r g b u v`.
+pub fn textured_floats<'a>(v: impl IntoIterator<Item = (&'a [f32; 3], &'a [f32; 3], [f32; 3], &'a [f32; 2])>) -> Vec<f32> {
+    v.into_iter()
+        .flat_map(|(p, n, c, t)| [p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], t[0], t[1]])
+        .collect()
+}
+
 /// Interleaves line vertices as `px py pz r g b a`.
 pub fn line_floats(v: &[LineVertex]) -> Vec<f32> {
     v.iter()
@@ -313,6 +325,18 @@ mod tests {
         let f = solid_floats(v.iter().map(|x| (&x.pos, &x.normal, WHITE3)));
         assert_eq!(f.len(), 24 * SOLID_FLOATS);
         assert_eq!(&f[6..9], &[1.0, 1.0, 1.0], "the colour follows the normal");
+    }
+
+    #[test]
+    fn textured_floats_layout() {
+        let uv = [0.25, 0.75];
+        let t = textured_floats(std::iter::once((&[1.0, 2.0, 3.0], &[0.0, 0.0, 1.0], [0.5, 0.6, 0.7], &uv)));
+        assert_eq!(t.len(), TEXTURED_FLOATS);
+        // First nine floats match the solid layout; the UV follows.
+        assert_eq!(&t[0..3], &[1.0, 2.0, 3.0]);
+        assert_eq!(&t[6..9], &[0.5, 0.6, 0.7]);
+        assert_eq!(&t[9..11], &uv, "the texture coordinate follows the colour");
+        assert!(TEXTURED_FLOATS > SOLID_FLOATS, "textured adds the uv past the solid layout");
     }
 
     #[test]

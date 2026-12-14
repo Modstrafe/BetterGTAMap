@@ -349,6 +349,31 @@ impl MeshData {
     }
 }
 
+/// A decoded diffuse texture in top-left-origin RGBA8, ready to upload to the
+/// GPU. First-party and dependency-free: the authentic-export pipeline decodes
+/// the game texture to RGBA8 elsewhere; this only carries and checks the bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextureData {
+    pub width: u32,
+    pub height: u32,
+    /// `width * height * 4` bytes, row-major, R,G,B,A per pixel.
+    pub rgba: Vec<u8>,
+}
+
+impl TextureData {
+    /// Checks the pixel buffer matches the dimensions and is non-empty.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.width == 0 || self.height == 0 {
+            return Err(format!("texture has a zero dimension ({}x{})", self.width, self.height));
+        }
+        let want = self.width as usize * self.height as usize * 4;
+        if self.rgba.len() != want {
+            return Err(format!("texture {}x{} needs {} bytes but has {}", self.width, self.height, want, self.rgba.len()));
+        }
+        Ok(())
+    }
+}
+
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
 /// again whenever `version` changes; it is freed in the first frame where no
 /// instance names the `id` any more.
@@ -440,6 +465,16 @@ mod tests {
         let ms = MeshData::from_obj(split).unwrap();
         assert!(ms.uvs.len() >= 4, "shared position with two UVs must split");
         assert!(ms.validate().is_ok());
+    }
+
+    #[test]
+    fn texture_data_validation() {
+        let t = TextureData { width: 2, height: 1, rgba: vec![0; 8] };
+        assert!(t.validate().is_ok());
+        let bad = TextureData { width: 2, height: 2, rgba: vec![0; 8] };
+        assert!(bad.validate().is_err(), "16 bytes needed for 2x2 RGBA");
+        let zero = TextureData { width: 0, height: 4, rgba: vec![] };
+        assert!(zero.validate().is_err());
     }
 
     #[test]
