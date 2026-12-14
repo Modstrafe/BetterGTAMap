@@ -456,17 +456,22 @@ but its exact representation is undecoded; baked identity for now.
   type-74 archetype def is keyed by a `name_hash64` at def+0x00 and carries a
   **64-bit drawable reference** (both 32-bit halves are type-2 drawable-store
   keys) around def+0x40, with references duplicated across LOD slots. The
-  entity→archetype half is now **refuted as a record-offset `name_hash64`**:
-  `entity-ref2` finds a full type-74 archetype `name_hash64` at ≈ 0 % of every
-  record offset (see "Full-value reference test" above). So the per-entity
-  archetype reference is **not** a type-74 def key at a fixed offset — it is a
-  joaat/32-bit hash or a **local index into the `CMapData` header's archetype
-  table**. Remaining: (a) follow the `CMapData` header block pointers to that
-  per-resource archetype table and resolve `entity-index → archetype
+  entity→archetype half is now **refuted on two hypotheses**: (1) `entity-ref2`
+  finds a full type-74 archetype `name_hash64` at ≈ 0 % of every record offset,
+  so the per-entity reference is not a type-74 *TOC key* at a fixed offset; (2)
+  `arch-link2` tests whether the entity's hash-like record values appear *inside*
+  type-74 def content and finds **no clear offset** (top fractions ≤ ~15 % are
+  noise against an 8.4 M-value set; +0x3c does not stand out), so the archetype
+  reference is **not a direct value match into type-74** either. The link is
+  therefore an indirect resolution — a **joaat/32-bit archetype hash resolved
+  through the engine's name→slot map** (`GetSlotByHash`), or a **local index into
+  the `CMapData` header's archetype-dependency table**. Remaining: (a) follow the
+  `CMapData` header block pointers to that per-resource archetype table (it names
+  its archetypes by `name_hash64`) and resolve `entity-index → archetype
   name_hash64 → type-74 def → drawable` (the route for the ~82 % and for building
-  shells); (b) exact def layout per archetype subclass (`CBaseArchetypeDef` vs
-  time/MLO); (c) extend `region-scene` to that route. The direct +0x78 route
-  already renders (see "Region resolver → neutral `.mmscene`" above).
+  shells); (b) exact def layout per archetype subclass; (c) extend `region-scene`
+  to that route. The direct +0x78 route already renders (see "Region resolver →
+  neutral `.mmscene`" above).
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6
