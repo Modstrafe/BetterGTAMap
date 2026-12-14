@@ -13,9 +13,9 @@
   // A purchase is paid from the pocket: it is made only when the pocket holds
   // more than the price. When the money cannot be read at all, "true" records
   // the property as owned anyway (the log says that its price was NOT
-  // charged) and "false" refuses it. True for now, while the reading of the
-  // money is new and a test in the game should not be stopped by it.
-  "buy_without_money": true,
+  // charged) and "false" refuses it. False: nothing is given away because a
+  // balance could not be read. Set it to true only for a test in the game.
+  "buy_without_money": false,
 
   // For the premises editor: live.json in this folder holds where the player is.
   "live_position": true,

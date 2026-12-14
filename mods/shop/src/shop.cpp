@@ -165,6 +165,63 @@ bool Shop::write_record() {
     return store_.save();
 }
 
+bool Shop::record_readable() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return store_.readable();
+}
+
+bool Shop::pending_now(const std::string& id) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return store_.is_pending(id);
+}
+
+std::vector<Pending> Shop::pending() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return store_.pending();
+}
+
+bool Shop::note_intent(const std::string& id, int64_t price, bool charge) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (store_.owns(id)) return false;
+    Pending entry;
+    entry.id = id;
+    entry.price = price;
+    entry.charge = charge;
+    store_.set_pending(std::move(entry));
+    if (store_.save()) return true;
+    store_.drop_pending(id);
+    return false;
+}
+
+bool Shop::own(const std::string& id, int64_t price) {
+    const Item* item = catalog_.find(id);
+    std::lock_guard<std::mutex> lock(mutex_);
+    const bool saved = store_.add(id, price, true);
+    status_.last_ok = true;
+    const std::string name = item ? item->name : id;
+    status_.last_message = saved ? say(Text::Bought, name) : say(Text::RecordNotSaved, name);
+    ++status_.result_seq;
+    status_.result_at = GetTickCount64();
+    return saved;
+}
+
+bool Shop::drop_intent(const std::string& id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    store_.drop_pending(id);
+    return store_.save();
+}
+
+std::vector<Pending> Shop::adopt_pending(bool* saved) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const std::vector<Pending> left = store_.pending();
+    if (saved) *saved = true;
+    if (left.empty()) return left;
+    for (const Pending& entry : left) store_.add(entry.id, entry.price, false);
+    const bool written = store_.save();
+    if (saved) *saved = written;
+    return left;
+}
+
 bool Shop::request_buy(const std::string& id, std::string* error) {
     const Item* item = catalog_.find(id);
     if (!item || !item->for_sale) {  // one that is not for sale is not offered

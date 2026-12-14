@@ -78,8 +78,16 @@ A property is an item of `catalog.json` with `"type": "property"`, inside any sh
 
 - The price is taken from the pocket (the cash the character carries), not from the bank.
 - The pocket must hold **more** than the price: the game's own take function always leaves at least $1. The game keeps at most $20,000 in the pocket, so a property of $20,000 or more cannot be paid for.
-- The game books the payment a moment later. The log says how it ended: `wallet: 4500 taken from the pocket (...)`, or `wallet: 4500 could NOT be taken: ... (the purchase stays recorded)`.
-- When the mod cannot read the money at all, `"buy_without_money"` in `shop.json` decides: `true` records the property anyway and the log says the price was NOT charged; `false` refuses the purchase.
+- **The order of a purchase** (`mods/shop/src/purchases.h`; unit tested, not yet seen in the game in this form):
+  1. Buy is pressed: the mod only looks (is it for sale, not owned, not being bought, is there more money than the price).
+  2. The purchase is written into the ownership record as `pending` and flushed to the disk. If that fails, nothing is charged and nothing is owned.
+  3. Only then is the game asked for the money. The game books it a moment later.
+  4. Taken: the record is written again as `owned`. Refused before the game took anything: the pending entry is removed and the listing is for sale again at the app's next opening.
+- The log says how it ended: `estate: <id> bought for $4,500 (charged): ...`, or `estate: <id> was NOT bought: ...`.
+- A run that ends between steps 2 and 4 leaves a pending entry. The next start makes it owned and says so in the log (`the last run wrote this purchase down and did not finish it`). The rule is that the mod never keeps money without giving the property; rarely this gives a property that was not paid for. The same rule applies when the game accepted the take but no balance was seen to move within 3 s.
+- One property is never charged twice: a second Buy while the first is under way is refused.
+- An ownership record that cannot be read at the start is kept as it is (plus a copy `*.unreadable-<time>`), and nothing is sold until it is repaired or moved away.
+- When the mod cannot read the money at all, `"buy_without_money"` in `shop.json` decides: `false` (the default) refuses the purchase; `true` records the property anyway and the log says the price was NOT charged.
 - The ownership record belongs to the mod, not to the game's save. It is kept per slot name (`"slot"` in `shop.json`), which you set by hand; loading an older save of the game does not take a property away.
 
 ### Position and props
@@ -197,7 +205,7 @@ These are all the settings the mod reads (`load_settings` in `mods/shop/src/dllm
 |---|---|---|
 | `language` | `"en"` | `"sk"` or `"en"`. Test host only: the texts of the mod's own phone (the log is always English) |
 | `slot` | `"default"` | the ownership record is `saves\<slot>.json`. The mod cannot ask the game yet which save is loaded; if you play several saves, switch it by hand |
-| `buy_without_money` | `true` | when the money cannot be read: `true` records the purchase without charging it, `false` refuses it |
+| `buy_without_money` | `false` | when the money cannot be read: `false` refuses the purchase, `true` records it without charging it (for tests) |
 | `live_position` | `true` | write `live.json` for the premises editor |
 | `title` | `{"module_prefixes": ["larp-image-"], "min_size_mb": 32, "settle_ms": 5000}` | how the game's module is recognised, and how long the layer is given to place its own patches before the mod looks at the code |
 | `save_backup` | `{"enabled": true, "keep": 5, "folders": [...]}` | which save folders are copied to `backups\<time>\` before the mod can change anything the game will save, and how many copies are kept. The originals are only read. For the build whose Real Estate app the mod sells in, the copy is made at every start of the game, before the part that takes money and places props is started (once per game, not again when a build is swapped in). For any other build it is made only when the build file has a tick and a proc that can run |

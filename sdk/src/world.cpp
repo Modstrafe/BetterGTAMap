@@ -818,6 +818,7 @@ void payment_call_step(const PayWork& work) {
         return;
     }
     payment.transaction = transaction;
+    payment.accepted = true;
     work->called = GetTickCount64();
     payment.state.store(State::Running, std::memory_order_release);
     native::trace("pay %d: transaction %08X; waiting for the balances to move", payment.tag, transaction);

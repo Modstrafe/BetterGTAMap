@@ -1,5 +1,6 @@
 #include "vmod/util.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -82,6 +83,32 @@ bool write_file_atomic(const std::filesystem::path& path, std::string_view data)
         if (!out) return false;
     }
     if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+bool write_file_durable(const std::filesystem::path& path, std::string_view data) {
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    std::filesystem::path tmp = path;
+    tmp += L".tmp";
+    HANDLE file = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    bool ok = true;
+    size_t done = 0;
+    while (ok && done < data.size()) {
+        const DWORD want = static_cast<DWORD>(std::min<size_t>(data.size() - done, 1u << 20));
+        DWORD wrote = 0;
+        ok = WriteFile(file, data.data() + done, want, &wrote, nullptr) && wrote > 0;
+        done += wrote;
+    }
+    // The data first, then the name: a file that is renamed before its bytes
+    // are on the disk can come back empty after a power cut.
+    ok = ok && FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         std::filesystem::remove(tmp, ec);
         return false;
     }

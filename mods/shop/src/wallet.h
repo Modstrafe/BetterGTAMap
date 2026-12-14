@@ -8,16 +8,38 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
 namespace wallet {
+
+/// How a charge that was asked for stands.
+enum class ChargeState {
+    Waiting,   // asked, the game has not booked it yet
+    Taken,     // the player's money went down
+    NotTaken,  // refused before the game was asked to take anything: the money is untouched
+    Unknown,   // the game accepted the take, but the balances were not seen to move in time
+};
+
+/// One charge, asked for with `ask`. Any thread.
+class Charge {
+public:
+    virtual ~Charge() = default;
+    virtual ChargeState state() = 0;
+    /// For the log: what happened, in words.
+    virtual std::string note() = 0;
+};
+using ChargeHandle = std::shared_ptr<Charge>;
 
 struct Source {
     /// The money the player has; nothing when it cannot be told.
     std::optional<int64_t> (*money)() = nullptr;
     /// Takes `amount` from the player; false when it was not taken.
     bool (*take)(int64_t amount) = nullptr;
+    /// Asks for `amount` and gives a handle on how it ends. Without one,
+    /// `ask` uses `take` and the charge has ended when it returns.
+    ChargeHandle (*ask)(int64_t amount) = nullptr;
 };
 
 /// The game's own money (wallet.cpp): the source in use until `use` is called.
@@ -28,6 +50,11 @@ void use(const Source& source);
 
 std::optional<int64_t> money();
 bool take(int64_t amount);
+
+/// Asks the source in use for `amount` (above 0) and returns at once; the
+/// handle tells how it ended. Any thread; does no file I/O and does not wait.
+/// The purchases (purchases.h) call it only after the purchase is written down.
+ChargeHandle ask(int64_t amount);
 
 struct Payment {
     bool bought = false;   // the purchase may be recorded

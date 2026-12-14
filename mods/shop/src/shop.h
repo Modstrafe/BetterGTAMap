@@ -79,6 +79,32 @@ public:
     /// Writes the ownership record; false when it cannot be written.
     bool write_record();
 
+    // ---- what the purchases (purchases.h) keep in the record ------------------
+    //
+    // All on the mod's own thread except `record_readable` and `pending_now`,
+    // which only read and may be asked on a game thread.
+
+    /// False when the record on the disk could not be read at `open_store`:
+    /// nothing is sold then.
+    bool record_readable() const;
+    /// True while a purchase of `id` is written down as under way.
+    bool pending_now(const std::string& id) const;
+    std::vector<Pending> pending() const;
+    /// Writes down that `id` is about to be paid for. False when it could not
+    /// be written: then it is not kept in memory either, and nothing may be
+    /// charged.
+    bool note_intent(const std::string& id, int64_t price, bool charge);
+    /// The purchase is the player's: owned, no longer pending, written. False
+    /// when the write failed: owned in memory, `write_record` tries again.
+    bool own(const std::string& id, int64_t price);
+    /// A purchase that was refused: no longer pending, written. False when
+    /// the write failed: `write_record` tries again.
+    bool drop_intent(const std::string& id);
+    /// At the start: what the last run wrote down and did not finish becomes
+    /// owned (the money may have been taken; see purchases.h). `saved` tells
+    /// whether the record was written.
+    std::vector<Pending> adopt_pending(bool* saved);
+
     bool request_buy(const std::string& id, std::string* error);
     bool request_deliver(const std::string& id, std::string* error);
     void request_money();

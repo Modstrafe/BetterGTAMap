@@ -37,6 +37,7 @@ void test_estate_all();
 void test_picture_all();
 void test_preview_all();
 void test_scan_all();
+void test_purchase_all();
 
 namespace {
 
@@ -1836,6 +1837,7 @@ int main() {
     test_picture_all();
     test_preview_all();
     test_scan_all();
+    test_purchase_all();
     std::error_code ec;
     fs::remove_all(fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())), ec);
     std::printf("%d check(s), %d failed\n", g_checks, g_failed);

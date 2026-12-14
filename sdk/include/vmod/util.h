@@ -47,6 +47,12 @@ std::optional<std::string> read_file(const std::filesystem::path& path);
 /// leaves half a file (ownership records must survive anything).
 bool write_file_atomic(const std::filesystem::path& path, std::string_view data);
 
+/// The same, and the bytes are on the disk before the old file is replaced:
+/// what was written survives the PC losing power right after the call. Costs
+/// a disk flush, so it is for the few files that hold what the player paid
+/// for, not for files written by the thousand.
+bool write_file_durable(const std::filesystem::path& path, std::string_view data);
+
 /// Jenkins one-at-a-time over the lower-cased text: how RAGE titles name
 /// models and other assets.
 uint32_t joaat(std::string_view text);

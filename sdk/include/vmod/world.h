@@ -350,6 +350,10 @@ struct Payment {
     Balances before;
     Balances after;
     uint32_t transaction = 0;
+    /// The game's take (or give) was called and gave a transaction. A payment
+    /// that failed without it left the money alone; one that failed with it
+    /// was asked for and the balances were not seen to move in time.
+    bool accepted = false;
     unsigned waited_ms = 0;  // from the call until the balances moved
     std::string error;
     bool finished() const {

@@ -31,6 +31,7 @@
 #include "menu.h"
 #include "premises.h"
 #include "preview.h"
+#include "purchases.h"
 #include "scan.h"
 #include "shop.h"
 #include "vmod/gamephone.h"
@@ -109,7 +110,7 @@ bool in_test_host() {
     return GetProcAddress(GetModuleHandleW(nullptr), "vmod_test_host") != nullptr;
 }
 /// shop.json: a purchase is recorded when the money cannot be read.
-std::atomic<bool> g_buy_without_money{true};
+std::atomic<bool> g_buy_without_money{false};
 /// shop.json: live.json for the premises editor.
 std::atomic<bool> g_live_position{true};
 /// shop.json: the editor's place shown in the world (preview.json).
@@ -203,7 +204,7 @@ Settings load_settings() {
     Value doc = load_json(g_data / "shop.json", "settings");
     s.language = doc["language"].as_str(s.language);
     s.slot = doc["slot"].as_str(s.slot);
-    g_buy_without_money = doc["buy_without_money"].as_bool(true);
+    g_buy_without_money = doc["buy_without_money"].as_bool(false);
     g_live_position = doc["live_position"].as_bool(true);
     g_live_preview = doc["live_preview"].as_bool(true);
     g_map_scan = doc["map_scan"].as_bool(true);
@@ -523,10 +524,10 @@ DWORD WINAPI ui_thread(void*) {
 
 // ---- the game's Real Estate app and the world ------------------------------------
 
-/// Bought in the Real Estate app, not yet written down: the purchase is made
-/// on a game thread, which writes no files.
-std::mutex g_bought_mutex;
-std::vector<std::string> g_bought;
+/// The purchases made in the Real Estate app (purchases.h): asked for on a
+/// game thread, which writes no files and takes no money; written down, paid
+/// for and owned on this mod's own thread, in that order.
+shop::Purchases g_purchases(g_shop);
 
 /// The catalog's properties as the Real Estate app shows them: those for
 /// sale, and those owned.
@@ -546,51 +547,53 @@ std::vector<gamebridge::Listing> make_listings() {
     return out;
 }
 
-/// "Buy" in the Real Estate app, on a game thread: pay, then record in memory.
+/// "Buy" in the Real Estate app, on a game thread: only looked at here. The
+/// app shows it as bought at once; should the purchase be refused after all
+/// (`take_purchases`), the listing is for sale again at the app's next opening.
 gamebridge::BuyAnswer on_buy(const std::string& id) {
+    const shop::Purchases::Answer asked = g_purchases.request(id);
     gamebridge::BuyAnswer answer;
-    const shop::Item* item = g_shop.catalog().find(id);
-    if (!item) {
-        answer.reason = "not in the catalog";
-        return answer;
-    }
-    if (g_shop.owns(id)) {
-        answer.reason = "owned already";
-        return answer;
-    }
-    if (!item->for_sale) {
-        answer.reason = "not for sale";
-        return answer;
-    }
-    const wallet::Payment paid = wallet::pay(item->price, g_buy_without_money.load());
-    answer.reason = paid.reason;
-    if (!paid.bought) return answer;
-    g_shop.record_purchase(id, item->price, false);
-    {
-        std::lock_guard<std::mutex> lock(g_bought_mutex);
-        g_bought.push_back(id);
-    }
-    answer.bought = true;
+    answer.bought = asked.accepted;
+    answer.reason = asked.reason;
     return answer;
 }
 
-/// What was bought since the last look: written down, its props put up, and
-/// the app shows it as owned from its next opening.
-void take_purchases() {
-    std::vector<std::string> ids;
-    {
-        std::lock_guard<std::mutex> lock(g_bought_mutex);
-        ids.swap(g_bought);
+/// Says what became of the purchases and acts on it: the props of what is
+/// owned now go up, and the app's listings follow.
+void tell_purchases(const std::vector<shop::Purchases::Event>& events) {
+    using Kind = shop::Purchases::Kind;
+    bool changed = false;
+    for (const shop::Purchases::Event& event : events) {
+        const std::string price = shop::format_money(event.price, "$");
+        switch (event.kind) {
+            case Kind::Bought:
+                VLOG("estate: %s bought for %s (%s): %s", event.id.c_str(), price.c_str(),
+                     event.charged ? "charged" : "NOT charged", event.note.c_str());
+                premises::bought(event.id);
+                changed = true;
+                break;
+            case Kind::Recovered:
+                VWARN("estate: %s (%s): %s", event.id.c_str(), price.c_str(), event.note.c_str());
+                changed = true;
+                break;
+            case Kind::Refused:
+                VWARN("estate: %s was NOT bought: %s", event.id.c_str(), event.note.c_str());
+                changed = true;
+                break;
+            case Kind::NotSaved:
+                VERR("estate: %s: %s", event.id.c_str(), event.note.c_str());
+                break;
+            case Kind::Saved:
+                VLOG("estate: %s: %s", event.id.c_str(), event.note.c_str());
+                break;
+        }
     }
-    if (ids.empty()) return;
-    const bool saved = g_shop.write_record();
-    for (const std::string& id : ids) {
-        if (saved) VLOG("estate: %s bought; the ownership record is written", id.c_str());
-        else VWARN("estate: %s bought, but the ownership record could not be written", id.c_str());
-        premises::bought(id);
-    }
-    gamebridge::set_listings(make_listings());
+    if (changed) gamebridge::set_listings(make_listings());
 }
+
+/// The purchases asked for since the last look, each taken as far as it can
+/// go now: written down, then paid for, then owned.
+void take_purchases() { tell_purchases(g_purchases.step()); }
 
 DWORD WINAPI estate_thread(void*) {
     namespace native = vmod::native;
@@ -619,6 +622,13 @@ DWORD WINAPI estate_thread(void*) {
         } else {
             VWARN("world: the native runner: %s", hooked.error.c_str());
         }
+    }
+
+    // What the last run began and did not finish, before anything is shown as
+    // for sale. (The props of these go up with the other owned ones below.)
+    g_purchases.set_buy_without_money(g_buy_without_money.load());
+    for (const shop::Purchases::Event& event : g_purchases.recover()) {
+        VWARN("estate: %s (%s): %s", event.id.c_str(), shop::format_money(event.price, "$").c_str(), event.note.c_str());
     }
 
     std::vector<shop::Item> properties;
@@ -657,6 +667,10 @@ DWORD WINAPI estate_thread(void*) {
     native::flush_trace();
     take_purchases();
     wallet::report();
+    if (const size_t left = g_purchases.in_flight()) {
+        // Each is written down as pending: the next start makes it owned.
+        VWARN("estate: %zu purchase(s) had not ended when the mod left; the next start finishes them", left);
+    }
     return 0;
 }
 

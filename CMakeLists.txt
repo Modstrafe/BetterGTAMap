@@ -44,6 +44,7 @@ add_library(shopcore STATIC
   mods/shop/src/shop.cpp
   mods/shop/src/menu.cpp
   mods/shop/src/wallet.cpp
+  mods/shop/src/purchases.cpp
   mods/shop/src/premises.cpp
   mods/shop/src/live.cpp
   mods/shop/src/preview.cpp
@@ -94,7 +95,8 @@ set_target_properties(WorldLab PROPERTIES PREFIX "")
 
 # ---- Tests: no game needed
 add_executable(vmod_unit tests/unit/unit.cpp tests/unit/world_tests.cpp tests/unit/estate_tests.cpp
-    tests/unit/picture_tests.cpp tests/unit/preview_tests.cpp tests/unit/scan_tests.cpp)
+    tests/unit/picture_tests.cpp tests/unit/preview_tests.cpp tests/unit/scan_tests.cpp
+    tests/unit/purchase_tests.cpp)
 target_link_libraries(vmod_unit PRIVATE shopcore probecore)
 
 # A stand-in for the title: mapped under the name the layer gives the real one.

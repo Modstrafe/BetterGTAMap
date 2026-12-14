@@ -1,6 +1,7 @@
 #include "wallet.h"
 
 #include <atomic>
+#include <cstdio>
 #include <mutex>
 #include <vector>
 
@@ -39,10 +40,56 @@ bool game_take(int64_t amount) {
     return true;
 }
 
+/// A charge the game books on its own time.
+class GameCharge final : public Charge {
+public:
+    explicit GameCharge(vmod::world::PaymentHandle payment) : payment_(std::move(payment)) {}
+
+    ChargeState state() override {
+        if (!payment_->finished()) return ChargeState::Waiting;
+        if (payment_->state.load() == vmod::world::State::Done) return ChargeState::Taken;
+        // `accepted` is set only once the game's take function was called and
+        // gave a transaction: a failure before that left the money alone.
+        return payment_->accepted ? ChargeState::Unknown : ChargeState::NotTaken;
+    }
+
+    std::string note() override {
+        if (!payment_->finished()) return "the game has not booked it yet";
+        char text[200];
+        if (payment_->state.load() == vmod::world::State::Done) {
+            std::snprintf(text, sizeof text, "%lld taken from the pocket (%lld before, %lld after, %u ms)",
+                          static_cast<long long>(payment_->amount), static_cast<long long>(payment_->before.pocket),
+                          static_cast<long long>(payment_->after.pocket), payment_->waited_ms);
+            return text;
+        }
+        return payment_->error;
+    }
+
+private:
+    vmod::world::PaymentHandle payment_;
+};
+
+ChargeHandle game_ask(int64_t amount) {
+    return std::make_shared<GameCharge>(vmod::world::pay(amount, ++g_tag));
+}
+
+/// A charge that had ended when it was made (a source with only `take`).
+class EndedCharge final : public Charge {
+public:
+    EndedCharge(ChargeState state, std::string note) : state_(state), note_(std::move(note)) {}
+    ChargeState state() override { return state_; }
+    std::string note() override { return note_; }
+
+private:
+    ChargeState state_;
+    std::string note_;
+};
+
 // ---- end of the game's money ------------------------------------------------------
 
 std::atomic<std::optional<int64_t> (*)()> g_money{game_money};
 std::atomic<bool (*)(int64_t)> g_take{game_take};
+std::atomic<ChargeHandle (*)(int64_t)> g_ask{game_ask};
 
 }  // namespace
 
@@ -50,12 +97,24 @@ Source game_source() {
     Source source;
     source.money = game_money;
     source.take = game_take;
+    source.ask = game_ask;
     return source;
 }
 
 void use(const Source& source) {
     g_money = source.money ? source.money : game_money;
     g_take = source.take ? source.take : game_take;
+    // A source that only takes is asked through its take; the game's own
+    // source is the one in use when nothing was given at all.
+    g_ask = source.ask ? source.ask : (source.take ? nullptr : game_ask);
+}
+
+ChargeHandle ask(int64_t amount) {
+    if (amount <= 0) return std::make_shared<EndedCharge>(ChargeState::NotTaken, "nothing to take");
+    if (auto fn = g_ask.load()) return fn(amount);
+    const bool taken = take(amount);
+    return std::make_shared<EndedCharge>(taken ? ChargeState::Taken : ChargeState::NotTaken,
+                                         taken ? "taken" : "the source refused to take it");
 }
 
 std::optional<int64_t> money() { return g_money.load()(); }
