@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 47.6,
-    "verified_pct": 30,
+    "implementation_pct": 48.8,
+    "verified_pct": 30.7,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -219,11 +219,11 @@
       "module": "material",
       "desc": "Shader->material association, multiple materials per model",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
+      "impl": "partial",
+      "verify": "verified_in_reader",
       "evidence": [],
       "blockers": [
-        "Needs shader texture-parameter layout RE + geometry->shader index map"
+        "Binding mechanism differs by archive. levels.rpf: drawables carry texture name-hashes inline in the virtual block (36/60, offsets histogrammed near the shader group) - MAT-01. core_restofworld.rpf: 60 render drawables (all with shader groups) reference NONE of the 113 collected dictionary name-hashes inline, so streaming-pack drawables bind textures through the shader parameter block (a grcTexture pointer or an index into an embedded/streamed dictionary), not an inline hash. Next: RE the shader-group -> per-shader parameter list -> texture-parameter slot (pointer or index), and the parallel geometry->shader-index array, to pair a specific decoded texture with a specific geometry/UV set."
       ],
       "updated": "2026-12-14"
     },
