@@ -75,7 +75,7 @@ const requirements = [
     ['textured-export emits a complete OBJ (positions+normals+UVs) + MTL (map_Kd) + decoded diffuse PNG, with the diffuse resolved from the drawable\'s own referenced name-hash (authored, not guessed). Verified on a real story000 main-world drawable: 21244 verts / 21244 UVs / 23035 faces, diffuse = 2048x1024 BC7 from textures.rpf, clean decode. Single-shader drawables give a true 1:1 material; multi-shader models take the largest referenced colour texture whole-mesh (per-geometry split is MAT-03). Correct per-texture pixel bounding (tex_pixels: span runs to the next texture pointer) fixed an overshoot that noised multi-texture-dictionary decodes.']),
   R('REND-02', 'rendering', 'GPU rendering in MapMaster Studio viewport', 'critical', 'partial', 'verified_in_editor',
     ['view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj',
-     'MeshData now carries per-vertex texture coordinates: from_obj parses vt and a/t/n faces, dedupes by (pos,uv,normal) so a shared position with distinct UVs splits correctly, and flips OBJ v to the top-left texture origin. Unit tested (view3d 48 passing). Prerequisite for textured drawing; GL sampler wiring (needs a window to verify) pending.']),
+     'MeshData carries per-vertex texture coordinates (from_obj parses vt and a/t/n, dedupes by (pos,uv,normal), flips OBJ v to top-left). Plus mesh::textured_floats/TEXTURED_FLOATS (CPU vertex packing), a dependency-free TextureData (RGBA8 + validate) with a first-party .mmtx container (to_mmtx/from_mmtx), an mtl map_Kd parser, and TexturedModel::load that assembles OBJ+MTL+.mmtx into mesh+texture. All unit tested (view3d 53 passing). Remaining to show pixels: GL sampler/texture-upload wiring, which needs a window to verify.']),
   R('REND-03', 'rendering', 'Offscreen/headless render for automated verification', 'high', 'not_started', 'none'),
   // --- World ---
   R('WORLD-01', 'world', 'Original world placement data (.zmap: refs, coords, rotation, scale)', 'critical', 'partial', 'verified_in_reader',
@@ -169,7 +169,7 @@ const metrics = {
   verified_world_regions: 0,
   discovered_doors: 0,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 28, view3d: 50, editor: 93 },
+  tests: { gamefiles_lib: 28, view3d: 53, editor: 93 },
 };
 
 const milestones = {

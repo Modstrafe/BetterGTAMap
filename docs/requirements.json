@@ -260,7 +260,7 @@
       "verify": "verified_in_editor",
       "evidence": [
         "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj",
-        "MeshData now carries per-vertex texture coordinates: from_obj parses vt and a/t/n faces, dedupes by (pos,uv,normal) so a shared position with distinct UVs splits correctly, and flips OBJ v to the top-left texture origin. Unit tested (view3d 48 passing). Prerequisite for textured drawing; GL sampler wiring (needs a window to verify) pending."
+        "MeshData carries per-vertex texture coordinates (from_obj parses vt and a/t/n, dedupes by (pos,uv,normal), flips OBJ v to top-left). Plus mesh::textured_floats/TEXTURED_FLOATS (CPU vertex packing), a dependency-free TextureData (RGBA8 + validate) with a first-party .mmtx container (to_mmtx/from_mmtx), an mtl map_Kd parser, and TexturedModel::load that assembles OBJ+MTL+.mmtx into mesh+texture. All unit tested (view3d 53 passing). Remaining to show pixels: GL sampler/texture-upload wiring, which needs a window to verify."
       ],
       "blockers": [],
       "updated": "2026-12-14"

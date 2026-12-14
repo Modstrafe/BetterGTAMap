@@ -372,6 +372,85 @@ impl TextureData {
         }
         Ok(())
     }
+
+    /// Encode as the first-party `.mmtx` container: magic `MMTX`, version 1,
+    /// little-endian u32 width and height, then row-major top-left-origin RGBA8.
+    /// Dependency-free so the authentic-export pipeline and the viewport agree on
+    /// a format without pulling in an image codec.
+    pub fn to_mmtx(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(13 + self.rgba.len());
+        b.extend_from_slice(b"MMTX");
+        b.push(1);
+        b.extend_from_slice(&self.width.to_le_bytes());
+        b.extend_from_slice(&self.height.to_le_bytes());
+        b.extend_from_slice(&self.rgba);
+        b
+    }
+
+    /// Decode a `.mmtx` container (see [`to_mmtx`]). Validates magic, version and
+    /// that the pixel bytes match the declared dimensions.
+    pub fn from_mmtx(bytes: &[u8]) -> Result<TextureData, String> {
+        if bytes.len() < 13 || &bytes[0..4] != b"MMTX" {
+            return Err("not a .mmtx file (bad magic)".to_string());
+        }
+        if bytes[4] != 1 {
+            return Err(format!("unsupported .mmtx version {}", bytes[4]));
+        }
+        let width = u32::from_le_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]);
+        let height = u32::from_le_bytes([bytes[9], bytes[10], bytes[11], bytes[12]]);
+        let rgba = bytes[13..].to_vec();
+        let t = TextureData { width, height, rgba };
+        t.validate()?;
+        Ok(t)
+    }
+}
+
+/// The diffuse map (`map_Kd`) named in a Wavefront `.mtl`, if any. Returns the
+/// filename as written (last path component kept, directory prefixes dropped) so
+/// the caller resolves it beside the model. Ignores other maps and parameters.
+pub fn mtl_diffuse(mtl: &str) -> Option<String> {
+    for line in mtl.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("map_Kd") {
+            let raw = rest.trim();
+            if raw.is_empty() {
+                continue;
+            }
+            // Keep only the file name, dropping any directory and option flags.
+            let name = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+            return Some(name.to_string());
+        }
+    }
+    None
+}
+
+/// A mesh together with its diffuse texture, assembled from an exported model.
+#[derive(Clone, Debug)]
+pub struct TexturedModel {
+    pub mesh: MeshData,
+    pub texture: Option<TextureData>,
+}
+
+impl TexturedModel {
+    /// Assemble a textured model from an OBJ, its optional `.mtl`, and a resolver
+    /// that fetches a referenced texture file's bytes by name (e.g. reads the
+    /// `.mmtx` beside the model). The texture is attached only when the OBJ has
+    /// texture coordinates, the MTL names a `map_Kd`, and the bytes decode.
+    pub fn load(
+        obj: &str,
+        mtl: Option<&str>,
+        mut fetch: impl FnMut(&str) -> Option<Vec<u8>>,
+    ) -> Result<TexturedModel, String> {
+        let mesh = MeshData::from_obj(obj)?;
+        let texture = if !mesh.uvs.is_empty() {
+            mtl.and_then(mtl_diffuse)
+                .and_then(|name| fetch(&name))
+                .and_then(|bytes| TextureData::from_mmtx(&bytes).ok())
+        } else {
+            None
+        };
+        Ok(TexturedModel { mesh, texture })
+    }
 }
 
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
@@ -475,6 +554,45 @@ mod tests {
         assert!(bad.validate().is_err(), "16 bytes needed for 2x2 RGBA");
         let zero = TextureData { width: 0, height: 4, rgba: vec![] };
         assert!(zero.validate().is_err());
+    }
+
+    #[test]
+    fn mmtx_round_trips_and_rejects_corruption() {
+        let t = TextureData { width: 2, height: 2, rgba: (0..16).collect() };
+        let enc = t.to_mmtx();
+        assert_eq!(&enc[0..4], b"MMTX");
+        let back = TextureData::from_mmtx(&enc).unwrap();
+        assert_eq!(back, t);
+        assert!(TextureData::from_mmtx(b"XXXX\x01").is_err(), "bad magic");
+        let mut short = enc.clone();
+        short.pop(); // one byte missing -> dimensions no longer match
+        assert!(TextureData::from_mmtx(&short).is_err());
+    }
+
+    #[test]
+    fn mtl_diffuse_extraction() {
+        assert_eq!(mtl_diffuse("newmtl m\nKd 1 1 1\nmap_Kd diffuse.mmtx\n").as_deref(), Some("diffuse.mmtx"));
+        // Directory prefixes are dropped; the name is resolved beside the model.
+        assert_eq!(mtl_diffuse("map_Kd textures\\body.mmtx\n").as_deref(), Some("body.mmtx"));
+        assert_eq!(mtl_diffuse("map_Kd  ./a/b/tex.mmtx").as_deref(), Some("tex.mmtx"));
+        assert_eq!(mtl_diffuse("newmtl m\nKd 1 1 1\n"), None);
+    }
+
+    #[test]
+    fn textured_model_assembly() {
+        let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nf 1/1/1 2/2/1 3/3/1\n";
+        let mtl = "newmtl m\nmap_Kd tex.mmtx\n";
+        let tex = TextureData { width: 1, height: 1, rgba: vec![9, 8, 7, 255] }.to_mmtx();
+        let m = TexturedModel::load(obj, Some(mtl), |name| (name == "tex.mmtx").then(|| tex.clone())).unwrap();
+        assert_eq!(m.mesh.uvs.len(), m.mesh.positions.len());
+        assert_eq!(m.texture.as_ref().unwrap().rgba, vec![9, 8, 7, 255]);
+        // No MTL / no texture file: mesh still loads, just untextured.
+        let plain = TexturedModel::load(obj, None, |_| None).unwrap();
+        assert!(plain.texture.is_none() && !plain.mesh.positions.is_empty());
+        // UV-less mesh never attaches a texture even if one is offered.
+        let nouv = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n";
+        let n = TexturedModel::load(nouv, Some(mtl), |_| Some(tex.clone())).unwrap();
+        assert!(n.texture.is_none());
     }
 
     #[test]
