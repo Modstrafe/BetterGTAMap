@@ -2,6 +2,37 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 15 — 14 December 2026 — DEFINITIVE binary RE: type 6 = BVH bounds, not placement
+
+Ghidra 12.2 provider live (installed Cycle 14, picked up after a full client
+restart; a ~31-min one-time import+analysis of the 115 MB executable is cached for
+the session). Reverse-engineered the RAGE asset-store registration path.
+
+Findings (proven from the game's own code; EVIDENCE: VERIFIED IN READER via
+decompilation of the shipped executable):
+- One base store constructor registers 28 streaming stores. Each passes a store
+  name, a module index, and a resource VERSION field.
+- **levels.rpf resource type 6 is handled by `BvhDrawableStore` and
+  `BvhFragmentStore` — it is embedded BVH bounds over drawables/fragments, i.e.
+  spatial/physics bounds data, NOT entity placement.** This DEFINITIVELY resolves
+  the Cycle-11 open question and overturns the earlier working guess "type 6 =
+  placement". It explains Cycle-13's zero archetype-hash matches: a BVH bound store
+  holds no by-name archetype references. The structural BVH (1491 nodes, grid table,
+  AABB floats) found earlier is exactly a BvhDrawable's BVH.
+- **Real world placement (fwMapData / .ymap-equivalent) is a separate store,
+  `MapDataStore`** — the only sampled store flagged as having dependencies
+  (consistent with placement referencing archetypes). This is the correct RE target
+  for WORLD-02, not type 6.
+
+Impact on the plan:
+- WORLD-01 (type 6 identity): CLOSED — type 6 proven = BVH bounds. The editor can
+  treat type-6 resources as bounds/occlusion geometry, not entities.
+- WORLD-02 (authentic placement): retarget from type 6 to MapDataStore. Next RE
+  step: settle which census type_byte MapDataStore consumes (candidates 73 vs 0 —
+  must be read from the loader dispatch, not assumed) and decompile its resource
+  constructor for the entity-record layout (archetype ref + transform).
+- Detailed addresses/strings kept in git-ignored docs/research/world-structure-notes.md.
+
 ## Cycle 14 — 14 December 2026 — Ghidra provider installed (pending client restart) + translate-gizmo axis math
 
 Binary RE (owner consented to the install):
