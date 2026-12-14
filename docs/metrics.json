@@ -30,13 +30,23 @@
     "albedo_sized_colour": 5
   },
   "material_resolution_coverage_pct": 0,
-  "world_placement_coverage_pct": 0,
-  "verified_world_regions": 0,
+  "world_placement": {
+    "note": "Type-6 BvhDrawable tiles carry world-space AABBs = the placement anchor. See docs/world-format.md. Position+footprint only; rotation/scale and archetype->mesh association not yet done.",
+    "type6_tiles_total": 41701,
+    "type6_tiles_with_world_aabb": 41678,
+    "tile_aabb_resolution_pct": 99.9,
+    "world_span_x_m": 19366,
+    "world_span_y_m": 20567,
+    "world_span_z_m": 15107
+  },
+  "world_placement_coverage_pct": 99.9,
+  "world_placement_coverage_basis": "share of type-6 tiles whose world AABB (position+footprint) is resolved. NOT full placement: rotation/scale and archetype->mesh/texture/material association are not yet implemented, so world placement is not marked complete.",
+  "verified_world_regions": 1,
   "discovered_doors": 0,
   "supported_vehicles_verified": 0,
   "tests": {
     "gamefiles_lib": 28,
-    "view3d": 54,
-    "editor": 93
+    "view3d": 60,
+    "editor": 112
   }
 }

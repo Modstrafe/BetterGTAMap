@@ -2,6 +2,52 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 16 — 14 December 2026 — WORLD-02: authentic world region reconstructed from placed type-6 tiles
+
+Cycle 15 left WORLD-02 pointing at `MapDataStore` (type 73) as the placement
+source. Reading the bytes refuted that and settled where placement actually
+lives. (EVIDENCE: VERIFIED IN READER + VERIFIED IN EDITOR.)
+
+Findings:
+- **Type 73 (`MapDataStore`) is NOT entity transforms.** Dumping a type-73
+  resource shows a tagged hash/pointer metadata table (a 4-byte tag at +0x10,
+  hash pairs, pointers, high-entropy name hashes) — not positions/rotations/
+  scales. The "placement is a separate map-data store" guess is refuted by its
+  own bytes.
+- **Type 6 (`BvhDrawableStore`) tiles ARE world-positioned.** Each type-6
+  resource header carries a world-space bounding sphere + AABB in its first
+  0x50 bytes (radius at +0x14; world (x,y) points at +0x20/+0x30/+0x40). So
+  type 6 is both the spatial/physics/visibility structure (Cycle 15) *and* the
+  placement anchor: the set of type-6 resources tiles the whole map.
+- **World extent extracted:** a reader pass (`world-tiles 6`) auto-detects each
+  resource's largest valid world AABB and resolves **41678 of 41701** type-6
+  tiles (99.9%). Placed world extent: X −10240..9126 (19366 m), Y −8704..11863
+  (20567 m), Z −7346..7761 m ≈ **19.4 × 20.6 km**.
+
+Implementation (committed, no game bytes/names in the repo — the reader writes a
+neutral `cx,cy,cz,sx,sy,sz` CSV):
+- `view3d/src/world.rs` — `parse_world_tiles` / `bounds` / `tiles_to_boxes` /
+  `WorldTile::into_box`. EVIDENCE: UNIT TESTED (6 tests; view3d lib 60 pass / 2
+  ignored).
+- `editor/src/worldregion.rs` — `WorldRegion`: load the CSV, centre on a focus,
+  select the streaming slice within a radius, and build a `view3d::Scene` in
+  scene space (`scene = world − focus`). EVIDENCE: UNIT TESTED (4 tests).
+- `editor/src/main.rs` — headless `--world-region <tiles.csv> [x y r]`: reports
+  the placed world's extent and the streaming-slice tile count. EVIDENCE:
+  VERIFIED IN EDITOR — on the real extraction it loads 41678 tiles, reports the
+  19366 × 20567 m extent, and a 3 km-radius camera at the city centre streams
+  21410 tiles. No window; peak memory 13 MB.
+- `docs/world-format.md` — committed, reproducible record of the format and the
+  evidence (engine class names + structural offsets only; no asset names/keys),
+  so the RE knowledge no longer lives only in git-ignored dirs or memory.
+
+Status: WORLD-02 world placement = IMPLEMENTED + VERIFIED IN EDITOR for position
+and footprint. Open (next slices): per-tile rotation/scale (UNKNOWN), archetype
+association via `MapTypesStore` type 74 → original meshes/textures/materials
+(NOT IMPLEMENTED), and streaming/LOD/collision from the preserved per-tile BVH
+(NOT IMPLEMENTED). NOT marked complete: entities are positioned by AABB, not yet
+resolved to their archetypes.
+
 ## Cycle 15 — 14 December 2026 — DEFINITIVE binary RE: type 6 = BVH bounds, not placement
 
 Ghidra 12.2 provider live (installed Cycle 14, picked up after a full client

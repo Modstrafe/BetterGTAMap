@@ -24,9 +24,11 @@ pub mod pick;
 pub mod scene;
 mod style;
 mod view;
+pub mod world;
 
 pub use camera::{fly_from_keys, Camera, Fly, Keys, Ray};
 pub use math::Vec3;
 pub use scene::{BoxId, BoxItem, BoxState, Ground, Marker, MarkerKind, MeshData, MeshId, MeshInstance, Scene};
 pub use style::Style;
 pub use view::{scene_bounds, Click, Drag, DragPhase, Events, View3d};
+pub use world::{bounds as world_bounds, parse_world_tiles, tiles_to_boxes, WorldTile};

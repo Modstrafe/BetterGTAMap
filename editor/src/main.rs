@@ -18,6 +18,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod worldregion;
 
 /// Where `--fake-map` puts its tiles when no place is given: the README's
 /// example yard.
@@ -104,6 +105,63 @@ fn map_stats_command(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// `--world-region <tiles.csv> [x y r]`: read the neutral world-tiles CSV the
+/// archive reader writes, report the placed world's extent, and (with a focus
+/// point `x y` and radius `r`) how many tiles a camera there would stream. No
+/// window, no game bytes: the CSV holds only centres and sizes in metres. See
+/// `docs/world-format.md`.
+fn world_region_command(args: &[String]) -> i32 {
+    let usage = "usage: VodkaEdit --world-region <tiles.csv> [focus_x focus_y radius]";
+    let Some(path) = args.first() else {
+        println!("{usage}");
+        return 1;
+    };
+    let region = match worldregion::WorldRegion::load(std::path::Path::new(path)) {
+        Ok(r) => r,
+        Err(e) => {
+            println!("{path}: {e}");
+            return 1;
+        }
+    };
+    if region.is_empty() {
+        println!("{path}: no valid world tiles found (expected a cx,cy,cz,sx,sy,sz CSV).");
+        return 1;
+    }
+    println!("Loaded {} placed world tiles from {path}.", region.len());
+    if let Some((min, max)) = vodka_view3d::world_bounds(&region.tiles) {
+        println!(
+            "World extent: X {:.0}..{:.0} ({:.0} m), Y {:.0}..{:.0} ({:.0} m), Z {:.0}..{:.0} m.",
+            min[0], max[0], max[0] - min[0],
+            min[1], max[1], max[1] - min[1],
+            min[2], max[2]
+        );
+        println!("Bounds centre: x {:.0}, y {:.0}.", (min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5);
+    }
+    match &args[1..] {
+        [] => {}
+        [x, y, r] => match (x.parse::<f32>(), y.parse::<f32>(), r.parse::<f32>()) {
+            (Ok(x), Ok(y), Ok(r)) if x.is_finite() && y.is_finite() && r.is_finite() && r > 0.0 => {
+                let mut region = region;
+                region.focus_on([x, y, 0.0]);
+                let scene = region.scene(r);
+                println!("A camera at x {x:.0}, y {y:.0} with a {r:.0} m radius would stream {} tiles.", scene.boxes.len());
+            }
+            _ => {
+                println!("focus_x focus_y radius must be numbers, radius > 0.");
+                return 1;
+            }
+        },
+        _ => {
+            println!("{usage}");
+            return 1;
+        }
+    }
+    if let Some(mb) = peak_memory_mb() {
+        println!("Peak memory of this run: {mb:.0} MB");
+    }
+    0
 }
 
 /// The most memory this process has used so far (its peak working set), MB.
@@ -358,6 +416,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(map_stats_command(&args[1..]));
         }
+        Some("--world-region") => {
+            attach_parent_console();
+            std::process::exit(world_region_command(&args[1..]));
+        }
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
@@ -370,6 +432,8 @@ fn main() {
             println!("                                          write made-up map tiles for the 3D view (3 by 3, or a");
             println!("                                          whole map of N by N), no window");
             println!("VodkaEdit --map-stats <folder> [--fresh]  count the map tiles and build the overview, no window");
+            println!("VodkaEdit --world-region <tiles.csv> [x y r]");
+            println!("                                          report the placed world's extent from a reader CSV, no window");
         }
         first => {
             let folder = first.map(PathBuf::from);

@@ -15,11 +15,11 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **53.5%**, verified completion **34.1%**, across 45 requirements, 6 open blockers. 175 automated tests passing.
+**Progress (2026-12-14):** implementation **57.1%**, verified completion **36.7%**, across 45 requirements, 6 open blockers. 200 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
-Highest-priority open work: REND-02 (partial) · WORLD-01 (partial) · WORLD-02 (not started) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started).
+Highest-priority open work: REND-02 (partial) · WORLD-02 (partial) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started) · REND-03 (not started).
 <!-- /STATUS:AUTO -->
 
 Nothing above is claimed "verified in game" unless the registry says so. Protected
