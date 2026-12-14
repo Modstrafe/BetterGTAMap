@@ -30,10 +30,10 @@
     }
   },
   "progress": {
-    "implementation_pct": 42.1,
-    "verified_pct": 26,
-    "priority_weight_total": 82,
-    "requirements_total": 44
+    "implementation_pct": 42.4,
+    "verified_pct": 26.1,
+    "priority_weight_total": 85,
+    "requirements_total": 45
   },
   "requirements": [
     {
@@ -191,13 +191,26 @@
     {
       "id": "MAT-02",
       "module": "material",
-      "desc": "World material texture resolution (locate + decode albedos)",
+      "desc": "World material texture resolution (locate albedos)",
+      "priority": "critical",
+      "impl": "partial",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "LOCATED. World material/albedo textures live in the streaming pack archives pack/*.rpf, not in textures.rpf (UI/branding) or levels.rpf (terrain/control). core_restofworld.rpf: 145 texture dicts, 217 textures, 99 albedo-sized colour BCn (146 BC1 up to 2048x2048, 31 BC3, 26 BC7), all tile-mode 5. This supersedes the earlier \"not located\" finding. Decode of these is now MAT-05 (header/pixel split)."
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "MAT-05",
+      "module": "material",
+      "desc": "Decode streaming-pack world textures (header/pixel split)",
       "priority": "critical",
       "impl": "not_implemented",
       "verify": "none",
       "evidence": [],
       "blockers": [
-        "World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth>4 and the >64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor)."
+        "core_restofworld.rpf textures: mip-layout check 0/217, and even bypassing it (VODKA_SKIP_LAYOUT) level-0 pixels do not fit the texture-dict resource own physical block -> pixel bytes are stored outside the header resource (streamed companion block), unlike textures.rpf/levels.rpf which are self-contained. Next: locate the companion pixel stream/resource these headers point into (pixel pointer resolves into physical base 0x6000_0000 beyond this resource physical_size); then detile+decode as usual (BC1/BC3/BC7 all already supported)."
       ],
       "updated": "2026-12-14"
     },

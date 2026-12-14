@@ -30,8 +30,27 @@ only in the committed docs). Own code only; no third-party library was added.
 All texture block formats the reader meets are now decoded: BC1, BC3, BC4,
 BC5, BC6H, BC7, plus RGBA8/BGRA8. No unsupported block format remains.
 
-Dashboard after this cycle: implementation 42.1%, verified 26%, 7 blockers
-(TEX-04 moved from blocked to done).
+### MAT-02 — world material textures located
+
+Using the BC6H/BC7/BCn reader on the owner's own archives, the world
+material/albedo textures were located. They are **not** in `textures.rpf`
+(UI/branding/decal, 2629 textures) or `levels.rpf` (terrain DXGI-56 + control
+DXGI-87); they live in the **streaming pack archives** `pack/*.rpf`.
+`core_restofworld.rpf` holds 145 texture dictionaries, 217 textures, of which
+99 are albedo-sized colour BCn — 146 BC1 (DXGI 71, up to 2048×2048), 31 BC3,
+26 BC7 — all tile-mode 5. This supersedes the earlier "not located in
+accessible archives" conclusion.
+
+A new, specific blocker (MAT-05) remains to *decode* them: their mip-layout
+check fails 0/217, and even bypassing it (`VODKA_SKIP_LAYOUT`) the level-0
+pixels do not fit the texture-dictionary resource's own physical block — the
+pixel bytes are stored outside the header resource (a streamed companion
+block), unlike the self-contained dictionaries in `textures.rpf`/`levels.rpf`.
+The next step is to find the companion pixel stream the headers point into;
+the block-format decoders (BC1/BC3/BC6H/BC7) are already in place.
+
+Dashboard after this cycle: implementation 42.4%, verified 26.1%, 7 blockers
+(TEX-04 done; MAT-02 located, decode continues as MAT-05).
 
 ## Cycle 6 — 14 December 2026 — BC7 decode and the texture→mesh linkage
 

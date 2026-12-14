@@ -64,8 +64,10 @@ const requirements = [
   // --- Material / linkage ---
   R('MAT-01', 'material', 'Cross-archive texture name-hash linkage (mechanism)', 'critical', 'partial', 'verified_in_reader',
     ['36/60 levels.rpf drawables carry texture name-hashes inline (449 matches)']),
-  R('MAT-02', 'material', 'World material texture resolution (locate + decode albedos)', 'critical', 'not_implemented', 'none', [],
-    ['World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth>4 and the >64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor).']),
+  R('MAT-02', 'material', 'World material texture resolution (locate albedos)', 'critical', 'partial', 'verified_in_reader',
+    ['LOCATED. World material/albedo textures live in the streaming pack archives pack/*.rpf, not in textures.rpf (UI/branding) or levels.rpf (terrain/control). core_restofworld.rpf: 145 texture dicts, 217 textures, 99 albedo-sized colour BCn (146 BC1 up to 2048x2048, 31 BC3, 26 BC7), all tile-mode 5. This supersedes the earlier "not located" finding. Decode of these is now MAT-05 (header/pixel split).']),
+  R('MAT-05', 'material', 'Decode streaming-pack world textures (header/pixel split)', 'critical', 'not_implemented', 'none', [],
+    ['core_restofworld.rpf textures: mip-layout check 0/217, and even bypassing it (VODKA_SKIP_LAYOUT) level-0 pixels do not fit the texture-dict resource own physical block -> pixel bytes are stored outside the header resource (streamed companion block), unlike textures.rpf/levels.rpf which are self-contained. Next: locate the companion pixel stream/resource these headers point into (pixel pointer resolves into physical base 0x6000_0000 beyond this resource physical_size); then detile+decode as usual (BC1/BC3/BC7 all already supported).']),
   R('MAT-03', 'material', 'Shader->material association, multiple materials per model', 'high', 'not_started', 'none', [],
     ['Needs shader texture-parameter layout RE + geometry->shader index map']),
   R('MAT-04', 'material', 'Normal maps, transparency, material properties', 'high', 'not_started', 'none'),
