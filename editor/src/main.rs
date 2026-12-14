@@ -18,6 +18,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod worldobj;
 mod worldregion;
 
 /// Where `--fake-map` puts its tiles when no place is given: the README's
@@ -107,18 +108,26 @@ fn map_stats_command(args: &[String]) -> i32 {
     }
 }
 
-/// `--world-region <tiles.csv> [x y r]`: read the neutral world-tiles CSV the
-/// archive reader writes, report the placed world's extent, and (with a focus
-/// point `x y` and radius `r`) how many tiles a camera there would stream. No
-/// window, no game bytes: the CSV holds only centres and sizes in metres. See
-/// `docs/world-format.md`.
+/// `--world-region <tiles.csv> [x y r] [out.obj]`: read the neutral world-tiles
+/// CSV the archive reader writes, report the placed world's extent, and (with a
+/// focus point `x y` and radius `r`) how many tiles a camera there would stream.
+/// A trailing `.obj` path writes the region as a wireframe OBJ — offscreen
+/// verification of the placement, openable in any model viewer without a window.
+/// No window, no game bytes: the CSV holds only centres and sizes in metres.
+/// See `docs/world-format.md`.
 fn world_region_command(args: &[String]) -> i32 {
-    let usage = "usage: VodkaEdit --world-region <tiles.csv> [focus_x focus_y radius]";
+    let usage = "usage: VodkaEdit --world-region <tiles.csv> [focus_x focus_y radius] [out.obj]";
     let Some(path) = args.first() else {
         println!("{usage}");
         return 1;
     };
-    let region = match worldregion::WorldRegion::load(std::path::Path::new(path)) {
+    // Split off an optional trailing .obj output path.
+    let mut rest: Vec<&String> = args[1..].iter().collect();
+    let obj_out = match rest.last() {
+        Some(a) if a.to_ascii_lowercase().ends_with(".obj") => Some(rest.pop().unwrap().clone()),
+        _ => None,
+    };
+    let mut region = match worldregion::WorldRegion::load(std::path::Path::new(path)) {
         Ok(r) => r,
         Err(e) => {
             println!("{path}: {e}");
@@ -139,14 +148,29 @@ fn world_region_command(args: &[String]) -> i32 {
         );
         println!("Bounds centre: x {:.0}, y {:.0}.", (min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5);
     }
-    match &args[1..] {
-        [] => {}
+    // Default radius for the OBJ export when no focus/radius is given: the whole
+    // region around its own centre.
+    let mut obj_radius = 1.0e9f32;
+    match rest.as_slice() {
+        [] => {
+            let scene = region.scene(f32::INFINITY);
+            println!("Full region: {} renderable tile boxes.", scene.boxes.len());
+        }
         [x, y, r] => match (x.parse::<f32>(), y.parse::<f32>(), r.parse::<f32>()) {
             (Ok(x), Ok(y), Ok(r)) if x.is_finite() && y.is_finite() && r.is_finite() && r > 0.0 => {
-                let mut region = region;
                 region.focus_on([x, y, 0.0]);
-                let scene = region.scene(r);
-                println!("A camera at x {x:.0}, y {y:.0} with a {r:.0} m radius would stream {} tiles.", scene.boxes.len());
+                obj_radius = r;
+                // Use the spatial grid (WORLD-03) for the streaming query.
+                let grid = region.grid(128.0);
+                let near = grid.near(&region.tiles, region.focus, r);
+                println!(
+                    "A camera at x {x:.0}, y {y:.0} with a {r:.0} m radius would stream {} tiles (spatial grid: {} cells).",
+                    near.len(), grid.cell_count()
+                );
+                // Level of detail: full within half the radius, large-footprint
+                // tiles only beyond that.
+                let lod = region.scene_lod(&grid, r * 0.5, r, 300.0);
+                println!("LOD draw set: {} tiles (full detail < {:.0} m, large-footprint only to {:.0} m).", lod.boxes.len(), r * 0.5, r);
             }
             _ => {
                 println!("focus_x focus_y radius must be numbers, radius > 0.");
@@ -156,6 +180,19 @@ fn world_region_command(args: &[String]) -> i32 {
         _ => {
             println!("{usage}");
             return 1;
+        }
+    }
+    if let Some(out) = obj_out {
+        let obj = worldobj::region_wireframe_obj(&region, obj_radius);
+        match std::fs::write(&out, &obj) {
+            Ok(()) => {
+                let boxes = obj.lines().filter(|l| l.starts_with("l ")).count() / 12;
+                println!("Wrote {boxes} tile wireframes to {out} (open in any OBJ viewer to verify placement).");
+            }
+            Err(e) => {
+                println!("{out}: {e}");
+                return 1;
+            }
         }
     }
     if let Some(mb) = peak_memory_mb() {
@@ -432,8 +469,9 @@ fn main() {
             println!("                                          write made-up map tiles for the 3D view (3 by 3, or a");
             println!("                                          whole map of N by N), no window");
             println!("VodkaEdit --map-stats <folder> [--fresh]  count the map tiles and build the overview, no window");
-            println!("VodkaEdit --world-region <tiles.csv> [x y r]");
-            println!("                                          report the placed world's extent from a reader CSV, no window");
+            println!("VodkaEdit --world-region <tiles.csv> [x y r] [out.obj]");
+            println!("                                          report the placed world's extent from a reader CSV, and");
+            println!("                                          optionally write a wireframe OBJ to verify it, no window");
         }
         first => {
             let folder = first.map(PathBuf::from);

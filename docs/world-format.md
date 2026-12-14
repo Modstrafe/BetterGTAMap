@@ -63,6 +63,41 @@ installed by a separate factory, not reachable cheaply from the store vtable —
 which is consistent with type 73 being a metadata table loaded by the store,
 not an entity-placement list.
 
+## Evidence: store architecture — PROVEN from decompiled code
+
+Decompiling the `BvhDrawableStore` vtable (40 `fwAssetStore` slots) settled two
+things that bound the remaining work:
+
+- **Stores are keyed by name hash.** One slot is `GetSlotByHash`: it hashes a
+  64-bit name into a chained hash table (`buckets[hash % size]`, chain entries
+  `{name_hash@0, slot@8, next@0xc}`) and returns a packed stream index
+  `(module & 0x3f) << 22 | (slot & 0x3fffff)`. So cross-references between
+  resources (e.g. a placement entry → an archetype, an archetype → a drawable)
+  resolve **by name hash**, exactly as in the classic RAGE model. This also
+  explains why the type-6 BVH bytes hold no raw drawable pointers: references
+  are name hashes resolved at load, not stored addresses.
+- **The resource parser is NOT in the store vtable.** Every store-vtable slot
+  decompiles to either slot-pool management (allocate / free / is-valid, a
+  free-list bitmap at +0x60, count at +0x48) or the hash lookup — none parse a
+  resource. A paged resource is constructed by its own `datResource`
+  constructor, registered with the paging resource-type system separately. That
+  constructor (for `CMapData` and for the `BvhDrawable` header) is the entry
+  point for the remaining layout work; it is not reachable from the store.
+
+## Evidence: geometry layer — type 2 vs type 6 (VERIFIED IN READER)
+
+- **Type 2 = local drawable geometry.** A `tile-drawable 2` pass decodes 100%
+  of type-2 resources with the existing drawable decoder; the actual decoded
+  **vertex coordinates** sit within ±32 m (a 64×64 m cell centred on the
+  origin). So type-2 geometry is stored in local tile space and *placed*
+  elsewhere — the classic archetype-drawable arrangement — not pre-positioned.
+- **Type 6 has no plain-drawable geometry at a shallow offset.** A `bvh-inner 6`
+  pass (the plain decoder at every 8-byte offset 0..0x200 and through every
+  pointer in the first 0x100 bytes) decodes 0% of type-6 resources, while the
+  same probe decodes 100% of type-2 at offset 0. Type 6 is a `BvhDrawable` whose
+  header differs from a plain drawable; its geometry, if present, needs that
+  header's layout (from the resource constructor above).
+
 ## Evidence: type-6 header layout (VERIFIED IN READER)
 
 Reading the header of a type-6 resource shows world-space coordinates in the
@@ -101,28 +136,39 @@ and `tiles_to_boxes` turns them into renderable boxes for MapMaster Studio.
 This keeps the placement implementation and knowledge in committed code while
 no game bytes, names, or keys cross into the repo.
 
+`editor::worldregion::WorldRegion` loads the CSV, centres on a focus point,
+builds a `TileGrid` spatial index (WORLD-03) and streams a view-sized slice, and
+emits a level-of-detail scene (full detail near, large-footprint tiles only
+farther out). `editor::worldobj::region_wireframe_obj` writes the streamed slice
+as a **wireframe OBJ** for offscreen verification — openable in any model viewer,
+no GL window. The headless `VodkaEdit --world-region <tiles.csv> [x y r] [out.obj]`
+drives all of this.
+
 ## Open items
 
-- **Positioning-layer ↔ geometry-layer link — NOT IMPLEMENTED.** The next slice
-  is the association between a type-6 world-positioned bound and the type-2
-  local geometry it places. A `bvh-inner 6` probe ruled out the simplest route:
-  trying the plain-drawable decoder at every 8-byte offset 0..0x200 from the
-  root, and through every stored pointer in the first 0x100 bytes, decodes **0%**
-  of type-6 resources (the same probe decodes **100%** of type-2 at root+0x000,
-  so the probe is sound). So **type 6 carries no embedded plain-drawable
-  geometry at a shallow offset** — it is bounds-only (a BVH *over* drawables),
-  and the link to type-2 geometry is an index/association, not embedded
-  geometry. Resolving it (e.g. a BVH→drawable index, or matching a type-2 local
-  extent to a type-6 world AABB) is the open work; the engine's BvhDrawable
-  layout would settle it. Once linked, the existing GEOM-01/MAT pipeline renders
-  each positioned tile directly (type-2 decode is already 100%).
+- **Resource constructors — the next RE entry point.** The remaining layout
+  work (the `BvhDrawable` header that reaches type-6 geometry, and the `CMapData`
+  entity layout that would carry positions/rotations/scales/archetype hashes) is
+  behind each resource's own `datResource` constructor, registered with the
+  paging resource-type system — **not** the store vtable (proven: every store
+  slot is pool management or `GetSlotByHash`). Finding those constructors is the
+  next slice. Because references resolve by name hash (`GetSlotByHash`), the
+  placement→archetype→drawable chain is a name-hash lookup, as in classic RAGE.
+- **Positioning-layer ↔ geometry-layer link — NOT IMPLEMENTED.** A `bvh-inner 6`
+  probe ruled out the simplest route: the plain-drawable decoder at every 8-byte
+  offset 0..0x200 and through every pointer in the first 0x100 bytes decodes
+  **0%** of type-6 (vs **100%** of type-2 at offset 0). Type 6 carries no
+  embedded plain-drawable geometry at a shallow offset; its `BvhDrawable` header
+  layout (from the resource constructor above) is needed to reach any geometry.
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
-  tile orientation/scale (if any beyond the AABB) is not yet parsed.
+  object orientation/scale would come from the `CMapData` entity layout.
 - **Archetype association — NOT IMPLEMENTED.** Linking a placed object to its
-  `MapTypesStore` (type 74) archetype, and thence to original meshes, textures,
-  and materials, for instanced (non-tile) objects.
-- **Streaming / LOD — NOT IMPLEMENTED.** The type-6 BVH is preserved for a
-  future spatial index, streaming set, LOD selection, and collision.
+  `MapTypesStore` (type 74) archetype by name hash, and thence to original
+  meshes, textures, and materials.
+- **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
+  streams a view-sized tile slice and `scene_lod` selects detail by distance and
+  footprint (both unit tested). Open: GPU culling, instancing, and the type-6
+  BVH for collision.
 - **Interiors & doors — NOT IMPLEMENTED.** Hidden-interior discovery and door
   classification build on the above.
 

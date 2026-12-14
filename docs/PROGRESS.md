@@ -2,6 +2,41 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 19 — 14 December 2026 — store architecture via Ghidra; offscreen OBJ verification wired end-to-end
+
+Ran the authorized headless Ghidra analysis of the owner's executable (import
+completed, cached for the session) and decompiled the drawable store path.
+EVIDENCE: VERIFIED IN READER (decompilation) + VERIFIED IN EDITOR (offscreen OBJ).
+
+Store architecture (proven from decompiled code):
+- The `BvhDrawableStore` vtable is 40 `fwAssetStore` slots. One slot is
+  `GetSlotByHash`: a 64-bit name hash → chained hash table →
+  `(module & 0x3f) << 22 | (slot & 0x3fffff)` packed stream index. **Stores are
+  keyed by name hash**, so placement→archetype→drawable references resolve by
+  name hash (classic RAGE), which is why type-6 BVH bytes hold no raw drawable
+  pointers.
+- Every store-vtable slot is slot-pool management or the hash lookup — **the
+  resource parser is not in the store vtable**. Each paged resource is built by
+  its own `datResource` constructor registered with the paging resource-type
+  system. Those constructors (`CMapData` entity layout; the `BvhDrawable`
+  header) are the next RE entry point; the store is a dead end for layout.
+- Reader confirmed the geometry split by actual vertex coordinates: type-2
+  vertices lie within ±32 m (local 64×64 cells → placed archetype geometry);
+  type-6 has no plain-drawable geometry at a shallow offset (`BvhDrawable`
+  header).
+
+Offscreen verification + streaming wired into the committed editor:
+- `editor::worldobj::region_wireframe_obj` writes the streamed tile slice as a
+  wireframe OBJ (openable in any viewer; no GL window). `--world-region` gained
+  an optional `[out.obj]`. VERIFIED IN EDITOR: a focus at the city centre with a
+  1500 m radius streams 9967 tiles via the spatial grid (7097 cells), LOD trims
+  to 8543, and a 9967-box wireframe OBJ is written; 15 MB peak.
+- The `--world-region` streaming query now uses `TileGrid`/`scene_lod`
+  (WORLD-03) rather than a brute-force scan.
+
+Tests: view3d 60, editor 116. Committed knowledge in docs/world-format.md
+(store architecture, name-hash keying, resource-constructor frontier).
+
 ## Cycle 18 — 14 December 2026 — WORLD-03: spatial index + LOD over the placed tiles
 
 Committed, tested scaffolding for streaming the ~40k placed world tiles.
