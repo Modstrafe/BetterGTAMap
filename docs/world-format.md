@@ -206,6 +206,69 @@ as a **wireframe OBJ** for offscreen verification — openable in any model view
 no GL window. The headless `VodkaEdit --world-region <tiles.csv> [x y r] [out.obj]`
 drives all of this.
 
+## Evidence: entity → archetype → drawable reference chain (VERIFIED IN READER)
+
+The link from a placed entity to its original mesh was traced statistically with
+the reader's `arch-link` command. The method intersects small, clean candidate
+sets against the words that occur in type-74 (`CMapTypes`) payloads, using a
+false-positive baseline, so a few-thousand-member set is robust to noise.
+
+Two filters make the signal legible. **Floats are excluded** — a name hash
+(joaat) is a uniformly random 32-bit value, while coordinate/scale/lodDist
+floats cluster in a constrained exponent band; counting them swamps the real
+overlap. And candidate offsets are **segmented by stride family**, because each
+family lays its records out differently.
+
+Findings (reader run over the owner's `levels.rpf`; 5,407 type-73 and 5,672
+type-74 resources scanned; type-74 word set 40.0 M; type-2 drawable key set
+162,733; chance that a random hash is in type-74 ≈ 0.93 %):
+
+1. **The entity record carries a direct archetype reference (a name hash), at a
+   fixed offset per stride family** — *not* an index into a contiguous local
+   table. The "local table" model was tested and **refuted**: the 245,629
+   non-float hash runs (length ≥ 4) found across type-73 resources resolve into
+   type-74 at only **2.0 %** (≈ chance). Instead, one record offset per family
+   holds values that resolve into type-74 far above chance:
+
+   | stride | records | field   | distinct refs | in type-74 |
+   |--------|---------|---------|---------------|------------|
+   | 0x20   | 82,417  | +0x1c   | 659           | 74.8 %     |
+   | 0x90   | 11,397  | (none in 0x04..0x40) | 2  | — (flag field) |
+   | 0x2c   | 11,262  | +0x20   | 947           | 58.9 %     |
+   | 0x24   | 6,693   | +0x20   | 79            | 98.7 %     |
+   | 0x28   | 4,259   | +0x3c   | 95            | 95.8 %     |
+   | 0x30   | 4,048   | +0x34   | 368           | 57.9 %     |
+   | 0x40   | 554     | +0x30   | 38            | 94.7 %     |
+   | 0x60   | 354     | +0x1c   | 24            | 100 %      |
+
+   Reference cardinality is low because placements reuse archetypes heavily
+   (hundreds of instances per distinct prop). The cleanest families (0x24, 0x28,
+   0x40, 0x60) resolve at 95–100 %. The union of family-winner references that
+   resolve into type-74 is **1,809 hashes**. The 0x90 family (the
+   world-coordinate-validated one) exposes no hash in 0x04..0x40 — its archetype
+   reference sits elsewhere and is still open.
+
+2. **Type-74 archetype defs are variable-length, ~0x38–0x50 bytes.** Taking the
+   1,809 references as a probe set, every one of the 5,672 type-74 resources
+   contains ≥ 2 of them, and the gaps between consecutive references peak at
+   **0x38** (2.57 M), then 0x50, 0x48, 0x30 — the base-def stride plus the
+   internal field gaps of the different archetype subclasses.
+
+3. **Each def's name hash is followed by a drawable reference ≈ +0x40.** Probing
+   a small window after each archetype name hash for a value that is a known
+   type-2 drawable key, the delta histogram peaks at **+0x40** (312,854) and
+   **+0x44** (312,761), then +0x34/+0x28/+0x2c. Against the 162,733-key drawable
+   set the per-delta chance is ≈ 0.004 %, so these are genuine references: the
+   archetype def points at a **type-2 drawable by name hash**.
+
+Together these trace the chain end to end as a name-hash reference sequence:
+**entity.record[+familyOffset] → type-74 archetype def → def[≈+0x40] → type-2
+drawable (geometry) → material/texture**. Positions were already reliable; this
+locates the per-object *mesh* reference. What remains (next slice) is a
+byte-level confirmation of the def layout per archetype subclass and a resolver
+that walks the chain for a concrete region — the point at which a *textured*
+world region, not a placement box, can be rendered.
+
 ## Open items
 
 - **Resource constructors — the next RE entry point.** The remaining layout
@@ -224,18 +287,19 @@ drives all of this.
   layout (from the resource constructor above) is needed to reach any geometry.
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
   object orientation/scale would come from the `CMapData` entity layout.
-- **Archetype association — IN PROGRESS, the next slice.** Type 74
-  (`MapTypesStore` / `CMapTypes`) has the **same indirected header shell** as
-  type 73 (the `0DRP` tag at +0x10, a pointer+count array; one observed resource
-  has count 20 at +0x20). Each `CMapTypes` is a container of archetype
-  definitions, every definition carrying a name hash plus a drawable/dictionary
-  reference. Parsing that inner archetype array yields (a) the per-archetype
-  name-hash set that validates and resolves the entity record's archetype field
-  (type 73 → type 74), and (b) the archetype → drawable (type 2) name-hash link.
-  With both, the placement → archetype → drawable → material/texture chain is a
-  sequence of `GetSlotByHash` lookups. This is the gating work for a textured
-  world region: positions are already reliable; the per-object *mesh* is not
-  resolved until this array is parsed.
+- **Archetype association — TRACED (VERIFIED IN READER), resolver NEXT.** The
+  entity → archetype → drawable chain is now located statistically (see "Evidence:
+  entity → archetype → drawable reference chain" above): the entity record holds
+  an archetype **name hash** at a per-stride-family offset, each type-74
+  archetype def (~0x38–0x50 bytes) is keyed by that hash and carries a **type-2
+  drawable name hash at ≈ def+0x40**. The remaining work is (a) a byte-level
+  confirmation of the def layout per archetype subclass (`CBaseArchetypeDef` vs
+  time/MLO variants) to pin the exact name/drawable offsets, (b) the 0x90
+  family's archetype reference (absent from 0x04..0x40), and (c) an actual
+  resolver that walks `entity → archetype def → drawable → geometry` for a
+  concrete region. That resolver is the gate for rendering a *textured* world
+  region (not placement boxes): positions are reliable and the mesh reference is
+  now located, but the per-object mesh is not fetched until the resolver exists.
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6

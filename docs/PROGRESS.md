@@ -2,6 +2,40 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 22 — 14 December 2026 — entity → archetype → drawable chain traced (the #28 keystone)
+
+EVIDENCE: VERIFIED IN READER. The reference chain from a placed entity to its
+original drawable is located statistically with the new `arch-link` command.
+
+Method: intersect small, clean candidate sets against the words present in
+type-74 (`CMapTypes`) payloads, with a chance baseline. Two filters make the
+signal legible — exclude floats (a joaat name hash is uniform 32-bit; coordinate
+floats cluster in a narrow exponent band and swamp the overlap) and segment the
+entity candidate offsets by stride family.
+
+Findings (5,407 type-73 and 5,672 type-74 resources; type-74 word set 40.0 M;
+162,733 type-2 drawable keys; chance ≈ 0.93 %):
+
+- The entity record holds a **direct archetype name hash** at a per-stride-family
+  offset (0x20→+0x1c, 0x24→+0x20, 0x28→+0x3c, 0x40→+0x30, 0x60→+0x1c), resolving
+  into type-74 at 75–100 % (75–99× chance). Reference cardinality is low (heavy
+  prop reuse). Union of resolving references: **1,809 hashes**.
+- The "contiguous local archetype table" model is **refuted**: 245,629 non-float
+  hash runs resolve into type-74 at only 2.0 % (≈ chance).
+- Type-74 archetype defs are variable-length (~0x38–0x50 B; gap histogram peaks
+  0x38); every one of the 5,672 type-74 resources contains ≥2 of the 1,809
+  references.
+- Each def's name hash is followed by a **type-2 drawable name hash at ≈ +0x40**
+  (delta histogram peaks +0x40/+0x44; chance vs the 162 k-key set ≈ 0.004 %).
+
+Chain: `entity.record[+familyOffset] → type-74 archetype def → def[≈+0x40] →
+type-2 drawable → material/texture`. Positions were already reliable; this
+locates the per-object mesh reference. Written up in `docs/world-format.md`
+(Evidence: entity → archetype → drawable reference chain). NEXT: byte-level def
+layout per subclass, the 0x90 family's reference, and a resolver that walks the
+chain for a region (the gate for a textured render). Reader code stays
+git-ignored; only structural offsets are recorded, no asset names or keys.
+
 ## Cycle 21 — 14 December 2026 — reliable entity parse (AABB-gated, stride-locked) + honest correction of the Cycle-20 count
 
 EVIDENCE: VERIFIED IN READER. Replaces the Cycle-20 quaternion heuristic with a
