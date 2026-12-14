@@ -41,16 +41,35 @@ DXGI-87); they live in the **streaming pack archives** `pack/*.rpf`.
 26 BC7 — all tile-mode 5. This supersedes the earlier "not located in
 accessible archives" conclusion.
 
-A new, specific blocker (MAT-05) remains to *decode* them: their mip-layout
-check fails 0/217, and even bypassing it (`VODKA_SKIP_LAYOUT`) the level-0
-pixels do not fit the texture-dictionary resource's own physical block — the
-pixel bytes are stored outside the header resource (a streamed companion
-block), unlike the self-contained dictionaries in `textures.rpf`/`levels.rpf`.
-The next step is to find the companion pixel stream the headers point into;
-the block-format decoders (BC1/BC3/BC6H/BC7) are already in place.
+### MAT-05 — streaming-pack textures now decode (two fixes)
 
-Dashboard after this cycle: implementation 42.4%, verified 26.1%, 7 blockers
-(TEX-04 done; MAT-02 located, decode continues as MAT-05).
+Decode of the pack textures was blocked by two reader bugs, both now fixed:
+
+1. The exact mip-layout gate (`layout_matches`, which held on `textures.rpf`)
+   failed 0/217 on pack textures because streaming textures pad each mip up to
+   a 4 KiB tile boundary, so the stored element count exceeds the exact mip
+   sum (e.g. 87552 stored vs 87383 computed for a 1024² BC1). Added
+   `TextureHeader::decodable()` — the stored block need only be *at least* the
+   mip chain; level 0 is stored last, so decoding from the end of the block is
+   still correct.
+2. `ResourceMap::slice_to_end(ptr, usize::MAX)` overflowed its end computation
+   and wrongly reported zero available pixel bytes. Fixed with saturating
+   arithmetic (`slice_to_end_handles_max_len` regression test).
+
+- VISUALLY VERIFIED — with no override, the default `texture-png` path now
+  decodes streaming-pack textures. A real **2048×2048 BC1** and a
+  **1024×1024 BC7** character/material atlas from `core_restofworld.rpf`
+  de-tiled and decoded to sharp, coherent detail (eyebrows, ears, wrinkles,
+  lips; hair/beard tufts). Not noise, not UI — authentic world content.
+- UNIT TESTED — `decodable_allows_alignment_padding`,
+  `slice_to_end_handles_max_len`; full library suite 28 passing.
+
+This closes MAT-02 (located + decoded) and MAT-05. World/character material
+textures from the streaming packs are now first-class in the reader, using the
+same BC1/BC3/BC6H/BC7 decoders.
+
+Dashboard after this cycle: implementation 47.6%, verified 30%, 6 blockers
+(TEX-04, MAT-02, MAT-05 all done + visually verified).
 
 ## Cycle 6 — 14 December 2026 — BC7 decode and the texture→mesh linkage
 

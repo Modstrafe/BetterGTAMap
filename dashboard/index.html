@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">42.4%</div><div class="bar"><span class="impl" style="width:42.4%"></span><em>42.4%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">26.1%</div><div class="bar"><span class="ver" style="width:26.1%"></span><em>26.1%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">13 implemented · 2 not_implemented · 22 not_started · 8 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">7</div><div class="v">159 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">47.6%</div><div class="bar"><span class="impl" style="width:47.6%"></span><em>47.6%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">30%</div><div class="bar"><span class="ver" style="width:30%"></span><em>30%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">15 implemented · 1 not_implemented · 22 not_started · 7 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">6</div><div class="v">159 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -37,7 +37,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>texture</td><td>5</td>
   <td><div class="bar"><span class="impl" style="width:95.2%"></span><em>95.2%</em></div></td><td><div class="bar"><span class="ver" style="width:63.8%"></span><em>63.8%</em></div></td></tr>
 <tr><td>material</td><td>5</td>
-  <td><div class="bar"><span class="impl" style="width:23.1%"></span><em>23.1%</em></div></td><td><div class="bar"><span class="ver" style="width:13.8%"></span><em>13.8%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:57.7%"></span><em>57.7%</em></div></td><td><div class="bar"><span class="ver" style="width:39.2%"></span><em>39.2%</em></div></td></tr>
 <tr><td>rendering</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:35.7%"></span><em>35.7%</em></div></td><td><div class="bar"><span class="ver" style="width:26.8%"></span><em>26.8%</em></div></td></tr>
 <tr><td>world</td><td>4</td>
@@ -62,7 +62,6 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:75%"></span><em>75%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr></table>
 <h2>Blockers</h2>
 <div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
-<div class="blk"><b>MAT-05</b> — Decode streaming-pack world textures (header/pixel split)<br><span class="v">core_restofworld.rpf textures: mip-layout check 0/217, and even bypassing it (VODKA_SKIP_LAYOUT) level-0 pixels do not fit the texture-dict resource own physical block -&gt; pixel bytes are stored outside the header resource (streamed companion block), unlike textures.rpf/levels.rpf which are self-contained. Next: locate the companion pixel stream/resource these headers point into (pixel pointer resolves into physical base 0x6000_0000 beyond this resource physical_size); then detile+decode as usual (BC1/BC3/BC7 all already supported).</span></div>
 <div class="blk"><b>MAT-03</b> — Shader-&gt;material association, multiple materials per model<br><span class="v">Needs shader texture-parameter layout RE + geometry-&gt;shader index map</span></div>
 <div class="blk"><b>COMM-02</b> — Purchase persistence / ownership after restart<br><span class="v">Previously identified purchase persistence risk to resolve</span></div>
 <div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">Existing .vodka package schema 1 in use; .mmgta to extend it, keep compatibility</span></div>
@@ -130,15 +129,15 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">verified_in_reader</span></td>
   <td></td></tr>
 <tr>
-  <td class="mono">MAT-02</td><td>material</td><td>World material texture resolution (locate albedos)</td>
-  <td>critical</td><td><span class="s s-partial">partial</span></td>
-  <td><span class="v">verified_in_reader</span></td>
+  <td class="mono">MAT-02</td><td>material</td><td>World material texture resolution (locate + decode)</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">visually_verified</span></td>
   <td></td></tr>
 <tr>
-  <td class="mono">MAT-05</td><td>material</td><td>Decode streaming-pack world textures (header/pixel split)</td>
-  <td>critical</td><td><span class="s s-not_implemented">not_implemented</span></td>
-  <td><span class="v">none</span></td>
-  <td>⛔</td></tr>
+  <td class="mono">MAT-05</td><td>material</td><td>Decode streaming-pack world textures</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">visually_verified</span></td>
+  <td></td></tr>
 <tr>
   <td class="mono">MAT-03</td><td>material</td><td>Shader-&gt;material association, multiple materials per model</td>
   <td>high</td><td><span class="s s-not_started">not_started</span></td>

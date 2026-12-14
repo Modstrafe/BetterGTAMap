@@ -14,10 +14,16 @@
       "date": "2026-12-14"
     },
     {
+      "id": "M-WORLDTEX",
+      "title": "Authentic world/character textures decoded from streaming packs",
+      "status": "done",
+      "date": "2026-12-14"
+    },
+    {
       "id": "M-TEXMESH",
       "title": "Authored textured model rendered in MapMaster Studio",
       "status": "blocked",
-      "blocker": "MAT-02"
+      "blocker": "MAT-03"
     },
     {
       "id": "M-WORLD",
