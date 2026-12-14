@@ -2,6 +2,35 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 12 — 14 December 2026 — renderer integration: authentic model → viewport types
+
+Git-tracked crates (`editor/view3d`, `editor`) and the git-ignored exporter.
+No window opened; verified by unit + integration tests on real data.
+
+- IMPLEMENTED + UNIT TESTED — the viewport mesh type now carries textures end to
+  end at the data level: `MeshData.uvs` with `from_obj` parsing `vt` and
+  `a/t/n` faces (dedupe by (pos, uv, normal), OBJ v flipped to top-left);
+  `mesh::textured_floats` / `TEXTURED_FLOATS` CPU vertex packing; a
+  dependency-free `TextureData` (RGBA8 + validate) with a first-party `.mmtx`
+  container (`to_mmtx`/`from_mmtx`: magic `MMTX`, v1, u32-LE w/h, RGBA8); an
+  `mtl` `map_Kd` parser; and `TexturedModel::load` that assembles OBJ + MTL +
+  `.mmtx` into a mesh+texture pair. view3d suite 54 tests.
+- INTEGRATION TESTED (authentic data) — the git-ignored `textured-export` now
+  also writes a `.mmtx` sidecar (same stem as the PNG) from the already-decoded
+  RGBA8. A real GTA VI drawable exported to `model.obj` + `model.mtl` +
+  `tex_00e60030.mmtx` (1024×512) loaded cleanly through `TexturedModel::load`:
+  2037 vertices / 3246 triangles / 2037 UVs (one per vertex) and a 1024×512
+  texture of exactly 2 097 152 bytes. So the authentic asset pipeline feeds the
+  viewport's own mesh+texture types, proven without opening a window.
+- PENDING (needs a window to verify) — GL sampler + texture upload + the draw
+  path, to actually show the textured model on screen. The CPU side it depends
+  on is now all in place and tested.
+- Also this cycle: dashboard-first README — a generated status block (impl /
+  verified %, counts, test total, top open work) and an SVG progress-by-module
+  chart (`dashboard/progress.svg`) are written from the registry into README.md
+  between `STATUS:AUTO` markers, so headline numbers are never hand-set. Replaced
+  the stale hand-written status paragraph.
+
 ## Cycle 11 — 14 December 2026 — reliability correction: type-6 semantics unproven
 
 Cycles 9–10 progressively narrowed WORLD-01 and Cycle 10 labelled type 6

@@ -556,6 +556,34 @@ mod tests {
         assert!(zero.validate().is_err());
     }
 
+    // Loads a real authentic textured model exported by gamefiles
+    // (model.obj + model.mtl + tex_*.mmtx). Ignored by default (needs files);
+    // point VODKA_MODEL_DIR at the export directory:
+    //   cargo test -p vodka-view3d authentic_textured_model -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn authentic_textured_model_loads() {
+        let dir = std::path::PathBuf::from(std::env::var("VODKA_MODEL_DIR").expect("set VODKA_MODEL_DIR"));
+        let obj = std::fs::read_to_string(dir.join("model.obj")).expect("read obj");
+        let mtl = std::fs::read_to_string(dir.join("model.mtl")).ok();
+        // The .mmtx sits beside the PNG named in map_Kd, with the same stem.
+        let m = TexturedModel::load(&obj, mtl.as_deref(), |png_name| {
+            let mmtx = std::path::Path::new(png_name).with_extension("mmtx");
+            std::fs::read(dir.join(mmtx)).ok()
+        })
+        .expect("load textured model");
+        m.mesh.validate().expect("valid mesh");
+        let t = m.texture.as_ref().expect("texture attached");
+        t.validate().expect("valid texture");
+        eprintln!(
+            "mesh {} verts / {} tris / {} uvs; texture {}x{} ({} bytes)",
+            m.mesh.positions.len(), m.mesh.indices.len() / 3, m.mesh.uvs.len(),
+            t.width, t.height, t.rgba.len()
+        );
+        assert_eq!(m.mesh.uvs.len(), m.mesh.positions.len(), "every vertex has a UV");
+        assert!(m.mesh.positions.len() > 1000);
+    }
+
     #[test]
     fn mmtx_round_trips_and_rejects_corruption() {
         let t = TextureData { width: 2, height: 2, rgba: (0..16).collect() };

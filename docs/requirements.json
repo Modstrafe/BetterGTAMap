@@ -260,7 +260,8 @@
       "verify": "verified_in_editor",
       "evidence": [
         "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj",
-        "MeshData carries per-vertex texture coordinates (from_obj parses vt and a/t/n, dedupes by (pos,uv,normal), flips OBJ v to top-left). Plus mesh::textured_floats/TEXTURED_FLOATS (CPU vertex packing), a dependency-free TextureData (RGBA8 + validate) with a first-party .mmtx container (to_mmtx/from_mmtx), an mtl map_Kd parser, and TexturedModel::load that assembles OBJ+MTL+.mmtx into mesh+texture. All unit tested (view3d 53 passing). Remaining to show pixels: GL sampler/texture-upload wiring, which needs a window to verify."
+        "MeshData carries per-vertex texture coordinates (from_obj parses vt and a/t/n, dedupes by (pos,uv,normal), flips OBJ v to top-left). Plus mesh::textured_floats/TEXTURED_FLOATS (CPU vertex packing), a dependency-free TextureData (RGBA8 + validate) with a first-party .mmtx container (to_mmtx/from_mmtx), an mtl map_Kd parser, and TexturedModel::load that assembles OBJ+MTL+.mmtx into mesh+texture. Unit tested (view3d 54).",
+        "INTEGRATION TESTED on authentic data: textured-export now also writes a .mmtx sidecar; a real GTA VI drawable (model.obj+model.mtl+tex_00e60030.mmtx, 1024x512) loaded through TexturedModel::load -> 2037 verts / 3246 tris / 2037 UVs + a 1024x512 texture (exact 2097152 bytes), no window. Remaining to show pixels: GL sampler/texture-upload wiring (needs a window to verify)."
       ],
       "blockers": [],
       "updated": "2026-12-14"
