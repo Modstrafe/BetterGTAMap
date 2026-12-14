@@ -1,0 +1,37 @@
+name: Bug report
+description: Something built in MapMaster GTA behaves incorrectly.
+title: "[bug] <summary>"
+labels: ["status:available"]
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: Related requirement id (if known)
+      placeholder: REND-02
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands. Use synthetic fixtures where possible — never attach game assets or keys.
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Rust toolchain version, commit hash.
+  - type: markdown
+    attributes:
+      value: "Do not attach proprietary game archives, keys, or personal data. See SECURITY.md."

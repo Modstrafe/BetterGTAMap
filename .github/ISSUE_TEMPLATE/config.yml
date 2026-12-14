@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Contributor guide
+    url: https://github.com/SamoM225/map_masterGTA/blob/master/docs/CONTRIBUTOR_GUIDE.md
+    about: How to pick a task, build, test, and submit a pull request.
+  - name: Architecture overview
+    url: https://github.com/SamoM225/map_masterGTA/blob/master/docs/ARCHITECTURE.md
+    about: Module boundaries, interfaces, and where things live.
+  - name: Security policy
+    url: https://github.com/SamoM225/map_masterGTA/blob/master/SECURITY.md
+    about: Never share game archives, keys, or proprietary assets.

@@ -1,0 +1,289 @@
+{
+  "generated": "2026-12-14",
+  "product": "MapMaster GTA",
+  "implementation_pct": 58.2,
+  "verified_pct": 37.7,
+  "modules": {
+    "archive": {
+      "requirements": 3,
+      "implementation_pct": 75,
+      "verified_pct": 45,
+      "done": [
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "open": [
+        {
+          "id": "ARCH-03",
+          "impl": "not_implemented",
+          "blocked": true
+        }
+      ]
+    },
+    "geometry": {
+      "requirements": 3,
+      "implementation_pct": 83.3,
+      "verified_pct": 50,
+      "done": [
+        "GEOM-01",
+        "GEOM-02"
+      ],
+      "open": [
+        {
+          "id": "GEOM-03",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "texture": {
+      "requirements": 5,
+      "implementation_pct": 95.2,
+      "verified_pct": 63.8,
+      "done": [
+        "TEX-01",
+        "TEX-02",
+        "TEX-03",
+        "TEX-04"
+      ],
+      "open": [
+        {
+          "id": "TEX-05",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "material": {
+      "requirements": 5,
+      "implementation_pct": 76.9,
+      "verified_pct": 53.1,
+      "done": [
+        "MAT-01",
+        "MAT-02",
+        "MAT-05"
+      ],
+      "open": [
+        {
+          "id": "MAT-03",
+          "impl": "partial",
+          "blocked": true
+        },
+        {
+          "id": "MAT-04",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "rendering": {
+      "requirements": 3,
+      "implementation_pct": 50,
+      "verified_pct": 38.2,
+      "done": [
+        "REND-01"
+      ],
+      "open": [
+        {
+          "id": "REND-02",
+          "impl": "partial",
+          "blocked": false
+        },
+        {
+          "id": "REND-03",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "world": {
+      "requirements": 4,
+      "implementation_pct": 72.2,
+      "verified_pct": 54.2,
+      "done": [
+        "WORLD-01",
+        "WORLD-04"
+      ],
+      "open": [
+        {
+          "id": "WORLD-02",
+          "impl": "partial",
+          "blocked": false
+        },
+        {
+          "id": "WORLD-03",
+          "impl": "partial",
+          "blocked": false
+        }
+      ]
+    },
+    "inspector": {
+      "requirements": 3,
+      "implementation_pct": 20,
+      "verified_pct": 17,
+      "done": [],
+      "open": [
+        {
+          "id": "INSP-01",
+          "impl": "partial",
+          "blocked": false
+        },
+        {
+          "id": "INSP-02",
+          "impl": "not_started",
+          "blocked": false
+        },
+        {
+          "id": "INSP-03",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "doors": {
+      "requirements": 2,
+      "implementation_pct": 0,
+      "verified_pct": 0,
+      "done": [],
+      "open": [
+        {
+          "id": "DOOR-01",
+          "impl": "not_started",
+          "blocked": false
+        },
+        {
+          "id": "DOOR-02",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "interiors": {
+      "requirements": 2,
+      "implementation_pct": 0,
+      "verified_pct": 0,
+      "done": [],
+      "open": [
+        {
+          "id": "INT-01",
+          "impl": "not_started",
+          "blocked": false
+        },
+        {
+          "id": "INT-02",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "vehicles": {
+      "requirements": 2,
+      "implementation_pct": 0,
+      "verified_pct": 0,
+      "done": [],
+      "open": [
+        {
+          "id": "VEH-01",
+          "impl": "not_started",
+          "blocked": false
+        },
+        {
+          "id": "VEH-02",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "photography": {
+      "requirements": 1,
+      "implementation_pct": 0,
+      "verified_pct": 0,
+      "done": [],
+      "open": [
+        {
+          "id": "PHOTO-01",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "commerce": {
+      "requirements": 3,
+      "implementation_pct": 44.4,
+      "verified_pct": 21.1,
+      "done": [],
+      "open": [
+        {
+          "id": "COMM-01",
+          "impl": "partial",
+          "blocked": false
+        },
+        {
+          "id": "COMM-02",
+          "impl": "partial",
+          "blocked": true
+        },
+        {
+          "id": "COMM-03",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "packages": {
+      "requirements": 2,
+      "implementation_pct": 50,
+      "verified_pct": 27.5,
+      "done": [
+        "PKG-02"
+      ],
+      "open": [
+        {
+          "id": "PKG-01",
+          "impl": "not_started",
+          "blocked": true
+        }
+      ]
+    },
+    "product": {
+      "requirements": 3,
+      "implementation_pct": 12.5,
+      "verified_pct": 0,
+      "done": [],
+      "open": [
+        {
+          "id": "PROD-01",
+          "impl": "partial",
+          "blocked": false
+        },
+        {
+          "id": "PROD-02",
+          "impl": "not_started",
+          "blocked": true
+        },
+        {
+          "id": "PROD-03",
+          "impl": "not_started",
+          "blocked": false
+        }
+      ]
+    },
+    "infra": {
+      "requirements": 4,
+      "implementation_pct": 75,
+      "verified_pct": 35,
+      "done": [
+        "INFRA-01",
+        "INFRA-03",
+        "INFRA-04"
+      ],
+      "open": [
+        {
+          "id": "INFRA-02",
+          "impl": "not_started",
+          "blocked": true
+        }
+      ]
+    }
+  }
+}

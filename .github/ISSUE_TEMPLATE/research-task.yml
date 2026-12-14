@@ -1,0 +1,47 @@
+name: Research / reverse-engineering task
+description: An authorized investigation (e.g. a world/format structure) feeding a requirement.
+title: "[research] <topic>"
+labels: ["research", "status:available"]
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: Related requirement id
+      placeholder: WORLD-02
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question / unknown to resolve
+    validations:
+      required: true
+  - type: textarea
+    id: known
+    attributes:
+      label: What is already known
+      description: Reliable findings so far, with links to docs (e.g. docs/world-format.md).
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Suggested authorized approach
+      description: Only authorized static/dynamic analysis of the operator's own files. No circumventing protected access; no sharing game bytes/keys.
+  - type: textarea
+    id: deliverable
+    attributes:
+      label: Expected deliverable
+      description: Structural findings (engine class names + byte offsets only) committed to docs; a reader/parser change; a measured validation.
+    validations:
+      required: true
+  - type: dropdown
+    id: complexity
+    attributes:
+      label: Estimated complexity
+      options: [intermediate, advanced, expert]
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Never commit or share game archives, asset names, or keys. Record only structural knowledge. See SECURITY.md."

@@ -253,6 +253,24 @@ for (const r of requirements) {
 }
 const moduleRows = Object.entries(modules).map(([m, rs]) => ({ module: m, ...progress(rs), count: rs.length }));
 
+// --- Machine-readable capability rollup (docs/capabilities.json) ------------
+// Per-module capability summary derived from the registry, for tooling and
+// contributor discovery. Generated — do not hand-edit.
+const capabilities = {
+  generated: TODAY,
+  product: 'MapMaster GTA',
+  implementation_pct: prog.implementation_pct,
+  verified_pct: prog.verified_pct,
+  modules: Object.fromEntries(moduleRows.map(m => [m.module, {
+    requirements: m.count,
+    implementation_pct: m.implementation_pct,
+    verified_pct: m.verified_pct,
+    done: modules[m.module].filter(r => r.impl === 'implemented').map(r => r.id),
+    open: modules[m.module].filter(r => r.impl !== 'implemented').map(r => ({ id: r.id, impl: r.impl, blocked: (r.blockers || []).length > 0 })),
+  }])),
+};
+writeJson('docs/capabilities.json', capabilities);
+
 // --- Render HTML ------------------------------------------------------------
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const bar = (pct, cls) => `<div class="bar"><span class="${cls}" style="width:${pct}%"></span><em>${pct}%</em></div>`;
@@ -388,15 +406,77 @@ function statusBlock(lang) {
 ${t.next}: ${topOpen(6)}.
 <!-- /STATUS:AUTO -->`;
 }
+// --- Auto-generated contributor block (Help Build + task table) -------------
+// A dashboard-first "Help Build MapMaster GTA" section and a task table derived
+// from the registry and the GitHub issue map (docs/issue-map.json, written by
+// tools/github-sync.mjs). Links to real issues when the map is present.
+const REPO = 'SamoM225/map_masterGTA';
+const GH = `https://github.com/${REPO}`;
+const CONTRIB_DIFFICULTY = {
+  archive: 'expert', geometry: 'advanced', texture: 'advanced', material: 'advanced',
+  rendering: 'advanced', world: 'expert', inspector: 'intermediate', doors: 'advanced',
+  interiors: 'advanced', vehicles: 'intermediate', photography: 'intermediate',
+  commerce: 'intermediate', runtime: 'advanced', packages: 'intermediate',
+  compatibility: 'advanced', product: 'beginner', infra: 'intermediate',
+};
+const CONTRIB_NO_GAME = new Set(['rendering', 'inspector', 'doors', 'interiors', 'vehicles', 'photography', 'commerce', 'packages', 'product', 'infra']);
+function issueMap() {
+  const p = path.join(ROOT, 'docs/issue-map.json');
+  if (!fs.existsSync(p)) return {};
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')).issues || {}; } catch { return {}; }
+}
+function labelUrl(label) { return `${GH}/issues?q=` + encodeURIComponent(`is:issue is:open label:"${label}"`); }
+function contribBlock() {
+  const map = issueMap();
+  const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+  const open = requirements
+    .filter(r => ['not_implemented', 'not_started', 'partial'].includes(r.impl))
+    .sort((a, b) => rank[a.priority] - rank[b.priority] || a.id.localeCompare(b.id));
+  const rows = open.map(r => {
+    const diff = CONTRIB_DIFFICULTY[r.module] || 'intermediate';
+    const game = CONTRIB_NO_GAME.has(r.module) ? 'no' : 'yes';
+    const blocked = (r.blockers || []).length > 0;
+    const status = blocked ? 'blocked' : (r.impl === 'partial' ? 'in progress' : 'available');
+    const iss = map[r.id];
+    const issue = iss ? `[#${iss.number || iss.url.split('/').pop()}](${iss.url})` : '—';
+    return `| ${r.id} — ${r.desc} | ${r.module} | ${diff} | ${r.priority} | ${game} | ${status} | ${issue} |`;
+  });
+  const ready = open.filter(r => !(r.blockers || []).length && CONTRIB_NO_GAME.has(r.module)).length;
+  return `<!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
+## Help Build MapMaster GTA
+
+**${open.length}** open tasks · **${ready}** contributor-ready without GTA VI. Jump in:
+
+- 🟢 [Good first issues](${labelUrl('good first issue')}) · [Contributor-ready](${labelUrl('contributor-ready')})
+- 🙌 [Help wanted](${labelUrl('help wanted')}) · [Available tasks](${labelUrl('status:available')})
+- 🧪 [Research tasks](${labelUrl('research')}) · [No game required](${labelUrl('environment:no-game-required')})
+- ⛔ [Active blockers](${labelUrl('status:blocked')})
+- 📖 [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) · [Development setup](docs/GETTING_STARTED.md) · [Roadmap](ROADMAP.md) · [All issues](${GH}/issues)
+
+### Contributor tasks
+
+| Task | Module | Difficulty | Priority | Game required | Status | Issue |
+|------|--------|-----------|----------|---------------|--------|-------|
+${rows.join('\n')}
+
+_Derived from the requirements registry; issues created by \`tools/github-sync.mjs\`._
+<!-- /CONTRIB:AUTO -->`;
+}
+
 // Returns 'updated' (rewritten), 'current' (markers present, already in sync),
 // 'absent' (no markers) or 'missing' (no such file).
 function updateReadme(rel, lang) {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) return 'missing';
-  const text = fs.readFileSync(p, 'utf8');
+  let text = fs.readFileSync(p, 'utf8');
   const re = /<!-- STATUS:AUTO[\s\S]*?<!-- \/STATUS:AUTO -->/;
   if (!re.test(text)) return 'absent';
-  const next = text.replace(re, statusBlock(lang));
+  let next = text.replace(re, statusBlock(lang));
+  // English README also carries the contributor block.
+  if (lang === 'en') {
+    const cre = /<!-- CONTRIB:AUTO[\s\S]*?<!-- \/CONTRIB:AUTO -->/;
+    if (cre.test(next)) next = next.replace(cre, contribBlock());
+  }
   if (next !== text) { fs.writeFileSync(p, next); return 'updated'; }
   return 'current';
 }
@@ -405,6 +485,6 @@ const readmeResults = ['README.md', 'README.sk.md']
   .filter(x => x.r === 'updated' || x.r === 'current');
 
 console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
-console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, dashboard/index.html, dashboard/progress.svg');
+console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, capabilities.json, dashboard/index.html, dashboard/progress.svg');
 if (readmeResults.length) console.log('README status block: ' + readmeResults.map(x => `${x.f} (${x.r})`).join(', '));
 else console.log('README STATUS:AUTO markers not found — add them to auto-generate the status block');

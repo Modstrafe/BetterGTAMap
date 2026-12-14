@@ -1,0 +1,17 @@
+# Code owners for MapMaster GTA.
+# Only actual authorized maintainers are listed. Add owners only with the
+# maintainer's authorization; do not invent usernames or ownership.
+
+# Default owner for everything.
+*                       @SamoM225
+
+# Generated status/registry — changes must go through dashboard/generate.js.
+/docs/requirements.json @SamoM225
+/docs/metrics.json      @SamoM225
+/docs/milestones.json   @SamoM225
+/dashboard/             @SamoM225
+
+# Security-sensitive surfaces.
+/SECURITY.md            @SamoM225
+/.github/               @SamoM225
+/tools/                 @SamoM225

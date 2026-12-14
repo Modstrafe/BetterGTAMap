@@ -1,0 +1,119 @@
+{
+  "generated": "2026-12-14",
+  "repo": "SamoM225/map_masterGTA",
+  "issues": {
+    "ARCH-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/1",
+      "title": "[ARCH-03] Per-file AES resource decryption"
+    },
+    "GEOM-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/2",
+      "title": "[GEOM-03] Other model carriers (.zdd/.zft/.zvert)"
+    },
+    "TEX-05": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/3",
+      "title": "[TEX-05] Smaller mip levels + volume/array textures"
+    },
+    "MAT-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/4",
+      "title": "[MAT-03] Shader->material association, multiple materials per model"
+    },
+    "MAT-04": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/5",
+      "title": "[MAT-04] Normal maps, transparency, material properties"
+    },
+    "REND-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/6",
+      "title": "[REND-02] GPU rendering in MapMaster Studio viewport"
+    },
+    "REND-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/7",
+      "title": "[REND-03] Offscreen/headless render for automated verification"
+    },
+    "WORLD-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/8",
+      "title": "[WORLD-02] Authentic world region reconstruction"
+    },
+    "WORLD-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/9",
+      "title": "[WORLD-03] World streaming, spatial partitioning, LOD, instancing, culling"
+    },
+    "INSP-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/10",
+      "title": "[INSP-01] Free camera, X-ray/wireframe/clipping/isolation/cross-section"
+    },
+    "INSP-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/11",
+      "title": "[INSP-02] Hidden interior discovery + space classification"
+    },
+    "INSP-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/12",
+      "title": "[INSP-03] Collision visualization"
+    },
+    "DOOR-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/13",
+      "title": "[DOOR-01] Door discovery + capability classification"
+    },
+    "DOOR-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/14",
+      "title": "[DOOR-02] Functional door unlocking (real player accessibility)"
+    },
+    "INT-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/15",
+      "title": "[INT-01] Existing interior unlock without geometry change"
+    },
+    "INT-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/16",
+      "title": "[INT-02] Custom interior construction (rooms/floors/props/collision)"
+    },
+    "VEH-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/17",
+      "title": "[VEH-01] Authentic vehicle rendering + browser"
+    },
+    "VEH-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/18",
+      "title": "[VEH-02] Supported vehicle customization (verified in game)"
+    },
+    "PHOTO-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/19",
+      "title": "[PHOTO-01] Integrated photography studio (offscreen + game renderer)"
+    },
+    "COMM-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/20",
+      "title": "[COMM-01] Native Real Estate integration (listings, purchase, ownership)"
+    },
+    "COMM-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/21",
+      "title": "[COMM-02] Purchase persistence / ownership after restart"
+    },
+    "COMM-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/22",
+      "title": "[COMM-03] Native tuning marketplace via in-game smartphone"
+    },
+    "PKG-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/23",
+      "title": "[PKG-01] .mmgta package format (manifest, 3-layer, export/import/validate)"
+    },
+    "PROD-01": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/24",
+      "title": "[PROD-01] MapMaster GTA product identity (naming, independent product layer)"
+    },
+    "PROD-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/25",
+      "title": "[PROD-02] Independence from game install path + build (auto-discovery, adapters)"
+    },
+    "PROD-03": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/26",
+      "title": "[PROD-03] Multi-build compatibility profiles + capability manifests"
+    },
+    "INFRA-02": {
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/27",
+      "title": "[INFRA-02] GitHub repo map_masterGTA + CI/CD + releases"
+    },
+    "WORLD-02-ARCH": {
+      "number": 28,
+      "url": "https://github.com/SamoM225/map_masterGTA/issues/28",
+      "title": "[WORLD-02] Reverse-engineer the CMapData->CMapTypes archetype->drawable link"
+    }
+  }
+}

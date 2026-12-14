@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+# The archive reader (editor/gamefiles) is git-ignored and never present in CI;
+# the tracked crates (vodka-editor + vodka-view3d) build without it.
+jobs:
+  build-test:
+    name: Build & test (Rust)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - name: Build
+        run: cargo build --release
+      - name: Test (editor)
+        run: cargo test -p vodka-editor
+      - name: Test (view3d)
+        run: cargo test -p vodka-view3d
+
+  format:
+    name: Formatting (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true   # tree not yet fully rustfmt-normalized; informational
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  dashboard:
+    name: Dashboard generator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Generator runs without error
+        run: node dashboard/generate.js
+      - name: Registry is valid JSON
+        run: |
+          node -e "for (const f of ['requirements','metrics','milestones','compatibility']) { require('./docs/'+f+'.json'); console.log(f, 'ok'); }"

@@ -1,0 +1,104 @@
+name: Development task
+description: A concrete engineering task tied to a requirement in the registry.
+title: "[AREA-NN] <concise task>"
+labels: ["status:available"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe a **concrete** engineering task. Vague issues ("finish the editor")
+        will be closed. Link it to a stable requirement id from `docs/requirements.json`.
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement id
+      description: Stable id from docs/requirements.json (e.g. WORLD-03).
+      placeholder: WORLD-03
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [archive, geometry, texture, material, rendering, world, inspector, doors, interiors, vehicles, photography, commerce, runtime, packages, compatibility, product, infra, ui, ci, documentation]
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What outcome this task delivers.
+    validations:
+      required: true
+  - type: textarea
+    id: current-state
+    attributes:
+      label: Current implementation state
+      description: What exists today and its verification level.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Technical context
+      description: Key facts, formats, prior findings, links to docs.
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Expected deliverables
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Relevant source files
+  - type: input
+    id: skills
+    attributes:
+      label: Required technical skills
+      placeholder: Rust, egui, binary formats
+  - type: input
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Other requirement ids or issues this depends on.
+  - type: input
+    id: blockers
+    attributes:
+      label: Known blockers
+  - type: textarea
+    id: approach
+    attributes:
+      label: Suggested implementation approach
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Objective, checkable conditions. Issue closes only when these are met.
+    validations:
+      required: true
+  - type: input
+    id: tests
+    attributes:
+      label: Required tests
+  - type: dropdown
+    id: verification
+    attributes:
+      label: Required verification level
+      options: [unit-tested, integration-tested, reader-verified, editor-verified, game-verified]
+    validations:
+      required: true
+  - type: dropdown
+    id: complexity
+    attributes:
+      label: Estimated complexity
+      options: [beginner, intermediate, advanced, expert]
+    validations:
+      required: true
+  - type: dropdown
+    id: game-required
+    attributes:
+      label: Requires local GTA VI?
+      options: ["no — synthetic fixtures / tracked code only", "yes — local game archives needed", "yes — live gameplay testing needed"]
+    validations:
+      required: true
