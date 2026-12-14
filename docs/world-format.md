@@ -47,17 +47,28 @@ GAME). Each claim below is labelled with how it was established.
   rotation, archetype hash and scale alongside). The type-6 world AABB is a
   parallel *bounds* layer, not the only placement source.
 
-  Record structure (VERIFIED IN READER, exact offsets still to pin): filtering to
-  genuinely world-scale positions, the richest type-73 resource is a fixed-stride
-  array — a **dominant ~0x60-byte (96-byte) record stride** (141 of 208 records).
-  A sample record carries a ground-level world position (≈ 2043.9, 742.6, 2.8), a
-  unit-vector rotation, and integer fields including a probable archetype name
-  hash (e.g. `0x7324e3d9`) and flags. The exact per-field offsets (position,
-  rotation form — quaternion vs matrix —, archetype-hash offset, scale) are the
-  next slice; a careful read of the `CMapData` accessor would settle them. The
-  resource also contains orthonormal rotation **matrices** elsewhere, so a naive
-  quaternion scan has false positives — the world-scale position filter separates
-  real entity records from matrix rows.
+  Record structure (VERIFIED IN READER, exact offsets still to pin): type-73
+  resources are fixed-stride record arrays. The record size **varies by resource**
+  (dominant strides of **0x50 (80 B)** and **0x60 (96 B)** seen in different
+  resources). Each record holds a world position with a ground-level Z, a
+  rotation, and integer/hash fields; consecutive records step smoothly in space
+  (e.g. X 2043.877 → 2043.872 → 2043.870, Y 742.612 → 742.583 → 742.571) — a
+  **row of props**, which only real placement data produces. A sample record also
+  shows integer fields including a probable archetype name hash (e.g.
+  `0x7324e3d9`) and flags. The resource also contains orthonormal rotation
+  **matrices** elsewhere, so a naive quaternion scan has false positives — a
+  world-scale position filter (|x|>50 or |y|>50) separates real entity records.
+
+  Across the whole archive the `mapdata-entities 73` probe detects **46,735
+  entity placements** in 4,725 resources, spanning the full world
+  (X[−13874..13627], Y[−15994..15964], Z[−3996..3769]) — denser and wider than
+  the 41,678 type-6 bounds tiles. These positions load through the committed
+  editor pipeline (`--world-region`) and render to an offscreen OBJ (a 3 km-radius
+  slice = 29,909 placements, 17,457 after LOD). **These are heuristically
+  detected placements (position+rotation signature, world-scale filtered): a
+  dense real subset, not yet the full verified entity set.** Pinning the exact
+  per-field offsets (via the `CMapData` accessor) to read every record with its
+  archetype hash and scale is the next slice.
 - **Spatial/physics structure — PROVEN from decompiled engine code.** Type 6 is
   registered by the engine as `BvhDrawableStore` (and the parallel
   `BvhFragmentStore`): embedded BVH bounds over drawables = the spatial,

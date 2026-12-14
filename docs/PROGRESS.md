@@ -35,13 +35,21 @@ Corrected model:
 - Resolution chain: entity (type 73) → archetype hash → `GetSlotByHash` →
   archetype (type 74) → drawable (type 2). All by name hash (Cycle 19).
 
-Record structure: filtering to world-scale positions, the richest type-73
-resource is a fixed-stride array with a dominant **~0x60-byte (96 B) record
-stride** (141/208). A sample record has a ground-level world position
-(≈ 2043.9, 742.6, 2.8), a unit-vector rotation, and integer fields including a
-probable archetype name hash (`0x7324e3d9`) and flags. (The resource also holds
-orthonormal rotation matrices, which a naive quaternion scan false-matches; the
-world-scale position filter separates real records.)
+Record structure: type-73 resources are fixed-stride record arrays whose record
+size varies by resource (strides **0x50 / 0x60** seen). Each record has a world
+position with ground-level Z, a rotation, and int/hash fields; consecutive
+records step smoothly in space (X 2043.877→2043.872→2043.870) — a row of props,
+which only real placement produces. Integer fields include a probable archetype
+name hash (`0x7324e3d9`). (The resource also holds rotation matrices that a naive
+quaternion scan false-matches; a world-scale position filter separates real
+records.)
+
+Actionable extract: `mapdata-entities 73` over the whole archive detects
+**46,735 entity placements** in 4,725 resources, full-world extent
+(X[−13874..13627], Y[−15994..15964]). They load through the committed editor
+`--world-region` pipeline and render to an offscreen OBJ (3 km slice = 29,909;
+LOD 17,457). These are heuristically detected placements (a dense real subset),
+not yet the full verified entity set.
 
 NOT complete: the exact `CEntityDef` field offsets (position, rotation form,
 archetype-hash offset, scale) are the next slice, then archetype → drawable
