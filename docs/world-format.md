@@ -411,14 +411,21 @@ resolvable (+0x78) subset:
   confirming the archive→decode→scene→render chain reproduces authentic 3D world
   geometry at authentic world coordinates. Peak memory ≈ 20–30 MB.
 
-**What is NOT yet done (so WORLD-02 is not satisfied):** (a) *textures* — world
-material textures live in a **separate shared texture package**, not beside the
-geometry, so the package-local pass resolves 0; decoding them needs the authored
-**shader → external texture-hash** link (exact, low-noise), not a whole-archive
-guess. (b) *Representative content* — the +0x78 subset is ~18 % (terrain detail /
-props); **building shells arrive via the archetype route**, still open. (c)
-*Orientation / scale* — a packed rotation sits near record +0x60..+0x78 (e.g.
-+0x74 ≈ 0.996) but its exact representation is undecoded; baked identity for now.
+**What is NOT yet done (so WORLD-02 is not satisfied):** (a) *textures* — the
+drawable carries **no embedded texture** (an in-resource texture-header probe
+returns 0 across resolved drawables) and its material textures live in a
+**separate shared texture package**. That package is **large**: only ~270 type-5
+dicts are reachable under the default 64 MB descend limit and ~1,009 under
+256 MB–1 GB, and none hold the region's referenced texture hashes, so the shared
+texture dict is in a multi-GB package. Resolving it needs a **bounded large-
+package texture index** (an I/O-heavy, deliberately-run step) keyed by the
+drawable's referenced texture hashes — not a guess. The resolver already carries
+each drawable's referenced-hash candidates and an archive-wide type-5 resolve
+with early-stop; it just needs the big texture package in scope. (b)
+*Representative content* — the +0x78 subset is ~18 % (terrain detail / props);
+**building shells arrive via the archetype route**, still open. (c) *Orientation
+/ scale* — a packed rotation sits near record +0x60..+0x78 (e.g. +0x74 ≈ 0.996)
+but its exact representation is undecoded; baked identity for now.
 
 ## Open items
 

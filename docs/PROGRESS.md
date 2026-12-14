@@ -26,9 +26,15 @@ First working path from authentic archive data to a rendered 3D world region.
   shows **solid, coherent, correctly-shaded low-poly rocks** — authentic 3D world
   geometry at authentic coordinates. 124 editor + 60 view3d tests pass.
 
-NOT satisfied (WORLD-02 stays partial, no promise): (a) **textures** — world
-textures live in a separate shared package; needs the shader→external-hash link;
-(b) **representative content** — +0x78 is ~18% (terrain detail/props); building
+NOT satisfied (WORLD-02 stays partial, no promise): (a) **textures** — confirmed
+**external, not embedded** (in-resource texture-header probe = 0 across resolved
+drawables); the shared texture dict is in a **multi-GB package** (only ~270
+type-5 dicts reachable under the 64 MB descend limit, ~1,009 under 256 MB–1 GB,
+none holding the region's hashes). The resolver already carries each drawable's
+referenced-hash candidates + an archive-wide type-5 resolve with early-stop;
+it needs the big texture package in scope — a deliberate, I/O-heavy index step
+(deferred: no heavy sustained I/O while the user is at the PC). (b)
+**representative content** — +0x78 is ~18% (terrain detail/props); building
 shells need the archetype route; (c) **orientation/scale** — packed rotation near
 +0x60..+0x78 undecoded, baked identity. docs/world-format.md updated. Reader
 git-ignored; rasteriser + scene format are tracked.
