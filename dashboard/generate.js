@@ -186,6 +186,7 @@ const metrics = {
     tile_aabb_resolution_pct: 99.9,
     entity_records_reliable: 94475,
     entity_resources_with_array: 3882,
+    entity_validation: 'representative validated set (not a proven complete census): per-resource AABB-gated, stride-locked, 0x90 reproduced by independent world-coords scan, and 94,474/94,475 (100.0%) inside the independently-derived type-6 world extent',
     entity_parse_method: 'AABB-gated (entities-extents at CMapData +0x110), stride-locked; position at record+0; strides 0x90 (world-coords validated) /0x2c/0x20/...',
     entity_prior_heuristic_count: 46735,
     entity_prior_heuristic_aabb_confirmed: 142,

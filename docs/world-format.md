@@ -69,6 +69,18 @@ GAME). Each claim below is labelled with how it was established.
   editor pipeline (`--world-region`) and render offscreen (4 km slice = 89,989
   streamed, 88,000 after LOD, 81 MB peak).
 
+  **Independent validation (four angles).** (1) Per-resource: every position lies
+  inside that resource's own CMapData entities-extents AABB. (2) Stride: records
+  sit on a fixed lattice recovered from the data, not a fixed guess. (3) The
+  stride-0x90 family is reproduced by a separate `world-coords` world-scale-triple
+  scan. (4) Cross-layer: **94,474 of 94,475** positions (100.0%) fall inside the
+  *independently derived* type-6 bounds world extent (X[−10240..9126]
+  Y[−8704..11863] Z[−7346..7761]); only 1 falls outside. Two separately-built
+  datasets agreeing is strong evidence the positions are world-coherent, not
+  noise. **Caveat:** this validates the *positions*, and 94,475 is a validated
+  **representative set**, not a proven complete census — resources whose array
+  does not stride-lock cleanly are skipped, and some strides may be partial.
+
   **Correction to the earlier `mapdata-entities` figure.** The previous probe
   scanned for a unit quaternion with a world-scale position before it and
   reported **46,735** placements. Re-validated against each resource's own
