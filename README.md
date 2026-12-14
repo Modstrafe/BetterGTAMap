@@ -35,6 +35,7 @@ backed up to unauthorized locations.
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
 - 🧪 [Research tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22research%22) · [No game required](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22environment%3Ano-game-required%22)
 - ⛔ [Active blockers](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Ablocked%22)
+- 📋 [Project board](https://github.com/users/SamoM225/projects/1) — backlog, milestones, blockers, active development
 - 📖 [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) · [Development setup](docs/GETTING_STARTED.md) · [Roadmap](ROADMAP.md) · [All issues](https://github.com/SamoM225/map_masterGTA/issues)
 
 ### Contributor tasks

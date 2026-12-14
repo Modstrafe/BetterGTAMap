@@ -416,6 +416,7 @@ ${t.next}: ${topOpen(6)}.
 // tools/github-sync.mjs). Links to real issues when the map is present.
 const REPO = 'SamoM225/map_masterGTA';
 const GH = `https://github.com/${REPO}`;
+const PROJECT = 'https://github.com/users/SamoM225/projects/1';
 const CONTRIB_DIFFICULTY = {
   archive: 'expert', geometry: 'advanced', texture: 'advanced', material: 'advanced',
   rendering: 'advanced', world: 'expert', inspector: 'intermediate', doors: 'advanced',
@@ -455,6 +456,7 @@ function contribBlock() {
 - 🙌 [Help wanted](${labelUrl('help wanted')}) · [Available tasks](${labelUrl('status:available')})
 - 🧪 [Research tasks](${labelUrl('research')}) · [No game required](${labelUrl('environment:no-game-required')})
 - ⛔ [Active blockers](${labelUrl('status:blocked')})
+- 📋 [Project board](${PROJECT}) — backlog, milestones, blockers, active development
 - 📖 [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) · [Development setup](docs/GETTING_STARTED.md) · [Roadmap](ROADMAP.md) · [All issues](${GH}/issues)
 
 ### Contributor tasks

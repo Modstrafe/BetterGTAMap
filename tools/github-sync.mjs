@@ -237,9 +237,85 @@ function checkProjectScope() {
   }
 }
 
+// ---- Project board (Projects v2) -------------------------------------------
+const OWNER = 'SamoM225';
+const PROJECT_TITLE = 'MapMaster GTA — Development';
+function ghJson(args) {
+  const out = gh([...args, '--format', 'json'], { allowFail: true });
+  if (!out) return null;
+  try { return JSON.parse(out); } catch { return null; }
+}
+function ensureField(projNum, name, dataType, options) {
+  const read = () => (ghJson(['project', 'field-list', String(projNum), '--owner', OWNER]) || { fields: [] }).fields || [];
+  let f = read().find(x => x.name === name);
+  if (!f) {
+    const args = ['project', 'field-create', String(projNum), '--owner', OWNER, '--name', name, '--data-type', dataType];
+    if (dataType === 'SINGLE_SELECT') args.push('--single-select-options', options.join(','));
+    gh(args, { allowFail: true });
+    f = read().find(x => x.name === name);
+  }
+  return f;
+}
+function doProject() {
+  console.log('Project board:');
+  let list = ghJson(['project', 'list', '--owner', OWNER]) || { projects: [] };
+  let proj = (list.projects || []).find(p => p.title === PROJECT_TITLE);
+  if (!proj) {
+    gh(['project', 'create', '--owner', OWNER, '--title', PROJECT_TITLE], { allowFail: true });
+    list = ghJson(['project', 'list', '--owner', OWNER]) || { projects: [] };
+    proj = (list.projects || []).find(p => p.title === PROJECT_TITLE);
+  }
+  if (!proj) { console.log('  could not create or find the project'); return; }
+  const projNum = proj.number, projId = proj.id;
+  console.log(`  ${proj.url || '#' + projNum}`);
+  const allModules = [...new Set(loadReqs().map(r => r.module))];
+  const fPriority = ensureField(projNum, 'Priority', 'SINGLE_SELECT', ['critical', 'high', 'medium', 'low']);
+  const fDiff = ensureField(projNum, 'Difficulty', 'SINGLE_SELECT', ['beginner', 'intermediate', 'advanced', 'expert']);
+  const fModule = ensureField(projNum, 'Module', 'SINGLE_SELECT', allModules);
+  const fFlow = ensureField(projNum, 'Workflow', 'SINGLE_SELECT', ['Backlog', 'Ready', 'In Progress', 'Review', 'Verification', 'Done', 'Blocked']);
+  const fReq = ensureField(projNum, 'Requirement', 'TEXT');
+  const fMile = ensureField(projNum, 'Milestone', 'TEXT');
+  const issues = JSON.parse(gh(['issue', 'list', '--repo', REPO, '--state', 'open', '--limit', '300', '--json', 'number,url,body']) || '[]');
+  const have = new Set(((ghJson(['project', 'item-list', String(projNum), '--owner', OWNER, '--limit', '300']) || {}).items || []).map(it => it.content && it.content.number));
+  let added = 0;
+  for (const is of issues) { if (!have.has(is.number)) { gh(['project', 'item-add', String(projNum), '--owner', OWNER, '--url', is.url], { allowFail: true }); added++; } }
+  const items = (ghJson(['project', 'item-list', String(projNum), '--owner', OWNER, '--limit', '300']) || {}).items || [];
+  const reqOf = {};
+  for (const is of issues) { const m = (is.body || '').match(/<!--\s*req:([A-Z0-9-]+)\s*-->/); if (m) reqOf[is.number] = m[1]; }
+  const reqById = Object.fromEntries(loadReqs().map(r => [r.id, r]));
+  const setSel = (itemId, field, optName) => {
+    if (!field) return;
+    const opt = (field.options || []).find(o => o.name === optName);
+    if (opt) gh(['project', 'item-edit', '--id', itemId, '--project-id', projId, '--field-id', field.id, '--single-select-option-id', opt.id], { allowFail: true });
+  };
+  const setText = (itemId, field, text) => { if (field && text) gh(['project', 'item-edit', '--id', itemId, '--project-id', projId, '--field-id', field.id, '--text', String(text)], { allowFail: true }); };
+  let set = 0;
+  for (const it of items) {
+    const num = it.content && it.content.number; if (!num) continue;
+    const r = reqById[reqOf[num]];
+    setText(it.id, fReq, reqOf[num] || '');
+    if (r) {
+      setSel(it.id, fPriority, r.priority);
+      setSel(it.id, fDiff, DIFFICULTY[r.module] || 'intermediate');
+      setSel(it.id, fModule, r.module);
+      const blocked = (r.blockers || []).length > 0;
+      setSel(it.id, fFlow, blocked ? 'Blocked' : (r.impl === 'partial' ? 'In Progress' : 'Ready'));
+      setText(it.id, fMile, ID_MILESTONE[r.id] || MODULE_MILESTONE[r.module] || 'M12');
+    } else {
+      setSel(it.id, fFlow, 'Ready'); // e.g. the archetype-link research issue
+    }
+    set++;
+  }
+  console.log(`  ${items.length} items (${added} newly added), ${set} populated; fields: Priority, Difficulty, Module, Workflow, Requirement, Milestone`);
+}
+
 console.log(`github-sync -> ${REPO}${DRY ? ' (dry-run)' : ''}`);
-syncLabels();
-const ms = syncMilestones();
-syncIssues(ms);
-checkProjectScope();
+if (process.argv.includes('--project')) {
+  doProject();
+} else {
+  syncLabels();
+  const ms = syncMilestones();
+  syncIssues(ms);
+  checkProjectScope();
+}
 console.log('done.');
