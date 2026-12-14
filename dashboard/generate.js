@@ -121,7 +121,8 @@ const requirements = [
   R('PROD-03', 'product', 'Multi-build compatibility profiles + capability manifests', 'medium', 'not_started', 'none'),
   // --- Infra ---
   R('INFRA-01', 'infra', 'Machine-readable requirements registry + auto dashboard', 'medium', 'implemented', 'unit_tested',
-    ['this generator: docs/*.json + dashboard/index.html, reproducible']),
+    ['this generator: docs/*.json + dashboard/index.html, reproducible',
+     'dashboard-first README: the status block (impl/verified %, test count, top open work) and an SVG progress-by-module chart (dashboard/progress.svg) are generated from the registry into README.md between STATUS:AUTO markers, so headline numbers are never hand-set']),
   R('INFRA-02', 'infra', 'GitHub repo map_masterGTA + CI/CD + releases', 'medium', 'not_started', 'none', [],
     ['Needs GitHub authentication (user action): connector not authorized in this session']),
   R('INFRA-03', 'infra', 'Independent external backups (git bundle + checksums)', 'medium', 'implemented', 'unit_tested',
@@ -168,7 +169,7 @@ const metrics = {
   verified_world_regions: 0,
   discovered_doors: 0,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 25, view3d: 41, editor: 93 },
+  tests: { gamefiles_lib: 28, view3d: 50, editor: 93 },
 };
 
 const milestones = {
@@ -280,5 +281,96 @@ ${blockers.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span
 </div></body></html>`;
 
 fs.writeFileSync(path.join(ROOT, 'dashboard/index.html'), html);
+
+// --- Auto-generated progress chart (SVG) ------------------------------------
+// One row per module: implementation (blue) over verified (green). Self-contained
+// so it renders inline in the README on GitHub and in the dashboard.
+function progressSvg() {
+  const rowsIn = [{ module: 'OVERALL', implementation_pct: prog.implementation_pct, verified_pct: prog.verified_pct, count: requirements.length },
+    ...moduleRows].slice();
+  const padL = 96, padR = 54, padT = 40, padB = 16, rowH = 26, barH = 9, w = 720;
+  const chartW = w - padL - padR;
+  const h = padT + rowsIn.length * rowH + padB;
+  const x = pct => padL + (chartW * pct) / 100;
+  let body = '';
+  rowsIn.forEach((m, i) => {
+    const y = padT + i * rowH;
+    const strong = m.module === 'OVERALL';
+    const label = `${m.module}${strong ? '' : ` (${m.count})`}`;
+    body += `<text x="${padL - 8}" y="${y + barH}" text-anchor="end" class="${strong ? 'lbls' : 'lbl'}">${esc(label)}</text>`;
+    // track
+    body += `<rect x="${padL}" y="${y}" width="${chartW}" height="${barH}" rx="3" class="trk"/>`;
+    body += `<rect x="${padL}" y="${y}" width="${Math.max(0, x(m.implementation_pct) - padL)}" height="${barH}" rx="3" class="impl"/>`;
+    // verified bar just under it
+    body += `<rect x="${padL}" y="${y + barH + 2}" width="${chartW}" height="${barH}" rx="3" class="trk"/>`;
+    body += `<rect x="${padL}" y="${y + barH + 2}" width="${Math.max(0, x(m.verified_pct) - padL)}" height="${barH}" rx="3" class="ver"/>`;
+    body += `<text x="${w - padR + 6}" y="${y + barH}" class="num">${m.implementation_pct}%</text>`;
+    body += `<text x="${w - padR + 6}" y="${y + 2 * barH + 2}" class="numv">${m.verified_pct}%</text>`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="MapMaster GTA progress by module">
+<style>
+  text{font:11px -apple-system,Segoe UI,Roboto,sans-serif;fill:#8b949e}
+  .lbls{fill:#e6edf3;font-weight:700}.num{fill:#2f81f7}.numv{fill:#3fb950}
+  .trk{fill:#21262d}.impl{fill:#2f81f7}.ver{fill:#3fb950}
+  .ttl{fill:#e6edf3;font-size:14px;font-weight:700}.leg{font-size:11px}
+</style>
+<rect width="${w}" height="${h}" fill="#0e1116"/>
+<text x="${padL - 8}" y="22" text-anchor="end" class="ttl">Progress</text>
+<rect x="${padL}" y="14" width="10" height="10" class="impl"/><text x="${padL + 14}" y="23" class="leg">implementation</text>
+<rect x="${padL + 110}" y="14" width="10" height="10" class="ver"/><text x="${padL + 124}" y="23" class="leg">verified completion</text>
+<text x="${w - padR + 6}" y="23" class="leg" fill="#8b949e">${TODAY}</text>
+${body}
+</svg>\n`;
+  fs.writeFileSync(path.join(ROOT, 'dashboard/progress.svg'), svg);
+}
+progressSvg();
+
+// --- Auto-generated README status block -------------------------------------
+// Rewrites the region between the STATUS:AUTO markers in README.md (and the
+// Slovak README) from the registry, so the headline numbers are never hand-set.
+function topOpen(n) {
+  const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+  return requirements
+    .filter(r => r.impl !== 'implemented')
+    .sort((a, b) => (rank[a.priority] - rank[b.priority]))
+    .slice(0, n)
+    .map(r => `${r.id} (${r.impl.replace('_', ' ')})`)
+    .join(' · ');
+}
+const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
+function statusBlock(lang) {
+  const t = lang === 'sk' ? {
+    prog: 'Postup', impl: 'implementácia', ver: 'overené dokončenie', across: 'naprieč',
+    reqs: 'požiadavkami', blk: 'otvorených blokérov', tests: 'automatických testov prechádza',
+    alt: 'Postup podľa modulov', next: 'Najvyššia priorita otvorenej práce',
+    gen: 'generované z docs/requirements.json — needituj ručne',
+  } : {
+    prog: 'Progress', impl: 'implementation', ver: 'verified completion', across: 'across',
+    reqs: 'requirements', blk: 'open blockers', tests: 'automated tests passing',
+    alt: 'Progress by module', next: 'Highest-priority open work',
+    gen: 'generated from docs/requirements.json — do not edit by hand',
+  };
+  return `<!-- STATUS:AUTO (${t.gen}) -->
+**${t.prog} (${TODAY}):** ${t.impl} **${prog.implementation_pct}%**, ${t.ver} **${prog.verified_pct}%**, ${t.across} ${prog.requirements_total} ${t.reqs}, ${blockers.length} ${t.blk}. ${testsTotal} ${t.tests}.
+
+![${t.alt}](dashboard/progress.svg)
+
+${t.next}: ${topOpen(6)}.
+<!-- /STATUS:AUTO -->`;
+}
+function updateReadme(rel, lang) {
+  const p = path.join(ROOT, rel);
+  if (!fs.existsSync(p)) return false;
+  let text = fs.readFileSync(p, 'utf8');
+  const re = /<!-- STATUS:AUTO[\s\S]*?<!-- \/STATUS:AUTO -->/;
+  if (!re.test(text)) return false;
+  const next = text.replace(re, statusBlock(lang));
+  if (next !== text) { fs.writeFileSync(p, next); return true; }
+  return false;
+}
+const readmeHits = ['README.md', 'README.sk.md'].map(f => updateReadme(f, f.includes('.sk.') ? 'sk' : 'en') ? f : null).filter(Boolean);
+
 console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
-console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, dashboard/index.html');
+console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, dashboard/index.html, dashboard/progress.svg');
+if (readmeHits.length) console.log('updated README status block: ' + readmeHits.join(', '));
+else console.log('README STATUS:AUTO markers not found — add them to auto-generate the status block');

@@ -547,7 +547,8 @@
       "impl": "implemented",
       "verify": "unit_tested",
       "evidence": [
-        "this generator: docs/*.json + dashboard/index.html, reproducible"
+        "this generator: docs/*.json + dashboard/index.html, reproducible",
+        "dashboard-first README: the status block (impl/verified %, test count, top open work) and an SVG progress-by-module chart (dashboard/progress.svg) are generated from the registry into README.md between STATUS:AUTO markers, so headline numbers are never hand-set"
       ],
       "blockers": [],
       "updated": "2026-12-14"

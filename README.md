@@ -14,11 +14,13 @@ dashboard — never hand-set percentages:
 - Registry: [docs/requirements.json](docs/requirements.json) · metrics, milestones, compatibility in the same folder
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
-Current verified state (2026-12-14): RPF9 archive read + TOC decrypt, drawable→mesh
-and mesh UVs (verified in reader), texture decode incl. **BC7** (visually verified
-on authentic assets). **Blocked:** authored world material-texture resolution —
-the building/prop albedo dictionaries are not in the accessible archives (see
-`MAT-02` in the registry). Native Real Estate commerce is verified in game.
+<!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
+**Progress (2026-12-14):** implementation **53.5%**, verified completion **34.1%**, across 45 requirements, 6 open blockers. 171 automated tests passing.
+
+![Progress by module](dashboard/progress.svg)
+
+Highest-priority open work: REND-02 (partial) · WORLD-01 (partial) · WORLD-02 (not started) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started).
+<!-- /STATUS:AUTO -->
 
 Nothing above is claimed "verified in game" unless the registry says so. Protected
 game archives, keys and personal data are never committed, released, logged or
