@@ -2,6 +2,37 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 6 — 14 December 2026 — BC7 decode and the texture→mesh linkage
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers
+only in the committed docs). Own code only; no third-party library was added.
+The game was not run and no window was opened.
+
+### Implemented
+
+| What | Label | Evidence |
+|---|---|---|
+| BC7 decode (DXGI 97/98/99) — all 8 modes, partition/anchor/weight tables, P-bits, index planes, rotation | UNIT TESTED + VERIFIED ON SCREEN | `bc7.rs` 5 unit tests (incl. a hand-built mode-6 block); real 4096×1024 BC7 from textures.rpf decoded to a crisp "Vice city, baby" graphic, and a 1024×2112 BC7 from levels.rpf, both viewed — no block artefacts |
+| BC7 constant tables sourced byte-exactly, not from memory | VERIFIED | parsed programmatically from Microsoft DirectXTex `BC6HBC7.cpp` (MIT); `tables_have_expected_shape` test; the mode table matched the reference verbatim |
+| Cross-archive texture-hash linkage investigation + tooling | VERIFIED (mechanism) | `drawable-probe`, `shader-hash-probe`, `textured-export` tools; `VODKA_DESCEND_MB` override |
+
+### What the investigation established (mechanism, not yet a textured object)
+
+- World drawables carry **no embedded texture dictionary** (0 of 400 in levels.rpf); they reference textures by **name-hash**.
+- Cross-archive linkage is real: **36 of 60** levels.rpf drawables contain textures.rpf texture name-hashes inline (449 matches) — the hashes sit in the per-shader parameter blocks (scattered offsets, not a fixed slot).
+- But textures.rpf holds only **UI / branding / decal** art (the "Vice city" graphic, gauges, character art). World drawables only match **4×4 placeholder** textures there; the real world **material** textures are not in textures.rpf.
+- In levels.rpf, geometry packages and texture packages are **segregated** (a depth-first walk exhausts 20 000 drawables in geometry packages before reaching a texture dictionary), and the accessible texture dictionaries are tiny control textures plus a 512×512 DXGI-56 terrain-tile package.
+
+### Blocker (precisely identified)
+
+- **packs.rpf (4.5 GB) is entirely per-file AES-ciphered**: 0 texture dictionaries and 0 drawables are readable there. The self-contained textured assets (props, vehicles, peds with embedded textures) and, most likely, the bulk of world **material** textures live behind **per-file AES-256-CTR**, which the reader does not yet implement. Until that is built, authored material textures cannot be paired to world meshes. UI/branding/decal textures (textures.rpf) and terrain tiles decode and view correctly today.
+
+### Next step (a decision)
+
+Implement **per-file AES-256-CTR** decryption to unlock ciphered resources. That is the shortest path to a *verifiable, authored* textured 3D object (a self-contained prop or vehicle whose shader points directly at its own embedded, now-decryptable, textures). The alternative — indexing the multi-GB world material packages and reverse-engineering the shader texture-parameter layout — is heavier and yields world tiles rather than a clean single-material object.
+
+Nothing in this cycle is verified in the game. The decoded images were viewed by the assistant; the owner can open the PNGs directly.
+
 ## Cycle 5 — 14 December 2026 — decoding original textures to images
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers
