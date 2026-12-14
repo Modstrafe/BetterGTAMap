@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 57.1,
-    "verified_pct": 36.7,
+    "implementation_pct": 58.2,
+    "verified_pct": 37.2,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -316,9 +316,13 @@
       "module": "world",
       "desc": "World streaming, spatial partitioning, LOD, instancing, culling",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "unit_tested",
+      "evidence": [
+        "editor::worldregion::TileGrid - a uniform spatial grid over the ~40k placed tiles; near-query cost scales with the view radius, not the tile count. grid.near matches brute-force at every tested radius (unit tested)",
+        "WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)",
+        "Open: instancing and GPU culling; wiring the grid-driven streaming set into the live viewport (window-gated)"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },

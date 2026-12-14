@@ -8,6 +8,7 @@
 //! `view3d::Scene`, with scene space `scene = world - focus`, matching the
 //! editor's metres-from-origin convention. See `docs/world-format.md`.
 
+use std::collections::HashMap;
 use std::path::Path;
 use vodka_view3d::world::{self, WorldTile};
 use vodka_view3d::{BoxItem, Scene};
@@ -96,6 +97,88 @@ impl WorldRegion {
     pub fn is_empty(&self) -> bool {
         self.tiles.is_empty()
     }
+
+    /// Build a uniform spatial grid over the tiles for O(view) nearby queries
+    /// instead of scanning all ~40k tiles per frame. `cell` is the cell size in
+    /// metres (clamped to a sane minimum). The basis for streaming and spatial
+    /// indexing (WORLD-03).
+    pub fn grid(&self, cell: f32) -> TileGrid {
+        let cell = if cell.is_finite() && cell >= 8.0 { cell } else { 128.0 };
+        let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        for (i, t) in self.tiles.iter().enumerate() {
+            cells.entry(TileGrid::key(cell, t.center[0], t.center[1])).or_default().push(i as u32);
+        }
+        TileGrid { cell, cells }
+    }
+
+    /// A level-of-detail scene built through the grid: every tile within `full`
+    /// metres of the focus at full detail, plus tiles out to `coarse` metres
+    /// only if their footprint is at least `min_coarse_footprint` m (big
+    /// landmarks and terrain stay visible far out), nothing beyond `coarse`.
+    /// Cost scales with the view, not the whole world. Scene space is
+    /// `scene = world - focus`.
+    pub fn scene_lod(&self, grid: &TileGrid, full: f32, coarse: f32, min_coarse_footprint: f32) -> Scene {
+        let mut scene = Scene::default();
+        let mut id = 0u64;
+        for i in grid.near(&self.tiles, self.focus, coarse) {
+            let t = &self.tiles[i];
+            let dx = t.center[0] - self.focus[0];
+            let dy = t.center[1] - self.focus[1];
+            let far = dx * dx + dy * dy > full * full;
+            if far && (t.size[0] + t.size[1]) < min_coarse_footprint {
+                continue;
+            }
+            let shifted = WorldTile {
+                center: [dx, dy, t.center[2] - self.focus[2]],
+                size: t.size,
+            };
+            scene.boxes.push(shifted.into_box(id));
+            id += 1;
+        }
+        scene
+    }
+}
+
+/// A uniform grid bucketing tile indices by their centre, for nearby queries
+/// whose cost scales with the query radius rather than the tile count.
+#[derive(Clone, Debug)]
+pub struct TileGrid {
+    cell: f32,
+    cells: HashMap<(i32, i32), Vec<u32>>,
+}
+
+impl TileGrid {
+    fn key(cell: f32, x: f32, y: f32) -> (i32, i32) {
+        ((x / cell).floor() as i32, (y / cell).floor() as i32)
+    }
+
+    /// How many non-empty cells the grid holds.
+    pub fn cell_count(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Tile indices whose centre is within `radius` metres of `focus` (x, y),
+    /// visiting only the cells the radius can reach. Order is not significant.
+    pub fn near(&self, tiles: &[WorldTile], focus: [f32; 3], radius: f32) -> Vec<usize> {
+        let r2 = radius * radius;
+        let reach = (radius / self.cell).ceil() as i32 + 1;
+        let (cx, cy) = Self::key(self.cell, focus[0], focus[1]);
+        let mut out = Vec::new();
+        for gx in (cx - reach)..=(cx + reach) {
+            for gy in (cy - reach)..=(cy + reach) {
+                let Some(idxs) = self.cells.get(&(gx, gy)) else { continue };
+                for &i in idxs {
+                    let t = &tiles[i as usize];
+                    let dx = t.center[0] - focus[0];
+                    let dy = t.center[1] - focus[1];
+                    if dx * dx + dy * dy <= r2 {
+                        out.push(i as usize);
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -142,5 +225,47 @@ mod tests {
         assert!(r.is_empty());
         assert_eq!(r.focus, [0.0; 3]);
         assert!(r.scene(100.0).boxes.is_empty());
+        // The grid and LOD paths must be safe on an empty region too.
+        let g = r.grid(128.0);
+        assert_eq!(g.cell_count(), 0);
+        assert!(r.scene_lod(&g, 50.0, 500.0, 100.0).boxes.is_empty());
+    }
+
+    // A denser field for the grid/LOD tests: a cluster near the origin and a
+    // far-away pair, one big and one small.
+    const FIELD: &str = "cx,cy,cz,sx,sy,sz\n\
+        0,0,0,10,10,5\n\
+        40,10,0,10,10,5\n\
+        -30,25,0,10,10,5\n\
+        3000,0,0,900,900,50\n\
+        3000,200,0,8,8,5\n";
+
+    #[test]
+    fn grid_near_matches_brute_force() {
+        let mut r = WorldRegion::from_csv(FIELD);
+        r.focus_on([0.0, 0.0, 0.0]);
+        let g = r.grid(64.0);
+        assert!(g.cell_count() >= 2, "tiles span several cells");
+        for radius in [20.0f32, 60.0, 200.0, 4000.0] {
+            let mut a = g.near(&r.tiles, r.focus, radius);
+            let mut b = r.near(radius).iter()
+                .map(|t| r.tiles.iter().position(|x| x == *t).unwrap())
+                .collect::<Vec<_>>();
+            a.sort_unstable();
+            b.sort_unstable();
+            assert_eq!(a, b, "grid.near must equal brute-force near at r={radius}");
+        }
+    }
+
+    #[test]
+    fn scene_lod_keeps_near_all_and_far_big_only() {
+        let mut r = WorldRegion::from_csv(FIELD);
+        r.focus_on([0.0, 0.0, 0.0]);
+        let g = r.grid(64.0);
+        // full=100 keeps the 3 near tiles; coarse=4000 reaches the far pair but
+        // min footprint 200 keeps only the big far tile (900+900), drops the
+        // small far tile (8+8).
+        let s = r.scene_lod(&g, 100.0, 4000.0, 200.0);
+        assert_eq!(s.boxes.len(), 4, "3 near + 1 far-big, far-small dropped");
     }
 }

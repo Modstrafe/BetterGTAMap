@@ -2,6 +2,22 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 18 — 14 December 2026 — WORLD-03: spatial index + LOD over the placed tiles
+
+Committed, tested scaffolding for streaming the ~40k placed world tiles.
+EVIDENCE: UNIT TESTED (editor 114).
+
+- `editor::worldregion::TileGrid` — a uniform grid bucketing tiles by centre;
+  `near()` visits only the cells a query radius can reach, so cost scales with
+  the view, not the tile count. A test asserts `grid.near` equals brute-force
+  `near` at every tested radius.
+- `WorldRegion::scene_lod(grid, full, coarse, min_footprint)` — a level-of-
+  detail scene through the grid: full detail within `full` m, only large-
+  footprint tiles out to `coarse` m, nothing beyond. Tested.
+
+Open (WORLD-03): instancing, GPU culling, and wiring the grid-driven streaming
+set into the live viewport (window-gated).
+
 ## Cycle 17 — 14 December 2026 — geometry layer found: type 2 = local tile drawables (100% decode); type 6 is a BvhDrawable wrapper
 
 Verified where the renderable world geometry lives, and corrected a Cycle-16

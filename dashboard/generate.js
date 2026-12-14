@@ -91,7 +91,10 @@ const requirements = [
      'Committed: view3d::world (parse_world_tiles/bounds/tiles_to_boxes, 6 unit tests) and editor::worldregion (WorldRegion load/focus/near/scene, 4 unit tests) build a view3d::Scene in scene space from a neutral cx,cy,cz,sx,sy,sz CSV (no asset names/keys)',
      'VERIFIED IN EDITOR: headless `VodkaEdit --world-region <tiles.csv> [x y r]` loads 41678 tiles, reports the extent, and a 3 km camera at the city centre streams 21410 tiles; peak memory 13 MB',
      'NOT complete: tiles are positioned by AABB only; rotation/scale and archetype->mesh/texture/material association remain (ARCH-03 depends). See docs/world-format.md']),
-  R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'not_started', 'none'),
+  R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'partial', 'unit_tested',
+    ['editor::worldregion::TileGrid - a uniform spatial grid over the ~40k placed tiles; near-query cost scales with the view radius, not the tile count. grid.near matches brute-force at every tested radius (unit tested)',
+     'WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)',
+     'Open: instancing and GPU culling; wiring the grid-driven streaming set into the live viewport (window-gated)']),
   R('WORLD-04', 'world', 'Map scan (ground-height probe) overview', 'medium', 'implemented', 'verified_in_game',
     ['Whole map scanned 2026-12-14: 9762 tiles, 12.5x17.7 km (shape only, no textures)']),
   // --- Inspector ---
@@ -186,7 +189,7 @@ const metrics = {
   verified_world_regions: 1,
   discovered_doors: 0,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 28, view3d: 60, editor: 112 },
+  tests: { gamefiles_lib: 28, view3d: 60, editor: 114 },
 };
 
 const milestones = {

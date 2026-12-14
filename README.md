@@ -15,7 +15,7 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **57.1%**, verified completion **36.7%**, across 45 requirements, 6 open blockers. 200 automated tests passing.
+**Progress (2026-12-14):** implementation **58.2%**, verified completion **37.2%**, across 45 requirements, 6 open blockers. 202 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
