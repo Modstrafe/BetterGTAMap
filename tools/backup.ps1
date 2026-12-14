@@ -22,9 +22,18 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 Push-Location $repo
 try {
     # 1. Full-history git bundle (committed content only; no ignored files).
+    # git writes progress/status to stderr; check exit codes, do not treat
+    # stderr as failure.
     $bundle = Join-Path $out 'repo.bundle'
-    git bundle create $bundle --all 2>&1 | Out-Null
-    git bundle verify $bundle 2>&1 | Out-Null
+    # git writes progress to stderr; in PS 5.1 that surfaces as a terminating
+    # NativeCommandError, so relax the preference and gate on exit codes.
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & git bundle create $bundle --all 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { $ErrorActionPreference = $prev; throw "git bundle create failed ($LASTEXITCODE)" }
+    & git bundle verify $bundle 2>&1 | Out-Null
+    $vcode = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+    if ($vcode -ne 0) { throw "git bundle verify failed ($vcode)" }
 
     # 2. Authorized own-source that is git-ignored (own code; no game bytes/keys).
     $srcZip = Join-Path $out 'gamefiles-src.zip'
