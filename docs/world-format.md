@@ -253,6 +253,38 @@ Confirmed points:
   at roughly def+0x40..+0x68 (subclass-dependent); the def-to-def stride ranges
   ~0x114–0x2a0 B, with 0x20 the dominant *internal* (duplicated-pair) gap.
 
+### CMapData container layout — VERIFIED IN READER
+
+Dumping a type-73 resource header (`mapdata-hdr`) shows the `CMapData` container
+directly. A 461-record resource:
+
+```
++0x00  (vtable, nulled in the paged resource)
++0x08  -> block A  (small-int count/header block)
++0x10  0DRP tag + 0x7a                      (resource magic, as elsewhere)
++0x28  -> block B  array of {name_hash64, flags=0x300, ptr, size} @ stride 0x20
++0x38  -> block C  array of {hash/u32, size, ptr} @ stride 0x10  (data chunks)
++0x40  -> block D
++0x48  packed element counts (e.g. 0x0000_0007_0000_000b -> 11, 7)
+```
+
+Block B's leading entries (`0xf14a15be/0x5b41a8ba`, `0x87ac4538/0x34e1452b`, …)
+are **identical across different CMapData resources** — a shared reference table
+(engine/type references present in every map container), each entry a 64-bit name
+hash plus a pointer and size. These block pointers — not a guessed record offset —
+are the structural route to the per-resource archetype list.
+
+**Caveat on the entity-array lock.** `stride_lock` (the AABB-gated position
+finder) can mis-locate on a resource whose header/count region or a rotation /
+normal-matrix array (values like `1.0`, `0.683`, `-0.259`, and near-zero floats
+such as `0xb58637bd` ≈ −1e-6) falls inside the entities-extents AABB — it locked
+this resource's "entity array" at +0x44, which is counts + matrix rows, not
+positions. The aggregate `mapdata-xform` positions still pass the independent
+type-6 extent cross-check (94,474/94,475 inside) and stride-0x90 is world-coord
+validated, so most placements are real; but **per-resource lock quality varies**,
+especially for small or rotation-heavy resources, and should not be trusted
+record-by-record without the block-pointer parse.
+
 ### Entity → archetype — PARTIAL (earlier claim corrected)
 
 The "contiguous local archetype table" model is **refuted** (per-resource

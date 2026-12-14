@@ -26,9 +26,20 @@ Confirmed by reading def bytes: a type-74 archetype def is keyed by a
 drawable-store keys (`0x8bd74105`/`0x0463a7e7`, `0x9734761e`/`0x2fd491ac`; chance
 ≈ 0.004 %/word) and it varies per def. def-to-def stride ~0x114–0x2a0 B
 (subclass-dependent). So **archetype → drawable is a 64-bit name-hash reference**,
-readable in bytes. Written up in `docs/world-format.md`. NEXT: resolve the
-0x20/0x90 entity archetype field via the CMapData header block pointers, then a
-region resolver (the gate for a textured render). Reader stays git-ignored.
+readable in bytes. Written up in `docs/world-format.md`.
+
+Also dumped the CMapData container (`mapdata-hdr`): header block pointers at
++0x08/+0x28/+0x38/+0x40 with packed counts at +0x48 and the 0DRP+0x7a tag at
++0x10; block B is a shared `{name_hash64, flags, ptr, size}` reference array
+(identical entries across resources). And found a real limitation: `stride_lock`
+can mis-locate the entity array on a resource whose count/rotation-matrix region
+sits inside the AABB (it locked one at +0x44 = counts + matrix rows, not
+positions), and near-zero floats like `0xb58637bd` slip past the hash filter —
+so the per-entity archetype field needs the **structural block-pointer parse**,
+not statistical record-offset probing. NEXT: parse the block pointers + counts
+to enumerate the reference entries and classify blocks (transforms vs archetype
+refs vs data), then a region resolver (the gate for a textured render). Reader
+stays git-ignored.
 
 ## Cycle 22 — 14 December 2026 — entity → archetype → drawable chain traced (the #28 keystone)
 
