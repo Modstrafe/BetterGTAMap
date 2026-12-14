@@ -2,6 +2,45 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 5 — 14 December 2026 — decoding original textures to images
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers
+only in the committed docs). Own code only; no third-party library was added.
+The game was not run and no window was opened.
+
+### Implemented
+
+| What | Label | Evidence |
+|---|---|---|
+| Texture dictionary (`.ztd`, type 5) + texture header parse (dimensions, DXGI format, mip levels, tile mode, element size) and mip-layout verification | VERIFIED IN READER | `textures` tool on textures.rpf: 2,629 textures, all tile-mode-5, all with pixels; mip layout accounts for exactly the stored bytes in 2,364 (the rest are the documented array/volume cases) |
+| Gfx10 4 KiB de-tiling (all five element-size tile patterns, 1–16 bytes) | UNIT TESTED + VERIFIED | `texture.rs` de-tile round-trip test; proven on real 8- and 16-byte-block textures below |
+| Format decode to RGBA8: R8G8B8A8, B8G8R8A8, BC1, BC3, BC4, BC5 | UNIT TESTED + VERIFIED ON SCREEN | `texture.rs` BC1/BC4 unit tests; real textures decoded and viewed (below) |
+| Minimal std-only PNG writer (stored-zlib, own CRC-32/Adler-32) | UNIT TESTED | `png.rs`: PNG round-trips through the crate's own inflate |
+| `gamefiles-toc` tools: `textures`, `texture-png [dxgi]` | IMPLEMENTED | — |
+
+Verified by decoding real textures from textures.rpf to PNG and viewing them:
+a 1024×2048 BC1 character artwork (sharp, correct colours), a 2048×1024 BC3 UI
+gauge (crisp marks), a 256×256 BC5 normal map (coherent R/G). Horizontal
+smoothness (mean |Δ| of adjacent pixels) was 0.3–5.6 on these — the low values a
+correctly de-tiled image gives; a mis-tiled one would be far noisier. The whole
+chain archive → decrypt → decompress → dictionary → header → de-tile → format
+decode → PNG works on authentic assets.
+
+### Not yet implemented
+
+- **BC7** (DXGI 98/99, the majority of textures — 1,378 of 2,629 in textures.rpf)
+  and **BC6H** (HDR). BC7 needs its partition/anchor/weight lookup tables; these
+  are a fixed format dataset and should be taken from a verified reference (the
+  Khronos BC7 spec), not reconstructed, then the decoder written against them.
+- Reading smaller mip levels (only level 0 is decoded now) and volume/array
+  textures.
+- Associating a drawable's shader group with its textures and mapping texture
+  coordinates (declaration slots 28–31) onto the mesh, to show a *textured*
+  mesh rather than mesh and textures separately.
+
+Nothing in this cycle is verified in the game. The decoded images were viewed by
+the assistant; the owner can open the PNGs directly.
+
 ## Cycle 4 — 14 December 2026 — from archive to a triangle mesh
 
 Crate `editor/gamefiles` (git-ignored; keys stay in process memory, never
