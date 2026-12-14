@@ -2,6 +2,37 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 26 — 15 December 2026 — end-to-end authentic-geometry render: region resolver → neutral .mmscene → offscreen rasteriser
+
+EVIDENCE: VERIFIED IN READER (resolver) + VERIFIED IN EDITOR (offscreen render).
+First working path from authentic archive data to a rendered 3D world region.
+
+- **`entity-ref2` (full-value test):** tests full 64-bit `name_hash64` membership
+  per record offset. **record+0x78 = a genuine full type-2 drawable name_hash64**
+  (18.0%, confirming Cycle 25's half-test was a true direct reference). **Type-74
+  archetype `name_hash64` ≈ 0% at every offset** — this **corrects** Cycle 24/25:
+  the ~82% non-+0x78 placements do **not** carry a type-74 def key at a fixed
+  record offset (+0x3c's constant `0x4030caf3_d67c630d` is not a def key). The
+  entity→archetype link is a joaat/index into the CMapData header archetype
+  table — now the primary open RE problem (and the route to building shells).
+- **Region resolver (`region-scene`, reader):** picks the densest real-placement
+  CMapData region, resolves +0x78 → type-2 drawable, extracts authentic geometry
+  (positions/UVs/indices), bakes world position (identity orientation for now),
+  emits a neutral **`.mmscene`** (world metres + UVs + indices + decoded RGBA
+  only; no names/hashes/keys).
+- **Offscreen rasteriser (`sceneraster` / `--render-scene`, editor, 4 unit
+  tests):** software, perspective, z-buffered, textured/shaded render to PNG,
+  **no GL, no window** (≈20–30 MB peak). A solo render of a resolved drawable
+  shows **solid, coherent, correctly-shaded low-poly rocks** — authentic 3D world
+  geometry at authentic coordinates. 124 editor + 60 view3d tests pass.
+
+NOT satisfied (WORLD-02 stays partial, no promise): (a) **textures** — world
+textures live in a separate shared package; needs the shader→external-hash link;
+(b) **representative content** — +0x78 is ~18% (terrain detail/props); building
+shells need the archetype route; (c) **orientation/scale** — packed rotation near
++0x60..+0x78 undecoded, baked identity. docs/world-format.md updated. Reader
+git-ignored; rasteriser + scene format are tracked.
+
 ## Cycle 25 — 14 December 2026 — direct entity→drawable reference (+0x78, 18%); placement-count correction
 
 EVIDENCE: VERIFIED IN READER. New `entity-ref` command: over real-placement

@@ -366,6 +366,60 @@ type-74 archetype def — then fetches the type-2 drawable geometry (already 100
 decoded, with UVs) and textures (BC7/BC6H already decoded) and emits a neutral
 `MeshData`+`TextureData` scene for MapMaster Studio. That render is the gate.
 
+### Full-value reference test — +0x78 is a drawable key; archetype route corrected (VERIFIED IN READER)
+
+`entity-ref2` tightens the above by testing **full 64-bit `name_hash64`
+membership** at every record offset, separately against the type-2 drawable key
+set (81,367 keys) and the type-74 archetype key set (5,672 keys):
+
+- **Drawable (type-2):** `record+0x78` matches a **full** drawable `name_hash64`
+  at **18.0 %** (same 2,489 records as the half-test), every other offset ≈ 0 %.
+  So +0x78 holds a *genuine, complete* drawable name hash — not two coincidental
+  halves — and can be looked up directly in the type-2 TOC.
+- **Archetype (type-74):** **≈ 0 % at every offset** (peak +0x50 = 0.1 %). This
+  **corrects** the earlier assumption that the ~82 % non-+0x78 placements carry a
+  type-74 archetype `name_hash64` at a fixed record offset (e.g. +0x3c). They do
+  not. The +0x3c 64-bit value (constant `0x4030caf3_d67c630d` across sampled
+  stride-0x90 records) is therefore **not** a type-74 def key; the entity→
+  archetype reference must be a joaat/32-bit hash or a **local index into the
+  `CMapData` header's own archetype table**, resolved via the header block
+  pointers — not a record-offset `name_hash64`. This is now the primary open RE
+  problem for the ~82 % (and for building shells).
+
+### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
+
+The resolver and its render target now exist end-to-end for the directly-
+resolvable (+0x78) subset:
+
+- **Reader `region-scene`** (git-ignored) picks the **densest** real-placement
+  `CMapData` resource (most +0x78-resolvable records), reads each entity's world
+  position (+0x00) and direct drawable hash (+0x78), resolves and decodes the
+  authentic type-2 drawable geometry (positions, UVs, indices — already 100 %),
+  bakes the world transform into the vertices, and writes a neutral **`.mmscene`**
+  — world-space metres, UVs, indices and decoded RGBA texture blocks only, **no
+  asset names, hashes or keys**. Orientation is baked **identity** for now (see
+  rotation open item); position is verified in-AABB.
+- **`.mmscene` format** (little-endian): magic `"MMSCENE1"`, `u32` texture_count
+  then `{u32 len, mmtx bytes}` each (`"MMTX",1,u32 w,u32 h,RGBA8`), `u32`
+  mesh_count then `{u32 vcount, vcount×(f32 x,y,z,u,v), u32 icount, icount×u32,
+  i32 texture_index}` each. Written by the reader, consumed by the editor.
+- **Editor `sceneraster` / `--render-scene`** (tracked, unit-tested) is a
+  **software, perspective, z-buffered, textured/shaded rasteriser** that renders
+  an `.mmscene` to a PNG with **no GL context and no window** — the offscreen
+  acceptance-render path. A per-drawable solo render of a resolved street-detail
+  drawable shows **solid, coherent, correctly-shaded low-poly rock geometry**,
+  confirming the archive→decode→scene→render chain reproduces authentic 3D world
+  geometry at authentic world coordinates. Peak memory ≈ 20–30 MB.
+
+**What is NOT yet done (so WORLD-02 is not satisfied):** (a) *textures* — world
+material textures live in a **separate shared texture package**, not beside the
+geometry, so the package-local pass resolves 0; decoding them needs the authored
+**shader → external texture-hash** link (exact, low-noise), not a whole-archive
+guess. (b) *Representative content* — the +0x78 subset is ~18 % (terrain detail /
+props); **building shells arrive via the archetype route**, still open. (c)
+*Orientation / scale* — a packed rotation sits near record +0x60..+0x78 (e.g.
++0x74 ≈ 0.996) but its exact representation is undecoded; baked identity for now.
+
 ## Open items
 
 - **Resource constructors — the next RE entry point.** The remaining layout
@@ -382,25 +436,30 @@ decoded, with UVs) and textures (BC7/BC6H already decoded) and emits a neutral
   **0%** of type-6 (vs **100%** of type-2 at offset 0). Type 6 carries no
   embedded plain-drawable geometry at a shallow offset; its `BvhDrawable` header
   layout (from the resource constructor above) is needed to reach any geometry.
-- **Rotation — LOCATED (VERIFIED IN READER); scale — likely +0x1c.** A real
-  stride-0x90 entity record carries a **rotation quaternion at ~record+0x70**
-  (e.g. `-0.707, 0.707` = a 90° turn) and a probable **scale pair at +0x1c**
-  (`1.0, 1.0`), alongside position at +0x00. See the entity-record layout above.
-  Per-family offsets still need confirming across the placement families.
+- **Rotation — PARTIAL; scale — likely +0x1c.** A stride-0x90 entity record
+  carries a packed rotation near **record +0x60..+0x78** (small floats, e.g.
+  +0x74 ≈ 0.996) and a probable **scale pair at +0x1c** (`1.0, 1.0`), alongside
+  position at +0x00. The exact representation (full quaternion vs 2-float heading
+  vs 3×2 matrix) is **not yet decoded**, so `region-scene` bakes **identity**
+  orientation for now; a naïve "unit 4-float" probe false-locks on the count
+  fields at +0x10, so orientation must be pinned structurally, then verified by
+  the offscreen render. Positions (+0x00) are reliable and in-AABB.
 - **Archetype → drawable — CONFIRMED (VISUALLY VERIFIED); entity → archetype —
   PARTIAL.** See "Evidence: type-74 archetype def → drawable link" above. A
   type-74 archetype def is keyed by a `name_hash64` at def+0x00 and carries a
   **64-bit drawable reference** (both 32-bit halves are type-2 drawable-store
   keys) around def+0x40, with references duplicated across LOD slots. The
-  entity→archetype half is located for several small stride families but **still
-  open for the two largest** (0x20 with 82k records is diffuse; 0x90 exposes no
-  record-offset hash). Remaining: (a) pin the per-entity archetype reference for
-  0x20/0x90 — likely via the `CMapData` header's own block pointers to a
-  per-resource archetype list, not a guessed record offset; (b) exact def layout
-  per archetype subclass (`CBaseArchetypeDef` vs time/MLO); (c) a resolver that
-  walks `entity → archetype def → drawable → geometry` for a region. That
-  resolver is the gate for a *textured* render; positions are reliable and the
-  archetype→drawable reference is now readable in bytes.
+  entity→archetype half is now **refuted as a record-offset `name_hash64`**:
+  `entity-ref2` finds a full type-74 archetype `name_hash64` at ≈ 0 % of every
+  record offset (see "Full-value reference test" above). So the per-entity
+  archetype reference is **not** a type-74 def key at a fixed offset — it is a
+  joaat/32-bit hash or a **local index into the `CMapData` header's archetype
+  table**. Remaining: (a) follow the `CMapData` header block pointers to that
+  per-resource archetype table and resolve `entity-index → archetype
+  name_hash64 → type-74 def → drawable` (the route for the ~82 % and for building
+  shells); (b) exact def layout per archetype subclass (`CBaseArchetypeDef` vs
+  time/MLO); (c) extend `region-scene` to that route. The direct +0x78 route
+  already renders (see "Region resolver → neutral `.mmscene`" above).
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6

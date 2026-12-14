@@ -13,6 +13,7 @@ mod overview;
 mod package;
 mod preview;
 mod scene3d;
+mod sceneraster;
 mod selfcheck;
 mod settings;
 mod store;
@@ -220,6 +221,58 @@ fn world_region_command(args: &[String]) -> i32 {
         println!("Peak memory of this run: {mb:.0} MB");
     }
     0
+}
+
+/// `--render-scene <in.mmscene> <out.png> [size]`: render a neutral world
+/// scene (world-space geometry + optional decoded textures, written by the
+/// archive reader) to a PNG with the offscreen software rasteriser — a
+/// perspective, z-buffered, shaded/textured 3D view, no GL context and no
+/// window. This is the authentic-world acceptance render path for WORLD-02.
+fn render_scene_command(args: &[String]) -> i32 {
+    let usage = "usage: VodkaEdit --render-scene <in.mmscene> <out.png> [size] [solo=N]";
+    let (Some(inp), Some(out)) = (args.first(), args.get(1)) else {
+        println!("{usage}");
+        return 1;
+    };
+    let size: u32 = args.iter().skip(2).find(|a| !a.starts_with("solo=")).and_then(|s| s.parse().ok()).unwrap_or(1600);
+    let solo: Option<usize> = args.iter().find_map(|a| a.strip_prefix("solo=").and_then(|n| n.parse().ok()));
+    let bytes = match std::fs::read(inp) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let scene = match sceneraster::Scene::parse(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let (meshes, verts, tris, textured) = scene.stats();
+    println!("Scene: {meshes} meshes ({textured} textured), {verts} vertices, {tris} triangles.");
+    if let Some(i) = solo {
+        println!("Rendering only mesh {i} (solo).");
+    }
+    let (img, drawn) = scene.render(size, solo);
+    match img.save(out) {
+        Ok(()) => {
+            println!(
+                "Rendered {}x{} offscreen view ({drawn} triangles drawn) to {out}.",
+                img.width(),
+                img.height()
+            );
+            if let Some(mb) = peak_memory_mb() {
+                println!("Peak memory of this run: {mb:.0} MB");
+            }
+            0
+        }
+        Err(e) => {
+            println!("{out}: {e}");
+            1
+        }
+    }
 }
 
 /// The most memory this process has used so far (its peak working set), MB.
@@ -478,6 +531,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(world_region_command(&args[1..]));
         }
+        Some("--render-scene") => {
+            attach_parent_console();
+            std::process::exit(render_scene_command(&args[1..]));
+        }
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
@@ -493,6 +550,9 @@ fn main() {
             println!("VodkaEdit --world-region <tiles.csv> [x y r] [out.obj] [out.png]");
             println!("                                          report the placed world's extent from a reader CSV, and");
             println!("                                          optionally write a wireframe OBJ to verify it, no window");
+            println!("VodkaEdit --render-scene <in.mmscene> <out.png> [size]");
+            println!("                                          render a neutral world scene (geometry + textures) to a");
+            println!("                                          PNG with the offscreen rasteriser, no window");
         }
         first => {
             let folder = first.map(PathBuf::from);
