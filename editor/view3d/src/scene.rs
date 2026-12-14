@@ -432,6 +432,21 @@ pub struct TexturedModel {
 }
 
 impl TexturedModel {
+    /// Turn the loaded model into a scene instance placed at `offset`, carrying
+    /// its texture so the viewport samples it. The bridge from the authentic
+    /// export (OBJ+MTL+.mmtx) to something the renderer draws.
+    pub fn into_instance(self, id: MeshId, version: u64, offset: [f32; 3]) -> MeshInstance {
+        MeshInstance {
+            id,
+            version,
+            data: Arc::new(self.mesh),
+            offset,
+            heading: 0.0,
+            color: Color32::WHITE,
+            texture: self.texture.map(Arc::new),
+        }
+    }
+
     /// Assemble a textured model from an OBJ, its optional `.mtl`, and a resolver
     /// that fetches a referenced texture file's bytes by name (e.g. reads the
     /// `.mmtx` beside the model). The texture is attached only when the OBJ has
@@ -625,6 +640,11 @@ mod tests {
         let nouv = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n";
         let n = TexturedModel::load(nouv, Some(mtl), |_| Some(tex.clone())).unwrap();
         assert!(n.texture.is_none());
+        // And it becomes a scene instance that carries the texture.
+        let inst = m.into_instance(42, 1, [5.0, 6.0, 7.0]);
+        assert_eq!(inst.id, 42);
+        assert_eq!(inst.offset, [5.0, 6.0, 7.0]);
+        assert!(inst.texture.is_some() && !inst.data.uvs.is_empty());
     }
 
     #[test]
