@@ -45,10 +45,27 @@ is named after its asset). The resource that actually holds world positions is
   scan over the whole resource does *not* recover a clean position set (it
   yielded 17 noisy points with a 20 km bbox) — positions must be read per grid
   node, which confirms the structured layout.
-- PENDING — walk the grid: from each node read its position SoA + rotation SoA
-  and the archetype-name reference, pair position[i] ↔ rotation[i] ↔
-  archetypeName[i], then resolve the archetype-name hash through a type-74
-  `.ytyp` to its drawable. That yields a reconstructable sector (WORLD-02).
+- VERIFIED IN READER (structure) — the internal pointer graph (every 8-aligned
+  u64 that lands back inside the virtual block) maps the resource: root(+0x08) →
+  node struct 0xfa60; a node struct 0xfa80 → 0xf730 (the float-position block);
+  and a pointer 0xf980 → 0x090f0 whose count is **1491**, with the array ending
+  exactly at 0x0ee20 (0x090f0 + 1491×16). That array is a **quantised BVH**:
+  16-byte nodes = six u16 (a normalised AABB, root = 0x8000/0x7fff = full unit
+  cube) + a u32 child index, indices descending down the hierarchy — a
+  streaming/culling acceleration structure, not the float transforms.
+- CONCLUSION — type-6 positions are reached through the BVH/grid, not as a flat
+  array. Heuristic bulk scans were tried and rejected on evidence: a 16-byte
+  stride scan gave 17 noisy points (20 km bbox); a 4-byte stride + dominant-cell
+  cluster gave phantom triples from mis-aligned windows. The real float
+  positions are genuine (e.g. the verified (-6318.81, -876.99, 0.88) cluster)
+  but must be read at BVH leaves respecting vec4 alignment.
+- PENDING (WORLD-02-scale) — implement the structured walk: traverse the BVH /
+  grid nodes, read each leaf's position SoA + rotation SoA + archetype-name
+  reference, pair position[i] ↔ rotation[i] ↔ archetypeName[i], then resolve the
+  archetype-name hash through a type-74 `.ytyp` to its drawable. That yields a
+  reconstructable sector. The exact leaf record (count-field semantics) is best
+  confirmed from the game's own fwMapData parser (owner-authorised binary read)
+  rather than guessed, to avoid a fragile heuristic parser.
 - Diagnostics added (git-ignored tool): `world-coords <exe> <archive> <type>
   [min-refs]`, `res-hex <exe> <archive> <type> <off> <len>`,
   `world-positions <exe> <archive> <type> [out.obj]` (flat scan — kept as a
