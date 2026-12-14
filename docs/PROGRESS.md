@@ -2,6 +2,28 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 25 — 14 December 2026 — direct entity→drawable reference (+0x78, 18%); placement-count correction
+
+EVIDENCE: VERIFIED IN READER. New `entity-ref` command: over real-placement
+resources only (non-degenerate world AABB), test whether a record holds a 64-bit
+pair whose both halves are type-2 drawable-store keys, at each offset.
+
+- **record+0x78 resolves at 18.0%** (2,489/13,819 records); all other offsets
+  ≈0%. Chance for both halves of a random 64-bit to be in the 162,733-key set is
+  ≈0%, so +0x78 is a **real direct drawable reference** for ~18% of placements;
+  the other ~82% reference via the type-74 archetype (def+0x40). Resolver gets two
+  paths: entity→archetype→drawable (primary) and entity+0x78→drawable (direct).
+- **Placement-count correction:** real-AABB filtering gives 1,798 resources /
+  13,819 records, far below 94,475 — that figure conflated normalized/matrix
+  (unit-AABB) non-placement resources. True count is above 13,819 (the ≥5 m span
+  filter drops tight clusters) but well below 94,475.
+
+Editor already has the render target (view3d::scene::TexturedModel from neutral
+MeshData+TextureData; type-2 geometry 100% decoded with UVs; BC7/BC6H textures
+decoded). NEXT: build the region resolver (position + quaternion + drawable →
+neutral textured scene → offscreen render in MapMaster Studio), starting with the
+directly-resolvable +0x78 subset. docs/world-format.md updated. Reader git-ignored.
+
 ## Cycle 24 — 14 December 2026 — real entity-record layout (position + 64-bit ref + quaternion); family red-herring
 
 EVIDENCE: VERIFIED IN READER. `mapdata-hdr` dumps a whole type-73 CMapData and

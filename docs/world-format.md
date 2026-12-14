@@ -338,12 +338,33 @@ offset table above for placement data.
 
 **Net:** archetype→drawable is confirmed in bytes; for real placements the entity
 record carries position (+0x00), a 64-bit archetype/drawable reference (+0x3c),
-and a rotation quaternion (~+0x70). Remaining: confirm whether +0x3c resolves as
-an archetype (type-74) or directly a drawable (type-2) by checking its 64-bit
-value against both stores; filter placement resources (real AABB) from the
-normalized/interior ones; then a resolver walking
-`entity → archetype def → drawable → geometry` for a region — the gate for a
-*textured* render.
+and a rotation quaternion (~+0x70).
+
+### Direct entity → drawable reference + placement count correction (VERIFIED IN READER)
+
+`entity-ref` tests, over real-placement resources only (non-degenerate
+world-space AABB), whether a record holds a **64-bit pair whose both halves are
+type-2 drawable-store keys** at each offset. Result: **record+0x78 resolves at
+18.0 %** (2,489 of 13,819 records), every other offset ≈ 0 %. Both halves of a
+random 64-bit landing in the 162,733-key drawable set is ≈ 0 % by chance, so this
+is a **real, direct drawable reference** for ~18 % of placements; the remaining
+~82 % reference their drawable **through the type-74 archetype** (the def+0x40
+link). So the resolver has two paths: primary `entity → archetype → drawable`,
+plus a direct `entity.record+0x78 → drawable` for the ~18 % subset — a good first
+textured subset to render.
+
+**Placement-count correction.** Filtering to real (non-degenerate) AABBs yields
+**1,798 placement resources / 13,819 records** in the walked archive, far fewer
+than the earlier 94,475 — that figure conflated normalized/matrix
+(non-placement) resources (unit AABBs). The true world-placement count sits above
+13,819 (the ≥5 m AABB-span filter also drops tight clusters) but well below
+94,475. Treat 94,475 as an upper bound that includes non-placements.
+
+Remaining: a resolver that, for a region, reads each placement (position +0x00,
+quaternion ~+0x70) and resolves its drawable — directly (+0x78) or via the
+type-74 archetype def — then fetches the type-2 drawable geometry (already 100 %
+decoded, with UVs) and textures (BC7/BC6H already decoded) and emits a neutral
+`MeshData`+`TextureData` scene for MapMaster Studio. That render is the gate.
 
 ## Open items
 
