@@ -59,7 +59,24 @@ Before anything else, in this order, and stop at the first surprise:
 8. Remove the package. Restart. Listing gone; record keeps the purchase. Put it back: owned, not charged.
 9. Cleanup: remove the test package; on the real save, restore the ownership record from the backup and return the money as the knowledge base describes for earlier test purchases.
 
-Then the door survey in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), Milestone 4.
+Then the door survey.
+
+## Door survey (never run)
+
+The question it answers: what is a door of the game, seen from a script? The answer decides the door data model and whether Journeys A and B are possible on this build without the archives. It uses the lab module `WorldLab.dll` (commands in the head of `mods/lab/worldlab.cpp`), loaded with `tools\probe.ps1`; the natives it calls have public names only and were never called by this project, so every step is one command, read the log, then decide.
+
+Pick three doors beforehand: one the game opens itself (a shop), one of a building that is closed, one garage door. At each, standing 2 m in front and looking at it:
+
+| Step | Command | What to write down |
+|---|---|---|
+| 1 | `look` | Did the ray hit an entity with a model of its own, or the building? Model hash, position, heading. A crash or a refused native ends the survey for that native. |
+| 2 | `fan` at heights 0.3, 1.0, 1.8 | The outline of the wall and the door at three heights; is anything behind the door plane within 15 m? |
+| 3 | `ent` with `"collision": false` | Is the change read back? Can the player walk through? What is seen behind: a room, nothing, the sky? |
+| 4 | `ent` with `"heading"` +90 | Does the door turn about its hinge or about its centre? Does it stay turned? |
+| 5 | `ent` with `"visible": false`, then `hide` | Which of the two removes it from view, and does collision go with it? |
+| 6 | `unhide`, `ent` with the first values | Is everything as before? If not, restart the game and note that the change did not survive (or did). |
+
+Stop rules: any freeze or crash; the player stuck, falling or dead; anything that is still changed after step 6 and a restart. Record each as a finding in `docs/kb/nalezy.md` and set the statuses of `door.discover`, `door.state`, `door.access`, `door.replace`, `interior.detect` and `world.entity_override` in `sdk/data/capabilities.json` from what was seen, not from what was hoped.
 
 ## A person at the editor
 
