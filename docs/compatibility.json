@@ -13,7 +13,8 @@
         "GEOM-02",
         "TEX-01",
         "TEX-02",
-        "TEX-03"
+        "TEX-03",
+        "TEX-04"
       ],
       "verification": "verified_in_reader / visually_verified",
       "limitations": "per-file ciphered resources and world material textures not yet resolved",

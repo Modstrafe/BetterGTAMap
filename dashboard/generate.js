@@ -58,8 +58,8 @@ const requirements = [
     ['Real BC1 character art, BC3 gauge, BC5 normal map decoded and viewed']),
   R('TEX-03', 'texture', 'BC7 decode (DXGI 97/98/99), all 8 modes', 'critical', 'implemented', 'visually_verified',
     ['Tables parsed byte-exact from DirectXTex (MIT); 5 unit tests; real 4096x1024 "Vice city" BC7 viewed']),
-  R('TEX-04', 'texture', 'BC6H decode (HDR)', 'medium', 'not_implemented', 'none', [],
-    ['No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against']),
+  R('TEX-04', 'texture', 'BC6H decode (DXGI 94/95/96, HDR, all 14 modes)', 'medium', 'implemented', 'visually_verified',
+    ['Tables (DESC/INFO/MODE_TO_INFO) parsed byte-exact from DirectXTex (MIT); 6 unit tests; real 128x128 BC6H_UF16 (DXGI 95) HDR env map from textures.rpf decoded + viewed (smoothness 0.36); 739 BC6H in textures.rpf; tonemapped preview path']),
   R('TEX-05', 'texture', 'Smaller mip levels + volume/array textures', 'low', 'not_started', 'none'),
   // --- Material / linkage ---
   R('MAT-01', 'material', 'Cross-archive texture name-hash linkage (mechanism)', 'critical', 'partial', 'verified_in_reader',
@@ -152,8 +152,8 @@ const metrics = {
   decoded_vertices_sample: 2271818,
   decoded_triangles_sample: 3435194,
   textures_indexed_textures_rpf: 2629,
-  supported_texture_formats: ['R8G8B8A8', 'B8G8R8A8', 'BC1', 'BC3', 'BC4', 'BC5', 'BC7'],
-  unsupported_texture_formats: ['BC6H'],
+  supported_texture_formats: ['R8G8B8A8', 'B8G8R8A8', 'BC1', 'BC3', 'BC4', 'BC5', 'BC6H', 'BC7'],
+  unsupported_texture_formats: [],
   texture_hash_linkage_sample: { drawables: 60, with_inline_texture_hash: 36, matches: 449 },
   levels_rpf_texture_census: { dicts: 1009, textures: 1013, dxgi56_terrain: 740, dxgi87_control: 268, albedo_sized_colour: 5 },
   material_resolution_coverage_pct: 0,
@@ -168,6 +168,7 @@ const milestones = {
   updated: TODAY,
   items: [
     { id: 'M-BC7', title: 'BC7 decode verified on authentic asset', status: 'done', date: '2026-12-14' },
+    { id: 'M-BC6H', title: 'BC6H HDR decode verified on authentic asset', status: 'done', date: '2026-12-14' },
     { id: 'M-TEXMESH', title: 'Authored textured model rendered in MapMaster Studio', status: 'blocked', blocker: 'MAT-02' },
     { id: 'M-WORLD', title: 'Authentic world region reconstructed at real coordinates', status: 'not_started' },
     { id: 'M-DOORS', title: 'A discovered door unlocked with real player accessibility', status: 'not_started' },
@@ -181,7 +182,7 @@ const compatibility = {
     {
       game_build: 'GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files)',
       mapmaster_version: '0.1.0-dev', adapter_version: '0.1.0',
-      supported: ['ARCH-01', 'ARCH-02', 'GEOM-01', 'GEOM-02', 'TEX-01', 'TEX-02', 'TEX-03'],
+      supported: ['ARCH-01', 'ARCH-02', 'GEOM-01', 'GEOM-02', 'TEX-01', 'TEX-02', 'TEX-03', 'TEX-04'],
       verification: 'verified_in_reader / visually_verified',
       limitations: 'per-file ciphered resources and world material textures not yet resolved',
       last_verified: TODAY,

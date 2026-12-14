@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">40.9%</div><div class="bar"><span class="impl" style="width:40.9%"></span><em>40.9%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">25.2%</div><div class="bar"><span class="ver" style="width:25.2%"></span><em>25.2%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">44</div><div class="v">12 implemented · 3 not_implemented · 22 not_started · 7 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">8</div><div class="v">159 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">42.1%</div><div class="bar"><span class="impl" style="width:42.1%"></span><em>42.1%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">26%</div><div class="bar"><span class="ver" style="width:26%"></span><em>26%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">44</div><div class="v">13 implemented · 2 not_implemented · 22 not_started · 7 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">7</div><div class="v">159 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -35,7 +35,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>geometry</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:83.3%"></span><em>83.3%</em></div></td><td><div class="bar"><span class="ver" style="width:50%"></span><em>50%</em></div></td></tr>
 <tr><td>texture</td><td>5</td>
-  <td><div class="bar"><span class="impl" style="width:85.7%"></span><em>85.7%</em></div></td><td><div class="bar"><span class="ver" style="width:57.1%"></span><em>57.1%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:95.2%"></span><em>95.2%</em></div></td><td><div class="bar"><span class="ver" style="width:63.8%"></span><em>63.8%</em></div></td></tr>
 <tr><td>material</td><td>4</td>
   <td><div class="bar"><span class="impl" style="width:15%"></span><em>15%</em></div></td><td><div class="bar"><span class="ver" style="width:9%"></span><em>9%</em></div></td></tr>
 <tr><td>rendering</td><td>3</td>
@@ -62,7 +62,6 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:75%"></span><em>75%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr></table>
 <h2>Blockers</h2>
 <div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
-<div class="blk"><b>TEX-04</b> — BC6H decode (HDR)<br><span class="v">No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against</span></div>
 <div class="blk"><b>MAT-02</b> — World material texture resolution (locate + decode albedos)<br><span class="v">World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth&gt;4 and the &gt;64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor).</span></div>
 <div class="blk"><b>MAT-03</b> — Shader-&gt;material association, multiple materials per model<br><span class="v">Needs shader texture-parameter layout RE + geometry-&gt;shader index map</span></div>
 <div class="blk"><b>COMM-02</b> — Purchase persistence / ownership after restart<br><span class="v">Previously identified purchase persistence risk to resolve</span></div>
@@ -116,10 +115,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">visually_verified</span></td>
   <td></td></tr>
 <tr>
-  <td class="mono">TEX-04</td><td>texture</td><td>BC6H decode (HDR)</td>
-  <td>medium</td><td><span class="s s-not_implemented">not_implemented</span></td>
-  <td><span class="v">none</span></td>
-  <td>⛔</td></tr>
+  <td class="mono">TEX-04</td><td>texture</td><td>BC6H decode (DXGI 94/95/96, HDR, all 14 modes)</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">visually_verified</span></td>
+  <td></td></tr>
 <tr>
   <td class="mono">TEX-05</td><td>texture</td><td>Smaller mip levels + volume/array textures</td>
   <td>low</td><td><span class="s s-not_started">not_started</span></td>

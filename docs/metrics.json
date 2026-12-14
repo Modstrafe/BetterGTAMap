@@ -13,11 +13,10 @@
     "BC3",
     "BC4",
     "BC5",
+    "BC6H",
     "BC7"
   ],
-  "unsupported_texture_formats": [
-    "BC6H"
-  ],
+  "unsupported_texture_formats": [],
   "texture_hash_linkage_sample": {
     "drawables": 60,
     "with_inline_texture_hash": 36,

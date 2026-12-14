@@ -2,6 +2,37 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 7 — 14 December 2026 — BC6H (HDR) decode
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers
+only in the committed docs). Own code only; no third-party library was added.
+
+- IMPLEMENTED — `bc6h.rs`: full BC6H decoder (all 14 modes) for DXGI 94/95/96.
+  Reads the mode (2- or 5-bit), scatters the mode-specific header bits into
+  endpoints via the per-mode `(field, bit)` descriptor table, sign-extends,
+  inverse-transforms the delta endpoints, then per pixel unquantizes both
+  endpoints, interpolates with the 3-/4-bit index weights, finish-unquantizes
+  and converts the resulting half-float to `f32`. Output is linear HDR RGB,
+  with a Reinhard + gamma tonemapped 8-bit preview for the RGBA pipeline.
+  The `DESC` / `INFO` / `MODE_TO_INFO` tables are transcribed byte-exact from
+  Microsoft's DirectXTex `BC6HBC7.cpp` (MIT) by parsing its arrays
+  programmatically (1148 = 14×82 descriptor pairs validated), not from memory.
+  The 2-subset partition shapes and fix-up anchors are shared with BC7.
+  Wired into `texture.rs::decode_level0_rgba8` (arms 94/95 unsigned, 96 signed).
+- UNIT TESTED — 6 tests (mode-11 solid max-half, reserved-mode opaque black,
+  half-float known values, unquantize reference points, table shapes, RGBA8
+  preview). Full library suite 26 passing.
+- VISUALLY VERIFIED — a real 128×128 `BC6H_UF16` (DXGI 95) HDR environment map
+  from the owner's own `textures.rpf` decoded to a smooth reddish gradient
+  (horizontal smoothness 0.36, i.e. spatially coherent, not noise). Census:
+  `textures.rpf` holds 739 BC6H textures (DXGI 95) among 2629 total.
+
+All texture block formats the reader meets are now decoded: BC1, BC3, BC4,
+BC5, BC6H, BC7, plus RGBA8/BGRA8. No unsupported block format remains.
+
+Dashboard after this cycle: implementation 42.1%, verified 26%, 7 blockers
+(TEX-04 moved from blocked to done).
+
 ## Cycle 6 — 14 December 2026 — BC7 decode and the texture→mesh linkage
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only; numbers

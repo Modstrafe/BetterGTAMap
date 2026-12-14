@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 40.9,
-    "verified_pct": 25.2,
+    "implementation_pct": 42.1,
+    "verified_pct": 26,
     "priority_weight_total": 82,
     "requirements_total": 44
   },
@@ -154,14 +154,14 @@
     {
       "id": "TEX-04",
       "module": "texture",
-      "desc": "BC6H decode (HDR)",
+      "desc": "BC6H decode (DXGI 94/95/96, HDR, all 14 modes)",
       "priority": "medium",
-      "impl": "not_implemented",
-      "verify": "none",
-      "evidence": [],
-      "blockers": [
-        "No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against"
+      "impl": "implemented",
+      "verify": "visually_verified",
+      "evidence": [
+        "Tables (DESC/INFO/MODE_TO_INFO) parsed byte-exact from DirectXTex (MIT); 6 unit tests; real 128x128 BC6H_UF16 (DXGI 95) HDR env map from textures.rpf decoded + viewed (smoothness 0.36); 739 BC6H in textures.rpf; tonemapped preview path"
       ],
+      "blockers": [],
       "updated": "2026-12-14"
     },
     {
