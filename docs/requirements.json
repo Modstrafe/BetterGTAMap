@@ -284,10 +284,10 @@
       "impl": "partial",
       "verify": "verified_in_reader",
       "evidence": [
-        "Placement data = resource type 6 in levels.rpf (7408 map-sector resources); world positions packed as vec4 (xyz+w) at 16-byte stride",
-        "Verified: a type-6 sector holds a spatially coherent cluster of world positions in the map coordinate space; rotation stored as unit quaternions",
-        "Archetype definitions = type 74 (.ytyp): name hash + lodDist + local AABB + bounding sphere. Collision/bounds = type 73",
-        "PENDING: pair position[i] with rotation[i] + archetype-name hash via the array pointer+count header, then resolve archetype->drawable"
+        "Verified structure (not semantic): type-6 resources in levels.rpf hold world-space float positions in coherent per-sector clusters, a quantised BVH (1491 nodes x 16B @ 0x090f0) and a u16 grid-index table (0xb0)",
+        "NOT yet proven: that these positions are entity placements. type-6 scores 0 matches against the drawable/archetype name_hash64 set, so it is either a physics bound composite (no archetype refs) OR placement using a different hash function (false negative)",
+        "Type 74 = archetype definitions (.ytyp): name hash + lodDist + local AABB + bounding sphere. Type 73 = collision/bounds geometry",
+        "DECISIVE next step (owner-authorised): read the game resource parser (binary RE of owner executable) to confirm type-6 identity + exact record layout, instead of shipping a guessed parser"
       ],
       "blockers": [],
       "updated": "2026-12-14"

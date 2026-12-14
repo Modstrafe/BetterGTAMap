@@ -2,6 +2,36 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 11 — 14 December 2026 — reliability correction: type-6 semantics unproven
+
+Cycles 9–10 progressively narrowed WORLD-01 and Cycle 10 labelled type 6
+"placement data (`.ymap`)". That label is an **inference, not verified**, and is
+hereby downgraded — the owner's directive forbids unverified assumptions in
+production.
+
+What *is* verified in reader (unchanged, structural): type-6 resources hold
+world-space float positions in coherent per-sector clusters, a quantised BVH
+(1491 nodes × 16 B at 0x090f0), a u16 grid-index table (0xb0) and the pointer
+graph linking them.
+
+What is **not** established: that those positions are *entity placements*. A
+decisive test failed to confirm it — type-6 resources score **0** matches
+against the drawable/archetype `name_hash64` set, yet a real `.ymap` must
+reference archetypes. Two hypotheses remain open:
+1. type 6 is **not** placement but a **physics bound composite**
+   (`phBoundComposite`-equivalent): world-space child-bound transforms + a BVH,
+   with no archetype name references — fully consistent with what was observed.
+2. type 6 **is** placement, but references archetypes by a **different hash
+   function** (e.g. JOAAT) than the `name_hash64` tested, so the match test gave
+   a false negative.
+
+Neither can be resolved reliably from byte patterns alone. The decisive,
+owner-authorised method is to read the game's own resource parser (binary RE of
+the owner's executable) to learn (a) what resource type 6 is and (b) the exact
+record layout — rather than ship a parser built on a guess. Until then WORLD-01
+stays **partial**, and the resource is described by its *verified structure*, not
+an assumed semantic. Dashboard WORLD-01 note corrected accordingly.
+
 ## Cycle 10 — 14 December 2026 — world placement is type 6 (correcting Cycle 9)
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code
