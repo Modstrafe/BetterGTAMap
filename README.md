@@ -1,5 +1,31 @@
 Slovak version (slovensky): [README.sk.md](README.sk.md)
 
+# MapMaster GTA
+
+**MapMaster GTA** is a standalone world, interior, door, vehicle, photography and
+commerce editor for GTA VI, built on the VODKA runtime as its integration
+adapter. Product parts: **MapMaster Studio** (editor), **MapMaster Runtime**,
+**MapMaster SDK**; creator packages use the `.mmgta` format (extending the
+existing `.vodka` schema, which stays supported).
+
+Status is tracked in a machine-readable registry and an auto-generated
+dashboard — never hand-set percentages:
+
+- Registry: [docs/requirements.json](docs/requirements.json) · metrics, milestones, compatibility in the same folder
+- Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
+
+Current verified state (2026-12-14): RPF9 archive read + TOC decrypt, drawable→mesh
+and mesh UVs (verified in reader), texture decode incl. **BC7** (visually verified
+on authentic assets). **Blocked:** authored world material-texture resolution —
+the building/prop albedo dictionaries are not in the accessible archives (see
+`MAT-02` in the registry). Native Real Estate commerce is verified in game.
+
+Nothing above is claimed "verified in game" unless the registry says so. Protected
+game archives, keys and personal data are never committed, released, logged or
+backed up to unauthorized locations.
+
+---
+
 # VODKA Mods
 
 Mods for the single-player game run through VODKA (or larp). Each mod is one DLL that the layer loads from its `mods` folder. Neither VODKA nor the game's files are modified.

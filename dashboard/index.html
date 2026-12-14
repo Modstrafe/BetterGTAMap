@@ -1,0 +1,295 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MapMaster GTA — Development Dashboard</title>
+<style>
+:root{--bg:#0e1116;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--impl:#2f81f7;--ver:#3fb950;--red:#f85149}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 2px}.sub{color:var(--mut);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.big{font-size:30px;font-weight:700}.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.bar{position:relative;background:#21262d;border-radius:6px;height:18px;overflow:hidden}
+.bar span{position:absolute;left:0;top:0;bottom:0}.bar .impl{background:var(--impl)}.bar .ver{background:var(--ver)}
+.bar em{position:absolute;right:6px;font-style:normal;font-size:11px;line-height:18px;color:#fff}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-monospace,monospace}
+.s{padding:2px 7px;border-radius:999px;font-size:11px}.s-implemented{background:#12331c;color:#3fb950}
+.s-partial{background:#3a2d12;color:#e3b341}.s-not_implemented,.s-not_started{background:#30211f;color:#f85149}
+.v{color:var(--mut);font-size:12px}h2{font-size:16px;margin:26px 0 10px}
+.blk{background:#2a1416;border:1px solid #5c2a2a;border-radius:8px;padding:10px 12px;margin:6px 0}
+.blk b{color:var(--red)}
+</style></head><body><div class="wrap">
+<h1>MapMaster GTA — Development Dashboard</h1>
+<p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
+<div class="grid">
+ <div class="card"><div class="lbl">Implementation</div><div class="big">40.9%</div><div class="bar"><span class="impl" style="width:40.9%"></span><em>40.9%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">25.2%</div><div class="bar"><span class="ver" style="width:25.2%"></span><em>25.2%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">44</div><div class="v">12 implemented · 3 not_implemented · 22 not_started · 7 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">8</div><div class="v">159 tests passing</div></div>
+</div>
+<h2>Modules</h2>
+<table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:75%"></span><em>75%</em></div></td><td><div class="bar"><span class="ver" style="width:45%"></span><em>45%</em></div></td></tr>
+<tr><td>geometry</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:83.3%"></span><em>83.3%</em></div></td><td><div class="bar"><span class="ver" style="width:50%"></span><em>50%</em></div></td></tr>
+<tr><td>texture</td><td>5</td>
+  <td><div class="bar"><span class="impl" style="width:85.7%"></span><em>85.7%</em></div></td><td><div class="bar"><span class="ver" style="width:57.1%"></span><em>57.1%</em></div></td></tr>
+<tr><td>material</td><td>4</td>
+  <td><div class="bar"><span class="impl" style="width:15%"></span><em>15%</em></div></td><td><div class="bar"><span class="ver" style="width:9%"></span><em>9%</em></div></td></tr>
+<tr><td>rendering</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:35.7%"></span><em>35.7%</em></div></td><td><div class="bar"><span class="ver" style="width:26.8%"></span><em>26.8%</em></div></td></tr>
+<tr><td>world</td><td>4</td>
+  <td><div class="bar"><span class="impl" style="width:11.1%"></span><em>11.1%</em></div></td><td><div class="bar"><span class="ver" style="width:10.6%"></span><em>10.6%</em></div></td></tr>
+<tr><td>inspector</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:20%"></span><em>20%</em></div></td><td><div class="bar"><span class="ver" style="width:17%"></span><em>17%</em></div></td></tr>
+<tr><td>doors</td><td>2</td>
+  <td><div class="bar"><span class="impl" style="width:0%"></span><em>0%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+<tr><td>interiors</td><td>2</td>
+  <td><div class="bar"><span class="impl" style="width:0%"></span><em>0%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+<tr><td>vehicles</td><td>2</td>
+  <td><div class="bar"><span class="impl" style="width:0%"></span><em>0%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+<tr><td>photography</td><td>1</td>
+  <td><div class="bar"><span class="impl" style="width:0%"></span><em>0%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+<tr><td>commerce</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:44.4%"></span><em>44.4%</em></div></td><td><div class="bar"><span class="ver" style="width:21.1%"></span><em>21.1%</em></div></td></tr>
+<tr><td>packages</td><td>2</td>
+  <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:27.5%"></span><em>27.5%</em></div></td></tr>
+<tr><td>product</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:12.5%"></span><em>12.5%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+<tr><td>infra</td><td>4</td>
+  <td><div class="bar"><span class="impl" style="width:75%"></span><em>75%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr></table>
+<h2>Blockers</h2>
+<div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
+<div class="blk"><b>TEX-04</b> — BC6H decode (HDR)<br><span class="v">No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against</span></div>
+<div class="blk"><b>MAT-02</b> — World material texture resolution (locate + decode albedos)<br><span class="v">World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth&gt;4 and the &gt;64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor).</span></div>
+<div class="blk"><b>MAT-03</b> — Shader-&gt;material association, multiple materials per model<br><span class="v">Needs shader texture-parameter layout RE + geometry-&gt;shader index map</span></div>
+<div class="blk"><b>COMM-02</b> — Purchase persistence / ownership after restart<br><span class="v">Previously identified purchase persistence risk to resolve</span></div>
+<div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">Existing .vodka package schema 1 in use; .mmgta to extend it, keep compatibility</span></div>
+<div class="blk"><b>PROD-02</b> — Independence from game install path + build (auto-discovery, adapters)<br><span class="v">Current tools reference D:\Games\Grand Theft Auto VI; path discovery not yet abstracted</span></div>
+<div class="blk"><b>INFRA-02</b> — GitHub repo map_masterGTA + CI/CD + releases<br><span class="v">Needs GitHub authentication (user action): connector not authorized in this session</span></div>
+<h2>Requirements</h2>
+<table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr><tr>
+  <td class="mono">ARCH-01</td><td>archive</td><td>RPF9 header + TOC decrypt (game block cipher)</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">ARCH-02</td><td>archive</td><td>Nested archive recursion + resource extraction (DEFLATE, chunk fmt 2/3/4)</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">ARCH-03</td><td>archive</td><td>Per-file AES resource decryption</td>
+  <td>high</td><td><span class="s s-not_implemented">not_implemented</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">GEOM-01</td><td>geometry</td><td>Drawable (.zdr) -&gt; compact triangle mesh (positions, normals, indices)</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">GEOM-02</td><td>geometry</td><td>Mesh UV (texture coordinate) decode (slot 28)</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">GEOM-03</td><td>geometry</td><td>Other model carriers (.zdd/.zft/.zvert)</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">TEX-01</td><td>texture</td><td>Texture dictionary (.ztd) parse + mip-layout verify</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">TEX-02</td><td>texture</td><td>Gfx10 de-tiling + decode RGBA8/BGRA8/BC1/BC3/BC4/BC5</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">visually_verified</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">TEX-03</td><td>texture</td><td>BC7 decode (DXGI 97/98/99), all 8 modes</td>
+  <td>critical</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">visually_verified</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">TEX-04</td><td>texture</td><td>BC6H decode (HDR)</td>
+  <td>medium</td><td><span class="s s-not_implemented">not_implemented</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">TEX-05</td><td>texture</td><td>Smaller mip levels + volume/array textures</td>
+  <td>low</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">MAT-01</td><td>material</td><td>Cross-archive texture name-hash linkage (mechanism)</td>
+  <td>critical</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">MAT-02</td><td>material</td><td>World material texture resolution (locate + decode albedos)</td>
+  <td>critical</td><td><span class="s s-not_implemented">not_implemented</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">MAT-03</td><td>material</td><td>Shader-&gt;material association, multiple materials per model</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">MAT-04</td><td>material</td><td>Normal maps, transparency, material properties</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">REND-01</td><td>rendering</td><td>Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)</td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">REND-02</td><td>rendering</td><td>GPU rendering in MapMaster Studio viewport</td>
+  <td>critical</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_editor</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">REND-03</td><td>rendering</td><td>Offscreen/headless render for automated verification</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">WORLD-01</td><td>world</td><td>Original world placement data (.zmap: refs, coords, rotation, scale)</td>
+  <td>critical</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">WORLD-02</td><td>world</td><td>Authentic world region reconstruction</td>
+  <td>critical</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">WORLD-03</td><td>world</td><td>World streaming, spatial partitioning, LOD, instancing, culling</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">WORLD-04</td><td>world</td><td>Map scan (ground-height probe) overview</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_game</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INSP-01</td><td>inspector</td><td>Free camera, X-ray/wireframe/clipping/isolation/cross-section</td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_editor</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INSP-02</td><td>inspector</td><td>Hidden interior discovery + space classification</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INSP-03</td><td>inspector</td><td>Collision visualization</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">DOOR-01</td><td>doors</td><td>Door discovery + capability classification</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">DOOR-02</td><td>doors</td><td>Functional door unlocking (real player accessibility)</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INT-01</td><td>interiors</td><td>Existing interior unlock without geometry change</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INT-02</td><td>interiors</td><td>Custom interior construction (rooms/floors/props/collision)</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">VEH-01</td><td>vehicles</td><td>Authentic vehicle rendering + browser</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">VEH-02</td><td>vehicles</td><td>Supported vehicle customization (verified in game)</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PHOTO-01</td><td>photography</td><td>Integrated photography studio (offscreen + game renderer)</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">COMM-01</td><td>commerce</td><td>Native Real Estate integration (listings, purchase, ownership)</td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_game</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">COMM-02</td><td>commerce</td><td>Purchase persistence / ownership after restart</td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">COMM-03</td><td>commerce</td><td>Native tuning marketplace via in-game smartphone</td>
+  <td>low</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PKG-01</td><td>packages</td><td>.mmgta package format (manifest, 3-layer, export/import/validate)</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">PKG-02</td><td>packages</td><td>Legacy .vodka package compatibility</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PROD-01</td><td>product</td><td>MapMaster GTA product identity (naming, independent product layer)</td>
+  <td>medium</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PROD-02</td><td>product</td><td>Independence from game install path + build (auto-discovery, adapters)</td>
+  <td>high</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">PROD-03</td><td>product</td><td>Multi-build compatibility profiles + capability manifests</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INFRA-01</td><td>infra</td><td>Machine-readable requirements registry + auto dashboard</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">unit_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INFRA-02</td><td>infra</td><td>GitHub repo map_masterGTA + CI/CD + releases</td>
+  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
+  <td><span class="v">none</span></td>
+  <td>⛔</td></tr>
+<tr>
+  <td class="mono">INFRA-03</td><td>infra</td><td>Independent external backups (git bundle + checksums)</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">unit_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INFRA-04</td><td>infra</td><td>Local git baseline (no remote per directive until authorized)</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_reader</span></td>
+  <td></td></tr></table>
+<h2>Methodology</h2>
+<p class="v">Implementation = Σ(impl_weight·priority)/Σ(priority). Verified = Σ(impl_weight·verify_weight·priority)/Σ(priority). Blocked and not-started requirements stay in the denominator. Percentages are computed from the registry, never hand-set. Sample metrics are not whole-world coverage.</p>
+</div></body></html>

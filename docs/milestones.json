@@ -1,0 +1,27 @@
+{
+  "updated": "2026-12-14",
+  "items": [
+    {
+      "id": "M-BC7",
+      "title": "BC7 decode verified on authentic asset",
+      "status": "done",
+      "date": "2026-12-14"
+    },
+    {
+      "id": "M-TEXMESH",
+      "title": "Authored textured model rendered in MapMaster Studio",
+      "status": "blocked",
+      "blocker": "MAT-02"
+    },
+    {
+      "id": "M-WORLD",
+      "title": "Authentic world region reconstructed at real coordinates",
+      "status": "not_started"
+    },
+    {
+      "id": "M-DOORS",
+      "title": "A discovered door unlocked with real player accessibility",
+      "status": "not_started"
+    }
+  ]
+}

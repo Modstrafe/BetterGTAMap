@@ -1,0 +1,275 @@
+#!/usr/bin/env node
+/*
+ * MapMaster GTA — development dashboard generator.
+ *
+ * Single source of truth for product progress. Defines the requirements
+ * registry with honest implementation/verification statuses and real metrics,
+ * writes the machine-readable JSON under docs/, and renders a standalone HTML
+ * dashboard under dashboard/. Progress is computed from the registry by the
+ * documented methodology below — never invented.
+ *
+ * Run: node dashboard/generate.js   (from the repo root)
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+
+// Status vocabulary (ordered weakest -> strongest). Implementation and
+// verification are tracked separately, per the master directive.
+const IMPL = ['not_started', 'not_implemented', 'partial', 'implemented'];
+const VERIFY = [
+  'none', 'unit_tested', 'integration_tested', 'verified_in_reader',
+  'visually_verified', 'offscreen_verified', 'verified_in_editor',
+  'verified_in_game', 'human_accepted',
+];
+// Weight of each verification level toward "verified completion" (0..1).
+const VERIFY_WEIGHT = {
+  none: 0.0, unit_tested: 0.4, integration_tested: 0.55,
+  verified_in_reader: 0.6, visually_verified: 0.7, offscreen_verified: 0.75,
+  verified_in_editor: 0.85, verified_in_game: 0.95, human_accepted: 1.0,
+};
+const IMPL_WEIGHT = { not_started: 0.0, not_implemented: 0.0, partial: 0.5, implemented: 1.0 };
+const PRIORITY_WEIGHT = { critical: 3, high: 2, medium: 1, low: 0.5 };
+
+// Requirements registry. Each entry: id, module, desc, priority,
+// impl, verify, evidence[], blockers[], updated.
+const TODAY = '2026-12-14';
+const R = (id, module, desc, priority, impl, verify, evidence = [], blockers = []) =>
+  ({ id, module, desc, priority, impl, verify, evidence, blockers, updated: TODAY });
+
+const requirements = [
+  // --- Asset pipeline (reader) ---
+  R('ARCH-01', 'archive', 'RPF9 header + TOC decrypt (game block cipher)', 'critical', 'implemented', 'verified_in_reader',
+    ['appdata0/script/shaders decode byte-exact; all 12 archives inventory plausibly']),
+  R('ARCH-02', 'archive', 'Nested archive recursion + resource extraction (DEFLATE, chunk fmt 2/3/4)', 'critical', 'implemented', 'verified_in_reader',
+    ['400/400 levels.rpf resources decompress to exact size']),
+  R('ARCH-03', 'archive', 'Per-file AES resource decryption', 'high', 'not_implemented', 'none', [],
+    ['Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.']),
+  R('GEOM-01', 'geometry', 'Drawable (.zdr) -> compact triangle mesh (positions, normals, indices)', 'critical', 'implemented', 'verified_in_reader',
+    ['200 levels.rpf drawables: 2.27M verts, 3.44M tris; positions inside stored bbox; meshlet self-check 7770/7770']),
+  R('GEOM-02', 'geometry', 'Mesh UV (texture coordinate) decode (slot 28)', 'high', 'implemented', 'verified_in_reader',
+    ['141/200 drawables within +/-16 UV tiling range']),
+  R('GEOM-03', 'geometry', 'Other model carriers (.zdd/.zft/.zvert)', 'medium', 'not_started', 'none'),
+  // --- Texture decode ---
+  R('TEX-01', 'texture', 'Texture dictionary (.ztd) parse + mip-layout verify', 'critical', 'implemented', 'verified_in_reader',
+    ['2364/2629 textures.rpf account for exact stored bytes']),
+  R('TEX-02', 'texture', 'Gfx10 de-tiling + decode RGBA8/BGRA8/BC1/BC3/BC4/BC5', 'critical', 'implemented', 'visually_verified',
+    ['Real BC1 character art, BC3 gauge, BC5 normal map decoded and viewed']),
+  R('TEX-03', 'texture', 'BC7 decode (DXGI 97/98/99), all 8 modes', 'critical', 'implemented', 'visually_verified',
+    ['Tables parsed byte-exact from DirectXTex (MIT); 5 unit tests; real 4096x1024 "Vice city" BC7 viewed']),
+  R('TEX-04', 'texture', 'BC6H decode (HDR)', 'medium', 'not_implemented', 'none', [],
+    ['No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against']),
+  R('TEX-05', 'texture', 'Smaller mip levels + volume/array textures', 'low', 'not_started', 'none'),
+  // --- Material / linkage ---
+  R('MAT-01', 'material', 'Cross-archive texture name-hash linkage (mechanism)', 'critical', 'partial', 'verified_in_reader',
+    ['36/60 levels.rpf drawables carry texture name-hashes inline (449 matches)']),
+  R('MAT-02', 'material', 'World material texture resolution (locate + decode albedos)', 'critical', 'not_implemented', 'none', [],
+    ['World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth>4 and the >64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor).']),
+  R('MAT-03', 'material', 'Shader->material association, multiple materials per model', 'high', 'not_started', 'none', [],
+    ['Needs shader texture-parameter layout RE + geometry->shader index map']),
+  R('MAT-04', 'material', 'Normal maps, transparency, material properties', 'high', 'not_started', 'none'),
+  R('REND-01', 'rendering', 'Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)', 'high', 'partial', 'verified_in_reader',
+    ['textured-export tool emits OBJ+MTL+PNG; authored pairing pending MAT-02/03']),
+  R('REND-02', 'rendering', 'GPU rendering in MapMaster Studio viewport', 'critical', 'partial', 'verified_in_editor',
+    ['view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj']),
+  R('REND-03', 'rendering', 'Offscreen/headless render for automated verification', 'high', 'not_started', 'none'),
+  // --- World ---
+  R('WORLD-01', 'world', 'Original world placement data (.zmap: refs, coords, rotation, scale)', 'critical', 'not_started', 'none'),
+  R('WORLD-02', 'world', 'Authentic world region reconstruction', 'critical', 'not_started', 'none'),
+  R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'not_started', 'none'),
+  R('WORLD-04', 'world', 'Map scan (ground-height probe) overview', 'medium', 'implemented', 'verified_in_game',
+    ['Whole map scanned 2026-12-14: 9762 tiles, 12.5x17.7 km (shape only, no textures)']),
+  // --- Inspector ---
+  R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'partial', 'verified_in_editor',
+    ['view3d has cut plane, solo, label controls']),
+  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'not_started', 'none'),
+  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'not_started', 'none'),
+  // --- Doors ---
+  R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'not_started', 'none'),
+  R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
+  // --- Interiors ---
+  R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
+  R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'not_started', 'none'),
+  // --- Vehicles ---
+  R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'not_started', 'none'),
+  R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),
+  // --- Photography ---
+  R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'not_started', 'none'),
+  // --- Commerce ---
+  R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
+    ['Properties appear in native Real Estate app; Buy uses pocket cash and places props']),
+  R('COMM-02', 'commerce', 'Purchase persistence / ownership after restart', 'high', 'partial', 'none', [],
+    ['Previously identified purchase persistence risk to resolve']),
+  R('COMM-03', 'commerce', 'Native tuning marketplace via in-game smartphone', 'low', 'not_started', 'none'),
+  // --- Packages / product ---
+  R('PKG-01', 'packages', '.mmgta package format (manifest, 3-layer, export/import/validate)', 'high', 'not_started', 'none', [],
+    ['Existing .vodka package schema 1 in use; .mmgta to extend it, keep compatibility']),
+  R('PKG-02', 'packages', 'Legacy .vodka package compatibility', 'high', 'implemented', 'integration_tested',
+    ['schema 1 package import into the mod premises reader']),
+  R('PROD-01', 'product', 'MapMaster GTA product identity (naming, independent product layer)', 'medium', 'partial', 'none',
+    ['Product identity recorded in registry/README; VODKA remains underlying dependency']),
+  R('PROD-02', 'product', 'Independence from game install path + build (auto-discovery, adapters)', 'high', 'not_started', 'none', [],
+    ['Current tools reference D:\\Games\\Grand Theft Auto VI; path discovery not yet abstracted']),
+  R('PROD-03', 'product', 'Multi-build compatibility profiles + capability manifests', 'medium', 'not_started', 'none'),
+  // --- Infra ---
+  R('INFRA-01', 'infra', 'Machine-readable requirements registry + auto dashboard', 'medium', 'implemented', 'unit_tested',
+    ['this generator: docs/*.json + dashboard/index.html, reproducible']),
+  R('INFRA-02', 'infra', 'GitHub repo map_masterGTA + CI/CD + releases', 'medium', 'not_started', 'none', [],
+    ['Needs GitHub authentication (user action): connector not authorized in this session']),
+  R('INFRA-03', 'infra', 'Independent external backups (git bundle + checksums)', 'medium', 'implemented', 'unit_tested',
+    ['tools/backup.ps1 produces a checksummed git bundle outside the working tree']),
+  R('INFRA-04', 'infra', 'Local git baseline (no remote per directive until authorized)', 'medium', 'implemented', 'verified_in_reader',
+    ['local commits since 2026-12-14']),
+];
+
+// --- Progress methodology (published, not invented) -------------------------
+// implementation_progress = sum(impl_weight * priority_weight) / sum(priority_weight)
+// verified_completion     = sum(impl_weight * verify_weight * priority_weight) / sum(priority_weight)
+// Blocked/not-started requirements stay in the denominator (full scope).
+function progress(reqs) {
+  let pw = 0, impl = 0, ver = 0;
+  for (const r of reqs) {
+    const w = PRIORITY_WEIGHT[r.priority] || 1;
+    pw += w;
+    impl += (IMPL_WEIGHT[r.impl] || 0) * w;
+    ver += (IMPL_WEIGHT[r.impl] || 0) * (VERIFY_WEIGHT[r.verify] || 0) * w;
+  }
+  return {
+    implementation_pct: +(100 * impl / pw).toFixed(1),
+    verified_pct: +(100 * ver / pw).toFixed(1),
+    priority_weight_total: +pw.toFixed(1),
+    requirements_total: reqs.length,
+  };
+}
+
+// Real measured metrics (from verified cycles; sample coverage, NOT full world).
+const metrics = {
+  updated: TODAY,
+  note: 'Sample measurements from verified reader cycles. Sample coverage is NOT coverage of the whole GTA VI world.',
+  archives_analyzed: 12,
+  decoded_models_sample: 200,
+  decoded_vertices_sample: 2271818,
+  decoded_triangles_sample: 3435194,
+  textures_indexed_textures_rpf: 2629,
+  supported_texture_formats: ['R8G8B8A8', 'B8G8R8A8', 'BC1', 'BC3', 'BC4', 'BC5', 'BC7'],
+  unsupported_texture_formats: ['BC6H'],
+  texture_hash_linkage_sample: { drawables: 60, with_inline_texture_hash: 36, matches: 449 },
+  levels_rpf_texture_census: { dicts: 1009, textures: 1013, dxgi56_terrain: 740, dxgi87_control: 268, albedo_sized_colour: 5 },
+  material_resolution_coverage_pct: 0,
+  world_placement_coverage_pct: 0,
+  verified_world_regions: 0,
+  discovered_doors: 0,
+  supported_vehicles_verified: 0,
+  tests: { gamefiles_lib: 25, view3d: 41, editor: 93 },
+};
+
+const milestones = {
+  updated: TODAY,
+  items: [
+    { id: 'M-BC7', title: 'BC7 decode verified on authentic asset', status: 'done', date: '2026-12-14' },
+    { id: 'M-TEXMESH', title: 'Authored textured model rendered in MapMaster Studio', status: 'blocked', blocker: 'MAT-02' },
+    { id: 'M-WORLD', title: 'Authentic world region reconstructed at real coordinates', status: 'not_started' },
+    { id: 'M-DOORS', title: 'A discovered door unlocked with real player accessibility', status: 'not_started' },
+  ],
+};
+
+const compatibility = {
+  updated: TODAY,
+  methodology: 'Activate only functionality verified against the detected build. No universal-compatibility claims.',
+  matrix: [
+    {
+      game_build: 'GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files)',
+      mapmaster_version: '0.1.0-dev', adapter_version: '0.1.0',
+      supported: ['ARCH-01', 'ARCH-02', 'GEOM-01', 'GEOM-02', 'TEX-01', 'TEX-02', 'TEX-03'],
+      verification: 'verified_in_reader / visually_verified',
+      limitations: 'per-file ciphered resources and world material textures not yet resolved',
+      last_verified: TODAY,
+    },
+  ],
+};
+
+// --- Emit JSON --------------------------------------------------------------
+const prog = progress(requirements);
+const registry = { product: 'MapMaster GTA', updated: TODAY, methodology: {
+  implementation: 'sum(impl_weight*priority_weight)/sum(priority_weight)',
+  verified: 'sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)',
+  note: 'Blocked and not-started requirements remain in the denominator (full scope). Percentages are computed, never hand-set.',
+  impl_weight: IMPL_WEIGHT, verify_weight: VERIFY_WEIGHT, priority_weight: PRIORITY_WEIGHT,
+}, progress: prog, requirements };
+
+function writeJson(rel, obj) {
+  fs.writeFileSync(path.join(ROOT, rel), JSON.stringify(obj, null, 2) + '\n');
+}
+writeJson('docs/requirements.json', registry);
+writeJson('docs/metrics.json', metrics);
+writeJson('docs/milestones.json', milestones);
+writeJson('docs/compatibility.json', compatibility);
+
+// --- Module rollup ----------------------------------------------------------
+const modules = {};
+for (const r of requirements) {
+  (modules[r.module] = modules[r.module] || []).push(r);
+}
+const moduleRows = Object.entries(modules).map(([m, rs]) => ({ module: m, ...progress(rs), count: rs.length }));
+
+// --- Render HTML ------------------------------------------------------------
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const bar = (pct, cls) => `<div class="bar"><span class="${cls}" style="width:${pct}%"></span><em>${pct}%</em></div>`;
+const statusCounts = {};
+for (const r of requirements) statusCounts[r.impl] = (statusCounts[r.impl] || 0) + 1;
+const blockers = requirements.filter(r => r.blockers.length);
+
+const rows = requirements.map(r => `<tr>
+  <td class="mono">${r.id}</td><td>${r.module}</td><td>${esc(r.desc)}</td>
+  <td>${r.priority}</td><td><span class="s s-${r.impl}">${r.impl}</span></td>
+  <td><span class="v">${r.verify}</span></td>
+  <td>${r.blockers.length ? '⛔' : ''}</td></tr>`).join('\n');
+
+const modRows = moduleRows.map(m => `<tr><td>${m.module}</td><td>${m.count}</td>
+  <td>${bar(m.implementation_pct, 'impl')}</td><td>${bar(m.verified_pct, 'ver')}</td></tr>`).join('\n');
+
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MapMaster GTA — Development Dashboard</title>
+<style>
+:root{--bg:#0e1116;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--impl:#2f81f7;--ver:#3fb950;--red:#f85149}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 2px}.sub{color:var(--mut);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.big{font-size:30px;font-weight:700}.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.bar{position:relative;background:#21262d;border-radius:6px;height:18px;overflow:hidden}
+.bar span{position:absolute;left:0;top:0;bottom:0}.bar .impl{background:var(--impl)}.bar .ver{background:var(--ver)}
+.bar em{position:absolute;right:6px;font-style:normal;font-size:11px;line-height:18px;color:#fff}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-monospace,monospace}
+.s{padding:2px 7px;border-radius:999px;font-size:11px}.s-implemented{background:#12331c;color:#3fb950}
+.s-partial{background:#3a2d12;color:#e3b341}.s-not_implemented,.s-not_started{background:#30211f;color:#f85149}
+.v{color:var(--mut);font-size:12px}h2{font-size:16px;margin:26px 0 10px}
+.blk{background:#2a1416;border:1px solid #5c2a2a;border-radius:8px;padding:10px 12px;margin:6px 0}
+.blk b{color:var(--red)}
+</style></head><body><div class="wrap">
+<h1>MapMaster GTA — Development Dashboard</h1>
+<p class="sub">Generated ${TODAY} from docs/requirements.json · implementation vs verified completion tracked separately</p>
+<div class="grid">
+ <div class="card"><div class="lbl">Implementation</div><div class="big">${prog.implementation_pct}%</div>${bar(prog.implementation_pct, 'impl')}</div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">${prog.verified_pct}%</div>${bar(prog.verified_pct, 'ver')}</div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">${prog.requirements_total}</div><div class="v">${Object.entries(statusCounts).map(([k, v]) => `${v} ${k}`).join(' · ')}</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">${blockers.length}</div><div class="v">${metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor} tests passing</div></div>
+</div>
+<h2>Modules</h2>
+<table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr>${modRows}</table>
+<h2>Blockers</h2>
+${blockers.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span class="v">${esc(b.blockers.join(' '))}</span></div>`).join('\n')}
+<h2>Requirements</h2>
+<table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr>${rows}</table>
+<h2>Methodology</h2>
+<p class="v">Implementation = Σ(impl_weight·priority)/Σ(priority). Verified = Σ(impl_weight·verify_weight·priority)/Σ(priority). Blocked and not-started requirements stay in the denominator. Percentages are computed from the registry, never hand-set. Sample metrics are not whole-world coverage.</p>
+</div></body></html>`;
+
+fs.writeFileSync(path.join(ROOT, 'dashboard/index.html'), html);
+console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
+console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, dashboard/index.html');

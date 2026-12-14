@@ -1,0 +1,23 @@
+{
+  "updated": "2026-12-14",
+  "methodology": "Activate only functionality verified against the detected build. No universal-compatibility claims.",
+  "matrix": [
+    {
+      "game_build": "GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files)",
+      "mapmaster_version": "0.1.0-dev",
+      "adapter_version": "0.1.0",
+      "supported": [
+        "ARCH-01",
+        "ARCH-02",
+        "GEOM-01",
+        "GEOM-02",
+        "TEX-01",
+        "TEX-02",
+        "TEX-03"
+      ],
+      "verification": "verified_in_reader / visually_verified",
+      "limitations": "per-file ciphered resources and world material textures not yet resolved",
+      "last_verified": "2026-12-14"
+    }
+  ]
+}

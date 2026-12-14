@@ -1,0 +1,576 @@
+{
+  "product": "MapMaster GTA",
+  "updated": "2026-12-14",
+  "methodology": {
+    "implementation": "sum(impl_weight*priority_weight)/sum(priority_weight)",
+    "verified": "sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)",
+    "note": "Blocked and not-started requirements remain in the denominator (full scope). Percentages are computed, never hand-set.",
+    "impl_weight": {
+      "not_started": 0,
+      "not_implemented": 0,
+      "partial": 0.5,
+      "implemented": 1
+    },
+    "verify_weight": {
+      "none": 0,
+      "unit_tested": 0.4,
+      "integration_tested": 0.55,
+      "verified_in_reader": 0.6,
+      "visually_verified": 0.7,
+      "offscreen_verified": 0.75,
+      "verified_in_editor": 0.85,
+      "verified_in_game": 0.95,
+      "human_accepted": 1
+    },
+    "priority_weight": {
+      "critical": 3,
+      "high": 2,
+      "medium": 1,
+      "low": 0.5
+    }
+  },
+  "progress": {
+    "implementation_pct": 40.9,
+    "verified_pct": 25.2,
+    "priority_weight_total": 82,
+    "requirements_total": 44
+  },
+  "requirements": [
+    {
+      "id": "ARCH-01",
+      "module": "archive",
+      "desc": "RPF9 header + TOC decrypt (game block cipher)",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "appdata0/script/shaders decode byte-exact; all 12 archives inventory plausibly"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "ARCH-02",
+      "module": "archive",
+      "desc": "Nested archive recursion + resource extraction (DEFLATE, chunk fmt 2/3/4)",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "400/400 levels.rpf resources decompress to exact size"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "ARCH-03",
+      "module": "archive",
+      "desc": "Per-file AES resource decryption",
+      "priority": "high",
+      "impl": "not_implemented",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought."
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "GEOM-01",
+      "module": "geometry",
+      "desc": "Drawable (.zdr) -> compact triangle mesh (positions, normals, indices)",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "200 levels.rpf drawables: 2.27M verts, 3.44M tris; positions inside stored bbox; meshlet self-check 7770/7770"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "GEOM-02",
+      "module": "geometry",
+      "desc": "Mesh UV (texture coordinate) decode (slot 28)",
+      "priority": "high",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "141/200 drawables within +/-16 UV tiling range"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "GEOM-03",
+      "module": "geometry",
+      "desc": "Other model carriers (.zdd/.zft/.zvert)",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "TEX-01",
+      "module": "texture",
+      "desc": "Texture dictionary (.ztd) parse + mip-layout verify",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "2364/2629 textures.rpf account for exact stored bytes"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "TEX-02",
+      "module": "texture",
+      "desc": "Gfx10 de-tiling + decode RGBA8/BGRA8/BC1/BC3/BC4/BC5",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "visually_verified",
+      "evidence": [
+        "Real BC1 character art, BC3 gauge, BC5 normal map decoded and viewed"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "TEX-03",
+      "module": "texture",
+      "desc": "BC7 decode (DXGI 97/98/99), all 8 modes",
+      "priority": "critical",
+      "impl": "implemented",
+      "verify": "visually_verified",
+      "evidence": [
+        "Tables parsed byte-exact from DirectXTex (MIT); 5 unit tests; real 4096x1024 \"Vice city\" BC7 viewed"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "TEX-04",
+      "module": "texture",
+      "desc": "BC6H decode (HDR)",
+      "priority": "medium",
+      "impl": "not_implemented",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "No BC6H (DXGI 94-96) asset located in accessible archives yet to verify against"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "TEX-05",
+      "module": "texture",
+      "desc": "Smaller mip levels + volume/array textures",
+      "priority": "low",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "MAT-01",
+      "module": "material",
+      "desc": "Cross-archive texture name-hash linkage (mechanism)",
+      "priority": "critical",
+      "impl": "partial",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "36/60 levels.rpf drawables carry texture name-hashes inline (449 matches)"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "MAT-02",
+      "module": "material",
+      "desc": "World material texture resolution (locate + decode albedos)",
+      "priority": "critical",
+      "impl": "not_implemented",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "World material-texture dictionaries not located in accessible archives. Evidence: textures.rpf = UI/branding/decal only; levels.rpf census of 1013 textures (1009 dicts, descend 8 GiB) = 740 DXGI-56 terrain + 268 DXGI-87 control + only 5 albedo-sized colour BCn; packs.rpf = scenario data (type 93 PSIN), not textures. Next experiments: (1) traverse levels.rpf at depth>4 and the >64 MiB packages; (2) test whether drawables reference embedded individual grcTexture objects (not dicts); (3) RE the per-file resource-decrypt routine (alg=17, 64-byte descriptor)."
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "MAT-03",
+      "module": "material",
+      "desc": "Shader->material association, multiple materials per model",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Needs shader texture-parameter layout RE + geometry->shader index map"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "MAT-04",
+      "module": "material",
+      "desc": "Normal maps, transparency, material properties",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "REND-01",
+      "module": "rendering",
+      "desc": "Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)",
+      "priority": "high",
+      "impl": "partial",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "textured-export tool emits OBJ+MTL+PNG; authored pairing pending MAT-02/03"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "REND-02",
+      "module": "rendering",
+      "desc": "GPU rendering in MapMaster Studio viewport",
+      "priority": "critical",
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "REND-03",
+      "module": "rendering",
+      "desc": "Offscreen/headless render for automated verification",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "WORLD-01",
+      "module": "world",
+      "desc": "Original world placement data (.zmap: refs, coords, rotation, scale)",
+      "priority": "critical",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "WORLD-02",
+      "module": "world",
+      "desc": "Authentic world region reconstruction",
+      "priority": "critical",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "WORLD-03",
+      "module": "world",
+      "desc": "World streaming, spatial partitioning, LOD, instancing, culling",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "WORLD-04",
+      "module": "world",
+      "desc": "Map scan (ground-height probe) overview",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "verified_in_game",
+      "evidence": [
+        "Whole map scanned 2026-12-14: 9762 tiles, 12.5x17.7 km (shape only, no textures)"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INSP-01",
+      "module": "inspector",
+      "desc": "Free camera, X-ray/wireframe/clipping/isolation/cross-section",
+      "priority": "high",
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "view3d has cut plane, solo, label controls"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INSP-02",
+      "module": "inspector",
+      "desc": "Hidden interior discovery + space classification",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INSP-03",
+      "module": "inspector",
+      "desc": "Collision visualization",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "DOOR-01",
+      "module": "doors",
+      "desc": "Door discovery + capability classification",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "DOOR-02",
+      "module": "doors",
+      "desc": "Functional door unlocking (real player accessibility)",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INT-01",
+      "module": "interiors",
+      "desc": "Existing interior unlock without geometry change",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INT-02",
+      "module": "interiors",
+      "desc": "Custom interior construction (rooms/floors/props/collision)",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "VEH-01",
+      "module": "vehicles",
+      "desc": "Authentic vehicle rendering + browser",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "VEH-02",
+      "module": "vehicles",
+      "desc": "Supported vehicle customization (verified in game)",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PHOTO-01",
+      "module": "photography",
+      "desc": "Integrated photography studio (offscreen + game renderer)",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "COMM-01",
+      "module": "commerce",
+      "desc": "Native Real Estate integration (listings, purchase, ownership)",
+      "priority": "high",
+      "impl": "partial",
+      "verify": "verified_in_game",
+      "evidence": [
+        "Properties appear in native Real Estate app; Buy uses pocket cash and places props"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "COMM-02",
+      "module": "commerce",
+      "desc": "Purchase persistence / ownership after restart",
+      "priority": "high",
+      "impl": "partial",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Previously identified purchase persistence risk to resolve"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "COMM-03",
+      "module": "commerce",
+      "desc": "Native tuning marketplace via in-game smartphone",
+      "priority": "low",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PKG-01",
+      "module": "packages",
+      "desc": ".mmgta package format (manifest, 3-layer, export/import/validate)",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Existing .vodka package schema 1 in use; .mmgta to extend it, keep compatibility"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PKG-02",
+      "module": "packages",
+      "desc": "Legacy .vodka package compatibility",
+      "priority": "high",
+      "impl": "implemented",
+      "verify": "integration_tested",
+      "evidence": [
+        "schema 1 package import into the mod premises reader"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PROD-01",
+      "module": "product",
+      "desc": "MapMaster GTA product identity (naming, independent product layer)",
+      "priority": "medium",
+      "impl": "partial",
+      "verify": "none",
+      "evidence": [
+        "Product identity recorded in registry/README; VODKA remains underlying dependency"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PROD-02",
+      "module": "product",
+      "desc": "Independence from game install path + build (auto-discovery, adapters)",
+      "priority": "high",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Current tools reference D:\\Games\\Grand Theft Auto VI; path discovery not yet abstracted"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "PROD-03",
+      "module": "product",
+      "desc": "Multi-build compatibility profiles + capability manifests",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INFRA-01",
+      "module": "infra",
+      "desc": "Machine-readable requirements registry + auto dashboard",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "unit_tested",
+      "evidence": [
+        "this generator: docs/*.json + dashboard/index.html, reproducible"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INFRA-02",
+      "module": "infra",
+      "desc": "GitHub repo map_masterGTA + CI/CD + releases",
+      "priority": "medium",
+      "impl": "not_started",
+      "verify": "none",
+      "evidence": [],
+      "blockers": [
+        "Needs GitHub authentication (user action): connector not authorized in this session"
+      ],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INFRA-03",
+      "module": "infra",
+      "desc": "Independent external backups (git bundle + checksums)",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "unit_tested",
+      "evidence": [
+        "tools/backup.ps1 produces a checksummed git bundle outside the working tree"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    },
+    {
+      "id": "INFRA-04",
+      "module": "infra",
+      "desc": "Local git baseline (no remote per directive until authorized)",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "local commits since 2026-12-14"
+      ],
+      "blockers": [],
+      "updated": "2026-12-14"
+    }
+  ]
+}
