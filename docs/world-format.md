@@ -44,9 +44,20 @@ GAME). Each claim below is labelled with how it was established.
   sharing the **identical** quaternion (0.891, 0.454, 0, 0). Clustered identical
   rotations at world positions are the fwMapData/`CEntityDef` signature and
   cannot be float coincidence. So **type 73 is the placement layer** (position +
-  rotation, archetype hash and scale alongside — exact field layout is the next
-  slice). The type-6 world AABB is a parallel *bounds* layer, not the only
-  placement source.
+  rotation, archetype hash and scale alongside). The type-6 world AABB is a
+  parallel *bounds* layer, not the only placement source.
+
+  Record structure (VERIFIED IN READER, exact offsets still to pin): filtering to
+  genuinely world-scale positions, the richest type-73 resource is a fixed-stride
+  array — a **dominant ~0x60-byte (96-byte) record stride** (141 of 208 records).
+  A sample record carries a ground-level world position (≈ 2043.9, 742.6, 2.8), a
+  unit-vector rotation, and integer fields including a probable archetype name
+  hash (e.g. `0x7324e3d9`) and flags. The exact per-field offsets (position,
+  rotation form — quaternion vs matrix —, archetype-hash offset, scale) are the
+  next slice; a careful read of the `CMapData` accessor would settle them. The
+  resource also contains orthonormal rotation **matrices** elsewhere, so a naive
+  quaternion scan has false positives — the world-scale position filter separates
+  real entity records from matrix rows.
 - **Spatial/physics structure — PROVEN from decompiled engine code.** Type 6 is
   registered by the engine as `BvhDrawableStore` (and the parallel
   `BvhFragmentStore`): embedded BVH bounds over drawables = the spatial,
