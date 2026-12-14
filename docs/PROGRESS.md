@@ -2,6 +2,52 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 10 — 14 December 2026 — world placement is type 6 (correcting Cycle 9)
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code
+only. Reader-level; no game run, no windows.
+
+Cycle 9 named type 74 the placement data because it matched drawable name-hashes
+most strongly. A position scan corrected that: type 74 carries **no world
+positions** (its hash + lodDist + local AABB + bounding sphere is an *archetype
+definition*, `.ytyp`-equivalent — it matches drawable names because an archetype
+is named after its asset). The resource that actually holds world positions is
+**type 6**.
+
+- VERIFIED IN READER — **world placement / map data is resource type 6** in
+  `levels.rpf` (7408 resources). A new `world-coords` scan found, in one type-6
+  resource, a spatially coherent cluster of world positions — e.g.
+  (-6318.81, -877.00, 0.88), (-6386.18, -951.63, -2.86), (-6351.78, -914.04,
+  -1.33) — all inside one map sector, in the map's coordinate space (WORLD-04
+  measured the whole map at 12.5×17.7 km).
+- IMPLEMENTED (partial decode) — entity **positions are packed vec4** (xyz + w)
+  at a 16-byte stride. A `res-hex` raw dump of the entity array showed the
+  position run followed by a unit-quaternion-like group (1,1,1,1 and small
+  normalised triples = **rotation**) and a pointer+count structure (count 1387,
+  virtual pointer 0x500000b0) — a proper resource layout with an indexed array.
+  type-6 references archetypes by the archetype-**name** hash (a different
+  namespace from the drawable resource names), which is why it scored ~0 on the
+  drawable-name test while still being the placement data.
+- Corrected type map for `levels.rpf`:
+  - type 6 (7408) — **placement / map sectors (`.ymap`)**: world positions +
+    rotation + archetype-name references.
+  - type 74 (838) — **archetype definitions (`.ytyp`)**: name hash, lodDist,
+    local AABB, bounding sphere; no positions.
+  - type 73 (24748) — collision / bounds geometry; no references.
+  - type 11 (1797) — candidate archetype group / extended defs (LOD ladder).
+- PENDING — the exact per-entity record stride that pairs each position with its
+  rotation and archetype-name hash (the arrays are indexed via the pointer+count
+  header, not a flat AoS). Next slice: follow the 0x500000b0 pointer, read the
+  count, and pair position[i] ↔ rotation[i] ↔ archetypeName[i]; then resolve the
+  archetype-name hash through a type-74 `.ytyp` to its drawable.
+- Diagnostics added (git-ignored tool): `world-coords <exe> <archive> <type>
+  [min-refs]`, `res-hex <exe> <archive> <type> <off> <len>`. Library suite 28
+  passing; release build clean. Structural offsets only — no asset names, keys
+  or bytes recorded.
+
+Dashboard: WORLD-01 stays partial / verified-in-reader, now with the correct
+resource type and world-space positions decoded.
+
 ## Cycle 9 — 14 December 2026 — locating world placement (map) data
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code

@@ -78,9 +78,10 @@ const requirements = [
   R('REND-03', 'rendering', 'Offscreen/headless render for automated verification', 'high', 'not_started', 'none'),
   // --- World ---
   R('WORLD-01', 'world', 'Original world placement data (.zmap: refs, coords, rotation, scale)', 'critical', 'partial', 'verified_in_reader',
-    ['Located: resource type 74 in levels.rpf (838 sector resources, 96-148 archetype refs each)',
-     'Archetypes referenced by 64-bit name-hash; ~144-byte entity record decoded: hash +0x00, lodDist +0x30, local AABB +0x38, sphere +0x54',
-     'PENDING: explicit world position + rotation not yet isolated (likely separate instance array / tile origin)']),
+    ['Placement data = resource type 6 in levels.rpf (7408 map-sector resources); world positions packed as vec4 (xyz+w) at 16-byte stride',
+     'Verified: a type-6 sector holds a spatially coherent cluster of world positions in the map coordinate space; rotation stored as unit quaternions',
+     'Archetype definitions = type 74 (.ytyp): name hash + lodDist + local AABB + bounding sphere. Collision/bounds = type 73',
+     'PENDING: pair position[i] with rotation[i] + archetype-name hash via the array pointer+count header, then resolve archetype->drawable']),
   R('WORLD-02', 'world', 'Authentic world region reconstruction', 'critical', 'not_started', 'none'),
   R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'not_started', 'none'),
   R('WORLD-04', 'world', 'Map scan (ground-height probe) overview', 'medium', 'implemented', 'verified_in_game',
