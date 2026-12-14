@@ -24,9 +24,9 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">51.8%</div><div class="bar"><span class="impl" style="width:51.8%"></span><em>51.8%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">33.1%</div><div class="bar"><span class="ver" style="width:33.1%"></span><em>33.1%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">17 implemented · 1 not_implemented · 21 not_started · 6 partial</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">53.5%</div><div class="bar"><span class="impl" style="width:53.5%"></span><em>53.5%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">34.1%</div><div class="bar"><span class="ver" style="width:34.1%"></span><em>34.1%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">17 implemented · 1 not_implemented · 20 not_started · 7 partial</div></div>
  <div class="card"><div class="lbl">Open blockers</div><div class="big">6</div><div class="v">159 tests passing</div></div>
 </div>
 <h2>Modules</h2>
@@ -41,7 +41,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>rendering</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:38.2%"></span><em>38.2%</em></div></td></tr>
 <tr><td>world</td><td>4</td>
-  <td><div class="bar"><span class="impl" style="width:11.1%"></span><em>11.1%</em></div></td><td><div class="bar"><span class="ver" style="width:10.6%"></span><em>10.6%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:27.8%"></span><em>27.8%</em></div></td><td><div class="bar"><span class="ver" style="width:20.6%"></span><em>20.6%</em></div></td></tr>
 <tr><td>inspector</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:20%"></span><em>20%</em></div></td><td><div class="bar"><span class="ver" style="width:17%"></span><em>17%</em></div></td></tr>
 <tr><td>doors</td><td>2</td>
@@ -165,8 +165,8 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">WORLD-01</td><td>world</td><td>Original world placement data (.zmap: refs, coords, rotation, scale)</td>
-  <td>critical</td><td><span class="s s-not_started">not_started</span></td>
-  <td><span class="v">none</span></td>
+  <td>critical</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_reader</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">WORLD-02</td><td>world</td><td>Authentic world region reconstruction</td>

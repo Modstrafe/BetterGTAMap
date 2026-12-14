@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 51.8,
-    "verified_pct": 33.1,
+    "implementation_pct": 53.5,
+    "verified_pct": 34.1,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -280,9 +280,13 @@
       "module": "world",
       "desc": "Original world placement data (.zmap: refs, coords, rotation, scale)",
       "priority": "critical",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "verified_in_reader",
+      "evidence": [
+        "Located: resource type 74 in levels.rpf (838 sector resources, 96-148 archetype refs each)",
+        "Archetypes referenced by 64-bit name-hash; ~144-byte entity record decoded: hash +0x00, lodDist +0x30, local AABB +0x38, sphere +0x54",
+        "PENDING: explicit world position + rotation not yet isolated (likely separate instance array / tile origin)"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },

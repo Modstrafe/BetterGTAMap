@@ -2,6 +2,49 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 9 — 14 December 2026 — locating world placement (map) data
+
+Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code
+only. Reader-level reconnaissance toward WORLD-01; no game run, no windows.
+
+- VERIFIED IN READER — **world placement data is resource type 74** in
+  `levels.rpf`. A type census over 60000 scanned resources found type 2
+  (drawables, 15138), type 73 (24748 — the most numerous), type 74 (838) and
+  others. A new `world-probe` command scored each type by how many of its u32
+  words match drawable 64-bit name-hashes (archetype references) versus plain
+  coordinate-like float runs:
+  - type 73 (24748 resources) — wall-to-wall coordinate floats, **0** archetype
+    references ⇒ collision / bounds geometry (phBound-equivalent), *not*
+    placement.
+  - type 74 (838 resources) — **96–148 archetype references per resource** plus
+    thousands of transform floats ⇒ the map-sector / entity collection
+    (fwMapData / `.ymap`-equivalent). This is WORLD-01's gateway.
+  - type 11 (1797) — one sampled resource held 40 references with values 4 / 32 /
+    256 (LOD-distance ladder) ⇒ candidate archetype definitions (`.ytyp`).
+- VERIFIED IN READER — **archetypes are referenced by 64-bit name-hash** (the
+  same `name_hash64` the archive TOC stores for drawables): each reference shows
+  up as two adjacent 32-bit halves. A new `world-dump` command deduplicates the
+  halves, measures the record stride and prints each record's fields.
+- IMPLEMENTED (partial decode) — the type-74 entity record is ~**144 bytes**
+  (dominant stride 144, with 160 and 24 also present). Decoded fields, aligned
+  to the record start: u64 archetype hash at +0x00 (repeated at +0x18),
+  **lodDist** at +0x30 (observed 50 / 100 / 152), a **local AABB** (bbMin at
+  +0x38, bbMax at +0x44) and a **bounding sphere** (centre +0x54, radius +0x5c).
+- PENDING — the explicit world-space **position** and **rotation** are not yet
+  isolated: the +0x08 field is not a consistent coordinate (one record shows
+  ~1.2e10 there), so position is stored elsewhere in the record or in a parallel
+  array, or the sector carries a tile origin the instances are relative to.
+  Next slice: cross-reference a type-11 archetype definition and find the
+  instance/placement array that carries position + quaternion.
+- Diagnostics added (git-ignored tool): `world-probe <exe> <archive> <type>`,
+  `world-dump <exe> <archive> <type>`. Library suite still 28 passing; release
+  build clean. No asset-name strings, keys or bytes recorded — structural
+  offsets only.
+
+Dashboard after this cycle: WORLD-01 moved from not-implemented to partial /
+verified-in-reader (format located, references + bounds decoded; position
+pending).
+
 ## Cycle 8 — 14 December 2026 — authentic cross-archive textured model
 
 Crate `editor/gamefiles` (git-ignored; keys in process memory only). Own code

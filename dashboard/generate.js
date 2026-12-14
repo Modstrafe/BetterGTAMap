@@ -77,7 +77,10 @@ const requirements = [
     ['view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj']),
   R('REND-03', 'rendering', 'Offscreen/headless render for automated verification', 'high', 'not_started', 'none'),
   // --- World ---
-  R('WORLD-01', 'world', 'Original world placement data (.zmap: refs, coords, rotation, scale)', 'critical', 'not_started', 'none'),
+  R('WORLD-01', 'world', 'Original world placement data (.zmap: refs, coords, rotation, scale)', 'critical', 'partial', 'verified_in_reader',
+    ['Located: resource type 74 in levels.rpf (838 sector resources, 96-148 archetype refs each)',
+     'Archetypes referenced by 64-bit name-hash; ~144-byte entity record decoded: hash +0x00, lodDist +0x30, local AABB +0x38, sphere +0x54',
+     'PENDING: explicit world position + rotation not yet isolated (likely separate instance array / tile origin)']),
   R('WORLD-02', 'world', 'Authentic world region reconstruction', 'critical', 'not_started', 'none'),
   R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'not_started', 'none'),
   R('WORLD-04', 'world', 'Map scan (ground-height probe) overview', 'medium', 'implemented', 'verified_in_game',
