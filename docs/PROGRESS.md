@@ -2,6 +2,55 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 21 — 14 December 2026 — reliable entity parse (AABB-gated, stride-locked) + honest correction of the Cycle-20 count
+
+EVIDENCE: VERIFIED IN READER. Replaces the Cycle-20 quaternion heuristic with a
+structural parse validated against the engine's own extents field, and corrects
+the placement count.
+
+CMapData header read directly from bytes (not inferred): the resource is a RAGE
+paged resource with the `0DRP` tag at +0x10 and a pointer+count array shell;
+the **streaming-extents AABB is at +0xf0** and the **entities-extents AABB at
++0x110** (each Vec4 min+max, `.w` duplicates `.x`, entities nested in
+streaming). `mapdata-probe 73` validates this nested double-AABB at the fixed
++0xf0 slot for 60.9% of resources and by header scan for most of the rest. Type
+74 (`CMapTypes`) has the identical shell (same `0DRP` tag, a count of 20 at
++0x20 on one resource).
+
+New `mapdata-xform 73` command — the reliable parse. Per resource: read the
+entities-extents AABB, require each record's leading **Vec3 at record+0x00** to
+lie inside it, recover the dominant record stride from the spacing of in-AABB
+hits, and keep the longest on-lattice run. Position is at record+0, independently
+confirmed by a `world-coords` scan that finds the same clean rows (a stride-0x90
+resource steps one record every 144 bytes through tightly clustered world
+coordinates). Across the archive: **94,475 entity records in 3,882 resources**,
+span X[−11900..4674] Y[−8448..10201] Z[−2540..1700]; stride families 0x90 (1213
+resources, world-coords-validated), 0x2c, 0x20, 0x30, 0x24, 0x28.
+
+Honest correction: the Cycle-20 `mapdata-entities` probe reported 46,735
+placements from a unit-quaternion signature. Re-validated against each
+resource's own entities-extents AABB, only **142 of 46,735** (0.3%) actually lie
+inside the engine's declared entity extents — the rest were rotation-matrix rows
+and sliding float matches. The quaternion count is therefore not reliable; the
+AABB-gated `mapdata-xform` parse supersedes it. `mapdata-entities` now also
+reports its AABB-confirmed subset so the two commands agree.
+
+- IMPLEMENTED — `cmapdata_entities_aabb` (fixed-slot +0xf0 then header scan),
+  `mapdata-xform` (AABB-gated, stride-locked, per-record archetype-field probe),
+  AABB confirmation added to `mapdata-entities`.
+- VERIFIED IN READER — header offsets, 94,475 records, stride families, the
+  46,735 → 142 correction.
+- VERIFIED IN EDITOR — the 94,475-record CSV streams through the committed
+  `--world-region` pipeline (grid 1,812 cells, 89,989 streamed at 4 km, 88,000
+  after LOD, 81 MB peak) and renders to an offscreen OBJ.
+- NOT RESOLVED — the per-record archetype reference (a probable name-hash after
+  the position) resolves to a type-74 archetype, not a type-2 drawable, so it is
+  ~0 against the drawable set. Next slice: parse the `CMapTypes` archetype array
+  (type 74) to get the per-archetype name-hash set and the archetype → drawable
+  link, closing the placement → archetype → drawable → texture chain. Positions
+  are reliable; per-object mesh is not resolved until then. The textured world
+  region depends on this slice.
+
 ## Cycle 20 — 14 December 2026 — BREAKTHROUGH: type 73 (CMapData) carries the entity transform array (placement)
 
 Corrects the Cycle-16/17 refutation of type 73. EVIDENCE: VERIFIED IN READER.

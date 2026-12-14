@@ -31,44 +31,60 @@ GAME). Each claim below is labelled with how it was established.
   decoder targets the type-2 header). This corrects the earlier wording that a
   type-6 resource is itself a directly-decodable drawable — its *bounds* are in
   world space, but its *geometry* is not reachable by the type-2 path.
-- **Entity placement IS type 73 — VERIFIED IN READER (corrects an earlier
-  refutation).** Type 73 (`MapDataStore` / `CMapData`) begins with a metadata
-  header (a four-byte tag at +0x10, hash pairs, pointers, name hashes) — which is
-  why an earlier look called it "metadata, not transforms". But the resource
-  continues, deeper, with the **entity transform array**: a `mapdata-entities 73`
-  probe (scan for a unit rotation quaternion with a world-range position just
-  before it) finds, across the archive, records whose positions are realistic
-  world coordinates at ground level and whose rotations cluster. In the richest
-  resource, 231 records; a representative cluster is pos ≈ (1053.6, 3955.4,
-  31.5), (1068.6, 3955.3, 31.5), (1053.4, 3949.1, 31.5) — nearby positions all
-  sharing the **identical** quaternion (0.891, 0.454, 0, 0). Clustered identical
-  rotations at world positions are the fwMapData/`CEntityDef` signature and
-  cannot be float coincidence. So **type 73 is the placement layer** (position +
-  rotation, archetype hash and scale alongside). The type-6 world AABB is a
-  parallel *bounds* layer, not the only placement source.
+- **Entity placement IS type 73 — VERIFIED IN READER.** Type 73
+  (`MapDataStore` / `CMapData`) is a RAGE paged resource with a fixed header,
+  read directly from resource bytes:
 
-  Record structure (VERIFIED IN READER, exact offsets still to pin): type-73
-  resources are fixed-stride record arrays. The record size **varies by resource**
-  (dominant strides of **0x50 (80 B)** and **0x60 (96 B)** seen in different
-  resources). Each record holds a world position with a ground-level Z, a
-  rotation, and integer/hash fields; consecutive records step smoothly in space
-  (e.g. X 2043.877 → 2043.872 → 2043.870, Y 742.612 → 742.583 → 742.571) — a
-  **row of props**, which only real placement data produces. A sample record also
-  shows integer fields including a probable archetype name hash (e.g.
-  `0x7324e3d9`) and flags. The resource also contains orthonormal rotation
-  **matrices** elsewhere, so a naive quaternion scan has false positives — a
-  world-scale position filter (|x|>50 or |y|>50) separates real entity records.
+  ```
+  +0x00  u64    (vtable / 0 after fixup)
+  +0x08  ptr    pointer into resource  ─┐ pointer+count array shell
+  +0x10  u32    0x50524430  "0DRP" tag  │ (identical in type 73 and type 74)
+  +0x14  u32    0x7a (122)              │
+  +0x20  u32    a small count           │
+  +0x28..+0x50  more ptr/count fields  ─┘
+  +0xf0  Vec4   streaming-extents min   (x,y,z, .w duplicates .x)
+  +0x100 Vec4   streaming-extents max
+  +0x110 Vec4   entities-extents min    (nested inside streaming)
+  +0x120 Vec4   entities-extents max
+  ```
 
-  Across the whole archive the `mapdata-entities 73` probe detects **46,735
-  entity placements** in 4,725 resources, spanning the full world
-  (X[−13874..13627], Y[−15994..15964], Z[−3996..3769]) — denser and wider than
-  the 41,678 type-6 bounds tiles. These positions load through the committed
-  editor pipeline (`--world-region`) and render to an offscreen OBJ (a 3 km-radius
-  slice = 29,909 placements, 17,457 after LOD). **These are heuristically
-  detected placements (position+rotation signature, world-scale filtered): a
-  dense real subset, not yet the full verified entity set.** Pinning the exact
-  per-field offsets (via the `CMapData` accessor) to read every record with its
-  archetype hash and scale is the next slice.
+  The **entities-extents AABB at +0x110** is the authoritative bound: every
+  entity position in the resource lies inside it. A `mapdata-probe 73` pass finds
+  this nested double-AABB at the fixed +0xf0 slot for **60.9%** of resources and
+  by header scan for most of the rest; validating it (both boxes well-formed,
+  entities nested in streaming) is the fwMapData signature.
+
+  **Reliable entity-transform parse (`mapdata-xform 73`) — VERIFIED IN READER.**
+  For each resource: read the entities-extents AABB, then find the inline
+  transform array by requiring each record's leading **Vec3 position (at
+  record+0x00)** to lie inside that AABB, lock onto the dominant record stride
+  from the spacing of in-AABB hits, and keep the longest on-lattice run. Position
+  is at record+0; a `world-coords` cross-check independently finds the same
+  clean position rows (e.g. a stride-**0x90** resource: (−5980.6, 4491.1, 16.3),
+  (−5968.0, 4555.5, 13.0), (−5992.4, 4484.3, 18.5)… one record every 144 bytes).
+  Across the archive this extracts **94,475 entity records in 3,882 resources**,
+  spanning X[−11900..4674] Y[−8448..10201] Z[−2540..1700]. Record strides cluster
+  by entity format: **0x90** (1213 resources, independently world-coords
+  validated), 0x2c, 0x20, 0x30, 0x24, 0x28. These load through the committed
+  editor pipeline (`--world-region`) and render offscreen (4 km slice = 89,989
+  streamed, 88,000 after LOD, 81 MB peak).
+
+  **Correction to the earlier `mapdata-entities` figure.** The previous probe
+  scanned for a unit quaternion with a world-scale position before it and
+  reported **46,735** placements. Re-validated against each resource's own
+  entities-extents AABB, only **142 of those 46,735** candidates (0.3%) actually
+  fall inside the engine's declared entity extents — the rest were orthonormal
+  rotation-matrix rows and sliding float matches. The quaternion heuristic is
+  therefore **not** a reliable entity count; the AABB-gated, stride-locked
+  `mapdata-xform` parse above replaces it. (The `mapdata-entities` command now
+  also reports the AABB-confirmed subset so the two agree.)
+
+  **Still open: the archetype reference per record.** A record holds, after the
+  position, a probable archetype name-hash (e.g. field +0x0c) plus scale and
+  flags, but it resolves to a **type-74 archetype**, not directly to a type-2
+  drawable, so matching record fields against the drawable name-hash set yields
+  ~0. Reading the exact archetype-hash offset needs the `CMapTypes` archetype
+  array parsed first (below).
 - **Spatial/physics structure — PROVEN from decompiled engine code.** Type 6 is
   registered by the engine as `BvhDrawableStore` (and the parallel
   `BvhFragmentStore`): embedded BVH bounds over drawables = the spatial,
@@ -196,9 +212,18 @@ drives all of this.
   layout (from the resource constructor above) is needed to reach any geometry.
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
   object orientation/scale would come from the `CMapData` entity layout.
-- **Archetype association — NOT IMPLEMENTED.** Linking a placed object to its
-  `MapTypesStore` (type 74) archetype by name hash, and thence to original
-  meshes, textures, and materials.
+- **Archetype association — IN PROGRESS, the next slice.** Type 74
+  (`MapTypesStore` / `CMapTypes`) has the **same indirected header shell** as
+  type 73 (the `0DRP` tag at +0x10, a pointer+count array; one observed resource
+  has count 20 at +0x20). Each `CMapTypes` is a container of archetype
+  definitions, every definition carrying a name hash plus a drawable/dictionary
+  reference. Parsing that inner archetype array yields (a) the per-archetype
+  name-hash set that validates and resolves the entity record's archetype field
+  (type 73 → type 74), and (b) the archetype → drawable (type 2) name-hash link.
+  With both, the placement → archetype → drawable → material/texture chain is a
+  sequence of `GetSlotByHash` lookups. This is the gating work for a textured
+  world region: positions are already reliable; the per-object *mesh* is not
+  resolved until this array is parsed.
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6
