@@ -25,10 +25,18 @@ vectors (local vs world). EVIDENCE: VERIFIED IN READER (levels.rpf).
 
 Refined model: **type 2 = local drawable geometry (100% decodable now), type 6 =
 world-positioned BVH bounds (the placement layer)**. The committed type-6 AABB
-placement (Cycle 16) stands as the positioning layer. Next slice: link a type-6
-world bound to the type-2 geometry it places (a BvhDrawable header adapter and/or
-a BVH→drawable index), after which the existing GEOM-01/MAT pipeline renders each
-positioned tile directly. Committed knowledge updated in docs/world-format.md.
+placement (Cycle 16) stands as the positioning layer.
+
+Follow-up probe (`bvh-inner`): tried the plain-drawable decoder at every 8-byte
+offset 0..0x200 from the root and through every stored pointer in the first
+0x100 bytes of each type-6 resource — **0% decode** (the same probe decodes
+**100%** of type-2 at root+0x000, so it is sound). So **type 6 carries no
+embedded plain-drawable geometry at a shallow offset**: it is bounds-only, and
+the type-6→type-2 link is an index/association, not embedded geometry. Next
+slice: resolve that link (a BVH→drawable index, or matching a type-2 local
+extent to a type-6 world AABB; the engine BvhDrawable layout would settle it),
+after which the existing GEOM-01/MAT pipeline renders each positioned tile
+directly. Committed knowledge in docs/world-format.md.
 
 ## Cycle 16 — 14 December 2026 — WORLD-02: authentic world region reconstructed from placed type-6 tiles
 

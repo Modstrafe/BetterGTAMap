@@ -105,11 +105,17 @@ no game bytes, names, or keys cross into the repo.
 
 - **Positioning-layer ↔ geometry-layer link — NOT IMPLEMENTED.** The next slice
   is the association between a type-6 world-positioned bound and the type-2
-  local geometry it places. Two candidate routes: (a) a BvhDrawable header
-  adapter that reaches the geometry *inside* a type-6 resource, and/or (b) a
-  spatial/index link from the type-6 BVH to type-2 drawables. Once linked, the
-  existing GEOM-01/MAT pipeline renders each positioned tile directly (type-2
-  decode is already 100%).
+  local geometry it places. A `bvh-inner 6` probe ruled out the simplest route:
+  trying the plain-drawable decoder at every 8-byte offset 0..0x200 from the
+  root, and through every stored pointer in the first 0x100 bytes, decodes **0%**
+  of type-6 resources (the same probe decodes **100%** of type-2 at root+0x000,
+  so the probe is sound). So **type 6 carries no embedded plain-drawable
+  geometry at a shallow offset** — it is bounds-only (a BVH *over* drawables),
+  and the link to type-2 geometry is an index/association, not embedded
+  geometry. Resolving it (e.g. a BVH→drawable index, or matching a type-2 local
+  extent to a type-6 world AABB) is the open work; the engine's BvhDrawable
+  layout would settle it. Once linked, the existing GEOM-01/MAT pipeline renders
+  each positioned tile directly (type-2 decode is already 100%).
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
   tile orientation/scale (if any beyond the AABB) is not yet parsed.
 - **Archetype association — NOT IMPLEMENTED.** Linking a placed object to its
