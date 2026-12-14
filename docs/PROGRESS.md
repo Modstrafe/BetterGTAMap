@@ -2,6 +2,39 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 13 — 14 December 2026 — type-6 reference test: zero matches against the full resource-identifier set
+
+Goal: without installing any new tool, add free data-driven evidence on whether
+type 6 is entity placement (which must reference archetype identifiers) or a
+physics/BVH bound store (which references nothing by name).
+
+Method: broadened the TOC name-hash collector with a `VODKA_HASH_ALL=1` switch so
+it gathers the name hash of **every** resource type (not only type-2 drawables),
+then re-ran `world-coords 6` over the first substantial type-6 resource and
+counted how many of its u32 words equal a known resource identifier.
+
+Result (levels.rpf, first type-6 resource, virt=73872):
+- drawables-only identifier set (~80,000 u32 ids): refs = **0**
+- all-types identifier set (~79,460 u32 ids, drawables + bounds + archetypes + …): refs = **0**
+
+Reading: against ~80k genuine resource identifiers, type 6 matches none. This is
+consistent with the **physics/BVH bound-store hypothesis** (type 6 holds no
+by-name resource references) and inconsistent with a naive ".ymap of TOC-name
+references". EVIDENCE LEVEL: corroborating, NOT decisive. The collector is
+budget-capped (40000 resources) so the set is not exhaustive, and — the known
+false-negative risk from Cycle 11 — RAGE placement records reference archetypes
+by a JOAAT of the asset name, which need not equal the RPF TOC name hash. A real
+placement block could therefore also score 0 here. So this test can only
+strengthen, never prove, the physics-bound reading.
+
+Conclusion: the free data-driven avenue is now exhausted. Deciding type-6
+semantics for certain requires reading the game's own parser (binary RE with a
+disassembler provider). That is gated on a one-time Ghidra install (~1 GB; JDK 25
+already present) + owner consent (the RE tool itself mandates asking, and team
+policy forbids installing third-party tooling without a security check). Pending
+that consent, WORLD-02 authentic reconstruction proceeds on the EXPERIMENTAL
+type-6 reading, clearly labelled, and parallel editor work continues unblocked.
+
 ## Cycle 12 — 14 December 2026 — renderer integration: authentic model → viewport types
 
 Git-tracked crates (`editor/view3d`, `editor`) and the git-ignored exporter.
