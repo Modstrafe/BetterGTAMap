@@ -35,15 +35,25 @@ is named after its asset). The resource that actually holds world positions is
     local AABB, bounding sphere; no positions.
   - type 73 (24748) — collision / bounds geometry; no references.
   - type 11 (1797) — candidate archetype group / extended defs (LOD ladder).
-- PENDING — the exact per-entity record stride that pairs each position with its
-  rotation and archetype-name hash (the arrays are indexed via the pointer+count
-  header, not a flat AoS). Next slice: follow the 0x500000b0 pointer, read the
-  count, and pair position[i] ↔ rotation[i] ↔ archetypeName[i]; then resolve the
-  archetype-name hash through a type-74 `.ytyp` to its drawable.
+- VERIFIED IN READER (structure) — type 6 is a **spatial grid**, not a flat
+  entity array. Root (+0x08) → a node structure at 0xfa60 → grid nodes; each
+  node has a 0x20 header (flags + a sector constant 48.6631, repeated at the
+  root), then an **SoA vec4 position array** (first entry at 0xf750 =
+  (-6318.81, -876.99, 0.8794, 0.005)), then rotation quaternions, then a
+  pointer+count (0x500000b0, count 1387) to a packed **u16 grid-index table** at
+  0xb0 (values are entity indices; 0xffff = empty cell). A flat 16-byte-stride
+  scan over the whole resource does *not* recover a clean position set (it
+  yielded 17 noisy points with a 20 km bbox) — positions must be read per grid
+  node, which confirms the structured layout.
+- PENDING — walk the grid: from each node read its position SoA + rotation SoA
+  and the archetype-name reference, pair position[i] ↔ rotation[i] ↔
+  archetypeName[i], then resolve the archetype-name hash through a type-74
+  `.ytyp` to its drawable. That yields a reconstructable sector (WORLD-02).
 - Diagnostics added (git-ignored tool): `world-coords <exe> <archive> <type>
-  [min-refs]`, `res-hex <exe> <archive> <type> <off> <len>`. Library suite 28
-  passing; release build clean. Structural offsets only — no asset names, keys
-  or bytes recorded.
+  [min-refs]`, `res-hex <exe> <archive> <type> <off> <len>`,
+  `world-positions <exe> <archive> <type> [out.obj]` (flat scan — kept as a
+  probe; not a clean extractor, see above). Library suite 28 passing; release
+  build clean. Structural offsets only — no asset names, keys or bytes recorded.
 
 Dashboard: WORLD-01 stays partial / verified-in-reader, now with the correct
 resource type and world-space positions decoded.
