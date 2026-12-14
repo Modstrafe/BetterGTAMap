@@ -206,68 +206,84 @@ as a **wireframe OBJ** for offscreen verification — openable in any model view
 no GL window. The headless `VodkaEdit --world-region <tiles.csv> [x y r] [out.obj]`
 drives all of this.
 
-## Evidence: entity → archetype → drawable reference chain (VERIFIED IN READER)
+## Evidence: type-74 archetype def → drawable link (VISUALLY VERIFIED); entity → archetype (PARTIAL)
 
-The link from a placed entity to its original mesh was traced statistically with
-the reader's `arch-link` command. The method intersects small, clean candidate
-sets against the words that occur in type-74 (`CMapTypes`) payloads, using a
-false-positive baseline, so a few-thousand-member set is robust to noise.
+The link toward a placed entity's mesh was investigated with the reader's
+`arch-link` command, which intersects small, clean candidate sets against the
+words in type-74 (`CMapTypes`) payloads with a chance baseline, then dumps the
+bytes of real defs. Getting a legible signal required two corrections to the
+method, recorded here because the first pass over-claimed.
 
-Two filters make the signal legible. **Floats are excluded** — a name hash
-(joaat) is a uniformly random 32-bit value, while coordinate/scale/lodDist
-floats cluster in a constrained exponent band; counting them swamps the real
-overlap. And candidate offsets are **segmented by stride family**, because each
-family lays its records out differently.
+**Filtering (two corrections).** (1) *Floats* — a name hash is a uniformly random
+value, while coordinate/scale/lodDist floats cluster in a narrow exponent band;
+counting them swamps the overlap, so the float band is excluded. (2) *Structural
+constants* — a first pass still admitted values like `0x00010001`, `0xffff0000`,
+`0x01000000` (NaN padding, packed counts/flags). These are **not** name hashes,
+yet they occur in every resource, so they resolved into type-74 at ~100 % and
+**inflated an apparent "entity archetype field" that was mostly constants**. A
+joaat/murmur name hash has all four bytes populated; the fix rejects any value
+with a zero byte. (Run scope: 5,407 type-73 and 5,672 type-74 resources; type-2
+drawable key set 162,733; chance a random hash is in type-74 ≈ 0.93 %.)
 
-Findings (reader run over the owner's `levels.rpf`; 5,407 type-73 and 5,672
-type-74 resources scanned; type-74 word set 40.0 M; type-2 drawable key set
-162,733; chance that a random hash is in type-74 ≈ 0.93 %):
+### Type-74 archetype def layout — VISUALLY VERIFIED
 
-1. **The entity record carries a direct archetype reference (a name hash), at a
-   fixed offset per stride family** — *not* an index into a contiguous local
-   table. The "local table" model was tested and **refuted**: the 245,629
-   non-float hash runs (length ≥ 4) found across type-73 resources resolve into
-   type-74 at only **2.0 %** (≈ chance). Instead, one record offset per family
-   holds values that resolve into type-74 far above chance:
+Dumping the bytes of real defs (anchored on strict, all-bytes-populated hashes)
+shows a consistent structure, e.g. a def keyed by name hash `0x6256e150`:
 
-   | stride | records | field   | distinct refs | in type-74 |
-   |--------|---------|---------|---------------|------------|
-   | 0x20   | 82,417  | +0x1c   | 659           | 74.8 %     |
-   | 0x90   | 11,397  | (none in 0x04..0x40) | 2  | — (flag field) |
-   | 0x2c   | 11,262  | +0x20   | 947           | 58.9 %     |
-   | 0x24   | 6,693   | +0x20   | 79            | 98.7 %     |
-   | 0x28   | 4,259   | +0x3c   | 95            | 95.8 %     |
-   | 0x30   | 4,048   | +0x34   | 368           | 57.9 %     |
-   | 0x40   | 554     | +0x30   | 38            | 94.7 %     |
-   | 0x60   | 354     | +0x1c   | 24            | 100 %      |
+```
++0x00  name hash            (per-def, high entropy; repeated at +0x08)
++0x04  small count (1/2)
++0x20  64-bit reference pair (lo,hi), duplicated          — not a drawable key
++0x40  64-bit DRAWABLE reference (lo,hi), duplicated       — both halves are
+       type-2 drawable-store keys
+... mostly-zero padding; def-to-def stride is subclass-dependent
+```
 
-   Reference cardinality is low because placements reuse archetypes heavily
-   (hundreds of instances per distinct prop). The cleanest families (0x24, 0x28,
-   0x40, 0x60) resolve at 95–100 %. The union of family-winner references that
-   resolve into type-74 is **1,809 hashes**. The 0x90 family (the
-   world-coordinate-validated one) exposes no hash in 0x04..0x40 — its archetype
-   reference sits elsewhere and is still open.
+Confirmed points:
 
-2. **Type-74 archetype defs are variable-length, ~0x38–0x50 bytes.** Taking the
-   1,809 references as a probe set, every one of the 5,672 type-74 resources
-   contains ≥ 2 of them, and the gaps between consecutive references peak at
-   **0x38** (2.57 M), then 0x50, 0x48, 0x30 — the base-def stride plus the
-   internal field gaps of the different archetype subclasses.
+- **References are 64-bit name hashes** (the engine's `name_hash64`, MurmurHash3
+  x64 h1), stored as two 32-bit halves and frequently **duplicated** (LOD slots,
+  with a small count field). The reader's type-2 key set holds both halves, which
+  is why a drawable reference lights up as two adjacent "drawable keys".
+- **The drawable reference is identifiable and real:** across dumped defs the
+  pair at the drawable slot (`0x8bd74105`/`0x0463a7e7`, `0x9734761e`/`0x2fd491ac`,
+  …) has *both* halves in the 162,733-key type-2 set — chance ≈ 0.004 % per word —
+  and it varies per def. So **the archetype def points at a type-2 drawable by
+  64-bit name hash.** The aggregate delta histogram puts the drawable reference
+  at roughly def+0x40..+0x68 (subclass-dependent); the def-to-def stride ranges
+  ~0x114–0x2a0 B, with 0x20 the dominant *internal* (duplicated-pair) gap.
 
-3. **Each def's name hash is followed by a drawable reference ≈ +0x40.** Probing
-   a small window after each archetype name hash for a value that is a known
-   type-2 drawable key, the delta histogram peaks at **+0x40** (312,854) and
-   **+0x44** (312,761), then +0x34/+0x28/+0x2c. Against the 162,733-key drawable
-   set the per-delta chance is ≈ 0.004 %, so these are genuine references: the
-   archetype def points at a **type-2 drawable by name hash**.
+### Entity → archetype — PARTIAL (earlier claim corrected)
 
-Together these trace the chain end to end as a name-hash reference sequence:
-**entity.record[+familyOffset] → type-74 archetype def → def[≈+0x40] → type-2
-drawable (geometry) → material/texture**. Positions were already reliable; this
-locates the per-object *mesh* reference. What remains (next slice) is a
-byte-level confirmation of the def layout per archetype subclass and a resolver
-that walks the chain for a concrete region — the point at which a *textured*
-world region, not a placement box, can be rendered.
+The "contiguous local archetype table" model is **refuted** (per-resource
+non-float hash runs resolve into type-74 at ~2 %, ≈ chance). After the
+constant-filter fix, several **small, clean stride families still hold a real
+reference into type-74** at a fixed record offset — strong candidates for the
+per-entity archetype reference:
+
+| stride | records | field  | distinct refs | in type-74 |
+|--------|---------|--------|---------------|------------|
+| 0x24   | 6,693   | +0x20  | 73            | 100 %      |
+| 0x40   | 554     | +0x04  | 14            | 100 %      |
+| 0x60   | 354     | +0x1c  | 23            | 100 %      |
+| 0x28   | 4,259   | +0x3c  | 84            | 98.8 %     |
+| 0x30   | 4,048   | +0x34  | 162           | 85.2 %     |
+
+But this is **not yet uniform**: the dominant family **0x20** (82,417 records)
+stays diffuse (best +0x28 at 80 %, many offsets 46–78 %), and **0x90** (11,397
+records) exposes no hash in 0x04..0x40 (only a 2-value flag). So the per-entity
+archetype field is **located for several families, open for the two largest**.
+The earlier figure of "1,809 references at 95–100 %" is superseded by 1,038
+after removing constants, and the per-family offsets changed — treat the Cycle-22
+entity-side numbers as corrected here.
+
+**Net:** the archetype→drawable half of the chain is confirmed and readable in
+bytes; the entity→archetype half is partially located. The remaining work is to
+nail the per-entity archetype reference for the 0x20/0x90 families (likely by
+following the `CMapData` header's own block pointers to a per-resource archetype
+list rather than guessing record offsets), then a resolver that walks
+`entity → archetype def → drawable → geometry` for a region — the gate for a
+*textured* render.
 
 ## Open items
 
@@ -287,19 +303,20 @@ world region, not a placement box, can be rendered.
   layout (from the resource constructor above) is needed to reach any geometry.
 - **Rotation & scale — UNKNOWN.** A type-6 tile gives position and AABB. Per-
   object orientation/scale would come from the `CMapData` entity layout.
-- **Archetype association — TRACED (VERIFIED IN READER), resolver NEXT.** The
-  entity → archetype → drawable chain is now located statistically (see "Evidence:
-  entity → archetype → drawable reference chain" above): the entity record holds
-  an archetype **name hash** at a per-stride-family offset, each type-74
-  archetype def (~0x38–0x50 bytes) is keyed by that hash and carries a **type-2
-  drawable name hash at ≈ def+0x40**. The remaining work is (a) a byte-level
-  confirmation of the def layout per archetype subclass (`CBaseArchetypeDef` vs
-  time/MLO variants) to pin the exact name/drawable offsets, (b) the 0x90
-  family's archetype reference (absent from 0x04..0x40), and (c) an actual
-  resolver that walks `entity → archetype def → drawable → geometry` for a
-  concrete region. That resolver is the gate for rendering a *textured* world
-  region (not placement boxes): positions are reliable and the mesh reference is
-  now located, but the per-object mesh is not fetched until the resolver exists.
+- **Archetype → drawable — CONFIRMED (VISUALLY VERIFIED); entity → archetype —
+  PARTIAL.** See "Evidence: type-74 archetype def → drawable link" above. A
+  type-74 archetype def is keyed by a `name_hash64` at def+0x00 and carries a
+  **64-bit drawable reference** (both 32-bit halves are type-2 drawable-store
+  keys) around def+0x40, with references duplicated across LOD slots. The
+  entity→archetype half is located for several small stride families but **still
+  open for the two largest** (0x20 with 82k records is diffuse; 0x90 exposes no
+  record-offset hash). Remaining: (a) pin the per-entity archetype reference for
+  0x20/0x90 — likely via the `CMapData` header's own block pointers to a
+  per-resource archetype list, not a guessed record offset; (b) exact def layout
+  per archetype subclass (`CBaseArchetypeDef` vs time/MLO); (c) a resolver that
+  walks `entity → archetype def → drawable → geometry` for a region. That
+  resolver is the gate for a *textured* render; positions are reliable and the
+  archetype→drawable reference is now readable in bytes.
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6

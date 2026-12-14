@@ -2,6 +2,34 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 23 — 14 December 2026 — correction + byte-level confirmation of the archetype → drawable def
+
+EVIDENCE: VISUALLY VERIFIED (def → drawable); entity → archetype PARTIAL. A
+byte-level dump of real type-74 defs both **corrects Cycle 22** and nails the
+drawable link.
+
+Correction: Cycle 22's "entity holds a direct archetype name hash, 95–100 % into
+type-74 at per-family offsets" was **inflated by structural constants**
+(`0x00010001`, `0xffff0000`, `0x01000000` — NaN/packed/flag values that occur in
+every resource and passed the filter). Tightening `hashlike` to reject any value
+with a zero byte (a real name hash has all four bytes populated) removes them.
+After the fix the clean small families still resolve ~100 % (0x24→+0x20 73 refs,
+0x40→+0x04 14, 0x60→+0x1c 23, 0x28→+0x3c 84), but the dominant 0x20 family (82k
+records) is diffuse and 0x90 exposes none — so the per-entity archetype field is
+**located for several families, still open for the two largest**. Union of clean
+references: 1,038 (was 1,809).
+
+Confirmed by reading def bytes: a type-74 archetype def is keyed by a
+`name_hash64` at **def+0x00**, holds **64-bit reference pairs** (lo,hi) often
+**duplicated across LOD slots** with small count fields, and one pair — around
+**def+0x40** — is the **drawable**: both its 32-bit halves are type-2
+drawable-store keys (`0x8bd74105`/`0x0463a7e7`, `0x9734761e`/`0x2fd491ac`; chance
+≈ 0.004 %/word) and it varies per def. def-to-def stride ~0x114–0x2a0 B
+(subclass-dependent). So **archetype → drawable is a 64-bit name-hash reference**,
+readable in bytes. Written up in `docs/world-format.md`. NEXT: resolve the
+0x20/0x90 entity archetype field via the CMapData header block pointers, then a
+region resolver (the gate for a textured render). Reader stays git-ignored.
+
 ## Cycle 22 — 14 December 2026 — entity → archetype → drawable chain traced (the #28 keystone)
 
 EVIDENCE: VERIFIED IN READER. The reference chain from a placed entity to its
