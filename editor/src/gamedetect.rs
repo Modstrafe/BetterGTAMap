@@ -118,6 +118,102 @@ pub fn auto_scene_path() -> Option<PathBuf> {
     scene.is_file().then_some(scene)
 }
 
+// --- Reader bridge ----------------------------------------------------------
+
+/// Override: an explicit path to the archive reader binary (`gamefiles-toc`).
+pub const READER_ENV: &str = "VODKA_READER";
+
+/// The reader binary's file name on this platform.
+pub const fn reader_name() -> &'static str {
+    if cfg!(windows) { "gamefiles-toc.exe" } else { "gamefiles-toc" }
+}
+
+/// Locate the archive reader (`gamefiles-toc`), the separate, git-ignored tool
+/// that extracts a region into the cache with the owner's keys. The editor does
+/// not depend on the reader crate (CI builds without it); it runs the binary as
+/// an external process when present. Checks the `VODKA_READER` override first,
+/// then conventional build locations relative to the working directory and to
+/// the editor binary. Returns `None` when the reader is not installed.
+pub fn locate_reader() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os(READER_ENV) {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let name = reader_name();
+    let mut roots: Vec<PathBuf> = vec![
+        PathBuf::from("editor/gamefiles/target/release"),
+        PathBuf::from("gamefiles/target/release"),
+        PathBuf::from("../gamefiles/target/release"),
+        PathBuf::from("editor/gamefiles/target/debug"),
+        PathBuf::from("gamefiles/target/debug"),
+    ];
+    // Also look beside, and one package up from, the running editor binary.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            roots.push(dir.join("../../../gamefiles/target/release"));
+            roots.push(dir.to_path_buf());
+        }
+    }
+    roots.into_iter().map(|r| r.join(name)).find(|p| p.is_file())
+}
+
+/// Ensure an extracted region for the detected build exists in the cache,
+/// running the reader if needed, and return its `.mmscene` path. A fresh cached
+/// region is reused as-is (no re-extraction). The reader's own progress and
+/// errors stream through to the console. `min_resolved` is the reader's density
+/// threshold; `idx_dir`, when given, lets the reader resolve textures.
+///
+/// Returns a human-readable error when the game is not found, the reader is not
+/// installed, or extraction fails or produces no scene.
+pub fn ensure_region(min_resolved: usize, idx_dir: Option<&Path>) -> Result<PathBuf, String> {
+    let game = detect_game().ok_or_else(|| {
+        format!("no GTA VI install found; set {} to the game folder", GAME_DIR_ENV)
+    })?;
+    // Reuse a fresh cached region if one is already extracted.
+    if let Some(p) = auto_scene_path() {
+        return Ok(p);
+    }
+    // Make (and stamp) the cache, clearing any stale older-build cache first.
+    let dir = cache_dir_for(&game.build);
+    AssetCache::invalidate_if_stale(&dir, &game.build)
+        .map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
+    let cache = AssetCache::open(&game.build)
+        .map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
+    let out = cache.artifact(DEFAULT_SCENE);
+
+    let reader = locate_reader().ok_or_else(|| {
+        format!(
+            "archive reader ({}) not installed; set {} to its path",
+            reader_name(),
+            READER_ENV
+        )
+    })?;
+    let mut cmd = std::process::Command::new(&reader);
+    cmd.arg("region-scene")
+        .arg(&game.exe)
+        .arg(&game.levels)
+        .arg(&out)
+        .arg(min_resolved.to_string());
+    if let Some(d) = idx_dir {
+        cmd.arg(d);
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("could not run reader {}: {e}", reader.display()))?;
+    if !status.success() {
+        return Err(format!("reader exited with {status} extracting a region"));
+    }
+    if !out.is_file() {
+        return Err(format!(
+            "reader produced no scene at {} (no qualifying region found)",
+            out.display()
+        ));
+    }
+    Ok(out)
+}
+
 // --- Asset cache ------------------------------------------------------------
 
 /// The asset cache for one build: where the per-build texture indices and
@@ -307,6 +403,43 @@ mod tests {
 
         std::env::remove_var(GAME_DIR_ENV);
         std::env::remove_var(CACHE_DIR_ENV);
+    }
+
+    #[test]
+    fn locate_reader_honors_the_explicit_override() {
+        let _g = ENV_LOCK.lock().unwrap();
+        let s = Scratch::new("reader");
+        let bin = s.0.join(reader_name());
+        std::fs::write(&bin, b"#!stub").unwrap();
+        std::env::set_var(READER_ENV, &bin);
+        let got = locate_reader();
+        std::env::remove_var(READER_ENV);
+        assert_eq!(got, Some(bin));
+    }
+
+    #[test]
+    fn ensure_region_reuses_a_fresh_cached_scene_without_running_the_reader() {
+        let _g = ENV_LOCK.lock().unwrap();
+        let s = Scratch::new("ensure");
+        let root = s.0.join("game");
+        fake_install(&root, 7777);
+        std::env::set_var(GAME_DIR_ENV, &root);
+        std::env::set_var(CACHE_DIR_ENV, s.0.join("cacheroot"));
+        // Point the reader override at a non-existent path: if ensure_region
+        // tried to run it, this would fail — but the fresh cached scene must
+        // make it return before any reader is consulted.
+        std::env::set_var(READER_ENV, s.0.join("no-such-reader"));
+
+        let build = detect_game().unwrap().build;
+        let cache = AssetCache::open(&build).unwrap();
+        let scene = cache.artifact(DEFAULT_SCENE);
+        std::fs::write(&scene, b"MMSCENE").unwrap();
+
+        let got = ensure_region(8, None);
+        std::env::remove_var(GAME_DIR_ENV);
+        std::env::remove_var(CACHE_DIR_ENV);
+        std::env::remove_var(READER_ENV);
+        assert_eq!(got, Ok(scene));
     }
 
     #[test]

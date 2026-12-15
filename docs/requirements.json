@@ -556,7 +556,9 @@
         "editor/src/gamedetect.rs: automatic install discovery (env override then common launcher layouts across drives), build detection by program byte-length (scarlett-<len>), per-build asset cache with a build.stamp for validation/invalidation; 6 unit tests",
         "VodkaEdit --detect verified on the real machine: found D:/Games/Grand Theft Auto VI/game, build scarlett-120181760, cache + region readiness reported — no env var set",
         "automatic world loading wired: load_world_overlay() prefers VODKA_WORLD_SCENE (engineering override) then gamedetect::auto_scene_path() (the extracted region in the fresh cache of the detected build), so normal viewport usage needs no path/env/manual file",
-        "open: the reader->cache extraction that fills region.mmscene is still an engineering CLI step; wiring it to run automatically is the remaining piece"
+        "reader bridge: gamedetect::ensure_region locates the git-ignored reader (locate_reader) and runs region-scene into the build cache (editor runs it as an external process, does not depend on the reader crate, CI still builds without it); VodkaEdit --build-region drives it",
+        "END-TO-END VERIFIED on the real machine: --build-region (no env var) detected scarlett-120181760, ran the reader over levels.rpf, extracted an authentic region (9 instances / 3 drawables / 67,918 triangles, real world AABB) to region.mmscene (2.08 MB); --detect then reports region will auto-load; --scene-info loads all 9 into the live renderer types, all valid",
+        "open (last mile): trigger ensure_region automatically from the GUI open path with on-screen loading progress; region is authentic geometry but still 0 textured (main-world albedo store undecoded)"
       ],
       "blockers": [],
       "updated": "2026-12-14"

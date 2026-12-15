@@ -368,6 +368,28 @@ fn detect_command() -> i32 {
     }
 }
 
+/// `--build-region [min] [tex_index_dir]`: extract an authentic region into the
+/// detected build's asset cache by running the local reader, so the viewport can
+/// auto-load it. A fresh cached region is reused. Engineering/testing command;
+/// normal usage reaches the same result automatically when the editor opens.
+fn build_region_command(args: &[String]) -> i32 {
+    // args[0] is "--build-region".
+    let min: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(8);
+    let idx_dir = args.get(2).map(std::path::PathBuf::from);
+    println!("Extracting an authentic world region into the cache (reader may take a while)...");
+    match gamedetect::ensure_region(min, idx_dir.as_deref()) {
+        Ok(path) => {
+            println!("region ready: {}", path.display());
+            println!("the viewport will auto-load it on next open (no env var needed).");
+            0
+        }
+        Err(e) => {
+            eprintln!("could not build a region: {e}");
+            1
+        }
+    }
+}
+
 /// The most memory this process has used so far (its peak working set), MB.
 #[cfg(windows)]
 fn peak_memory_mb() -> Option<f64> {
@@ -636,6 +658,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(detect_command());
         }
+        Some("--build-region") => {
+            attach_parent_console();
+            std::process::exit(build_region_command(&args[1..]));
+        }
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
@@ -657,6 +683,9 @@ fn main() {
             println!("VodkaEdit --scene-info <in.mmscene>        load a world scene into the live renderer types and");
             println!("                                          report its stats, validating every mesh, no window");
             println!("VodkaEdit --detect                        auto-detect the game install, build and asset cache, no window");
+            println!("VodkaEdit --build-region [min] [tex_index_dir]");
+            println!("                                          extract an authentic region into the detected build's cache");
+            println!("                                          (runs the local reader), ready for the viewport to auto-load");
         }
         first => {
             let folder = first.map(PathBuf::from);

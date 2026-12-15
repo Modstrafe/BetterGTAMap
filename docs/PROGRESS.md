@@ -26,14 +26,33 @@ block this unrelated work.
   `gamedetect::auto_scene_path()` — the extracted `region.mmscene` in the fresh
   cache of the detected build. Normal usage needs no path, env var or manual
   file; a stale cache is refused even if its scene file is present.
+- **Reader bridge — the cache is filled automatically.** `gamedetect::ensure_region`
+  locates the local git-ignored reader (`locate_reader()`: `VODKA_READER` then
+  conventional build paths; the editor runs it as an external process and does
+  **not** depend on the reader crate, so CI still builds without it), reuses a
+  fresh cached region, else runs `region-scene` into the build's cache with the
+  reader's progress/errors streaming through. `VodkaEdit --build-region [min]
+  [tex_index_dir]` drives it.
+- **End-to-end pipeline VERIFIED on the real machine.** `--build-region` with no
+  env var: detected `scarlett-120181760` → ran the reader over `levels.rpf`
+  (81,367 type-2 drawable keys) → extracted an **authentic** region of **9
+  instances / 3 distinct drawables (8,035 + 8,852 + 3,650 verts) / 67,918
+  triangles**, real world AABB X[-2461..-2182] Y[-2032..-1952] → wrote
+  `region.mmscene` (2.08 MB) to the cache. `--detect` then reports the region
+  "will auto-load"; `--scene-info` loads all 9 instances into the live renderer
+  types, **all valid and renderer-ready**.
 - **`VodkaEdit --detect`** reports the full chain (folder/program/world, build,
-  cache state, region readiness). **VERIFIED on the real machine:** found
-  `D:/Games/Grand Theft Auto VI/game`, build `scarlett-120181760`, cache
-  `.../MapMaster/cache/scarlett-120181760` not built yet, region none extracted
-  yet — all with no env var set. CLI retained as an engineering/testing tool.
-- **Open:** the reader→cache extraction that actually *fills* `region.mmscene`
-  is still an engineering CLI step; wiring it to run automatically (with loading
-  progress + error handling) is the remaining PROD-02 piece.
+  cache state, region readiness), all with no env var set. CLI retained as an
+  engineering/testing tool.
+- **Still untextured / not the acceptance milestone.** The extracted region is
+  **0 textured** — it is authentic geometry at authentic world positions, but
+  the main-world albedo store (Cycle 27) is still undecoded, and the live-viewport
+  *visual* verification needs a window (not launched). WORLD-02's textured
+  acceptance milestone remains unmet.
+- **Open (PROD-02 last mile):** trigger `ensure_region` automatically from the
+  GUI open path (background thread + on-screen loading progress), rather than the
+  `--build-region` CLI step; validate normal/emissive/transparency once the
+  albedo store is decoded.
 
 ## Cycle 27 — 15 December 2026 — persistent texture index (decode-by-hash verified) + authentic scene into the live renderer types; world-albedo store located as the blocker
 
