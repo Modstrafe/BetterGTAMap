@@ -4,6 +4,7 @@ mod app;
 mod capability;
 mod checks;
 mod folder;
+mod gamedetect;
 mod geom;
 mod library;
 mod live;
@@ -330,6 +331,43 @@ fn scene_info_command(args: &[String]) -> i32 {
     0
 }
 
+/// `--detect`: report the automatically-discovered game install, its build id,
+/// and the asset-cache status, with no window and no archive reading. The
+/// foundation for automatic world loading (no manual paths or env vars).
+fn detect_command() -> i32 {
+    match gamedetect::detect_game() {
+        Some(g) => {
+            println!("Game install detected:");
+            println!("  folder  {}", g.root.display());
+            println!("  program {}", g.exe.display());
+            println!("  world   {}", g.levels.display());
+            println!("  build   {} ({} bytes)", g.build.label, g.build.exe_len);
+            let dir = gamedetect::cache_dir_for(&g.build);
+            let fresh = gamedetect::AssetCache::is_fresh_for(&dir, &g.build);
+            println!(
+                "  cache   {} ({})",
+                dir.display(),
+                if dir.exists() {
+                    if fresh { "present, current" } else { "present, STALE (will be rebuilt)" }
+                } else {
+                    "not built yet"
+                }
+            );
+            match gamedetect::auto_scene_path() {
+                Some(p) => println!("  region  {} (will auto-load in the viewport)", p.display()),
+                None => println!("  region  none extracted yet (viewport shows the base map)"),
+            }
+            0
+        }
+        None => {
+            println!("No GTA VI installation found automatically.");
+            println!("Set {}=<path to the game folder> (the one holding {} and {}).",
+                gamedetect::GAME_DIR_ENV, gamedetect::GAME_EXE, gamedetect::GAME_LEVELS);
+            1
+        }
+    }
+}
+
 /// The most memory this process has used so far (its peak working set), MB.
 #[cfg(windows)]
 fn peak_memory_mb() -> Option<f64> {
@@ -594,6 +632,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(scene_info_command(&args[1..]));
         }
+        Some("--detect") => {
+            attach_parent_console();
+            std::process::exit(detect_command());
+        }
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
@@ -614,6 +656,7 @@ fn main() {
             println!("                                          PNG with the offscreen rasteriser, no window");
             println!("VodkaEdit --scene-info <in.mmscene>        load a world scene into the live renderer types and");
             println!("                                          report its stats, validating every mesh, no window");
+            println!("VodkaEdit --detect                        auto-detect the game install, build and asset cache, no window");
         }
         first => {
             let folder = first.map(PathBuf::from);

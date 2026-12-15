@@ -2,6 +2,39 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 28 — 15 December 2026 — production integration: automatic game/build detection, per-build asset cache validation, and automatic viewport world loading (PROD-02)
+
+EVIDENCE: UNIT TESTED (6 gamedetect tests, 133 editor tests pass) + VERIFIED on
+the real machine (`--detect`) + IMPLEMENTED (viewport auto-load fallback).
+Continues the primary goal's production-integration mandate while the main-world
+texture store (Cycle 27) stays blocked on deep RE — texture research does not
+block this unrelated work.
+
+- **Automatic install + build detection (`editor/src/gamedetect.rs`, tracked).**
+  `detect_game()` locates the `game` folder with no user input: the
+  `VODKA_GAME_DIR` override first, then common launcher layouts (Rockstar, Steam,
+  Epic, library folders) probed across every drive letter. Detection only
+  *locates* files — it never opens an archive or needs the game's keys. Build id
+  is the program's byte length (`scarlett-<len>`), cheap and update-sensitive.
+- **Per-build asset cache with validation/invalidation.** `AssetCache` keys a
+  cache directory per build label and writes a `build.stamp`; `is_fresh_for`
+  rejects a mismatched/missing stamp and `invalidate_if_stale` removes an old
+  build's cache, so a game update is a clean new cache and stale indices/scenes
+  are never reused.
+- **Automatic world loading into the live viewport.** `load_world_overlay()` now
+  prefers `VODKA_WORLD_SCENE` (engineering override) and otherwise falls back to
+  `gamedetect::auto_scene_path()` — the extracted `region.mmscene` in the fresh
+  cache of the detected build. Normal usage needs no path, env var or manual
+  file; a stale cache is refused even if its scene file is present.
+- **`VodkaEdit --detect`** reports the full chain (folder/program/world, build,
+  cache state, region readiness). **VERIFIED on the real machine:** found
+  `D:/Games/Grand Theft Auto VI/game`, build `scarlett-120181760`, cache
+  `.../MapMaster/cache/scarlett-120181760` not built yet, region none extracted
+  yet — all with no env var set. CLI retained as an engineering/testing tool.
+- **Open:** the reader→cache extraction that actually *fills* `region.mmscene`
+  is still an engineering CLI step; wiring it to run automatically (with loading
+  progress + error handling) is the remaining PROD-02 piece.
+
 ## Cycle 27 — 15 December 2026 — persistent texture index (decode-by-hash verified) + authentic scene into the live renderer types; world-albedo store located as the blocker
 
 EVIDENCE: VERIFIED IN READER (texture index + decode-by-hash) + UNIT TESTED

@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">59.4%</div><div class="bar"><span class="impl" style="width:59.4%"></span><em>59.4%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">38.7%</div><div class="bar"><span class="ver" style="width:38.7%"></span><em>38.7%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">18 implemented · 1 not_implemented · 17 not_started · 9 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">6</div><div class="v">204 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">60.6%</div><div class="bar"><span class="impl" style="width:60.6%"></span><em>60.6%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">39.2%</div><div class="bar"><span class="ver" style="width:39.2%"></span><em>39.2%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">18 implemented · 1 not_implemented · 16 not_started · 10 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">5</div><div class="v">204 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -57,7 +57,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>packages</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:27.5%"></span><em>27.5%</em></div></td></tr>
 <tr><td>product</td><td>3</td>
-  <td><div class="bar"><span class="impl" style="width:12.5%"></span><em>12.5%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:37.5%"></span><em>37.5%</em></div></td><td><div class="bar"><span class="ver" style="width:10%"></span><em>10%</em></div></td></tr>
 <tr><td>infra</td><td>4</td>
   <td><div class="bar"><span class="impl" style="width:75%"></span><em>75%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr></table>
 <h2>Blockers</h2>
@@ -65,7 +65,6 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <div class="blk"><b>MAT-03</b> — Shader-&gt;material association, multiple materials per model<br><span class="v">Binding is by GLOBAL texture name-hash resolved at load, cross-archive. Shader-group structure (shader-dump): shader-pointer array at sg+0x08 and/or sg+0x10, shader count packed at sg+0x18 (u16+u16). Shaders hold NO resolvable texture pointers (scanned 0x100 bytes of each shader, 0 texture-header hits) because textures are separate type-5 resources with independent memory maps - a direct pointer could not resolve. levels.rpf drawables carry the referenced textures' name-hashes inline near the shader group and 36/60 match textures.rpf (MAT-01, 449 matches). core_restofworld drawables match 0 of this pack's own 113 dictionary hashes, i.e. they reference shared/global textures from other archives, not region-local ones. End-to-end whole-mesh pairing now works (textured-export resolves a drawable's largest referenced colour texture and applies it to the mesh). Remaining for full per-geometry materials: (1) locate the shader texture-parameter name-hash slot inside the shader object; (2) build a global hash-&gt;texture index across all archives; (3) map geometry-&gt;shader index for per-geometry pairing. Added shader-dump + tex-dump diagnostics.</span></div>
 <div class="blk"><b>COMM-02</b> — Purchase persistence / ownership after restart<br><span class="v">Previously identified purchase persistence risk to resolve</span></div>
 <div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">Existing .vodka package schema 1 in use; .mmgta to extend it, keep compatibility</span></div>
-<div class="blk"><b>PROD-02</b> — Independence from game install path + build (auto-discovery, adapters)<br><span class="v">Current tools reference D:\Games\Grand Theft Auto VI; path discovery not yet abstracted</span></div>
 <div class="blk"><b>INFRA-02</b> — GitHub repo map_masterGTA + CI/CD + releases<br><span class="v">Needs GitHub authentication (user action): connector not authorized in this session</span></div>
 <h2>Requirements</h2>
 <table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr><tr>
@@ -265,9 +264,9 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">PROD-02</td><td>product</td><td>Independence from game install path + build (auto-discovery, adapters)</td>
-  <td>high</td><td><span class="s s-not_started">not_started</span></td>
-  <td><span class="v">none</span></td>
-  <td>⛔</td></tr>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">unit_tested</span></td>
+  <td></td></tr>
 <tr>
   <td class="mono">PROD-03</td><td>product</td><td>Multi-build compatibility profiles + capability manifests</td>
   <td>medium</td><td><span class="s s-not_started">not_started</span></td>

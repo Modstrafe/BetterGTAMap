@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 59.4,
-    "verified_pct": 38.7,
+    "implementation_pct": 60.6,
+    "verified_pct": 39.2,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -550,12 +550,15 @@
       "module": "product",
       "desc": "Independence from game install path + build (auto-discovery, adapters)",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
-      "blockers": [
-        "Current tools reference D:\\Games\\Grand Theft Auto VI; path discovery not yet abstracted"
+      "impl": "partial",
+      "verify": "unit_tested",
+      "evidence": [
+        "editor/src/gamedetect.rs: automatic install discovery (env override then common launcher layouts across drives), build detection by program byte-length (scarlett-<len>), per-build asset cache with a build.stamp for validation/invalidation; 6 unit tests",
+        "VodkaEdit --detect verified on the real machine: found D:/Games/Grand Theft Auto VI/game, build scarlett-120181760, cache + region readiness reported — no env var set",
+        "automatic world loading wired: load_world_overlay() prefers VODKA_WORLD_SCENE (engineering override) then gamedetect::auto_scene_path() (the extracted region in the fresh cache of the detected build), so normal viewport usage needs no path/env/manual file",
+        "open: the reader->cache extraction that fills region.mmscene is still an engineering CLI step; wiring it to run automatically is the remaining piece"
       ],
+      "blockers": [],
       "updated": "2026-12-14"
     },
     {

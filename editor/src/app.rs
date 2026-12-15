@@ -216,17 +216,30 @@ pub struct EditorApp {
     world_overlay: Vec<vodka_view3d::MeshInstance>,
 }
 
-/// Load an authentic world region for the viewport from the path in the
-/// `VODKA_WORLD_SCENE` environment variable, if set and readable. Its instance
-/// ids are lifted into a high range so they never collide with map-tile ids.
+/// Load an authentic world region for the viewport. The source is chosen
+/// automatically, so normal usage needs no env var or manual file:
+///   1. `VODKA_WORLD_SCENE` — an explicit path (engineering / testing override);
+///   2. otherwise the extracted region in the detected build's asset cache
+///      ([`gamedetect::auto_scene_path`]), when one has been built.
+/// Returns empty (and logs) when neither source yields a readable scene.
 fn load_world_overlay() -> Vec<vodka_view3d::MeshInstance> {
-    let Some(path) = std::env::var_os("VODKA_WORLD_SCENE") else {
+    let path = std::env::var_os("VODKA_WORLD_SCENE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| crate::gamedetect::auto_scene_path());
+    let Some(path) = path else {
         return Vec::new();
     };
-    let bytes = match std::fs::read(&path) {
+    load_world_scene_at(&path)
+}
+
+/// Read, parse and id-shift one `.mmscene` file into viewport instances. The
+/// instance ids are lifted into a high range so they never collide with
+/// map-tile ids. Returns empty (and logs) on an unreadable or corrupt file.
+fn load_world_scene_at(path: &std::path::Path) -> Vec<vodka_view3d::MeshInstance> {
+    let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("VODKA_WORLD_SCENE: {}: {e}", std::path::Path::new(&path).display());
+            eprintln!("world scene: {}: {e}", path.display());
             return Vec::new();
         }
     };
@@ -240,12 +253,12 @@ fn load_world_overlay() -> Vec<vodka_view3d::MeshInstance> {
                 "loaded world scene: {} instances ({} textured) from {}",
                 s.instances.len(),
                 s.textured,
-                std::path::Path::new(&path).display()
+                path.display()
             );
             s.instances
         }
         Err(e) => {
-            eprintln!("VODKA_WORLD_SCENE: {}: {e}", std::path::Path::new(&path).display());
+            eprintln!("world scene: {}: {e}", path.display());
             Vec::new()
         }
     }

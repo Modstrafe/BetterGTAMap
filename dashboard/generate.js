@@ -143,8 +143,11 @@ const requirements = [
     ['schema 1 package import into the mod premises reader']),
   R('PROD-01', 'product', 'MapMaster GTA product identity (naming, independent product layer)', 'medium', 'partial', 'none',
     ['Product identity recorded in registry/README; VODKA remains underlying dependency']),
-  R('PROD-02', 'product', 'Independence from game install path + build (auto-discovery, adapters)', 'high', 'not_started', 'none', [],
-    ['Current tools reference D:\\Games\\Grand Theft Auto VI; path discovery not yet abstracted']),
+  R('PROD-02', 'product', 'Independence from game install path + build (auto-discovery, adapters)', 'high', 'partial', 'unit_tested',
+    ['editor/src/gamedetect.rs: automatic install discovery (env override then common launcher layouts across drives), build detection by program byte-length (scarlett-<len>), per-build asset cache with a build.stamp for validation/invalidation; 6 unit tests',
+     'VodkaEdit --detect verified on the real machine: found D:/Games/Grand Theft Auto VI/game, build scarlett-120181760, cache + region readiness reported — no env var set',
+     'automatic world loading wired: load_world_overlay() prefers VODKA_WORLD_SCENE (engineering override) then gamedetect::auto_scene_path() (the extracted region in the fresh cache of the detected build), so normal viewport usage needs no path/env/manual file',
+     'open: the reader->cache extraction that fills region.mmscene is still an engineering CLI step; wiring it to run automatically is the remaining piece']),
   R('PROD-03', 'product', 'Multi-build compatibility profiles + capability manifests', 'medium', 'not_started', 'none'),
   // --- Infra ---
   R('INFRA-01', 'infra', 'Machine-readable requirements registry + auto dashboard', 'medium', 'implemented', 'unit_tested',
