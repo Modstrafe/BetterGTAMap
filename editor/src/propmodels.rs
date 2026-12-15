@@ -5,6 +5,7 @@
 //! model is there, and when it cannot be had, the editor goes by the library's
 //! approximate size and draws a box.
 
+use crate::collision::OfModel;
 use crate::gamedetect;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,17 @@ impl Shape {
     pub fn shift(&self, heading: f32) -> [f32; 3] {
         Vec3::from(self.middle).rotated_z(heading).to_array()
     }
+
+    /// How much higher than what it stands on its origin must be: for a model
+    /// with the origin in its middle. What else reaches under its origin, a
+    /// tree or a lamp post, is meant to stand in the ground.
+    pub fn lift(&self) -> f32 {
+        if self.middle[2].abs() < self.size[2] * 0.1 {
+            self.size[2] * 0.5 - self.middle[2]
+        } else {
+            0.0
+        }
+    }
 }
 
 /// One model as the game has it.
@@ -54,6 +66,8 @@ pub struct PropModel {
     parts: Vec<MeshInstance>,
     /// Which of them say what part of a vehicle they are.
     pub pieces: Vec<(usize, u8)>,
+    /// What one bumps into; many small things have none.
+    pub collision: Option<OfModel>,
 }
 
 impl PropModel {
@@ -256,11 +270,11 @@ fn read(dir: &Path, name: &str, cache: bool) -> Found {
         }
     };
     let Some((lo, hi)) = scene.bounds.filter(|_| !scene.instances.is_empty()) else { return Found::Nothing };
-    let (center, pieces) = (Vec3::from(scene.center), scene.pieces);
+    let (center, pieces, collision) = (Vec3::from(scene.center), scene.pieces, OfModel::new(scene.solids));
     let parts = scene.instances.into_iter().map(|i| MeshInstance { offset: (Vec3::from(i.offset) + center).to_array(), ..i }).collect();
     let k = [0, 1, 2];
     let shape = Shape { size: k.map(|k| hi[k] - lo[k]), middle: k.map(|k| (lo[k] + hi[k]) * 0.5) };
-    Found::Model(shape, Some(Arc::new(PropModel { parts, pieces })))
+    Found::Model(shape, Some(Arc::new(PropModel { parts, pieces, collision })))
 }
 
 /// A `.mmscene` with one box, for tests and the check of the interface; a part
@@ -309,9 +323,37 @@ pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4], piece: Option<u8>) -
     out
 }
 
+/// What [`box_scene`] goes on with when people are stopped by the top of the box.
+pub fn box_top(lo: [f32; 3], hi: [f32; 3]) -> Vec<u8> {
+    let mut out = b"MMINSIDE\0\0\0\0MMSOLIDS".to_vec();
+    [1, 0x3e, 1, 4].iter().for_each(|v: &u32| out.extend(v.to_le_bytes()));
+    let corners = [[lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]], hi, [lo[0], hi[1], hi[2]]];
+    corners.iter().flatten().for_each(|v| out.extend(v.to_le_bytes()));
+    [6, 0, 1, 2, 0, 2, 3].iter().for_each(|v: &u32| out.extend(v.to_le_bytes()));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_model_brings_its_collision_and_a_thing_with_its_origin_in_the_middle_is_lifted() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lo, hi) = ([-0.5, -0.8, 0.0], [0.5, 0.2, 0.6]);
+        std::fs::write(dir.path().join("sofa.mmscene"), [box_scene(lo, hi, [255; 4], None), box_top(lo, hi)].concat()).unwrap();
+        std::fs::write(dir.path().join("ball.mmscene"), box_scene([-0.2; 3], [0.2; 3], [255; 4], None)).unwrap();
+        let mut m = from(dir.path());
+        settle(&mut m, &["sofa", "ball"]);
+        let sofa = m.get("sofa").unwrap();
+        let ray = vodka_view3d::Ray { origin: Vec3::new(1.0, 1.7, 9.0), dir: Vec3::new(0.0, 0.0, -1.0) };
+        let met = sofa.collision.as_ref().unwrap().cast(&ray, [1.0, 2.0, 1.0], 0.0).unwrap();
+        assert!((met.0.z - 1.6).abs() < 1e-4);
+        assert!(m.get("ball").unwrap().collision.is_none());
+        assert_eq!((m.shape("sofa").unwrap().lift(), m.shape("ball").unwrap().lift()), (0.0, 0.2));
+        // A post with its foot in the ground stays so.
+        assert_eq!(Shape { size: [0.2, 0.2, 5.0], middle: [0.0, 0.0, 2.0] }.lift(), 0.0);
+    }
 
     fn from(dir: &Path) -> PropModels {
         PropModels { from: Source::Folder(dir.to_owned()), ..Default::default() }

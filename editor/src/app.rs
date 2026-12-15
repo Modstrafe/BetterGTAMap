@@ -198,6 +198,8 @@ pub struct EditorApp {
     frame3d_pending: bool,
     /// The prop being moved in the 3D view; holds back undo steps until the drag ends.
     drag3d: Option<usize>,
+    /// The selected prop whose properties were brought into view.
+    shown_prop: Option<(usize, usize)>,
     /// The egui id of the 3D view once it had the keyboard focus.
     view3d_focus: Option<egui::Id>,
     /// Map scan tiles around the 3D camera, in full detail.
@@ -304,6 +306,7 @@ impl EditorApp {
             view3d: View3d::new(),
             frame3d_pending: true,
             drag3d: None,
+            shown_prop: None,
             view3d_focus: None,
             map: {
                 let mut m = mapscan::TileStore::new(mapscan::map_dir());
@@ -895,6 +898,12 @@ impl EditorApp {
 
     /// Adds a library prop at the offset `o` (`o[2]` as in the files: -1.0
     /// is the ground at the place).
+    /// Adds a library prop standing on the point `at` of the scene.
+    fn add_prop_standing(&mut self, model: &str, at: [f32; 3]) {
+        let lift = scene3d::prop_shape(&self.lib, &self.models, model).lift();
+        self.add_prop_at(model, scene3d::drop_offset([at[0], at[1], at[2] + lift]));
+    }
+
     fn add_prop_at(&mut self, model: &str, o: [f64; 3]) {
         let at = [o[0], o[1]];
         let label = self.lib.find(model).map(|l| l.label.clone()).unwrap_or_default();
@@ -906,7 +915,7 @@ impl EditorApp {
             if d.data
                 .props
                 .iter()
-                .any(|p| geom::dist2([p.offset[0], p.offset[1]], [x, y]) < 0.3)
+                .any(|p| geom::dist2([p.offset[0], p.offset[1]], [x, y]) < 0.3 && (p.offset[2] - o[2]).abs() < 0.1)
             {
                 x = geom::snap(x + 0.5, 0.1);
             } else {
@@ -1048,6 +1057,9 @@ impl EditorApp {
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
         if pressed(Key::Delete) || pressed(Key::Backspace) {
             self.delete_selected();
+        }
+        if pressed(Key::End) {
+            self.put_down();
         }
         if pressed(Key::R) {
             self.rotate_selected(if shift { -15.0 } else { 15.0 });
@@ -1826,7 +1838,9 @@ impl EditorApp {
         let preview_current = self.preview_is_current();
         let sel = self.sel;
         let Some(i) = self.cur else { return };
+        let top = ui.cursor().min;
         let Sel::Prop(pi) = sel else {
+            self.shown_prop = None;
             if matches!(sel, Sel::None) {
                 section(ui, "Selected prop", None);
                 ui.label(egui::RichText::new("Click a prop in the view, or add one from the library below.").color(WEAK));
@@ -1840,6 +1854,7 @@ impl EditorApp {
         let Some(prop) = place.props.get_mut(pi) else { return };
         let mut delete = false;
         let mut duplicate = false;
+        let mut down = false;
         section(ui, &format!("Selected prop ({} of {count})", pi + 1), None);
         let lib_entry = self.lib.find(&prop.model).cloned();
         egui::Grid::new("prop_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -1862,6 +1877,11 @@ impl EditorApp {
             if let Some(s) = self.models.shape(&prop.model) {
                 ui.label("Size").on_hover_text("Width, depth and height of the game's own model");
                 ui.label(format!("{:.2} x {:.2} x {:.2} m", s.size[0], s.size[1], s.size[2]));
+                ui.end_row();
+            }
+            if let Some(m) = self.models.get(&prop.model) {
+                ui.label("Solid").on_hover_text("Whether the game's own model has collision that stops people");
+                ui.label(if m.collision.as_ref().is_some_and(|c| c.stops_people()) { "Yes" } else { "No, one walks through it" });
                 ui.end_row();
             }
             ui.label("Label");
@@ -1913,6 +1933,9 @@ impl EditorApp {
                     ];
                 }
             }
+            if ui.button("Put down").on_hover_text("Lets it down on the floor, table or ground under it (End key)").clicked() {
+                down = true;
+            }
             if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
                 duplicate = true;
             }
@@ -1920,6 +1943,13 @@ impl EditorApp {
                 delete = true;
             }
         });
+        // A prop chosen in the view has its properties under the fold.
+        if self.shown_prop.replace((i, pi)) != Some((i, pi)) {
+            ui.scroll_to_rect(Rect::from_min_max(top, Pos2::new(ui.max_rect().right(), ui.cursor().top())), None);
+        }
+        if down {
+            self.put_down();
+        }
         if duplicate {
             self.duplicate_selected();
         }
@@ -2101,7 +2131,7 @@ impl EditorApp {
                 place.and_then(|p| self.stand(&self.view3d.ray(self.view3d.rect().center()), p))
             };
             match in_3d {
-                Some(hit) => self.add_prop_at(&m, scene3d::drop_offset(hit)),
+                Some(hit) => self.add_prop_standing(&m, hit),
                 None => self.add_prop(&m, self.view.center),
             }
         }
@@ -2581,16 +2611,46 @@ impl EditorApp {
 
     /// Where something put under the mouse would stand, in the scene of the
     /// place at `place`: on the game's own floors, shelves and roofs where they
-    /// are loaded, elsewhere on the map scan.
+    /// are loaded, elsewhere on the map scan; and on the place's own props.
     fn stand(&self, ray: &vodka_view3d::Ray, place: [f64; 3]) -> Option<[f32; 3]> {
-        let scan = scene3d::ground_hit(ray, self.ground.as_ref());
-        let Some(w) = &self.world else { return scan };
-        let top = self.look.one_storey.then_some(self.look.floor + self.look.storey_height);
-        let Some(own) = w.collision.stand(ray, place, top) else { return scan };
-        let away = |p: [f32; 3]| (vodka_view3d::Vec3::from(p) - ray.origin).length();
+        self.stand_but_for(None, ray, place)
+    }
+
+    /// As [`App::stand`], as if the place had no prop `but`.
+    fn stand_but_for(&self, but: Option<usize>, ray: &vodka_view3d::Ray, place: [f64; 3]) -> Option<[f32; 3]> {
+        let world = self.world.as_ref();
+        let top = world.filter(|_| self.look.one_storey).map(|_| self.look.floor + self.look.storey_height);
         // The scan is not shown where the world is, but may stand before it.
-        let hidden = |p: [f32; 3]| w.hole(place).is_none_or(|[x, y, r]| (p[0] - x).hypot(p[1] - y) < r);
-        Some(scan.filter(|s| !hidden(*s) && away(*s) < away(own)).unwrap_or(own))
+        let hidden = |p: &[f32; 3]| world.is_some_and(|w| w.hole(place).is_none_or(|[x, y, r]| (p[0] - x).hypot(p[1] - y) < r));
+        let props = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).map_or(&[][..], |d| &d.data.props);
+        let met = |ray: &vodka_view3d::Ray| {
+            let scan = scene3d::ground_hit(ray, self.ground.as_ref()).filter(|p| !hidden(p)).map(|p| (p.into(), vodka_view3d::Vec3::Z));
+            let first = crate::collision::nearer(ray, world.and_then(|w| w.collision.cast(ray, place)), scan);
+            props.iter().enumerate().filter(|(i, _)| Some(*i) != but).fold(first, |best, (_, p)| {
+                let solid = self.models.get(&p.model).and_then(|m| m.collision.as_ref());
+                let own = solid.and_then(|s| s.cast(ray, scene3d::prop_origin(p.offset), p.heading as f32));
+                crate::collision::nearer(ray, best, own)
+            })
+        };
+        crate::collision::stand(ray, top, met).or_else(|| scene3d::ground_hit(ray, self.ground.as_ref()))
+    }
+
+    /// Lets the selected prop down, or up out of what it is sunk into by less
+    /// than a step, on what stops people there.
+    fn put_down(&mut self) {
+        let Sel::Prop(i) = self.sel else { return };
+        let Some(d) = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)) else { return };
+        let Some(p) = d.data.props.get(i) else { return };
+        let lift = scene3d::prop_shape(&self.lib, &self.models, &p.model).lift();
+        let o = scene3d::prop_origin(p.offset);
+        let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(o[0], o[1], o[2] - lift + 0.3), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+        let Some(at) = self.stand_but_for(Some(i), &ray, d.data.position) else {
+            self.say_error("There is nothing under this prop to stand on");
+            return;
+        };
+        if let Some(p) = self.cur_doc().and_then(|d| d.data.props.get_mut(i)) {
+            p.offset[2] = scene3d::drop_offset([at[0], at[1], at[2] + lift])[2];
+        }
     }
 
     /// "Top view" on: straight down from high above the point the view looks
@@ -2743,7 +2803,15 @@ impl EditorApp {
             meshes.extend(world.iter().cloned());
         }
         if let Some(w) = &mut self.world {
+            w.collision.map_only = self.look.map_only;
             meshes.extend(w.collision.instances(self.look.stops, self.look.collision, pos));
+        }
+        if self.look.collision != crate::collision::Show::Off && !self.look.map_only {
+            for p in self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).iter().flat_map(|d| &d.data.props) {
+                if let Some(s) = self.models.get(&p.model).and_then(|m| m.collision.as_ref()) {
+                    meshes.extend(s.instances(self.look.stops, self.look.collision, scene3d::prop_origin(p.offset), p.heading as f32));
+                }
+            }
         }
         scene3d::add_map(&mut scene, meshes);
         scene.stand_in_hole = self.world.as_ref().and_then(|w| w.hole(pos));
@@ -2914,7 +2982,7 @@ impl EditorApp {
         if released && in_view {
             if let Some(p) = egui::DragAndDrop::take_payload::<LibDrag>(&ctx) {
                 match pointer.and_then(|at| self.stand(&self.view3d.ray(at), pos)) {
-                    Some(g) => self.add_prop_at(&p.0, scene3d::drop_offset(g)),
+                    Some(g) => self.add_prop_standing(&p.0, g),
                     None => self.say_error("Drop it on the ground, below the horizon"),
                 }
             }
@@ -3043,6 +3111,11 @@ impl EditorApp {
                         ui.selectable_value(&mut l.stops, s, name);
                     }
                 });
+                if solid.has_things() {
+                    let mut things = !l.map_only;
+                    ui.checkbox(&mut things, "also of objects").on_hover_text("Furniture, lamps, stalls, fences: what stands on the map instead of being part of it");
+                    l.map_only = !things;
+                }
                 for (n, (color, says)) in LEGEND.iter().enumerate() {
                     if solid.has(l.stops, n) {
                         ui.horizontal(|ui| {

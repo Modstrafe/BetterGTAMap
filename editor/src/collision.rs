@@ -4,7 +4,8 @@
 //! ```text
 //! magic   : "MMSOLIDS"
 //! u32 group_count
-//!   per group: u32 what it is, u32 material,
+//!   per group: u32 what it is, u32 material (highest bit: of an object that
+//!              stands there, not of the map),
 //!              u32 vcount, vcount * (f32 x, y, z) in the world,
 //!              u32 icount, icount * u32 index
 //! ```
@@ -24,6 +25,8 @@ const VEHICLES: u32 = 1 << 5;
 pub struct Solid {
     pub flags: u32,
     pub material: u32,
+    /// Of an object that stands there, not of the map itself.
+    pub thing: bool,
     /// In the world.
     pub verts: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
@@ -94,7 +97,9 @@ const FIRST_ID: u64 = 0x5011_D000_0000_0000;
 #[derive(Default)]
 pub struct Collision {
     pub solids: Vec<Solid>,
-    made: Option<(Stops, Vec<(usize, Arc<MeshData>)>)>,
+    made: Option<((Stops, bool), Vec<(usize, Arc<MeshData>)>)>,
+    /// Shows only what belongs to the map, not what stands on it.
+    pub map_only: bool,
     /// Origin of the meshes' vertices.
     origin: [f32; 3],
     version: u64,
@@ -105,12 +110,115 @@ pub struct Collision {
 /// Steeper than this one does not stand on it.
 const STEEP: f32 = 0.5;
 
+/// What a ray met, and which way that faces.
+pub type Met = (Vec3, Vec3);
+
+/// The nearer of two to where the ray starts.
+pub fn nearer(ray: &Ray, a: Option<Met>, b: Option<Met>) -> Option<Met> {
+    let away = |m: &Met| (m.0 - ray.origin).length();
+    a.into_iter().chain(b).min_by(|a, b| away(a).total_cmp(&away(b)))
+}
+
+/// Where something put at what the ray meets would stand: there, or at the foot
+/// of a wall. What is higher than `top` is looked through.
+pub fn stand(ray: &Ray, top: Option<f32>, cast: impl Fn(&Ray) -> Option<Met>) -> Option<[f32; 3]> {
+    let mut ray = Ray { origin: ray.origin, dir: ray.dir };
+    if let Some(top) = top.filter(|t| ray.origin.z > *t) {
+        if ray.dir.z >= 0.0 {
+            return None;
+        }
+        ray.origin = ray.origin + ray.dir * ((top - ray.origin.z) / ray.dir.z);
+    }
+    let mut met = cast(&ray)?;
+    if met.1.z.abs() < STEEP {
+        met = cast(&Ray { origin: met.0 - ray.dir * 0.05, dir: Vec3::new(0.0, 0.0, -1.0) })?;
+    }
+    Some(met.0.to_array())
+}
+
+/// The collision of one model, standing at its own origin.
+pub struct OfModel {
+    people: Bvh,
+    /// What is shown of it for each of [`Stops::EACH`].
+    shown: [Vec<(usize, Arc<MeshData>)>; Stops::EACH.len()],
+    id: u64,
+}
+
+impl OfModel {
+    /// `None` for a model without any.
+    pub fn new(solids: Vec<Solid>) -> Option<OfModel> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        if solids.is_empty() {
+            return None;
+        }
+        let shown = Stops::EACH.map(|(stops, _)| by_class(solids.iter().filter(|s| stops.holds(s.flags)), [0.0; 3]));
+        let one = |(class, data): &(usize, Arc<MeshData>)| instance(0, 0, *class, data, Show::Only);
+        let people: Vec<_> = shown[Stops::People as usize].iter().map(one).collect();
+        Some(OfModel { people: Bvh::build(&people), shown, id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
+    }
+
+    /// Whether people are stopped by it.
+    pub fn stops_people(&self) -> bool {
+        !self.people.is_empty()
+    }
+
+    /// What the ray meets of it when it stands at `at`, turned by `heading`.
+    pub fn cast(&self, ray: &Ray, at: [f32; 3], heading: f32) -> Option<Met> {
+        let at = Vec3::from(at);
+        let own = Ray { origin: (ray.origin - at).rotated_z(-heading), dir: ray.dir.rotated_z(-heading) };
+        let hit = self.people.cast(&own, 0.0, REACH)?;
+        Some((hit.point.rotated_z(heading) + at, hit.normal.rotated_z(heading)))
+    }
+
+    /// For the view, standing at `at` and turned by `heading`.
+    pub fn instances(&self, stops: Stops, show: Show, at: [f32; 3], heading: f32) -> impl Iterator<Item = MeshInstance> + '_ {
+        let shown: &[_] = if show == Show::Off { &[] } else { &self.shown[stops as usize] };
+        // Away from the world's, which take the first few.
+        let first = FIRST_ID + (self.id << 8) + ((stops as u64) << 4);
+        shown.iter().map(move |(class, data)| MeshInstance { offset: at, heading, ..instance(first, 1, *class, data, show) })
+    }
+}
+
+/// One class of collision as it is drawn, at the origin.
+fn instance(first_id: u64, version: u64, class: usize, data: &Arc<MeshData>, show: Show) -> MeshInstance {
+    let c = LEGEND[class].0;
+    MeshInstance {
+        id: first_id + class as u64,
+        version,
+        data: data.clone(),
+        offset: [0.0; 3],
+        heading: 0.0,
+        basis: None,
+        surface: if show == Show::Over { Surface::Decal } else { Surface::Solid },
+        color: if show == Show::Over { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 130) } else { c },
+        texture: None,
+    }
+}
+
+/// One mesh for each class, around `origin`. Normals are left out: the view
+/// then shades each triangle by the way it faces.
+fn by_class<'a>(solids: impl Iterator<Item = &'a Solid>, origin: [f32; 3]) -> Vec<(usize, Arc<MeshData>)> {
+    let mut by: [MeshData; LEGEND.len()] = Default::default();
+    for s in solids {
+        let m = &mut by[class(s.flags)];
+        let first = m.positions.len() as u32;
+        m.positions.extend(s.verts.iter().map(|v| [0, 1, 2].map(|k| v[k] - origin[k])));
+        m.indices.extend(s.indices.iter().map(|i| i + first));
+    }
+    let full = by.into_iter().enumerate().filter(|(_, m)| !m.indices.is_empty());
+    full.map(|(k, mut m)| {
+        m.normals = vec![[0.0; 3]; m.positions.len()];
+        (k, Arc::new(m))
+    })
+    .collect()
+}
+
 impl Collision {
     /// Takes a moment: made in the thread that loads the world.
     pub fn new(solids: Vec<Solid>, origin: [f32; 3]) -> Collision {
         // Two worlds must not be taken for the same on the GPU.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let mut c = Collision { solids, made: None, origin, version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), people: None };
+        let mut c = Collision { solids, made: None, map_only: false, origin, version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), people: None };
         if c.triangles(Stops::People) > 0 {
             let around_origin = [origin[0] as f64, origin[1] as f64, origin[2] as f64];
             let m: Vec<_> = c.instances(Stops::People, Show::Only, around_origin).into_iter().map(|i| MeshInstance { offset: [0.0; 3], ..i }).collect();
@@ -119,25 +227,11 @@ impl Collision {
         c
     }
 
-    /// Where something put at what the ray meets would stand, in the scene of
-    /// the place at `place`: there, or at the foot of a wall. What is higher
-    /// than `top` is looked through.
-    pub fn stand(&self, ray: &Ray, place: [f64; 3], top: Option<f32>) -> Option<[f32; 3]> {
-        let bvh = self.people.as_ref()?;
+    /// What that stops people the ray meets, in the scene of the place at `place`.
+    pub fn cast(&self, ray: &Ray, place: [f64; 3]) -> Option<Met> {
         let shift = Vec3::from(crate::scene3d::world_to_scene(place, self.origin.map(|v| v as f64)));
-        let mut ray = Ray { origin: ray.origin - shift, dir: ray.dir };
-        if let Some(top) = top.map(|t| t - shift.z).filter(|t| ray.origin.z > *t) {
-            if ray.dir.z >= 0.0 {
-                return None;
-            }
-            ray.origin = ray.origin + ray.dir * ((top - ray.origin.z) / ray.dir.z);
-        }
-        let mut hit = bvh.cast(&ray, 0.0, REACH)?;
-        if hit.normal.z.abs() < STEEP {
-            let before = hit.point - ray.dir * 0.05;
-            hit = bvh.cast(&Ray { origin: before, dir: Vec3::new(0.0, 0.0, -1.0) }, 0.0, REACH)?;
-        }
-        Some((hit.point + shift).to_array())
+        let hit = self.people.as_ref()?.cast(&Ray { origin: ray.origin - shift, dir: ray.dir }, 0.0, REACH)?;
+        Some((hit.point + shift, hit.normal))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -145,12 +239,22 @@ impl Collision {
     }
 
     pub fn triangles(&self, stops: Stops) -> usize {
-        self.solids.iter().filter(|s| stops.holds(s.flags)).map(|s| s.indices.len() / 3).sum()
+        self.shown(stops).map(|s| s.indices.len() / 3).sum()
+    }
+
+    fn shown(&self, stops: Stops) -> impl Iterator<Item = &Solid> {
+        let map_only = self.map_only;
+        self.solids.iter().filter(move |s| stops.holds(s.flags) && !(map_only && s.thing))
+    }
+
+    /// Whether objects have brought any.
+    pub fn has_things(&self) -> bool {
+        self.solids.iter().any(|s| s.thing)
     }
 
     /// Whether any of what stops these is of the n-th kind of [`LEGEND`].
     pub fn has(&self, stops: Stops, n: usize) -> bool {
-        self.solids.iter().any(|s| stops.holds(s.flags) && class(s.flags) == n)
+        self.shown(stops).any(|s| class(s.flags) == n)
     }
 
     /// The collision that stops these, for the view of a place at `place`.
@@ -159,39 +263,17 @@ impl Collision {
             return Vec::new();
         }
         let offset = crate::scene3d::world_to_scene(place, self.origin.map(|v| v as f64));
-        let version = self.version * 8 + stops as u64;
+        let version = self.version * 8 + stops as u64 + if self.map_only { 4 } else { 0 };
         self.meshes(stops)
             .iter()
-            .map(|(class, data)| {
-                let c = LEGEND[*class].0;
-                MeshInstance {
-                    id: FIRST_ID + *class as u64,
-                    version,
-                    data: data.clone(),
-                    offset,
-                    heading: 0.0,
-                    basis: None,
-                    surface: if show == Show::Over { Surface::Decal } else { Surface::Solid },
-                    color: if show == Show::Over { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 130) } else { c },
-                    texture: None,
-                }
-            })
+            .map(|(class, data)| MeshInstance { offset, ..instance(FIRST_ID, version, *class, data, show) })
             .collect()
     }
 
-    /// One mesh for each class of what stops these. Normals are left out: the
-    /// view then shades each triangle by the way it faces.
+    /// One mesh for each class of what stops these.
     fn meshes(&mut self, stops: Stops) -> &[(usize, Arc<MeshData>)] {
-        if self.made.as_ref().is_none_or(|m| m.0 != stops) {
-            let mut by: [MeshData; LEGEND.len()] = Default::default();
-            for s in self.solids.iter().filter(|s| stops.holds(s.flags)) {
-                let m = &mut by[class(s.flags)];
-                let first = m.positions.len() as u32;
-                m.positions.extend(s.verts.iter().map(|v| [0, 1, 2].map(|k| v[k] - self.origin[k])));
-                m.indices.extend(s.indices.iter().map(|i| i + first));
-            }
-            let full = by.into_iter().enumerate().filter(|(_, m)| !m.indices.is_empty());
-            self.made = Some((stops, full.map(|(k, mut m)| { m.normals = vec![[0.0; 3]; m.positions.len()]; (k, Arc::new(m)) }).collect()));
+        if self.made.as_ref().is_none_or(|m| m.0 != (stops, self.map_only)) {
+            self.made = Some(((stops, self.map_only), by_class(self.shown(stops), self.origin)));
         }
         self.made.as_ref().map_or(&[], |m| &m.1)
     }
@@ -217,7 +299,8 @@ pub fn parse(b: &[u8]) -> Option<Vec<Solid>> {
         if n % 3 != 0 || indices.iter().any(|i| *i as usize >= verts.len()) || verts.iter().flatten().any(|v| !v.is_finite()) {
             return None;
         }
-        out.push(Solid { flags: u(h), material: u(&h[4..]), verts, indices });
+        let material = u(&h[4..]);
+        out.push(Solid { flags: u(h), material: material & !(1 << 31), thing: material >> 31 == 1, verts, indices });
     }
     (at == b.len()).then_some(out)
 }
@@ -227,13 +310,13 @@ mod tests {
     use super::*;
 
     fn group(flags: u32, z: f32) -> Solid {
-        Solid { flags, material: 7, verts: vec![[10.0, 20.0, z], [11.0, 20.0, z], [10.0, 21.0, z]], indices: vec![0, 1, 2] }
+        Solid { flags, material: 7, thing: false, verts: vec![[10.0, 20.0, z], [11.0, 20.0, z], [10.0, 21.0, z]], indices: vec![0, 1, 2] }
     }
 
     fn bytes(v: &[Solid]) -> Vec<u8> {
         let mut b = (v.len() as u32).to_le_bytes().to_vec();
         for s in v {
-            [s.flags, s.material, s.verts.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
+            [s.flags, s.material | (s.thing as u32) << 31, s.verts.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
             s.verts.iter().flatten().for_each(|v| b.extend(v.to_le_bytes()));
             b.extend((s.indices.len() as u32).to_le_bytes());
             s.indices.iter().for_each(|v| b.extend(v.to_le_bytes()));
@@ -243,7 +326,7 @@ mod tests {
 
     #[test]
     fn groups_are_read_whole_or_not_at_all() {
-        let v = vec![group(0x3e, 1.0), group(0x2, 2.0)];
+        let v = vec![group(0x3e, 1.0), Solid { thing: true, ..group(0x2, 2.0) }];
         let b = bytes(&v);
         assert_eq!(parse(&b), Some(v.clone()));
         for n in 0..b.len() {
@@ -262,14 +345,14 @@ mod tests {
     fn things_stand_on_what_stops_people() {
         // A floor at 5, a shelf at 6 on it, a roof at 8, a wall at x = 14, all
         // in the world; and a pane at 7 that stops bullets only.
-        let flat = |flags, x: [f32; 2], y: [f32; 2], z: f32| Solid { flags, material: 1, verts: vec![[x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z]], indices: vec![0, 1, 2, 0, 2, 3] };
-        let wall = Solid { flags: 0x3e, material: 1, verts: vec![[14.0, 10.0, 5.0], [14.0, 30.0, 5.0], [14.0, 30.0, 8.0], [14.0, 10.0, 8.0]], indices: vec![0, 1, 2, 0, 2, 3] };
+        let flat = |flags, x: [f32; 2], y: [f32; 2], z: f32| Solid { flags, material: 1, thing: false, verts: vec![[x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z]], indices: vec![0, 1, 2, 0, 2, 3] };
+        let wall = Solid { flags: 0x3e, material: 1, thing: false, verts: vec![[14.0, 10.0, 5.0], [14.0, 30.0, 5.0], [14.0, 30.0, 8.0], [14.0, 10.0, 8.0]], indices: vec![0, 1, 2, 0, 2, 3] };
         let all = [0.0, 20.0];
         let c = Collision::new(vec![flat(0x3e, all, [10.0, 30.0], 5.0), flat(0x3c, [11.0, 12.0], [19.0, 21.0], 6.0), flat(0x3e, all, [10.0, 30.0], 8.0), flat(0x02, all, [10.0, 30.0], 7.0), wall], [10.0, 20.0, 5.0]);
         let place = [10.0, 20.0, 6.0];
         let cast = |from: [f32; 3], to: [f32; 3], top| {
             let d = Vec3::from(to) - Vec3::from(from);
-            c.stand(&Ray { origin: from.into(), dir: d * (1.0 / d.length()) }, place, top).map(|p| p.map(|v| (v * 100.0).round() / 100.0))
+            stand(&Ray { origin: from.into(), dir: d * (1.0 / d.length()) }, top, |r| c.cast(r, place)).map(|p| p.map(|v| (v * 100.0).round() / 100.0))
         };
         // The floor is 1 m under the place, which is 0 in the scene.
         assert_eq!(cast([0.0, 0.0, 1.6], [-2.0, 0.0, 0.0], None), Some([-2.0, 0.0, 0.0]));
@@ -280,7 +363,33 @@ mod tests {
         assert_eq!(cast([-2.0, 0.0, 50.0], [-2.0, 0.0, 0.0], Some(2.9)), Some([-2.0, 0.0, 0.0]));
         assert_eq!(cast([-2.0, 0.0, 50.0], [-2.0, 0.0, 90.0], Some(2.9)), None);
         assert_eq!(cast([40.0, 0.0, 9.0], [40.0, 0.0, 0.0], None), None, "nothing there");
-        assert!(Collision::default().stand(&Ray { origin: Vec3::ZERO, dir: Vec3::X }, place, None).is_none());
+        assert!(Collision::default().cast(&Ray { origin: Vec3::ZERO, dir: Vec3::X }, place).is_none());
+    }
+
+    #[test]
+    fn a_model_stops_the_ray_where_it_stands_and_as_it_is_turned() {
+        // A table top 2 m long in x and 1 m in y at 0.8, and a pane for bullets.
+        let top = |flags, z: f32| Solid { flags, material: 1, thing: false, verts: vec![[0.0, 0.0, z], [2.0, 0.0, z], [2.0, 1.0, z], [0.0, 1.0, z]], indices: vec![0, 1, 2, 0, 2, 3] };
+        let m = OfModel::new(vec![top(0x3e, 0.8), top(0x2, 1.5)]).unwrap();
+        assert!(m.stops_people() && !OfModel::new(vec![top(0x2, 1.0)]).unwrap().stops_people() && OfModel::new(Vec::new()).is_none());
+        let down = |x: f32, y: f32| Ray { origin: Vec3::new(x, y, 5.0), dir: Vec3::new(0.0, 0.0, -1.0) };
+        let z = |x, y, heading| m.cast(&down(x, y), [10.0, 20.0, 1.0], heading).map(|h| (h.0.z * 100.0).round() / 100.0);
+        assert_eq!((z(11.5, 20.5, 0.0), z(9.5, 21.5, 0.0)), (Some(1.8), None));
+        // A quarter turn to the left: it now reaches to the north and the west.
+        assert_eq!((z(11.5, 20.5, 90.0), z(9.5, 21.5, 90.0)), (None, Some(1.8)));
+        // Shown where it is cast, and each model with its own mesh.
+        let i: Vec<_> = m.instances(Stops::People, Show::Over, [10.0, 20.0, 1.0], 90.0).collect();
+        assert_eq!((i.len(), m.instances(Stops::All, Show::Only, [0.0; 3], 0.0).count(), m.instances(Stops::All, Show::Off, [0.0; 3], 0.0).count()), (1, 2, 0));
+        let far = i[0].model().transform_point(Vec3::new(2.0, 1.0, 0.8));
+        assert!((far - Vec3::new(9.0, 22.0, 1.8)).length() < 1e-4, "{far:?}");
+        let other = OfModel::new(vec![top(0x3e, 0.8)]).unwrap();
+        assert_ne!(other.instances(Stops::People, Show::Over, [0.0; 3], 0.0).next().unwrap().id, i[0].id);
+        // The nearer of two is what is met.
+        let ray = down(0.0, 0.0);
+        let at = |z| Some((Vec3::new(0.0, 0.0, z), Vec3::Z));
+        assert_eq!(nearer(&ray, at(1.0), at(2.0)).unwrap().0.z, 2.0);
+        assert_eq!(nearer(&ray, None, at(2.0)).unwrap().0.z, 2.0);
+        assert!(nearer(&ray, None, None).is_none());
     }
 
     #[test]
@@ -302,5 +411,13 @@ mod tests {
         let mut d = Collision::new(vec![group(0x3e, 5.0)], [0.0; 3]);
         assert!(v(&mut c, Stops::People) != v(&mut c, Stops::Bullets) && v(&mut c, Stops::People) != v(&mut d, Stops::People));
         assert_eq!(v(&mut c, Stops::People), v(&mut c, Stops::People));
+        // Without what stands on the map.
+        let mut e = Collision::new(vec![group(0x3e, 5.0), Solid { thing: true, ..group(0x3c, 6.0) }], [0.0; 3]);
+        let all = v(&mut e, Stops::People);
+        assert!(e.has_things() && !c.has_things());
+        assert_eq!((e.triangles(Stops::People), e.has(Stops::People, 1)), (2, true));
+        e.map_only = true;
+        assert_eq!((e.triangles(Stops::People), e.has(Stops::People, 1)), (1, false));
+        assert!(v(&mut e, Stops::People) != all && e.instances(Stops::People, Show::Only, [0.0; 3]).len() == 1);
     }
 }

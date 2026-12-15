@@ -192,6 +192,26 @@ bit 2 are those the mod measured in the running game (next section), and with th
 that have none of these bits they are not. A wall is often there twice, once in detail
 for bullets only and once simplified for everything else.
 
+### Of objects
+
+A model brings its own, around its own origin: a drawable (type 2) at root + 0xc8, a
+fragment (type 3) through +0x10 of the fragment and +0x20 of what that points to. 8 % of
+the drawables and 81 % of the fragments have one. It is a composite as above, with one
+thing more: +0x78 leads to a 4 × 4 turn for each body. Besides meshes (5, and 4, a convex
+one laid out the same) its bodies may be plain shapes, with the material at +0x4c:
+
+| +0x10 | Shape | |
+|---|---|---|
+| 0 | ball | |
+| 1, 9 | capsule, cylinder | along y |
+| 2 | capsule with two radii | +0x70 and +0x74 the radii, +0x78 the length; which end has which is **assumed** |
+| 3 | box | |
+| 8 | disc | about x; wheels |
+| 13 | eight corners | from +0x70, two rings of four, to be moved in by the margin at +0x2c |
+| 14 | cone | the first radius is at the upper end |
+
+Their sizes are those of the box at +0x20 and +0x30 where nothing else is said.
+
 ## Tables: type 11
 
 Two forms. One is laid out like a map (type 73). The other, used for vehicles, is a file of
@@ -243,6 +263,8 @@ called: only a name somebody knows can be hashed and compared.
 | Heights of the loaded geometry against the heights the mod measured in the running game, four places, 1,920 to 2,371 points each | median difference 0.00 m at all four; 73–94 % within 0.25 m. Moved 10 m aside: 24–55 %. Before the turn of batches was corrected it was 71–92 % |
 | The same with the collision that stops people, 2,441 to 2,453 points | 97.6, 99.3 and 99.3 % within 0.25 m at three places, median 0.000 m. At the fourth 77.6 %: the other 550 points are all on a lake, whose surface the scan measured and whose bed collision has; on land not one differs. With every kind of collision together 61–80 % |
 | All collision files | no corner outside the file's box, no corner number out of range; of 12.2 million boxes 245 are not square |
+| Collision of objects, every tenth model that has any: 5,424 | all read; the box each composite states is that of its turned bodies to 0.00001 m |
+| The same against what one sees, three places, 387 to 3,840 spots | its top lies on a visible surface at 91, 51 and 75 % of the spots; with it moved 2 m aside at 6, 4 and 18 %. Where it does not, it is simpler than the model (trees, parasols, railings) |
 | City, 100 m around −100, −1000 | 18,273 of 18,279 objects drawn; 58.7 M triangles, 97 % with their texture |
 | Market, 60 m around −2850, 750 | 7,283 of 7,285 objects drawn; 12.1 M triangles, 95 % with their texture; the signs are readable |
 
@@ -259,7 +281,7 @@ The reader writes what it found around a place as one neutral file, `.mmscene`, 
 editor reads it (`editor/src/worldscene.rs` has the layout). A model is in it once,
 however often it is placed, and textures keep their compressed blocks. The interiors
 follow the placements: where each is, its rooms, its portals, and what stands in it. Last
-comes the collision, by what it is and material (`editor/src/collision.rs`). The files and an
+comes the collision, by what it is, its material and whether it is the map's or an object's (`editor/src/collision.rs`). The files and an
 index of the world (8 MB, about 30 s to make, once) are in the cache folder of the
 game's build: `%LOCALAPPDATA%\MapMaster\cache\<build>`. The editor keeps at most 12
 regions or 8 GB there.

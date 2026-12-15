@@ -237,6 +237,7 @@ pub fn arrive_at(point: [f32; 3]) -> ([f32; 3], f32, f32) {
 pub fn add_ghost(scene: &mut Scene, lib: &Library, models: &PropModels, model: &str, at: [f32; 3]) {
     let shape = prop_shape(lib, models, model);
     let mut b = BoxItem::standing(GHOST_ID, [0.0; 2], 0.0, shape.size, 0.0);
+    let at = [at[0], at[1], at[2] + shape.lift()];
     b.center = [0, 1, 2].map(|k| at[k] + shape.shift(0.0)[k]);
     b.state = BoxState::Loading;
     if let Some(m) = models.get(model) {
@@ -332,6 +333,8 @@ pub struct Look {
     /// The game's collision, over what one sees or instead of it.
     pub collision: crate::collision::Show,
     pub stops: crate::collision::Stops,
+    /// Collision of the map only, without what stands on it.
+    pub map_only: bool,
 }
 
 impl Default for Look {
@@ -349,6 +352,7 @@ impl Default for Look {
             storey_height: 3.0,
             collision: Default::default(),
             stops: Default::default(),
+            map_only: false,
         }
     }
 }

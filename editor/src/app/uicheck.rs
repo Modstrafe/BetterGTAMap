@@ -194,6 +194,7 @@ fn solids() -> Vec<crate::collision::Solid> {
     let wall = |x: f32, flags| crate::collision::Solid {
         flags,
         material: 1,
+        thing: false,
         verts: [(0.0, 0.0), (3.0, 0.0), (3.0, 2.5), (0.0, 2.5)].iter().map(|(a, z)| [p[0] + x + a, p[1] - 1.5, p[2] + z]).collect(),
         indices: vec![0, 1, 2, 0, 2, 3],
     };
@@ -201,6 +202,7 @@ fn solids() -> Vec<crate::collision::Solid> {
     let flat = |x: [f32; 2], y: [f32; 2], z: f32| crate::collision::Solid {
         flags: 0x3e,
         material: 2,
+        thing: z > 0.0,
         verts: [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])].iter().map(|(x, y)| [p[0] + x, p[1] + y, p[2] + z]).collect(),
         indices: vec![0, 1, 2, 0, 2, 3],
     };
@@ -312,7 +314,8 @@ pub fn run(out: Option<&Path>) -> i32 {
     std::env::set_var(WORLD_SCENE_ENV, "none.mmscene");
     std::env::remove_var(mapscan::MAP_DIR_ENV);
     let models = match tempfile::tempdir().and_then(|d| {
-        let model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255], None);
+        let mut model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255], None);
+        model.extend(crate::propmodels::box_top(BENCH[0], BENCH[1]));
         std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model)?;
         make_vehicles(d.path()).map(|_| d)
     }) {
@@ -363,6 +366,37 @@ fn heights(s: &Stage, place: [f64; 3], solid: &[vodka_view3d::MeshInstance], shi
     (!off.is_empty()).then(|| (off.len(), near as f64 / off.len() as f64, off[off.len() / 2]))
 }
 
+/// Does the collision of objects lie where one sees them? Looks down every half
+/// metre; where an object's is on top, the share of the spots with something
+/// visible within 5 cm of it. With `shift` what is seen is moved aside first.
+fn things_against_what_is_seen(s: &mut Stage, place: [f64; 3], shift: f32) -> Option<(usize, f64)> {
+    use crate::collision::{Show, Stops};
+    let w = s.app.world.as_mut()?;
+    let [cx, cy, r] = w.hole(place)?;
+    let mut top = |map_only: bool| {
+        w.collision.map_only = map_only;
+        vodka_view3d::Bvh::build(&w.collision.instances(Stops::People, Show::Only, place))
+    };
+    let (map, all) = (top(true), top(false));
+    let seen = vodka_view3d::Bvh::build(&w.scene.placed(place));
+    let down = |x: f32, y: f32, z: f32| vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(x, y, z), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+    let (mut n, mut near) = (0usize, 0usize);
+    let k = (r * 2.0) as i32;
+    for (i, j) in (-k..=k).flat_map(|i| (-k..=k).map(move |j| (i, j))) {
+        let (x, y) = (cx + i as f32 * 0.5 + 0.13, cy + j as f32 * 0.5 + 0.17);
+        if (x - cx).hypot(y - cy) > r - 4.0 {
+            continue;
+        }
+        let Some(thing) = all.cast(&down(x, y, 900.0), 0.0, 2000.0).map(|h| h.point.z) else { continue };
+        if map.cast(&down(x, y, 900.0), 0.0, 2000.0).is_some_and(|h| h.point.z > thing - 0.1) {
+            continue;
+        }
+        n += 1;
+        near += usize::from(seen.cast(&down(x + shift, y, thing + 0.05), 0.0, 0.1).is_some());
+    }
+    (n > 0).then(|| (n, near as f64 / n as f64))
+}
+
 /// `--ui-world <x> <y> <z> [heading] [picture folder]`: open a property at a
 /// place of the real world and see that its surroundings load by themselves.
 /// Needs the game and the reader; the pictures show the game's assets and stay
@@ -410,10 +444,16 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
             }
         }
         for (stops, name) in crate::collision::Stops::EACH {
-            let solid = s.app.world.as_mut().map(|w| w.collision.instances(stops, crate::collision::Show::Only, place)).unwrap_or_default();
+            // The game was asked for the height of the ground: objects are not in that.
+            let solid = s.app.world.as_mut().map(|w| { w.collision.map_only = true; w.collision.instances(stops, crate::collision::Show::Only, place) }).unwrap_or_default();
             if let Some((n, near, median)) = heights(s, place, &solid, 0.0) {
                 println!("    the collision that stops {name}, {} triangles: {:.1} % of {n} points, median {median:.3} m", s.app.world.as_ref().map_or(0, |w| w.collision.triangles(stops)), near * 100.0);
             }
+        }
+        if let Some((n, near)) = things_against_what_is_seen(s, place, 0.0) {
+            let aside = things_against_what_is_seen(s, place, 2.0).map_or(0.0, |a| a.1);
+            println!("ok  the collision of objects lies on what one sees at {:.1} % of {n} spots; with that moved 2 m aside, at {:.1} %", near * 100.0, aside * 100.0);
+            ensure(near > aside, "the collision of objects is not where they are seen")?;
         }
         let t = Instant::now();
         while !s.app.around.done {
@@ -472,6 +512,17 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         let missing: Vec<&str> = names.iter().filter(|n| s.app.models.get(n).is_none()).map(|n| n.as_str()).collect();
         ensure(missing.is_empty(), &format!("not in the game: {}", missing.join(", ")))?;
         println!("ok  the {} models of the library came in {:.1} s", names.len(), t.elapsed().as_secs_f64());
+        // Standing at the origin, the ray goes down through the middle of each.
+        let through: Vec<_> = names.iter().filter_map(|n| {
+            let (shape, solid) = (s.app.models.shape(n)?, s.app.models.get(n)?.collision.as_ref()?);
+            let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(shape.middle[0], shape.middle[1], 50.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+            Some((n, solid.cast(&ray, [0.0; 3], 0.0).map(|m| m.0.z), shape.middle[2] + shape.size[2] * 0.5))
+        }).collect();
+        for (n, z, top) in &through {
+            println!("    {n}: {} of {top:.2} m", z.map_or("nothing at its middle,".into(), |z| format!("one stands at {z:.2}")));
+        }
+        ensure(!through.is_empty(), "no model of the library is solid")?;
+        println!("ok  {} of them are solid", through.len());
         s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -4.0, 3.5), 0.0);
         s.app.view3d.camera.pitch = -18.0;
         s.settle();
@@ -632,12 +683,33 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.settle();
     s.save(out, "5-model-plan.png")?;
     s.app.settings.plan_view = false;
+    println!("ok  a prop is drawn as its own model, at its size and place, and can be clicked");
+
+    // Another one, in the air over it, goes down onto its top; the first one,
+    // with nothing but the ground under it, onto that.
+    let height = |s: &Stage, i: usize| s.app.store.as_ref().and_then(|st| st.premises.first()?.data.props.get(i).map(|p| p.height_above_ground())).ok_or("the prop is gone");
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
-    doc.data.props.remove(i);
+    doc.data.props[i].offset[2] = 1.4;
+    doc.data.props.push(Prop::new("prop_am_workbench_metal_01a", "Second", [0.0, -3.1, 3.0]));
+    s.settle();
+    s.click("Put down")?;
+    ensure(height(s, i)?.abs() < 0.02, &format!("the first went down to {}", height(s, i)?))?;
+    s.app.sel = Sel::Prop(i + 1);
+    s.settle();
+    s.click("Put down")?;
+    ensure((height(s, i + 1)? - 0.8).abs() < 0.02, &format!("the second went down to {}", height(s, i + 1)?))?;
+    let plain = s.pixels();
+    s.app.look.collision = crate::collision::Show::Over;
+    s.settle();
+    ensure(s.changed_in_view(&plain) > 300, "the collision of the props is not shown")?;
+    s.save(out, "5-stacked.png")?;
+    s.app.look = Default::default();
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.truncate(i);
     s.app.sel = Sel::None;
     s.app.view3d.camera = before;
     s.settle();
-    println!("ok  a prop is drawn as its own model, at its size and place, and can be clicked");
+    println!("ok  \"Put down\" lets a prop down on the ground, and on another prop");
 
     // What there is to go into, from the list.
     s.app.look = Default::default();

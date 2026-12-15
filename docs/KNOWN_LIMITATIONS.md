@@ -9,10 +9,10 @@ What the product does not do, or does in a way a user should know about. The per
 - Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. The palettes were not found ([world-format.md](world-format.md), "What is not known").
 - The ground has its textures but not its relief, nor the tint the game gives its grass. Something grey that should not be is a surface whose texture is in no readable file.
 - There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
-- Collision is that of the map. What stands in it as an object of its own (furniture, cars, doors) has its own, which is not read. Round pieces are shown with eight sides.
+- The collision of objects (furniture, doors, trees) is read too, but the heights measured in the running game say nothing about it: they were taken with a command that sees only the map. It was compared with what one sees instead. Round pieces are shown with eight sides.
 - Placing goes by the game's collision where the world is loaded, elsewhere by the height field. On water, things go to the bottom.
 - A dense region takes about 1.8 GB of memory at 60 m, and 4.9 GB at 100 m in the middle of the city.
-- Props of a place are drawn as the game's own models when the game and the reader are there; a model that is not in `levels.rpf`, and every prop without the reader, is a box of an approximate size. Their collision is not read, so other things do not stand on them.
+- Props of a place are drawn as the game's own models when the game and the reader are there; a model that is not in `levels.rpf`, and every prop without the reader, is a box of an approximate size. Things stand on a prop only where its model has collision, and the game may still let them fall or push them: that was not tried.
 
 ## Doors, interiors, vehicles
 

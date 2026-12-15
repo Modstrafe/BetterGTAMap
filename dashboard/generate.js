@@ -132,7 +132,8 @@ const requirements = [
      'The heights of what stops people are within 0.25 m of those measured in the running game at 97.6, 99.3 and 99.3 % of about 2,450 points at three places; at a fourth all 550 others lie on a lake, whose surface the scan has and whose bed collision has',
      '"View" shows it over the world or alone, for people, vehicles or bullets, with a legend; checked by clicking the real menu off screen (--ui-check) and with pictures of the market by the production renderer (local)',
      'Things added, dropped or clicked into place stand on it (unit tested, and through the real interface off screen on a synthetic shelf)',
-     'Open: the collision of movable objects, names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game']),
+     'Cycle 38: the collision of objects too, from their models: 5,424 of 5,424 sampled ones read, each fitting the box it states; on what one sees at 91, 51 and 75 % of the spots at three places, 6, 4 and 18 % when moved 2 m aside. The heights measured in the game leave objects out and cannot speak for it',
+     'Open: names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game']),
   // --- Doors ---
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
@@ -147,6 +148,7 @@ const requirements = [
     ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
      'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested',
      'Cycle 35: the props of a place are drawn, sized, picked and dragged as the game\'s own models, read by name in the background (editor/src/propmodels.rs). All 18 models of the library found and shown at a real place, off screen; `--ui-check` covers it with a made-up model',
+     'Cycle 38: props have their models\' collision: things are put on a table or shelf of the place itself, "Put down" lets them down, and the properties say what is solid. 18 of 18 library models are. `--ui-check` stacks two made-up benches through the real interface',
      'Open: authoring rooms and floors']),
   // --- Vehicles ---
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'partial', 'verified_in_editor',
@@ -263,7 +265,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 46, view3d: 109, editor: 188 },
+  tests: { gamefiles_lib: 48, view3d: 109, editor: 190 },
 };
 
 const milestones = {

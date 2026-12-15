@@ -144,7 +144,7 @@ pub fn locate_reader() -> Option<PathBuf> {
 
 /// Version of what the reader writes for a region. Raising it makes every cached
 /// region of an older reader be extracted again.
-pub const REGION_VERSION: u32 = 7;
+pub const REGION_VERSION: u32 = 8;
 /// How large a region may be, metres.
 pub const REGION_RADIUS: std::ops::RangeInclusive<u32> = 20..=250;
 /// What the cache keeps of regions: at most this many, and this many bytes.
@@ -285,7 +285,7 @@ fn reader_for(game: &GameInstall, dir: &Path) -> Result<PathBuf, String> {
 
 /// Where single models are cached; a new name when the reader writes them
 /// another way.
-const MODELS_FOLDER: &str = "models_v2";
+const MODELS_FOLDER: &str = "models_v3";
 const KEEP_MODEL_BYTES: u64 = 2 << 30;
 
 /// Make sure the cache has these models, each as `<name>.mmscene` standing at

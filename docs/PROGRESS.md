@@ -2,6 +2,28 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 38 — 15 December 2026 — objects are solid; things stand on things (INT-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.
+
+- **The collision of objects is read.** Furniture, doors, trees and lamps bring their own
+  with the model, as meshes or plain shapes ([world-format.md](world-format.md), "Of
+  objects"). 5,424 models checked: each fits the box it states.
+- It is shown with the map's, or left out ("also of objects" in the View menu).
+- **Things stand on the property's own props**, as they are turned. "Put down" and the End
+  key let a prop down on what is under it. All 18 models of the library are solid; one
+  stands at 0.90 m on the workbench and at 0.40 m on the sofa.
+- A prop chosen in the view now brings its properties into view.
+
+**Corrected:** mixed with the map's, the collision of objects seemed to make the agreement
+with the measured heights worse (98 to 89 %). The scan had asked the game for the height of
+the ground, which leaves objects out. The two are now compared apart, objects with
+what one sees: 91 % of 3,840 spots at the market, 6 % when moved aside by 2 m.
+
+**Open:** walls, floors and ceilings to build rooms with; everything in the running game.
+
+Editor 190 tests with the GPU ones, view3d 109 (2 asset-dependent ones ignored), reader 48.
+
 ## Cycle 37 — 15 December 2026 — the ground with all its textures; paint on vehicles (MAT-02, MAT-04, VEH-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.
