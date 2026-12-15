@@ -2,6 +2,23 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30d — 15 December 2026 — GPU visual-regression test through the production renderer (REND-03)
+
+EVIDENCE: VERIFIED on the real machine (RTX 5060 Ti, windowless); GPU-gated
+`#[ignore]` so CI without a GPU stays green. 141 editor tests pass (2 ignored).
+
+- Complements the Cycle-30 **software** rasteriser regression test with a genuine
+  **GPU** one through the PRODUCTION renderer (`editor::headless` →
+  `view3d::render_offscreen`), per the directive to use the verified headless GPU
+  renderer for visual regression, not only the software path. Over a clearly
+  SYNTHETIC cube it asserts (1) **byte-for-byte render determinism** across two
+  passes, and (2) the cube **occludes the sky in the frame centre** — the centre
+  differs from a geometry-free render through the same renderer and camera,
+  proving the GPU actually rasterised the geometry (not just the sky gradient).
+- Both GPU-gated tests (`offscreen_render_produces_a_nonuniform_image`,
+  `offscreen_cube_render_is_deterministic_and_occludes_the_sky`) pass on the
+  RTX 5060 Ti with no visible window.
+
 ## Cycle 30c — 15 December 2026 — entity→archetype link IDENTIFIED: record+0x0c = joaat-32 archetype name (WORLD-02)
 
 EVIDENCE: VERIFIED IN READER (reader `arch-joaat`, git-ignored; 1,798

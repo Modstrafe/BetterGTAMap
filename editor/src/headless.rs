@@ -200,6 +200,19 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use vodka_view3d::{MeshData, MeshInstance};
+
+    fn empty_scene() -> Scene {
+        Scene {
+            mesh_clip: None,
+            boxes: Vec::new(),
+            markers: Vec::new(),
+            meshes: Vec::new(),
+            hide_grid: false,
+            ground: None,
+        }
+    }
 
     // Needs a real GPU / windowless GL context, so it is not run in CI (which
     // has none). Run on a workstation with: cargo test -p vodka-editor --
@@ -207,19 +220,94 @@ mod tests {
     #[test]
     #[ignore = "requires a GPU and a windowless GL context"]
     fn offscreen_render_produces_a_nonuniform_image() {
-        let scene = Scene {
-            mesh_clip: None,
-            boxes: Vec::new(),
-            markers: Vec::new(),
-            meshes: Vec::new(),
-            hide_grid: false,
-            ground: None,
-        };
+        let scene = empty_scene();
         let camera = Camera::default();
         let style = Style::default();
         let px = render_scene_to_rgba(&scene, &camera, &style, 64, 64).expect("headless render");
         assert_eq!(px.len(), 64 * 64 * 4);
         // The sky gradient alone means the frame is not a single flat colour.
         assert!(px.chunks(4).any(|p| p != &px[0..4]), "image is uniform (nothing drawn)");
+    }
+
+    /// A clearly SYNTHETIC fixture (not an authentic GTA VI asset): a cube built
+    /// from 12 flat-shaded triangles, ready to hand to the production renderer.
+    fn synthetic_cube_scene(half: f32) -> Scene {
+        let c = [
+            [-half, -half, -half], [half, -half, -half], [half, half, -half], [-half, half, -half],
+            [-half, -half, half], [half, -half, half], [half, half, half], [-half, half, half],
+        ];
+        let tris: [[usize; 3]; 12] = [
+            [0, 1, 2], [0, 2, 3], // -Z
+            [4, 6, 5], [4, 7, 6], // +Z
+            [0, 5, 1], [0, 4, 5], // -Y
+            [3, 2, 6], [3, 6, 7], // +Y
+            [0, 3, 7], [0, 7, 4], // -X
+            [1, 5, 6], [1, 6, 2], // +X
+        ];
+        let mut data = MeshData::default();
+        for t in tris {
+            let (a, b, cc) = (c[t[0]], c[t[1]], c[t[2]]);
+            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let v = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+            let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
+            n = [n[0] / len, n[1] / len, n[2] / len];
+            let base = data.positions.len() as u32;
+            for p in [a, b, cc] {
+                data.positions.push(p);
+                data.normals.push(n);
+            }
+            data.indices.extend_from_slice(&[base, base + 1, base + 2]);
+        }
+        data.validate().expect("valid cube mesh");
+        let mut scene = empty_scene();
+        scene.meshes.push(MeshInstance {
+            id: 1,
+            version: 1,
+            data: Arc::new(data),
+            offset: [0.0, 0.0, 0.0],
+            heading: 0.0,
+            color: eframe::egui::Color32::WHITE,
+            texture: None,
+        });
+        scene
+    }
+
+    /// GPU visual-regression test through the PRODUCTION renderer (not the
+    /// software rasteriser): render a synthetic cube and assert (1) the render is
+    /// byte-for-byte deterministic across two passes — the property a visual
+    /// baseline relies on — and (2) the cube actually draws, by occluding the sky
+    /// in the centre of the frame (the centre differs from a geometry-free render
+    /// through the same renderer and camera). GPU-gated so CI (no GPU) skips it.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_cube_render_is_deterministic_and_occludes_the_sky() {
+        let style = Style::default();
+        let size = 256u32;
+        let scene = synthetic_cube_scene(5.0);
+        let (lo, hi) = vodka_view3d::scene_bounds(&scene).expect("cube has bounds");
+        let cam = crate::photo::framed_camera(&crate::photo::STUDIO[1], lo, hi, 1.0); // three-quarter
+
+        let a = render_scene_to_rgba(&scene, &cam, &style, size, size).expect("cube render");
+        let b = render_scene_to_rgba(&scene, &cam, &style, size, size).expect("cube render 2");
+        assert_eq!(a.len(), (size * size * 4) as usize);
+        assert_eq!(a, b, "production GPU render is not deterministic");
+
+        // Same camera, no geometry: the sky/grid only.
+        let sky = render_scene_to_rgba(&empty_scene(), &cam, &style, size, size).expect("sky render");
+
+        // The centre of the frame must change when the cube is present (it is
+        // framed at the centre), proving real geometry was rasterised by the GPU.
+        let idx = |x: u32, y: u32| ((y * size + x) * 4) as usize;
+        let mut changed = 0u32;
+        for y in (size / 2 - 32)..(size / 2 + 32) {
+            for x in (size / 2 - 32)..(size / 2 + 32) {
+                let i = idx(x, y);
+                if a[i..i + 3] != sky[i..i + 3] {
+                    changed += 1;
+                }
+            }
+        }
+        assert!(changed > 64 * 64 / 4, "cube did not occlude the sky in the centre (changed={changed})");
     }
 }
