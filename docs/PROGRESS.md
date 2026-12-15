@@ -2,6 +2,40 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 29 — 15 December 2026 — headless GPU rendering through the production renderer (REND-03), offscreen, no window
+
+EVIDENCE: OFFSCREEN VISUALLY VERIFIED (real NVIDIA hardware GL 3.3) + UNIT/
+INTEGRATION TESTED (GPU-gated test passes; 135 editor + 60 view3d tests green).
+Directly delivers directive §2 (genuine headless GPU rendering path). No visible
+window is ever shown.
+
+- **`view3d::render_offscreen` (tracked).** Renders a `Scene` through the exact
+  production `Renderer` (same shaders, materials, `frame::build`, `MeshCache`)
+  into an off-screen framebuffer (colour texture + depth renderbuffer), reads the
+  pixels back (top-left origin). Reuses the live-viewport pipeline — no renderer
+  rewrite. The host supplies the GL context, matching view3d's design.
+- **`editor::headless` (tracked, Windows WGL).** Creates a *windowless* hardware
+  GL 3.3 context with glutin: a hidden, never-shown helper window only so WGL can
+  initialise, a hardware-accelerated config (a software config yields a GL 1.1
+  context with no FBOs — the bug that cost two tries), a window surface used only
+  as the default framebuffer while rendering targets the off-screen FBO. Non-
+  Windows builds compile to a clear "unavailable" stub, so CI is unaffected.
+- **`VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]`** drives it.
+  **VERIFIED on the real machine:** `3.3.0 NVIDIA 621.40 / RTX 5060 Ti`, a
+  1024×1024 PNG of the authentic cached region rendered through the real renderer
+  (sky gradient + ground grid + lit solids), peak memory ~157 MB, **no window**.
+- **GPU-gated integration test** (`offscreen_render_produces_a_nonuniform_image`,
+  `#[ignore]`) passes on this workstation; ignored in CI (no GPU) so the suite
+  stays green without a display.
+- **This removes the visual-evidence blocker for the promise** (gate 3): visual
+  verification through the *actual* MapMaster Studio renderer no longer needs a
+  visible window. The software rasteriser (`--render-scene`) is kept as a
+  supplementary diagnostic.
+- **Still not the acceptance milestone.** The region shown is the sparse `+0x78`
+  prop/rock subset (not representative buildings — WORLD-02 entity→archetype link
+  open) and **untextured** (main-world type-4/67 store — MAT-02 open). Both are
+  *content* blockers, not render-path blockers.
+
 ## Cycle 28 — 15 December 2026 — production integration: automatic game/build detection, per-build asset cache validation, and automatic viewport world loading (PROD-02)
 
 EVIDENCE: UNIT TESTED (6 gamedetect tests, 133 editor tests pass) + VERIFIED on

@@ -20,6 +20,19 @@ vodka-view3d = { path = "view3d" }
 sha2 = "0.10"
 base64 = "0.22"
 tempfile = "3"
+# Windowless OpenGL for offscreen rendering through the production renderer
+# (see src/headless.rs). Same versions eframe already resolves, so no new
+# transitive weight; nothing here opens a visible window.
+glow = "0.17"
+glutin = "0.32"
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [profile.release]
 opt-level = 3

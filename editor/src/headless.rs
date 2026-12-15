@@ -1,0 +1,225 @@
+//! A windowless OpenGL context for offscreen rendering through the production
+//! renderer. Nothing is ever shown: on Windows a hidden helper window is created
+//! only so WGL can initialise, and rendering targets an off-screen pbuffer and
+//! the renderer's own framebuffer. The pixels come back via
+//! [`vodka_view3d::render_offscreen`], which runs the live viewport's shaders.
+//!
+//! This is the authorised path to visual evidence with no visible window; it is
+//! not the software rasteriser. On non-Windows hosts it reports that the path is
+//! unavailable (the tracked crate still builds, so CI is unaffected).
+
+use vodka_view3d::{Camera, Scene, Style};
+
+/// Render a scene through the production renderer in a windowless GL context and
+/// return RGBA8 pixels (top-left origin). Returns a descriptive error when a
+/// context cannot be created (e.g. no GPU/driver, or an unsupported host).
+pub fn render_scene_to_rgba(
+    scene: &Scene,
+    camera: &Camera,
+    style: &Style,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    imp::render(scene, camera, style, width, height)
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::*;
+    use std::ffi::CString;
+    use std::num::{NonZeroIsize, NonZeroU32};
+
+    use glutin::config::{ConfigTemplateBuilder, GlConfig};
+    use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, Version};
+    use glutin::display::{Display, DisplayApiPreference, GlDisplay};
+    use glutin::surface::SurfaceAttributesBuilder;
+    use raw_window_handle::{
+        RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
+    };
+
+    pub fn render(
+        scene: &Scene,
+        camera: &Camera,
+        style: &Style,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, String> {
+        let w = NonZeroU32::new(width).ok_or("zero width")?;
+        let h = NonZeroU32::new(height).ok_or("zero height")?;
+
+        // SAFETY: standard Win32 + WGL setup; the window is never shown and is
+        // destroyed when `_win` drops.
+        unsafe {
+            let win = HiddenWindow::new()?;
+            let mut wh = Win32WindowHandle::new(
+                NonZeroIsize::new(win.hwnd).ok_or("null HWND")?,
+            );
+            wh.hinstance = NonZeroIsize::new(win.hinstance);
+            let raw_window = RawWindowHandle::Win32(wh);
+            let raw_display = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
+
+            let display = Display::new(raw_display, DisplayApiPreference::Wgl(Some(raw_window)))
+                .map_err(|e| format!("WGL display: {e}"))?;
+
+            // A window-capable, hardware-accelerated config (WGL creates the
+            // context against the window's device context, so a pbuffer-only
+            // config is rejected; a software config yields a GL 1.1 context
+            // without framebuffer objects).
+            let template = ConfigTemplateBuilder::new()
+                .with_depth_size(24)
+                .prefer_hardware_accelerated(Some(true))
+                .build();
+            let config = display
+                .find_configs(template)
+                .map_err(|e| format!("GL config: {e}"))?
+                .reduce(|best, c| if c.depth_size() >= best.depth_size() { c } else { best })
+                .ok_or("no GL config")?;
+
+            // Ask for a modern core context so FBO/core-3 entry points load
+            // (the production shaders target GL 3.3 / GLSL 330).
+            let ctx_attrs = ContextAttributesBuilder::new()
+                .with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3))))
+                .build(Some(raw_window));
+            let not_current = display
+                .create_context(&config, &ctx_attrs)
+                .map_err(|e| format!("GL context: {e}"))?;
+
+            // A window surface on the hidden 16x16 window: it is only the GL
+            // default framebuffer; we render to an off-screen FBO at the full
+            // size and never present or show the window.
+            let surf_attrs = SurfaceAttributesBuilder::<glutin::surface::WindowSurface>::new()
+                .build(raw_window, w, h);
+            let surface = display
+                .create_window_surface(&config, &surf_attrs)
+                .map_err(|e| format!("window surface: {e}"))?;
+            let context = not_current
+                .make_current(&surface)
+                .map_err(|e| format!("make current: {e}"))?;
+
+            let gl = glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s));
+            {
+                use glow::HasContext as _;
+                let ver = gl.get_parameter_string(glow::VERSION);
+                let rend = gl.get_parameter_string(glow::RENDERER);
+                eprintln!("headless GL: {ver} / {rend}");
+            }
+            // Sanity: a couple of core-3 entry points must be present.
+            if !gl_has(&display, "glGenFramebuffers") {
+                return Err(
+                    "GL context lacks framebuffer objects (glGenFramebuffers); driver too old for offscreen GL 3.3".into(),
+                );
+            }
+
+            let pixels = vodka_view3d::render_offscreen(&gl, scene, camera, style, width, height);
+
+            // Release the context before the window/display drop.
+            let _ = context;
+            let _ = surface;
+            pixels
+        }
+    }
+
+    /// Whether the current GL context exposes a named entry point.
+    fn gl_has(display: &Display, name: &str) -> bool {
+        match CString::new(name) {
+            Ok(cs) => !display.get_proc_address(cs.as_c_str()).is_null(),
+            Err(_) => false,
+        }
+    }
+
+    /// A never-shown Win32 window, used only to initialise WGL. Destroyed on drop.
+    struct HiddenWindow {
+        hwnd: isize,
+        hinstance: isize,
+    }
+
+    impl HiddenWindow {
+        unsafe fn new() -> Result<HiddenWindow, String> {
+            use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, DefWindowProcW, RegisterClassW, CW_USEDEFAULT, WNDCLASSW,
+                WS_OVERLAPPEDWINDOW,
+            };
+
+            let hinstance = GetModuleHandleW(std::ptr::null());
+            let class: Vec<u16> = "MapMasterHeadlessGL\0".encode_utf16().collect();
+            let mut wc: WNDCLASSW = std::mem::zeroed();
+            wc.lpfnWndProc = Some(DefWindowProcW);
+            wc.hInstance = hinstance;
+            wc.lpszClassName = class.as_ptr();
+            // Re-registration returns 0 with ERROR_CLASS_ALREADY_EXISTS; ignore.
+            RegisterClassW(&wc);
+
+            // WS_OVERLAPPEDWINDOW does NOT include WS_VISIBLE, so the window is
+            // created hidden; we never call ShowWindow.
+            let hwnd = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                16,
+                16,
+                0,
+                0,
+                hinstance,
+                std::ptr::null(),
+            );
+            if hwnd == 0 {
+                return Err("CreateWindowExW failed".into());
+            }
+            Ok(HiddenWindow { hwnd, hinstance })
+        }
+    }
+
+    impl Drop for HiddenWindow {
+        fn drop(&mut self) {
+            use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
+            unsafe {
+                DestroyWindow(self.hwnd);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use super::*;
+    pub fn render(
+        _scene: &Scene,
+        _camera: &Camera,
+        _style: &Style,
+        _width: u32,
+        _height: u32,
+    ) -> Result<Vec<u8>, String> {
+        Err("headless GPU rendering is implemented on Windows (WGL) only".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Needs a real GPU / windowless GL context, so it is not run in CI (which
+    // has none). Run on a workstation with: cargo test -p vodka-editor --
+    // --ignored offscreen.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_render_produces_a_nonuniform_image() {
+        let scene = Scene {
+            mesh_clip: None,
+            boxes: Vec::new(),
+            markers: Vec::new(),
+            meshes: Vec::new(),
+            hide_grid: false,
+            ground: None,
+        };
+        let camera = Camera::default();
+        let style = Style::default();
+        let px = render_scene_to_rgba(&scene, &camera, &style, 64, 64).expect("headless render");
+        assert_eq!(px.len(), 64 * 64 * 4);
+        // The sky gradient alone means the frame is not a single flat colour.
+        assert!(px.chunks(4).any(|p| p != &px[0..4]), "image is uniform (nothing drawn)");
+    }
+}

@@ -6,6 +6,7 @@ mod checks;
 mod folder;
 mod gamedetect;
 mod geom;
+mod headless;
 mod library;
 mod live;
 mod mapscan;
@@ -272,6 +273,77 @@ fn render_scene_command(args: &[String]) -> i32 {
         }
         Err(e) => {
             println!("{out}: {e}");
+            1
+        }
+    }
+}
+
+/// `--render-scene-gl <in.mmscene> <out.png> [size]`: render a world scene
+/// through the ACTUAL production glow renderer (same shaders/materials as the
+/// live viewport) in a windowless GL context, and save a PNG. This is the
+/// offscreen visual-verification path — not the software rasteriser, and no
+/// window is ever shown.
+fn render_scene_gl_command(args: &[String]) -> i32 {
+    let (Some(inp), Some(out)) = (args.first(), args.get(1)) else {
+        println!("usage: VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
+        return 1;
+    };
+    let size: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1024);
+    let bytes = match std::fs::read(inp) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let ws = match worldscene::load_mmscene(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let instances = ws.instances.len();
+    let textured = ws.textured;
+    let scene = vodka_view3d::Scene {
+        mesh_clip: None,
+        boxes: Vec::new(),
+        markers: Vec::new(),
+        meshes: ws.instances,
+        hide_grid: false,
+        ground: None,
+    };
+    let (lo, hi) = vodka_view3d::scene_bounds(&scene)
+        .unwrap_or((vodka_view3d::Vec3::new(-50.0, -50.0, 0.0), vodka_view3d::Vec3::new(50.0, 50.0, 20.0)));
+    let mut camera = vodka_view3d::Camera::default();
+    camera.frame_bounds(lo, hi, 1.0);
+    let style = vodka_view3d::Style::default();
+
+    println!("Rendering {instances} instances ({textured} textured) through the production glow renderer, offscreen, no window...");
+    let rgba = match headless::render_scene_to_rgba(&scene, &camera, &style, size, size) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("headless render failed: {e}");
+            return 1;
+        }
+    };
+    let img = match image::RgbaImage::from_raw(size, size, rgba) {
+        Some(i) => i,
+        None => {
+            eprintln!("pixel buffer did not match {size}x{size}");
+            return 1;
+        }
+    };
+    match img.save(out) {
+        Ok(()) => {
+            println!("Rendered {size}x{size} through the production renderer to {out} (offscreen, no window).");
+            if let Some(mb) = peak_memory_mb() {
+                println!("Peak memory of this run: {mb:.0} MB");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("{out}: {e}");
             1
         }
     }
@@ -654,6 +726,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(scene_info_command(&args[1..]));
         }
+        Some("--render-scene-gl") => {
+            attach_parent_console();
+            std::process::exit(render_scene_gl_command(&args[1..]));
+        }
         Some("--detect") => {
             attach_parent_console();
             std::process::exit(detect_command());
@@ -682,6 +758,9 @@ fn main() {
             println!("                                          PNG with the offscreen rasteriser, no window");
             println!("VodkaEdit --scene-info <in.mmscene>        load a world scene into the live renderer types and");
             println!("                                          report its stats, validating every mesh, no window");
+            println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
+            println!("                                          render a world scene through the ACTUAL glow renderer");
+            println!("                                          (production shaders) offscreen to a PNG, no window");
             println!("VodkaEdit --detect                        auto-detect the game install, build and asset cache, no window");
             println!("VodkaEdit --build-region [min] [tex_index_dir]");
             println!("                                          extract an authentic region into the detected build's cache");

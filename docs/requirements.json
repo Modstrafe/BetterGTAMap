@@ -31,7 +31,7 @@
   },
   "progress": {
     "implementation_pct": 60.6,
-    "verified_pct": 39.2,
+    "verified_pct": 39,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -276,12 +276,13 @@
       "desc": "Offscreen/headless render for automated verification",
       "priority": "high",
       "impl": "partial",
-      "verify": "verified_in_editor",
+      "verify": "visually_verified",
       "evidence": [
         "IMPLEMENTED: editor::worldmap::region_topdown renders a world region to a top-down PNG on the CPU - no GL context, no window (image crate). `VodkaEdit --world-region <csv> [x y r] [out.png]` writes it; 4 unit tests",
         "VERIFIED IN EDITOR + VISUALLY VERIFIED: the 94,475-entity world rendered to a 1600x1600 PNG shows coherent clusters, linear street/building rows and empty voids (not noise) - offscreen visual verification corroborating the WORLD-02 4-angle position validation",
-        "True 3D perspective offscreen raster (Cycle 26, VERIFIED IN EDITOR, 4 unit tests): editor::sceneraster is a software, perspective, z-buffered, textured/shaded triangle rasteriser (no GL, no window; image crate) consuming a neutral .mmscene (world-space geometry + UVs + indices + decoded RGBA, no asset names/keys). `VodkaEdit --render-scene <in.mmscene> <out.png> [size] [solo=N]`. A solo render of an authentic resolved drawable shows solid, coherent, correctly-shaded low-poly rock geometry; peak memory ~20-30 MB. This is the WORLD-02 acceptance-render path",
-        "Open: textured scene render of the main-world regions is blocked on decoding the type-4/67 streaming-texture store (see MAT-02/WORLD-02); cross-archive type-5 (core_restofworld) already resolves. A headless GL path for the egui viewport is window-gated"
+        "True 3D perspective offscreen raster (Cycle 26, VERIFIED IN EDITOR, 4 unit tests): editor::sceneraster is a software, perspective, z-buffered, textured/shaded triangle rasteriser (no GL, no window; image crate) consuming a neutral .mmscene (world-space geometry + UVs + indices + decoded RGBA, no asset names/keys). `VodkaEdit --render-scene <in.mmscene> <out.png> [size] [solo=N]`. Kept as a supplementary diagnostic tool",
+        "HEADLESS GPU PATH (Cycle 29, OFFSCREEN VISUALLY VERIFIED): genuine windowless OpenGL render through the PRODUCTION glow renderer (same shaders/materials/scene pipeline as the live viewport), NOT the software rasteriser. view3d::render_offscreen (colour-tex + depth FBO, reuses Renderer/frame::build/MeshCache, reads pixels back) + editor::headless (glutin WGL 3.3, hardware-accelerated config, a hidden never-shown helper window for WGL init + a window surface; renders to the off-screen FBO). `VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]`. VERIFIED on the real machine: hardware context \"3.3.0 NVIDIA / RTX 5060 Ti\", 1024x1024 PNG of the authentic cached region through the real renderer (sky + grid + lit geometry), no window; GPU-gated integration test passes (marked #ignore so CI without a GPU stays green)",
+        "Open: the authentic region currently shown is the sparse +0x78 prop/rock subset (not representative buildings - see WORLD-02) and untextured (type-4/67 store - MAT-02); both are content blockers, not render-path blockers"
       ],
       "blockers": [],
       "updated": "2026-12-14"

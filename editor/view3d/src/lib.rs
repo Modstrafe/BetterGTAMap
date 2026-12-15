@@ -18,6 +18,7 @@ pub mod cache;
 pub mod camera;
 mod frame;
 mod gl;
+pub mod headless;
 pub mod math;
 pub mod mesh;
 pub mod pick;
@@ -27,6 +28,7 @@ mod view;
 pub mod world;
 
 pub use camera::{fly_from_keys, Camera, Fly, Keys, Ray};
+pub use headless::render_offscreen;
 pub use math::Vec3;
 pub use scene::{BoxId, BoxItem, BoxState, Ground, Marker, MarkerKind, MeshData, MeshId, MeshInstance, Scene};
 pub use style::Style;
