@@ -2,6 +2,37 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 39 — 16 December 2026 — rooms to build interiors from (INT-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places. The
+mod's part is UNIT TESTED. Nothing was tried in the running game.
+
+- **Single walls and floors are hardly there.** Among the game's solid models, upright
+  pieces are nearly all door leaves and door frames. But 59 models are a whole room in one
+  piece, solid and with something to see from inside; 47 have a way in, mostly a doorway of
+  1.2 by 2.3 m. The reader finds them by looking around inside every model with level rays.
+- **They are in the library**, in pictures cut open from above. A room goes down with its
+  floor just over the ground, and its properties say whether the world reaches into it and
+  whether one can walk in. "Find a clear spot" moves and turns it to the nearest place
+  where both are right; "Look inside" goes in; things put there stand on its floor.
+- What counts is what one bumps into and what one sees: bushes stop nobody, but a room
+  with one in it is not clear.
+- The mod takes the number of a model (`0x` and 16 digits) where a name was needed: the
+  game's files hold no names for these.
+- All 59 are closed around their middle, and their doorways are where the list says.
+
+**Defects found by looking at the pictures:** the toolbar over the 3D view was too wide
+and had pushed the view under the right panel, hiding the Map button and the compass. A
+stair landing had passed for a room. Ground showed through a room's floor although nothing
+was above it: kerbs and markings are drawn a little nearer than they are, so a floor now
+keeps 3 cm of air. Counting corners missed large triangles that cross a room; they are cut
+to the room now.
+
+**Open:** joining rooms, doors in their doorways, everything in the running game.
+
+Editor 192 tests with the GPU ones, view3d 109 (2 asset-dependent ones ignored), reader 50,
+C++ 2,600 checks.
+
 ## Cycle 38 — 15 December 2026 — objects are solid; things stand on things (INT-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.

@@ -284,6 +284,10 @@ struct Spawn {
 };
 using SpawnHandle = std::shared_ptr<Spawn>;
 
+/// The number the game knows a model by: the hash of its name, or the number
+/// itself where only that is known, written as 0x and 16 hexadecimal digits.
+uint64_t key_of(std::string_view model);
+
 /// Asks the game for a prop. The request, the polls and the result happen in
 /// later jobs of the runner. `key` 0: the key of `model`.
 SpawnHandle spawn_object(std::string_view model, uint64_t key, const Vec3& position, int tag = 0);

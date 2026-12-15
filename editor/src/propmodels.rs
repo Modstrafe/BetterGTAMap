@@ -277,9 +277,39 @@ fn read(dir: &Path, name: &str, cache: bool) -> Found {
     Found::Model(shape, Some(Arc::new(PropModel { parts, pieces, collision })))
 }
 
+/// Four corners of a flat piece, seen from where they go round to the left.
+pub type Plate = [[f32; 3]; 4];
+
+/// The sides of a box.
+fn sides(lo: [f32; 3], hi: [f32; 3]) -> Vec<Plate> {
+    let mut out = Vec::new();
+    for axis in 0..3 {
+        for side in [0, 1] {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            let mut plate = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(i, j)| {
+                let mut p = [0.0f32; 3];
+                p[axis] = [lo, hi][side][axis];
+                p[a] = [lo, hi][i][a];
+                p[b] = [lo, hi][j][b];
+                p
+            });
+            if side == 0 {
+                plate.reverse();
+            }
+            out.push(plate);
+        }
+    }
+    out
+}
+
 /// A `.mmscene` with one box, for tests and the check of the interface; a part
 /// of a vehicle if `piece` says which.
 pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4], piece: Option<u8>) -> Vec<u8> {
+    plate_scene(&sides(lo, hi), rgba, piece)
+}
+
+/// The same with one model made of flat pieces.
+pub fn plate_scene(plates: &[Plate], rgba: [u8; 4], piece: Option<u8>) -> Vec<u8> {
     let mut out = b"MMSCENE2".to_vec();
     let mut u = |v: u32| out.extend(v.to_le_bytes());
     u(0); // textures
@@ -287,30 +317,22 @@ pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4], piece: Option<u8>) -
     u(1); // its name, 8 bytes
     u(0);
     u(1); // parts
-    u(24);
-    let (mut indices, mut n) = (Vec::new(), 0);
-    for axis in 0..3 {
-        for side in [0, 1] {
-            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
-            for (i, j) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
-                let mut p = [0.0f32; 3];
-                p[axis] = [lo, hi][side][axis];
-                p[a] = [lo, hi][i][a];
-                p[b] = [lo, hi][j][b];
-                let mut normal = [0.0f32; 3];
-                normal[axis] = side as f32 * 2.0 - 1.0;
-                for v in p.into_iter().chain(normal).chain([0.0, 0.0]) {
-                    u(v.to_bits());
-                }
+    u(plates.len() as u32 * 4);
+    for c in plates {
+        let [p, q, r] = [c[0], c[1], c[2]].map(Vec3::from);
+        let n = (q - p).cross(r - p);
+        let normal = (n * (1.0 / n.length())).to_array();
+        for p in c {
+            for v in p.iter().chain(&normal).chain(&[0.0, 0.0]) {
+                u(v.to_bits());
             }
-            let turn = if side == 1 { [0, 1, 2, 0, 2, 3] } else { [0, 2, 1, 0, 3, 2] };
-            indices.extend(turn.map(|k| k + n));
-            n += 4;
         }
     }
-    u(indices.len() as u32);
-    for i in indices {
-        u(i);
+    u(plates.len() as u32 * 6);
+    for n in 0..plates.len() as u32 {
+        for k in [0, 1, 2, 0, 2, 3] {
+            u(n * 4 + k);
+        }
     }
     u(u32::MAX); // no texture
     u(piece.map_or(0, |p| (p as u32 + 1) << 8)); // solid
@@ -323,14 +345,20 @@ pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4], piece: Option<u8>) -
     out
 }
 
-/// What [`box_scene`] goes on with when people are stopped by the top of the box.
-pub fn box_top(lo: [f32; 3], hi: [f32; 3]) -> Vec<u8> {
+/// What [`plate_scene`] goes on with when people are stopped by these.
+pub fn plate_solids(plates: &[Plate]) -> Vec<u8> {
     let mut out = b"MMINSIDE\0\0\0\0MMSOLIDS".to_vec();
-    [1, 0x3e, 1, 4].iter().for_each(|v: &u32| out.extend(v.to_le_bytes()));
-    let corners = [[lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]], hi, [lo[0], hi[1], hi[2]]];
-    corners.iter().flatten().for_each(|v| out.extend(v.to_le_bytes()));
-    [6, 0, 1, 2, 0, 2, 3].iter().for_each(|v: &u32| out.extend(v.to_le_bytes()));
+    let mut u = |v: u32| out.extend(v.to_le_bytes());
+    [1, 0x3e, 1, plates.len() as u32 * 4].into_iter().for_each(&mut u);
+    plates.iter().flatten().flatten().for_each(|v| u(v.to_bits()));
+    u(plates.len() as u32 * 6);
+    (0..plates.len() as u32).flat_map(|n| [0, 1, 2, 0, 2, 3].map(|k| n * 4 + k)).for_each(&mut u);
     out
+}
+
+/// The same for the top of a box.
+pub fn box_top(lo: [f32; 3], hi: [f32; 3]) -> Vec<u8> {
+    plate_solids(&sides(lo, hi)[5..])
 }
 
 #[cfg(test)]

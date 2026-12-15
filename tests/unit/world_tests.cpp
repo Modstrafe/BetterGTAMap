@@ -96,6 +96,13 @@ void test_values() {
     CHECK(native::model_key("player_story000_00") == 0x6B13B6B43F959856ull);
     CHECK(native::model_key("prop_am_gurney_01a") == 0x69A90EE1885248A2ull);
     CHECK(native::model_key("PROP_AM_GURNEY_01A") == 0x69A90EE1885248A2ull);
+    // A model of which only the number is known.
+    CHECK(world::key_of("prop_am_gurney_01a") == 0x69A90EE1885248A2ull);
+    CHECK(world::key_of("0x69a90ee1885248a2") == 0x69A90EE1885248A2ull);
+    CHECK(world::key_of("0X69A90EE1885248A2") == 0x69A90EE1885248A2ull);
+    CHECK(world::key_of("0x69a90ee1885248") == native::model_key("0x69a90ee1885248"));
+    CHECK(world::key_of("0x69a90ee1885248ag") == native::model_key("0x69a90ee1885248ag"));
+    CHECK(world::key_of("0x+9a90ee1885248a2") == native::model_key("0x+9a90ee1885248a2"));
     CHECK(native::float_of(native::cell_of(-3.25f)) == -3.25f);
     uint64_t cells[2] = {};
     native::pack(Vec3{1.5f, -2.0f, 300.25f}, cells);

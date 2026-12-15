@@ -302,12 +302,22 @@ pub fn ensure_vehicle_models(names: &[String]) -> Result<PathBuf, String> {
 
 /// The list of the game's vehicles ([`crate::vehicles::List`]) in the cache.
 pub fn ensure_vehicle_list() -> Result<PathBuf, String> {
+    ensure_list("vehicles", "vehicles_v1.list")
+}
+
+/// The list of the rooms there are ([`crate::rooms::List`]) in the cache. Takes
+/// some twenty seconds the first time.
+pub fn ensure_room_list() -> Result<PathBuf, String> {
+    ensure_list("rooms", "rooms_v1.list")
+}
+
+fn ensure_list(command: &str, file: &str) -> Result<PathBuf, String> {
     let game = installed_game()?;
     let cache = cache_dir_for(&game.build);
-    let out = cache.join("vehicles_v1.list");
+    let out = cache.join(file);
     if !(AssetCache::is_fresh_for(&cache, &game.build) && out.is_file()) {
         let mut cmd = std::process::Command::new(reader_for(&game, &cache)?);
-        cmd.arg("vehicles").arg(&game.exe).arg(&game.levels).arg(&out);
+        cmd.arg(command).arg(&game.exe).arg(&game.levels).arg(&out);
         run_reader(cmd, &mut |_| ())?;
     }
     Ok(out)
@@ -315,9 +325,18 @@ pub fn ensure_vehicle_list() -> Result<PathBuf, String> {
 
 /// Write the coarse models of vehicles into `dir`: not kept in the cache.
 pub fn coarse_vehicles(names: &[String], dir: &Path) -> Result<(), String> {
+    write_into("coarse-vehicles", names, dir)
+}
+
+/// The same for models of any kind, in full detail.
+pub fn models_into(names: &[String], dir: &Path) -> Result<(), String> {
+    write_into("models", names, dir)
+}
+
+fn write_into(command: &str, names: &[String], dir: &Path) -> Result<(), String> {
     let game = installed_game()?;
     let mut cmd = std::process::Command::new(reader_for(&game, &cache_dir_for(&game.build))?);
-    cmd.arg("coarse-vehicles").arg(&game.exe).arg(&game.levels).arg(dir).args(names);
+    cmd.arg(command).arg(&game.exe).arg(&game.levels).arg(dir).args(names);
     run_reader(cmd, &mut |_| ())
 }
 

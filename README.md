@@ -7,7 +7,7 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **80.9%** | **56.8%** | 45 | 3 | 347 (Rust) |
+| **80.9%** | **56.8%** | 45 | 3 | 351 (Rust) |
 
 State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
@@ -21,6 +21,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-16** Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished
 - **2026-12-15** The ground has all its textures: grass, soil, sand and paving, mixed as the game's own models say
 - **2026-12-15** All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph
 - **2026-12-15** The game's own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points

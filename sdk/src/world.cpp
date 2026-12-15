@@ -1,5 +1,6 @@
 #include "vmod/world.h"
 
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -953,6 +954,15 @@ PaymentHandle pay(int64_t amount, int tag) {
     return work->payment;
 }
 
+uint64_t key_of(std::string_view model) {
+    if (model.size() == 18 && model[0] == '0' && (model[1] == 'x' || model[1] == 'X')) {
+        uint64_t key = 0;
+        const auto [end, error] = std::from_chars(model.data() + 2, model.data() + model.size(), key, 16);
+        if (error == std::errc() && end == model.data() + model.size()) return key;
+    }
+    return native::model_key(model);
+}
+
 SpawnHandle spawn_object(std::string_view model, uint64_t key, const Vec3& position, int tag) {
     auto work = std::make_shared<SpawnWork>();
     work->spawn = std::make_shared<Spawn>();
@@ -960,7 +970,7 @@ SpawnHandle spawn_object(std::string_view model, uint64_t key, const Vec3& posit
     Spawn& spawn = *work->spawn;
     spawn.tag = tag;
     spawn.model = std::string(model);
-    spawn.key = key ? key : native::model_key(model);
+    spawn.key = key ? key : key_of(model);
     spawn.position = position;
     {
         std::lock_guard<std::mutex> lock(g_mutex);

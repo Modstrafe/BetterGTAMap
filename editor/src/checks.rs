@@ -130,6 +130,10 @@ pub fn check_premises(
             continue;
         }
         match lib.find(&prop.model) {
+            None if prop.model.starts_with("0x") => out.push(warn(
+                Target::Prop(i),
+                format!("{name}: a model known by its number only, not tried in the game"),
+            )),
             None => out.push(warn(
                 Target::Prop(i),
                 format!("{name}: model '{}' is not in the library", prop.model),

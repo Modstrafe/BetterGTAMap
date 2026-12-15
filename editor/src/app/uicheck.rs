@@ -206,7 +206,8 @@ fn solids() -> Vec<crate::collision::Solid> {
         verts: [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])].iter().map(|(x, y)| [p[0] + x, p[1] + y, p[2] + z]).collect(),
         indices: vec![0, 1, 2, 0, 2, 3],
     };
-    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0)]
+    // And open ground behind the camera, to put a room on.
+    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0), flat([10.0, 40.0], [-40.0, -10.0], 0.0)]
 }
 
 /// The synthetic house as world geometry around [`PLACE`].
@@ -317,6 +318,7 @@ pub fn run(out: Option<&Path>) -> i32 {
         let mut model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255], None);
         model.extend(crate::propmodels::box_top(BENCH[0], BENCH[1]));
         std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model)?;
+        make_room(d.path())?;
         make_vehicles(d.path()).map(|_| d)
     }) {
         Ok(d) => d,
@@ -327,6 +329,7 @@ pub fn run(out: Option<&Path>) -> i32 {
     };
     std::env::set_var(crate::propmodels::MODELS_ENV, models.path());
     std::env::set_var(crate::vehicles::VEHICLES_ENV, models.path());
+    std::env::set_var(crate::rooms::ROOMS_ENV, models.path());
     with_editor(PLACE, 0.0, |app| app.world = Some(world()), out, steps)
 }
 
@@ -549,6 +552,7 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
             s.settle();
             s.save(out, "world-interior.png")?;
         }
+        real_rooms(s, out)?;
         real_garage(s, out)
     })
 }
@@ -710,6 +714,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.view3d.camera = before;
     s.settle();
     println!("ok  \"Put down\" lets a prop down on the ground, and on another prop");
+    room(s, out)?;
 
     // What there is to go into, from the list.
     s.app.look = Default::default();
@@ -734,9 +739,90 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(c.x.abs() < 3.8 && c.y > 0.2 && c.y < 5.8 && c.z > 0.5 && c.z < 2.5, "the camera is not inside the room")?;
     let r = s.app.view3d.rect();
     s.click_at(Pos2::new(r.right() - 30.0, r.bottom() - 30.0));
+    ensure(s.app.dialog.is_none(), "the view reaches under the panel beside it")?;
     s.save(out, "7-inside.png")?;
     println!("ok  \"Doors and rooms\" leads to the door and into the room");
     garage(s, out)
+}
+
+/// A made-up room as the reader gives it.
+fn make_room(dir: &Path) -> std::io::Result<()> {
+    let (room, plates) = crate::rooms::made_up(ROOM);
+    let mut scene = crate::propmodels::plate_scene(&plates, [60, 200, 90, 255], None);
+    scene.extend(crate::propmodels::plate_solids(&plates));
+    std::fs::write(dir.join(format!("{}.mmscene", room.name())), scene)?;
+    std::fs::write(dir.join(crate::rooms::LIST_FILE), crate::rooms::list_file(&[room]))
+}
+
+const ROOM: u64 = 0x0000_4d4d_726f_6f6d;
+
+/// Wait until the place's models and the list of rooms are there.
+fn models_are_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
+    let t = Instant::now();
+    s.settle();
+    while s.app.models.busy() || s.app.rooms.of.busy() {
+        ensure(t.elapsed() < Duration::from_secs(seconds), "the models did not come in time")?;
+        s.frame(Vec::new());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    if let Some(e) = s.app.models.error().or(s.app.rooms.of.error.as_deref()).or(s.app.rooms.of.sheet_error.as_deref()) {
+        return Err(e.to_owned());
+    }
+    s.settle();
+    Ok(())
+}
+
+/// A room from the library on open ground: added, checked, gone into, furnished.
+fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let before = s.app.view3d.camera;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(25.0, -38.0, 12.0), 0.0);
+    s.app.view3d.camera.pitch = -45.0;
+    s.settle();
+    s.click("rooms")?;
+    models_are_ready(s, 20)?;
+    ensure(s.sees("1 room"), "the room is not offered")?;
+    s.save(out, "5-rooms.png")?;
+    s.click("24 m²")?;
+    models_are_ready(s, 20)?;
+    let props = |s: &Stage| s.app.store.as_ref().and_then(|st| st.premises.first()).map(|d| d.data.props.clone()).ok_or("no property is open");
+    let put = props(s)?.pop().ok_or("the room was not added")?;
+    // Its floor's middle is where the middle of the view meets the ground, and
+    // as far over it as a floor has to be.
+    ensure(put.model == format!("0x{ROOM:016x}") && (put.offset[0] - 23.0).abs() < 0.11 && (put.offset[1] + 29.0).abs() < 0.11 && (put.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02, &format!("it was put at {:?}", put.offset))?;
+    ensure(s.sees("Nothing of the world is in it") && s.sees("1.2 m wide, 3 cm over the ground"), "it is not said how the room stands")?;
+    s.save(out, "5-room.png")?;
+    s.click("Look inside")?;
+    s.settle();
+    let c = s.app.view3d.camera.position;
+    ensure((c.x - 25.0).abs() < 0.2 && c.y > -29.0 && c.y < -28.0 && (c.z - 1.6).abs() < 0.05, &format!("the camera is at {c:?}"))?;
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.save(out, "5-room-inside.png")?;
+    s.click("all")?;
+    s.click("Metal workbench")?;
+    models_are_ready(s, 20)?;
+    let bench = props(s)?.pop().ok_or("the workbench was not added")?;
+    ensure((bench.offset[0] - 25.0).abs() < 0.2 && bench.offset[1] > -28.0 && bench.offset[1] < -23.0 && (bench.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02, &format!("the workbench is not on the room's floor: {:?}", bench.offset))?;
+
+    // Moved into the house, it says so.
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    let i = doc.data.props.len() - 2;
+    doc.data.props[i].offset = [-1.0, -5.0, -1.0];
+    s.app.sel = Sel::Prop(i);
+    s.settle();
+    ensure(s.sees("The world reaches into it"), "a room with a wall of the house in it is not pointed out")?;
+    // The panel shows the buttons once scrolled to; what they do is asked here.
+    let (room, _) = s.app.room_fit().ok_or("the room is not known")?;
+    s.app.clear_the_room(i, &room);
+    s.settle();
+    ensure(!s.sees("The world reaches into it"), "no clear spot was found for the room")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.truncate(i);
+    s.app.sel = Sel::None;
+    s.app.view3d.camera = before;
+    s.settle();
+    println!("ok  a room of the library is put on the ground, checked against the world, gone into and furnished");
+    Ok(())
 }
 
 /// Two made-up vehicles as the reader gives them: a van by name, 2 x 5 x 2 m
@@ -767,7 +853,7 @@ fn garage_is_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(10));
     }
     let g = &s.app.showroom.garage;
-    if let Some(e) = g.error.as_deref().or(g.sheet_error.as_deref()).or(g.models.error()) {
+    if let Some(e) = g.of.error.as_deref().or(g.of.sheet_error.as_deref()).or(g.models.error()) {
         return Err(e.to_owned());
     }
     s.settle();
@@ -784,6 +870,7 @@ fn garage_is_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
 fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click_start("Vehicles (")?;
     garage_is_ready(s, 20)?;
+    s.save(out, "8-list.png")?;
     ensure(s.sees("The game's vehicles") && s.sees("10.0 m") && s.sees("5.0 m"), "the two vehicles are not offered")?;
     // What colour is in the middle of the view, over the ground.
     let middle = |s: &Stage| {
@@ -832,12 +919,93 @@ fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
+/// The rooms of the installed game: all listed and pictured; those with a way in
+/// put before the place, where each must be whole when looked at from inside.
+fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let t = Instant::now();
+    s.click("rooms")?;
+    models_are_ready(s, 300)?;
+    let all = s.app.rooms.of.list.as_ref().ok_or("there is no list of rooms")?.all.clone();
+    println!("ok  {} rooms of the game found and pictured in {:.1} s, {} with a way in", all.len(), t.elapsed().as_secs_f64(), all.iter().filter(|r| r.doorway().is_some()).count());
+    ensure(all.len() > 20, "the list is too short")?;
+    s.save(out, "rooms.png")?;
+    // High over everything, where nothing of the world is near.
+    let mut whole = 0;
+    for r in &all {
+        let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+        let mut p = Prop::new(&r.name(), "", [0.0, 0.0, 400.0]);
+        p.heading = 30.0;
+        doc.data.props = vec![p];
+        s.app.sel = Sel::Prop(0);
+        models_are_ready(s, 60)?;
+        let (_, fit) = s.app.room_fit().ok_or(format!("{} is not known as a room", r.name()))?;
+        let f = fit.ok_or(format!("{} has no collision", r.name()))?;
+        let way = matches!(f.way, crate::rooms::Way::Out { .. });
+        if way != r.doorway().is_some() {
+            println!("    {}: {f:?} {:?}", r.name(), r.openings);
+        }
+        ensure(f.blocked == 0 && f.looked > 60, &format!("{}: {f:?}", r.name()))?;
+        whole += (way == r.doorway().is_some()) as usize;
+    }
+    println!("ok  every one is closed around its middle; the doorways of {whole} of {} are as listed", all.len());
+    // One like a bedroom, on the ground before the place.
+    let bed = all.iter().filter(|r| r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs())).ok_or("no room with a doorway")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.clear();
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -14.0, 9.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.app.add_in_view(&bed.name());
+    models_are_ready(s, 60)?;
+    let (_, fit) = s.app.room_fit().ok_or("the room is not selected")?;
+    println!("    {} of {:.1} m2 before the place: {}; way in: {}", bed.name(), bed.area, roombook::describe(fit)[0].1, roombook::describe(fit)[1].1);
+    let t = Instant::now();
+    s.app.clear_the_room(0, bed);
+    let took = t.elapsed().as_secs_f64();
+    s.settle();
+    let at = s.app.store.as_ref().and_then(|st| st.premises.first()?.data.props.first()).map(|p| (p.offset, p.heading)).ok_or("the room is gone")?;
+    let mut asked = [0.0; 2];
+    let mut fit = None;
+    s.app.fit_of = None;
+    for t in &mut asked {
+        let start = Instant::now();
+        fit = s.app.room_fit().ok_or("the room is not selected")?.1;
+        *t = start.elapsed().as_secs_f64() * 1000.0;
+    }
+    println!("    a clear spot looked for in {took:.2} s: at {at:?}: {}; way in: {}", roombook::describe(fit)[0].1, roombook::describe(fit)[1].1);
+    println!("    a room is checked in {:.2} ms, and in {:.3} ms while nothing moves", asked[0], asked[1]);
+    ensure(asked[1] < 1.0, "a room is checked anew in every frame")?;
+    ensure(fit.is_some_and(|f| f.is_clear()), "no clear spot was found")?;
+    let eye = vodka_view3d::Vec3::new(at.0[0] as f32, at.0[1] as f32 - 11.0, at.0[2] as f32 + 7.0);
+    s.app.view3d.camera.look_from(eye, 0.0);
+    s.app.view3d.camera.pitch = -28.0;
+    s.settle();
+    s.save(out, "room-outside.png")?;
+    s.app.look_into_room(0, bed);
+    for m in ["prop_am_sofa_01a_3s", "prop_am_table_coffee_01a"] {
+        s.app.view3d.camera.pitch = -22.0;
+        s.settle();
+        s.app.add_in_view(m);
+        s.app.view3d.camera.heading += 35.0;
+    }
+    s.app.sel = Sel::None;
+    s.app.look_into_room(0, bed);
+    s.app.view3d.camera.pitch = -15.0;
+    models_are_ready(s, 60)?;
+    s.save(out, "room-inside.png")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.clear();
+    s.app.sel = Sel::None;
+    s.click("all")
+}
+
 /// The vehicles of the installed game: all listed and pictured, some looked at.
 fn real_garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let t = Instant::now();
     s.click_start("Vehicles (")?;
     garage_is_ready(s, 180)?;
-    let list = s.app.showroom.garage.list.as_ref().ok_or("there is no list of vehicles")?;
+    let list = s.app.showroom.garage.of.list.as_ref().ok_or("there is no list of vehicles")?;
     println!("ok  {} vehicles of {} kinds listed and pictured in {:.1} s", list.all.len(), list.kinds.len(), t.elapsed().as_secs_f64());
     ensure(list.all.len() > 100, "the list is too short")?;
     s.save(out, "vehicles.png")?;

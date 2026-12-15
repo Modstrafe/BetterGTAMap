@@ -55,7 +55,7 @@ impl EditorApp {
         let paint = self.cur_vehicle.filter(|_| same).and_then(|i| self.store.as_ref()?.vehicles.get(i)?.data.paint).unwrap_or(vehicles::WHITE);
         let room = &mut self.showroom;
         let model = shown.and_then(|n| Some((room.garage.models.get(n)?.clone(), room.garage.models.shape(n)?)));
-        let listed = shown.and_then(|n| room.garage.list.as_ref().and_then(|l| l.find(n).map(|i| (l.kinds[l.all[i].kind].clone(), l.all[i].size))));
+        let listed = shown.and_then(|n| room.garage.of.list.as_ref().and_then(|l| l.find(n).map(|i| (l.kinds[l.all[i].kind].clone(), l.all[i].size))));
         let (mut fit, mut take, mut adopt) = (false, false, false);
         egui::Panel::top("vehicle_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -70,9 +70,9 @@ impl EditorApp {
                 if let Some([w, l, h]) = model.as_ref().map(|m| m.1.size).or(listed.as_ref().map(|l| l.1)) {
                     ui.label(format!("{l:.2} x {w:.2} x {h:.2} m")).on_hover_text("Length, width and height");
                 }
-                let state = if let Some(e) = room.garage.error.as_deref().or(room.garage.models.error()) {
+                let state = if let Some(e) = room.garage.of.error.as_deref().or(room.garage.models.error()) {
                     Some((RED, "No models", e.to_owned()))
-                } else if room.garage.list.is_some() && listed.is_none() {
+                } else if room.garage.of.list.is_some() && listed.is_none() {
                     Some((RED, "Not a vehicle of the game", "The installed game has no vehicle by this name".into()))
                 } else if model.is_none() && room.garage.busy() {
                     Some((AMBER, "Loading…", "The model is read from the installed game".into()))
@@ -166,8 +166,8 @@ impl EditorApp {
         // The panel keeps its height while there is little in it.
         ui.set_min_height(ui.available_height());
         ui.add_space(4.0);
-        let Some(list) = &room.garage.list else {
-            let (c, text) = match &room.garage.error {
+        let Some(list) = &room.garage.of.list else {
+            let (c, text) = match &room.garage.of.error {
                 Some(e) => (RED, e.as_str()),
                 None if room.garage.busy() => (AMBER, "Reading the list of the game's vehicles…"),
                 None => (WEAK, "The list of the game's vehicles needs the installed game. It is off while the world is not loaded from it."),
@@ -185,7 +185,7 @@ impl EditorApp {
             });
             ui.add(egui::TextEdit::singleline(&mut room.search).hint_text("Model name or 0x number").desired_width(190.0))
                 .on_hover_text("The game's files do not say what its vehicles are called. The whole name finds the one it belongs to.");
-            if let Some(e) = &room.garage.sheet_error {
+            if let Some(e) = &room.garage.of.sheet_error {
                 ui.label(egui::RichText::new("No pictures").color(AMBER)).on_hover_text(e);
             }
         });
@@ -213,7 +213,7 @@ impl EditorApp {
                         let v = &list.all[i];
                         let (rect, r) = ui.allocate_exact_size(Vec2::new(cw, ch), Sense::click());
                         let p = ui.painter();
-                        match room.garage.picture(i) {
+                        match room.garage.of.picture(i, list.all.len()) {
                             Some((t, part)) => {
                                 p.image(t, rect, part, Color32::WHITE);
                             }

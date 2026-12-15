@@ -91,6 +91,17 @@ Things added, dropped or clicked into place stand on the game's own floors, shel
 
 Props are drawn as the game's own models, at their true sizes, once the reader has got them from the installed game (a few seconds the first time). Until then, and for a model it does not find, you see a box of an approximate size; the library says which it is.
 
+## Rooms
+
+The library's category **rooms** has whole rooms of the game in one piece: floor, walls and ceiling, 6 m² and up, in pictures. They are solid and can be furnished like any other place. Finding them takes about half a minute the first time.
+
+1. Look at the ground where the room should be and click its picture. "With a way in" leaves out those closed all round.
+2. Its properties say how it stands. **Stands**: whether something of the world is in it, be it a wall or a bush. **Way in**: how wide the doorway is, how high over the ground, and whether something is before it.
+3. **Find a clear spot** moves and turns it to the nearest place, up to 45 m away, where nothing is in it and one can walk in.
+4. **Look inside** puts you in the doorway. Things added from there stand on the room's floor.
+
+A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, rooms cannot be joined yet, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
+
 ## A home needs a bed and a kitchen
 
 For the kinds `house` and `apartment` the editor warns until the place has at least one prop of the category "bed" and one of the category "kitchen".

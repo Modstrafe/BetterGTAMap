@@ -149,7 +149,8 @@ const requirements = [
      'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested',
      'Cycle 35: the props of a place are drawn, sized, picked and dragged as the game\'s own models, read by name in the background (editor/src/propmodels.rs). All 18 models of the library found and shown at a real place, off screen; `--ui-check` covers it with a made-up model',
      'Cycle 38: props have their models\' collision: things are put on a table or shelf of the place itself, "Put down" lets them down, and the properties say what is solid. 18 of 18 library models are. `--ui-check` stacks two made-up benches through the real interface',
-     'Open: authoring rooms and floors']),
+     'Cycle 39: 59 one-piece rooms of the game (47 with a way in) in the library, with pictures; put down, checked against what is solid and what is seen, moved to a clear spot, entered and furnished. At three real places off screen; `--ui-check` covers it with a made-up room. The mod takes their numbers (C++ unit tested)',
+     'Open: joining rooms, doors in their doorways, any of it in the running game']),
   // --- Vehicles ---
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'partial', 'verified_in_editor',
     ['Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty',
@@ -265,7 +266,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 48, view3d: 109, editor: 190 },
+  tests: { gamefiles_lib: 50, view3d: 109, editor: 192 },
 };
 
 const milestones = {
@@ -519,6 +520,7 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-16', 'Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished'],
   ['2026-12-15', 'The ground has all its textures: grass, soil, sand and paving, mixed as the game\'s own models say'],
   ['2026-12-15', 'All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph'],
   ['2026-12-15', 'The game\'s own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points'],

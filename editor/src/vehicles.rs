@@ -5,14 +5,13 @@
 //! is written as `0x` and 16 digits where a name goes, and a name somebody types
 //! is hashed to find it here.
 
+use crate::catalogue::{self, Catalogue, Pictures, Studio};
 use crate::gamedetect;
 use crate::photo;
 use crate::propmodels::PropModels;
 use eframe::egui::{self, Color32};
-use image::RgbaImage;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::path::PathBuf;
 use vodka_view3d::MeshInstance;
 
 /// A folder to take the vehicles from instead of the game: [`LIST_FILE`] and a
@@ -22,7 +21,6 @@ pub const LIST_FILE: &str = "vehicles.list";
 
 /// One small picture, pixels.
 pub const CELL: [u32; 2] = [176, 110];
-const COLUMNS: u32 = 16;
 /// Behind the vehicles: they are white or black, most of them.
 const BACKDROP: Color32 = Color32::from_rgb(66, 74, 86);
 
@@ -158,22 +156,11 @@ fn murmur3(data: &[u8]) -> u64 {
     h1.wrapping_add(h2)
 }
 
-enum News {
-    List(List),
-    /// Pictures of them all in one, or why there are none.
-    Sheet(Result<RgbaImage, String>),
-}
-
 /// What the vehicles screen has of the game.
 #[derive(Default)]
 pub struct Garage {
     pub models: PropModels,
-    pub list: Option<List>,
-    sheet: Option<egui::TextureHandle>,
-    pub sheet_error: Option<String>,
-    job: Option<Receiver<Result<News, String>>>,
-    pub error: Option<String>,
-    started: bool,
+    pub of: Catalogue<List>,
 }
 
 impl Garage {
@@ -182,125 +169,30 @@ impl Garage {
     pub fn new(game: bool) -> Garage {
         let folder = std::env::var_os(VEHICLES_ENV).map(PathBuf::from);
         if folder.is_none() && !game {
-            return Garage { started: true, ..Default::default() };
+            return Garage { of: Catalogue::off(), ..Default::default() };
         }
         Garage { models: PropModels::vehicles(folder), ..Default::default() }
     }
 
     pub fn busy(&self) -> bool {
-        self.job.is_some() || self.models.busy()
+        self.of.busy() || self.models.busy()
     }
 
     /// Once per frame while the screen is open, with the model it shows.
     pub fn update(&mut self, shown: Option<&str>, ctx: &egui::Context) {
-        if !self.started {
-            self.started = true;
-            let (tx, rx) = std::sync::mpsc::channel();
-            let (ctx, folder) = (ctx.clone(), std::env::var_os(VEHICLES_ENV).map(PathBuf::from));
-            std::thread::spawn(move || {
-                let send = |n| {
-                    let _ = tx.send(n);
-                    ctx.request_repaint();
-                };
-                match read_list(folder.as_deref()) {
-                    Ok((list, at)) => {
-                        let names: Vec<String> = list.all.iter().map(Listed::name).collect();
-                        send(Ok(News::List(list)));
-                        send(Ok(News::Sheet(pictures(&names, folder.as_deref(), &at))));
-                    }
-                    Err(e) => send(Err(e)),
-                }
+        self.of.update(ctx, || {
+            let folder = std::env::var_os(VEHICLES_ENV).map(PathBuf::from);
+            let (list, at) = catalogue::read_list(folder.as_deref(), LIST_FILE, gamedetect::ensure_vehicle_list, List::parse)?;
+            let names: Vec<String> = list.all.iter().map(Listed::name).collect();
+            let pictures: Pictures = Box::new(move || {
+                let style = vodka_view3d::Style { sky: BACKDROP, horizon: BACKDROP, ground: BACKDROP, ..Default::default() };
+                let studio = Studio { cell: CELL, angle: &photo::FRONT_QUARTER, style, kept: folder.is_none().then(|| at.with_file_name("vehicles_v2.png")) };
+                studio.sheet(&names, folder.as_deref(), gamedetect::coarse_vehicles, |_, s| vodka_view3d::Scene { meshes: painted(s, WHITE), hide_grid: true, ..Default::default() })
             });
-            self.job = Some(rx);
-        }
-        while let Some(rx) = &self.job {
-            match rx.try_recv() {
-                Ok(Ok(News::List(l))) => self.list = Some(l),
-                Ok(Ok(News::Sheet(Ok(img)))) => {
-                    self.sheet = Some(to_texture(img, ctx));
-                    self.job = None;
-                }
-                Ok(Ok(News::Sheet(Err(e)))) => {
-                    self.sheet_error = Some(e);
-                    self.job = None;
-                }
-                Ok(Err(e)) => {
-                    self.error = Some(e);
-                    self.job = None;
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.error.get_or_insert_with(|| "reading the list of vehicles stopped unexpectedly".into());
-                    self.job = None;
-                }
-            }
-        }
+            Ok((list, pictures))
+        });
         self.models.update(shown.into_iter(), ctx);
     }
-
-    /// The small picture of vehicle `i` of the list: the texture and what part of it.
-    pub fn picture(&self, i: usize) -> Option<(egui::TextureId, egui::Rect)> {
-        let t = self.sheet.as_ref()?;
-        let rows = (self.list.as_ref()?.all.len() as u32).div_ceil(COLUMNS).max(1);
-        let i = i as u32;
-        let (w, h) = (1.0 / COLUMNS as f32, 1.0 / rows as f32);
-        let min = egui::pos2((i % COLUMNS) as f32 * w, (i / COLUMNS) as f32 * h);
-        Some((t.id(), egui::Rect::from_min_size(min, egui::vec2(w, h))))
-    }
-}
-
-fn read_list(folder: Option<&Path>) -> Result<(List, PathBuf), String> {
-    let path = match folder {
-        Some(d) => d.join(LIST_FILE),
-        None => gamedetect::ensure_vehicle_list()?,
-    };
-    let list = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| List::parse(&b)).map_err(|e| {
-        if folder.is_none() {
-            // Written anew the next time.
-            let _ = std::fs::remove_file(&path);
-        }
-        format!("{}: {e}", path.display())
-    })?;
-    Ok((list, path))
-}
-
-/// The pictures of all vehicles in one, from the cache beside the list or taken
-/// now of their coarse models.
-fn pictures(names: &[String], folder: Option<&Path>, list: &Path) -> Result<RgbaImage, String> {
-    let kept = folder.is_none().then(|| list.with_file_name("vehicles_v2.png"));
-    let size = (COLUMNS * CELL[0], (names.len() as u32).div_ceil(COLUMNS) * CELL[1]);
-    if let Some(img) = kept.as_ref().filter(|p| p.is_file()).and_then(|p| image::open(p).ok()) {
-        if (img.width(), img.height()) == size {
-            return Ok(img.to_rgba8());
-        }
-    }
-    let made;
-    let dir = match folder {
-        Some(d) => d,
-        None => {
-            made = tempfile::tempdir().map_err(|e| format!("no temporary folder: {e}"))?;
-            gamedetect::coarse_vehicles(names, made.path())?;
-            made.path()
-        }
-    };
-    let scenes = names.iter().map(|n| {
-        let scene = std::fs::read(dir.join(format!("{n}.mmscene"))).map_err(|e| e.to_string()).and_then(|b| crate::worldscene::load_mmscene(&b));
-        let meshes = scene.map(|s| painted(s, WHITE)).unwrap_or_else(|e| {
-            eprintln!("{n}: {e}");
-            Vec::new()
-        });
-        vodka_view3d::Scene { meshes, hide_grid: true, ..Default::default() }
-    });
-    let style = vodka_view3d::Style { sky: BACKDROP, horizon: BACKDROP, ground: BACKDROP, ..Default::default() };
-    let sheet = photo::sheet(&photo::portraits(scenes, &photo::FRONT_QUARTER, &style, CELL)?, CELL, COLUMNS);
-    if let Some(p) = kept {
-        gamedetect::drop_older(&p);
-        // Without it they are taken again the next time.
-        if let Err(e) = sheet.save(&p) {
-            eprintln!("{}: {e}", p.display());
-        }
-    }
-    Ok(sheet)
 }
 
 /// The parts of a vehicle's scene in its colours.
@@ -308,17 +200,6 @@ pub fn painted(scene: crate::worldscene::WorldScene, color: [u8; 3]) -> Vec<Mesh
     let mut parts = scene.instances;
     paint(&mut parts, &scene.pieces, color);
     parts
-}
-
-fn to_texture(img: RgbaImage, ctx: &egui::Context) -> egui::TextureHandle {
-    let most = ctx.input(|i| i.max_texture_side) as u32;
-    let img = if img.width().max(img.height()) > most {
-        image::imageops::thumbnail(&img, img.width().min(most), img.height().min(most))
-    } else {
-        img
-    };
-    let size = [img.width() as usize, img.height() as usize];
-    ctx.load_texture("vehicles", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
 }
 
 /// A list as the reader writes it, for tests and the check of the interface.
@@ -381,8 +262,8 @@ mod tests {
 
     #[test]
     fn nothing_is_read_unless_allowed() {
-        let mut g = Garage { started: true, ..Default::default() };
+        let mut g = Garage { of: Catalogue::off(), ..Default::default() };
         g.update(Some("made_up_car"), &egui::Context::default());
-        assert!(!g.busy() && g.list.is_none() && g.error.is_none());
+        assert!(!g.busy() && g.of.list.is_none() && g.of.error.is_none());
     }
 }

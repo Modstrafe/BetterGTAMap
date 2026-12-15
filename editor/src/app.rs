@@ -199,7 +199,7 @@ pub struct EditorApp {
     /// The prop being moved in the 3D view; holds back undo steps until the drag ends.
     drag3d: Option<usize>,
     /// The selected prop whose properties were brought into view.
-    shown_prop: Option<(usize, usize)>,
+    shown_prop: Option<(usize, usize, bool)>,
     /// The egui id of the 3D view once it had the keyboard focus.
     view3d_focus: Option<egui::Id>,
     /// Map scan tiles around the 3D camera, in full detail.
@@ -228,6 +228,12 @@ pub struct EditorApp {
     /// The game's own models of the props, loaded in the background.
     models: crate::propmodels::PropModels,
     showroom: garage::Showroom,
+    /// Whole rooms of the game, for the library.
+    rooms: crate::rooms::Rooms,
+    /// What one sees of the world, while a room is chosen.
+    sight: Option<crate::rooms::Sight>,
+    /// The last answer of it: for which model, where and how turned.
+    fit_of: Option<(String, [f32; 3], f32, crate::rooms::Fit)>,
     /// X-ray, wires, storeys: how the meshes are looked at.
     look: scene3d::Look,
     /// What the next click in the 3D view does.
@@ -241,6 +247,7 @@ pub struct EditorApp {
 }
 
 mod garage;
+mod roombook;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
 
@@ -325,6 +332,9 @@ impl EditorApp {
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
+            sight: None,
+            fit_of: None,
+            rooms: crate::rooms::Rooms::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             look: Default::default(),
             tool: Tool::Select,
             door: None,
@@ -900,13 +910,13 @@ impl EditorApp {
     /// is the ground at the place).
     /// Adds a library prop standing on the point `at` of the scene.
     fn add_prop_standing(&mut self, model: &str, at: [f32; 3]) {
-        let lift = scene3d::prop_shape(&self.lib, &self.models, model).lift();
-        self.add_prop_at(model, scene3d::drop_offset([at[0], at[1], at[2] + lift]));
+        let own = self.anchor(model);
+        self.add_prop_at(model, scene3d::drop_offset([0, 1, 2].map(|k| at[k] - own[k])));
     }
 
     fn add_prop_at(&mut self, model: &str, o: [f64; 3]) {
         let at = [o[0], o[1]];
-        let label = self.lib.find(model).map(|l| l.label.clone()).unwrap_or_default();
+        let label = self.lib.find(model).map(|l| l.label.clone()).or_else(|| self.rooms.find(model).map(|r| r.label())).unwrap_or_default();
         let Some(d) = self.cur_doc() else { return };
         let mut x = geom::snap(at[0], 0.1);
         let y = geom::snap(at[1], 0.1);
@@ -1133,6 +1143,11 @@ impl EditorApp {
             let typed = if ctx.text_edit_focused() { self.sel } else { Sel::None };
             let props = open.into_iter().flat_map(|d| d.data.props.iter().enumerate()).filter(|(i, _)| typed != Sel::Prop(*i)).map(|(_, p)| p.model.as_str());
             self.models.update(props.chain(dragged.as_ref().map(|d| d.0.as_str())), &ctx);
+            // Which of a place's models are rooms is asked once there is one
+            // known by number only.
+            if self.lib_cat == Some(roombook::ROOMS) || open.is_some_and(|d| d.data.props.iter().any(|p| p.model.starts_with("0x"))) {
+                self.rooms.update(&ctx);
+            }
         }
         #[cfg(debug_assertions)]
         if let Some(path) = std::env::var_os("VODKAEDIT_QA_SCREENSHOT") {
@@ -1839,6 +1854,9 @@ impl EditorApp {
         let sel = self.sel;
         let Some(i) = self.cur else { return };
         let top = ui.cursor().min;
+        let room = self.room_fit();
+        let mut look_in = false;
+        let mut clear = false;
         let Sel::Prop(pi) = sel else {
             self.shown_prop = None;
             if matches!(sel, Sel::None) {
@@ -1868,6 +1886,9 @@ impl EditorApp {
                     Some(l) => {
                         ui.label(egui::RichText::new(format!("{} - not tried in the game", l.label)).color(AMBER).small());
                     }
+                    None if room.is_some() => {
+                        ui.label(egui::RichText::new("A room of the game - not tried in the game").color(AMBER).small());
+                    }
                     None => {
                         ui.label(egui::RichText::new("Not in the library").color(AMBER).small());
                     }
@@ -1882,6 +1903,18 @@ impl EditorApp {
             if let Some(m) = self.models.get(&prop.model) {
                 ui.label("Solid").on_hover_text("Whether the game's own model has collision that stops people");
                 ui.label(if m.collision.as_ref().is_some_and(|c| c.stops_people()) { "Yes" } else { "No, one walks through it" });
+                ui.end_row();
+            }
+            if let Some((r, fit)) = &room {
+                ui.label("Room");
+                ui.label(format!("{:.0} m² of floor, {:.2} m high", r.area, r.height));
+                ui.end_row();
+                let [inside, way] = roombook::describe(*fit);
+                ui.label("Stands").on_hover_text("Whether walls, trees or ground of the world are in the room: in the game one would see and bump into them. Looked at from the middle and from each doorway.");
+                ui.add(egui::Label::new(egui::RichText::new(inside.1).color(inside.0)).wrap());
+                ui.end_row();
+                ui.label("Way in").on_hover_text("The best of its doorways: whether one can walk through it, and how high the floor is over the ground before it");
+                ui.add(egui::Label::new(egui::RichText::new(way.1).color(way.0)).wrap());
                 ui.end_row();
             }
             ui.label("Label");
@@ -1933,6 +1966,13 @@ impl EditorApp {
                     ];
                 }
             }
+            if room.is_some() && ui.button("Look inside").on_hover_text("Puts the camera into the room").clicked() {
+                look_in = true;
+            }
+            let loaded = room.as_ref().is_some_and(|r| r.1.is_some());
+            if room.is_some() && ui.add_enabled(loaded, egui::Button::new("Find a clear spot")).on_hover_text("Moves and turns the room to the nearest place where nothing of the world is in it and its doorway leads out onto the ground").clicked() {
+                clear = true;
+            }
             if ui.button("Put down").on_hover_text("Lets it down on the floor, table or ground under it (End key)").clicked() {
                 down = true;
             }
@@ -1944,8 +1984,16 @@ impl EditorApp {
             }
         });
         // A prop chosen in the view has its properties under the fold.
-        if self.shown_prop.replace((i, pi)) != Some((i, pi)) {
+        // Those of a room grow once it is known to be one.
+        let shown = (i, pi, room.is_some());
+        if self.shown_prop.replace(shown) != Some(shown) {
             ui.scroll_to_rect(Rect::from_min_max(top, Pos2::new(ui.max_rect().right(), ui.cursor().top())), None);
+        }
+        if let (true, Some((r, _))) = (clear, &room) {
+            self.clear_the_room(pi, r);
+        }
+        if let (true, Some((r, _))) = (look_in, &room) {
+            self.look_into_room(pi, r);
         }
         if down {
             self.put_down();
@@ -2057,13 +2105,17 @@ impl EditorApp {
             if ui.selectable_label(self.lib_cat.is_none(), "all").clicked() {
                 self.lib_cat = None;
             }
-            for c in CATEGORIES {
+            for c in CATEGORIES.into_iter().chain([roombook::ROOMS]) {
                 if ui.selectable_label(self.lib_cat == Some(c), c).clicked() {
                     self.lib_cat = if self.lib_cat == Some(c) { None } else { Some(c) };
                 }
             }
         });
+        let rooms = self.lib_cat == Some(roombook::ROOMS);
         ui.horizontal(|ui| {
+            if rooms {
+                return;
+            }
             if ui.button("Add model...").on_hover_text("Add a model name by hand to your own library").clicked() {
                 self.dialog = Some(Dialog::AddModel {
                     model: String::new(),
@@ -2079,6 +2131,12 @@ impl EditorApp {
             }
         });
         ui.separator();
+        if rooms {
+            if let Some(m) = self.room_book(ui) {
+                self.add_in_view(&m);
+            }
+            return;
+        }
         let needle = self.lib_search.trim().to_lowercase();
         let items: Vec<(LibProp, bool)> = self
             .lib
@@ -2123,17 +2181,7 @@ impl EditorApp {
             }
         });
         if let Some(m) = add {
-            // In 3D: where the middle of the view meets the ground.
-            let in_3d = if self.settings.plan_view {
-                None
-            } else {
-                let place = self.cur.and_then(|c| Some(self.store.as_ref()?.premises.get(c)?.data.position));
-                place.and_then(|p| self.stand(&self.view3d.ray(self.view3d.rect().center()), p))
-            };
-            match in_3d {
-                Some(hit) => self.add_prop_standing(&m, hit),
-                None => self.add_prop(&m, self.view.center),
-            }
+            self.add_in_view(&m);
         }
         if let Some(m) = toggle_tried {
             if let Some(p) = self.lib.user.iter_mut().find(|p| p.model == m) {
@@ -2150,6 +2198,19 @@ impl EditorApp {
                 Err(e) => self.say_error(e),
             }
         }
+    }
+
+    /// Adds a model of the library where the middle of the view is.
+    fn add_in_view(&mut self, model: &str) {
+        // In 3D: where it meets the ground.
+        let in_3d = if self.settings.plan_view {
+            None
+        } else {
+            let place = self.cur.and_then(|c| Some(self.store.as_ref()?.premises.get(c)?.data.position));
+            place.and_then(|p| self.stand(&self.view3d.ray(self.view3d.rect().center()), p))
+        };
+        let [x, y] = self.view.center;
+        self.add_prop_standing(model, in_3d.unwrap_or([x as f32, y as f32, 0.0]));
     }
 
     // -----------------------------------------------------------------------
@@ -2335,7 +2396,9 @@ impl EditorApp {
         let mut world_auto = self.settings.load_world;
         let mut world_radius = self.settings.world_radius() as u32;
         egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // Wrapped: what does not fit would widen the view under the panel
+            // on the right, and its middle would not be where one sees it.
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if ui.selectable_label(!plan, "3D").on_hover_text("The place in 3D").clicked() {
                     plan = false;
@@ -2459,6 +2522,7 @@ impl EditorApp {
                         self.world_auto = world_auto;
                         self.models = crate::propmodels::PropModels::new(world_auto);
                         self.showroom.garage = crate::vehicles::Garage::new(world_auto);
+                        self.rooms = crate::rooms::Rooms::new(world_auto);
                     }
                     ui.horizontal(|ui| {
                         ui.label("World within");
@@ -2641,15 +2705,15 @@ impl EditorApp {
         let Sel::Prop(i) = self.sel else { return };
         let Some(d) = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)) else { return };
         let Some(p) = d.data.props.get(i) else { return };
-        let lift = scene3d::prop_shape(&self.lib, &self.models, &p.model).lift();
-        let o = scene3d::prop_origin(p.offset);
-        let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(o[0], o[1], o[2] - lift + 0.3), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+        let own = vodka_view3d::Vec3::from(self.anchor(&p.model)).rotated_z(p.heading as f32);
+        let o = own + scene3d::prop_origin(p.offset).into();
+        let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(o.x, o.y, o.z + 0.3), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
         let Some(at) = self.stand_but_for(Some(i), &ray, d.data.position) else {
             self.say_error("There is nothing under this prop to stand on");
             return;
         };
         if let Some(p) = self.cur_doc().and_then(|d| d.data.props.get_mut(i)) {
-            p.offset[2] = scene3d::drop_offset([at[0], at[1], at[2] + lift])[2];
+            p.offset[2] = scene3d::drop_offset([at[0], at[1], at[2] - own.z])[2];
         }
     }
 
@@ -2730,6 +2794,7 @@ impl EditorApp {
             self.interior = None;
             self.world = Some(w);
             self.world_placed = None;
+            self.sight = None;
             self.geom.result = None;
             self.door = None;
         }
@@ -2861,7 +2926,8 @@ impl EditorApp {
         let last_rect = self.view3d.rect();
         if let (Some(p), Some(at)) = (&payload, pointer.filter(|p| last_rect.contains(*p))) {
             if let Some(g) = self.stand(&self.view3d.ray(at), pos) {
-                scene3d::add_ghost(&mut scene, &self.lib, &self.models, &p.0, g);
+                let own = self.anchor(&p.0);
+                scene3d::add_ghost(&mut scene, &self.lib, &self.models, &p.0, [0, 1, 2].map(|k| g[k] - own[k]));
             }
         }
 
@@ -2875,7 +2941,8 @@ impl EditorApp {
         );
         self.view3d.navigation = self.top_view.is_none() && !self.move_place && self.tool == Tool::Select;
 
-        let ev = self.view3d.show(ui, &scene);
+        let seen = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        let ev = ui.scope_builder(egui::UiBuilder::new().max_rect(seen), |ui| self.view3d.show(ui, &scene)).inner;
         let rect = self.view3d.rect();
         if self.frame3d_pending {
             self.top_view = None;

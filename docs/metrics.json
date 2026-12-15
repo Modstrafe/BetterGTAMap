@@ -53,8 +53,8 @@
   "interiors_placed": 2590,
   "supported_vehicles_verified": 0,
   "tests": {
-    "gamefiles_lib": 48,
+    "gamefiles_lib": 50,
     "view3d": 109,
-    "editor": 190
+    "editor": 192
   }
 }

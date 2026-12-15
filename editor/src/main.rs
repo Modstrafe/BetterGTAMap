@@ -5,6 +5,7 @@ mod capability;
 mod checks;
 mod collision;
 mod doors;
+mod catalogue;
 mod folder;
 mod gamedetect;
 mod geom;
@@ -18,6 +19,7 @@ mod package;
 mod photo;
 mod preview;
 mod propmodels;
+mod rooms;
 mod scene3d;
 mod sceneraster;
 mod selfcheck;
@@ -508,15 +510,23 @@ fn contact_sheet_command(args: &[String]) -> i32 {
         return 1;
     };
     let scenes = files.iter().map(|f| {
+        // `<model>@<height>`: cut off above that, to look into a room.
+        let (f, cut) = match f.rsplit_once('@') {
+            Some((name, z)) if z.parse::<f32>().is_ok() => (name, z.parse::<f32>().ok()),
+            _ => (f.as_str(), None),
+        };
         let read = std::fs::read(f).map_err(|e| e.to_string()).and_then(|b| worldscene::load_mmscene(&b));
+        let middle = read.as_ref().map_or(0.0, |s| s.center[2]);
         let meshes = read.map(|s| vehicles::painted(s, vehicles::WHITE)).unwrap_or_else(|e| {
             eprintln!("{f}: {e}");
             Vec::new()
         });
-        vodka_view3d::Scene { meshes, hide_grid: true, ..Default::default() }
+        vodka_view3d::Scene { meshes, hide_grid: true, mesh_clip: cut.map(|z| [0.0, 0.0, 1.0, middle - z]), ..Default::default() }
     });
     let style = vodka_view3d::Style::default();
-    match photo::portraits(scenes, &photo::FRONT_QUARTER, &style, CELL).and_then(|p| {
+    let from_above = photo::Angle { name: "into it", heading: 30.0, pitch: -55.0 };
+    let angle = if files.iter().any(|f| f.contains('@')) { &from_above } else { &photo::FRONT_QUARTER };
+    match photo::portraits(scenes, angle, &style, CELL).and_then(|p| {
         photo::sheet(&p, CELL, 10).save(out).map_err(|e| format!("{out}: {e}"))
     }) {
         Ok(()) => {

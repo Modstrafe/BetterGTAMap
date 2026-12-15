@@ -232,12 +232,11 @@ pub fn arrive_at(point: [f32; 3]) -> ([f32; 3], f32, f32) {
     ([point[0], point[1] - 30.0, point[2] + 20.0], 0.0, -33.7)
 }
 
-/// Adds a library model being dragged over the view, standing on the scene
+/// Adds a library model being dragged over the view, its origin at the scene
 /// point `at`: the model itself in an outline, or a see-through box.
 pub fn add_ghost(scene: &mut Scene, lib: &Library, models: &PropModels, model: &str, at: [f32; 3]) {
     let shape = prop_shape(lib, models, model);
     let mut b = BoxItem::standing(GHOST_ID, [0.0; 2], 0.0, shape.size, 0.0);
-    let at = [at[0], at[1], at[2] + shape.lift()];
     b.center = [0, 1, 2].map(|k| at[k] + shape.shift(0.0)[k]);
     b.state = BoxState::Loading;
     if let Some(m) = models.get(model) {
