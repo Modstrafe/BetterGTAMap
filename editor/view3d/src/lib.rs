@@ -18,6 +18,7 @@ pub mod bvh;
 pub mod cache;
 pub mod camera;
 pub mod doorway;
+pub mod finddoors;
 mod frame;
 mod gl;
 pub mod headless;

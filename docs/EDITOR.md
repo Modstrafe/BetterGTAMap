@@ -55,7 +55,9 @@ VodkaEdit.exe --template "Workshop yard" <mod folder> > out.txt
 
 `--check` loads everything the window would load, runs the checks, prints a summary and ends with code 0 when there are no errors. `--template` writes one of the templates as a new premises file. Both print only into a file or a pipe, because the program has no console of its own.
 
-`--ui-check [picture folder]` uses the real interface on a made-up house without showing a window: it presses the buttons, looks at the result and ends with code 0 when everything did what it should. `--inspect-door` measures one door of a scene file (or of the made-up house, with `synthetic`).
+`--ui-check [picture folder]` uses the real interface on a made-up house without showing a window: it presses the buttons, looks at the result and ends with code 0 when everything did what it should. `--inspect-door` measures one door of a scene file (or of the made-up house, with `synthetic`); `--find-doors` measures every door-shaped object of one and lists its interiors, rooms and ways in.
+
+In the window the same is under **"Doors and rooms"** above the 3D view: the interiors the game has around the place, and every door that is an object of its own, nearest first, with its size and what is behind it. Choosing a door puts the camera in front of it and shows the measurements, from where "Add to this property" makes it a door of the place. Choosing an interior puts the camera inside: blue lines are its rooms, green ones its ways in, yellow ones the openings between rooms.
 
 Packages and capabilities, also without a window:
 

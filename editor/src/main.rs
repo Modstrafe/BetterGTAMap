@@ -23,6 +23,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod surroundings;
 mod worldload;
 mod worldmap;
 mod worldobj;
@@ -364,6 +365,73 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// `--find-doors <in.mmscene> [picture folder]`: every door-shaped object of a
+/// scene file, measured from the side that is outdoors (from both when that is
+/// not clear). World coordinates, no window.
+fn find_doors_command(args: &[String]) -> i32 {
+    let Some(inp) = args.first() else {
+        println!("usage: VodkaEdit --find-doors <in.mmscene> [picture folder]");
+        return 1;
+    };
+    let (world, interiors) = match std::fs::read(inp).map_err(|e| e.to_string()).and_then(|b| worldscene::load_mmscene(&b)) {
+        Ok(w) => (w.placed([0.0, 0.0, 1.0]), w.interiors),
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    for i in &interiors {
+        println!("interior {:08x}: {} rooms, {} portals, {} things", i.name, i.rooms.len(), i.portals.len(), i.holds.len());
+        for (n, r) in i.rooms.iter().enumerate() {
+            println!("  room {n} {:.1?} to {:.1?}", r.lo, r.hi);
+        }
+        for p in &i.portals {
+            println!("  portal {} - {} flags {:x} at {:.2?} heading {:.0?}", p.rooms[0], p.rooms[1], p.flags, p.opening(), p.heading());
+        }
+    }
+    let found = vodka_view3d::finddoors::find(&world);
+    println!("{} door-shaped objects in {} parts", found.len(), world.len());
+    let t = std::time::Instant::now();
+    let bvh = vodka_view3d::bvh::Bvh::build(&world);
+    println!("{} triangles sorted in {:.1} s", bvh.triangles(), t.elapsed().as_secs_f32());
+    let mut counts = std::collections::BTreeMap::new();
+    for (n, d) in found.iter().enumerate() {
+        let out = vodka_view3d::finddoors::outward(&bvh, d);
+        let ways = match out {
+            Some(h) => vec![h],
+            None => vec![d.heading, d.heading + 180.0],
+        };
+        for (k, h) in ways.iter().enumerate() {
+            let s = vodka_view3d::doorway::survey(&bvh, d.at, *h, Default::default());
+            let record = doors::Record::of(&s, inp, doors::position([0.0, 0.0, 1.0], &s, d.at));
+            println!(
+                "{n}{} at {:.2} {:.2} {:.2} heading {h:.0}{} size {:.2} x {:.2} x {:.2}: {} / {}",
+                ["", "b"][k],
+                d.at[0], d.at[1], d.at[2],
+                if out.is_some() { "" } else { "?" },
+                d.size[0], d.size[1], d.size[2],
+                doors::form_label(record.form),
+                doors::space_label(record.space)
+            );
+            *counts.entry(format!("{} / {}", doors::form_label(record.form), doors::space_label(record.space))).or_insert(0usize) += 1;
+            if let Some(dir) = args.get(1) {
+                let (scene, camera) = doors::picture(&world, &s, d.at);
+                let out = format!("{dir}/door_{n}{}.png", ["", "b"][k]);
+                let saved = headless::render_scene_to_rgba(&scene, &camera, &vodka_view3d::Style::default(), 700, 700)
+                    .and_then(|px| image::RgbaImage::from_raw(700, 700, px).ok_or("wrong picture size".to_string()))
+                    .and_then(|img| img.save(&out).map_err(|e| e.to_string()));
+                if let Err(e) = saved {
+                    println!("{out}: {e}");
+                }
+            }
+        }
+    }
+    for (what, n) in counts {
+        println!("{n:5}  {what}");
+    }
+    0
 }
 
 /// `--inspect-door <in.mmscene | synthetic> <x y z> <heading> [out.png]`: what
@@ -922,6 +990,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(inspect_door_command(&args[1..]));
         }
+        Some("--find-doors") => {
+            attach_parent_console();
+            std::process::exit(find_doors_command(&args[1..]));
+        }
         Some("--ui-world") => {
             attach_parent_console();
             let n = |i: usize| args.get(i).and_then(|s| s.parse::<f64>().ok());
@@ -970,6 +1042,7 @@ fn main() {
             println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size] [eye=x,y,z,heading,pitch]");
             println!("                                          render a world scene through the ACTUAL glow renderer");
             println!("                                          (production shaders) offscreen to a PNG, no window");
+            println!("VodkaEdit --find-doors <in.mmscene> [picture folder]");
             println!("VodkaEdit --inspect-door <in.mmscene | synthetic> <x> <y> <z> <heading> [out.png]");
             println!("                                          what a door is, how big, and what is behind it, no window");
             println!("VodkaEdit --ui-world <x> <y> <z> [heading] [folder]   open a place of the real world and see it load, without a window");

@@ -280,6 +280,7 @@ function doProject() {
   let added = 0;
   for (const is of issues) { if (!have.has(is.number)) { gh(['project', 'item-add', String(projNum), '--owner', OWNER, '--url', is.url], { allowFail: true }); added++; } }
   const items = (ghJson(['project', 'item-list', String(projNum), '--owner', OWNER, '--limit', '300']) || {}).items || [];
+  const closed = new Set(JSON.parse(gh(['issue', 'list', '--repo', REPO, '--state', 'closed', '--limit', '300', '--json', 'number']) || '[]').map(i => i.number));
   const reqOf = {};
   for (const is of issues) { const m = (is.body || '').match(/<!--\s*req:([A-Z0-9-]+)\s*-->/); if (m) reqOf[is.number] = m[1]; }
   const reqById = Object.fromEntries(loadReqs().map(r => [r.id, r]));
@@ -292,6 +293,7 @@ function doProject() {
   let set = 0;
   for (const it of items) {
     const num = it.content && it.content.number; if (!num) continue;
+    if (closed.has(num)) { setSel(it.id, fFlow, 'Done'); continue; }
     const r = reqById[reqOf[num]];
     setText(it.id, fReq, reqOf[num] || '');
     if (r) {

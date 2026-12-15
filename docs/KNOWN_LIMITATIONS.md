@@ -16,7 +16,9 @@ What the product does not do, or does in a way a user should know about. The per
 ## Doors, interiors, vehicles
 
 - A door in the editor is a plan: a label, a place, a lock wish. It travels in a package. The mod does nothing with it and writes that into its report.
-- Nothing is known yet about opening the game's doors, about its interiors, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
+- "Doors and rooms" lists doors that are objects of their own. A door that is part of a wall's mesh is found only by clicking it with "Inspect door". Some listed objects are gates, cupboards or boards of the same shape.
+- The interiors of the game are shown as the game describes them, without the furniture it switches on only at times. Garages, halls and shops that are part of a building are not in the list of interiors; their doors are in the list of doors.
+- Nothing is known yet about opening the game's doors, about using its interiors while it runs, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
 - A vehicle in the editor is a draft and is never delivered.
 
 ## Commerce

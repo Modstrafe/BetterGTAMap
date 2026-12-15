@@ -7,22 +7,23 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **76.8%** | **52.4%** | 45 | 3 | 300 (Rust) |
+| **79.1%** | **55.1%** | 45 | 3 | 313 (Rust) |
 
 State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 76.8%, verified completion 52.4%](dashboard/history.svg)
+![Progress over time: implementation 79.1%, verified completion 55.1%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
 ### Milestone
 
-**Next:** A discovered door unlocked with real player accessibility. Most important open work: ARCH-03 (not implemented) · MAT-04 (partial) · REND-03 (partial) · WORLD-03 (partial) · INSP-02 (partial) · DOOR-01 (partial).
+**Next:** A discovered door unlocked with real player accessibility. Most important open work: ARCH-03 (not implemented) · MAT-04 (partial) · REND-03 (partial) · WORLD-03 (partial) · DOOR-02 (not started) · INT-01 (not started).
 
 ### Breakthroughs
 
+- **2026-12-15** The game's own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured
 - **2026-12-15** A real city block loads around the open place with its own textures, and its heights match those measured in the running game
-- **2026-12-15** A door clicked in the 3D view is measured, and so is what is behind it (synthetic buildings so far)
+- **2026-12-15** A door clicked in the 3D view is measured, and so is what is behind it , on real buildings too
 - **2026-12-15** The whole editor interface can be used and checked without a window
 - **2026-12-15** World placements read by the game's own schemas: 113,506 maps, 23 million batched objects
 - **2026-12-14** BC7 and BC6H textures of the game decoded
@@ -38,7 +39,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**21** open tasks · **16** contributor-ready without GTA VI. Jump in:
+**19** open tasks · **14** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -53,9 +54,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 |------|--------|-----------|----------|---------------|--------|-------|
 | ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | blocked | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
 | COMM-01 — Native Real Estate integration (listings, purchase, ownership) | commerce | intermediate | high | no | in progress | [#20](https://github.com/SamoM225/map_masterGTA/issues/20) |
-| DOOR-01 — Door discovery + capability classification | doors | advanced | high | no | in progress | [#13](https://github.com/SamoM225/map_masterGTA/issues/13) |
 | DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
-| INSP-02 — Hidden interior discovery + space classification | inspector | intermediate | high | no | in progress | [#11](https://github.com/SamoM225/map_masterGTA/issues/11) |
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | blocked | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
 | PROD-02 — Independence from game install path + build (auto-discovery, adapters) | product | beginner | high | no | in progress | [#25](https://github.com/SamoM225/map_masterGTA/issues/25) |

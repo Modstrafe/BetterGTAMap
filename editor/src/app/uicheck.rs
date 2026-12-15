@@ -100,7 +100,16 @@ impl Stage<'_> {
 
     /// Click the one thing on the screen that says exactly `text`.
     fn click(&mut self, text: &str) -> Result<(), String> {
-        let found: Vec<Rect> = self.texts.iter().filter(|(t, _)| t == text).map(|(_, r)| *r).collect();
+        self.click_where(text, |t| t == text)
+    }
+
+    /// Click the one thing that starts with `text`.
+    fn click_start(&mut self, text: &str) -> Result<(), String> {
+        self.click_where(text, |t| t.starts_with(text))
+    }
+
+    fn click_where(&mut self, text: &str, is: impl Fn(&str) -> bool) -> Result<(), String> {
+        let found: Vec<Rect> = self.texts.iter().filter(|(t, _)| is(t)).map(|(_, r)| *r).collect();
         match found[..] {
             [r] => {
                 self.click_at(r.center());
@@ -158,6 +167,19 @@ fn collect_texts(shape: &Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
     }
 }
 
+/// What the game would say of the made-up house: one room behind its door.
+fn interior() -> crate::worldscene::Interior {
+    use crate::worldscene::{Interior, Portal, Room};
+    let p = [PLACE[0] as f32, PLACE[1] as f32, PLACE[2] as f32 - 1.0];
+    let at = |x: f32, y: f32, z: f32| [p[0] + x, p[1] + y, p[2] + z];
+    Interior {
+        name: 1,
+        rooms: vec![Room { name: 0, lo: at(-20.0, -20.0, -5.0), hi: at(20.0, 20.0, 10.0) }, Room { name: 2, lo: at(-3.8, 0.2, 0.0), hi: at(3.8, 5.8, 2.9) }],
+        portals: vec![Portal { rooms: [1, 0], flags: 0, corners: vec![at(-0.5, 0.0, 0.0), at(0.5, 0.0, 0.0), at(0.5, 0.0, 2.1), at(-0.5, 0.0, 2.1)] }],
+        holds: Vec::new(),
+    }
+}
+
 /// The synthetic house as world geometry around [`PLACE`].
 fn world() -> World {
     let house = House { leaf: Leaf::Object, furniture: 3, ..Default::default() };
@@ -175,7 +197,7 @@ fn world() -> World {
         }
         m.data = Arc::new(data);
     }
-    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0 };
+    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()] };
     World { scene, source: "synthetic house".into(), region: None }
 }
 
@@ -334,6 +356,13 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
                 ensure(near > wrong, "the world fits the measured heights no better than when it is moved")?;
             }
         }
+        let t = Instant::now();
+        while !s.app.around.done {
+            ensure(t.elapsed() < Duration::from_secs(120), "the doors were not found in 2 minutes")?;
+            s.frame(Vec::new());
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        println!("ok  the doors were found in {:.1} s more", t.elapsed().as_secs_f64());
         // Turning around once, each frame waited for.
         let mut times: Vec<f64> = (0..72)
             .map(|k| {
@@ -351,6 +380,26 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         s.app.view3d.camera.pitch = -30.0;
         s.settle();
         s.save(out, "world-above.png")?;
+
+        let rooms = s.app.world.as_ref().map_or(0, |w| w.scene.interiors.len());
+        println!("ok  {} doors that are objects of their own and {rooms} interiors of the game around the place", s.app.around.doors.len());
+        if !s.app.around.doors.is_empty() {
+            let near = |d: &crate::surroundings::DoorHere| (d.at[0] - place[0]).hypot(d.at[1] - place[1]);
+            let n = (0..s.app.around.doors.len()).min_by(|a, b| near(&s.app.around.doors[*a]).total_cmp(&near(&s.app.around.doors[*b]))).unwrap_or(0);
+            s.app.go_in(GoIn::Door(n));
+            s.settle();
+            let listed = &s.app.around.doors[n].record;
+            let look = s.app.door.as_ref().ok_or("the nearest door was not measured")?;
+            ensure((look.record.form, look.record.space) == (listed.form, listed.space), "a door measured again near the place gives another result")?;
+            println!("    the nearest: {} · {}", crate::doors::form_label(look.record.form), crate::doors::space_label(look.record.space));
+            s.save(out, "world-door.png")?;
+        }
+        if rooms > 0 {
+            s.app.go_in(GoIn::Interior(0));
+            s.app.door = None;
+            s.settle();
+            s.save(out, "world-interior.png")?;
+        }
         Ok(())
     })
 }
@@ -416,5 +465,31 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.changed_in_view(&solid) > 2000, "the hidden walls changed nothing in the view")?;
     s.save(out, "5-no-walls.png")?;
     println!("ok  the \"View\" menu changes the view");
+
+    // What there is to go into, from the list.
+    s.app.look = Default::default();
+    let t = Instant::now();
+    s.click("Doors and rooms")?;
+    while !s.app.around.done {
+        ensure(t.elapsed() < Duration::from_secs(20), "the doors were not found in 20 s")?;
+        s.frame(Vec::new());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    s.settle();
+    ensure(s.sees("Interiors of the game: 1"), "the interior is not listed")?;
+    ensure(s.sees("Doors that are objects of their own: 1"), "the door is not listed")?;
+    s.save(out, "6-doors-and-rooms.png")?;
+    s.click_start("Door 1, ")?;
+    let found = s.app.door.as_ref().ok_or("choosing the door in the list measured nothing")?;
+    ensure(found.record.space == vodka_view3d::doorway::Space::Furnished, "the door in the list does not lead into the room")?;
+    ensure(s.app.view3d.camera.position.y < -2.0, "the camera is not in front of the door")?;
+    s.click_start("Interior 1: ")?;
+    ensure(s.app.interior == Some(0), "the interior was not chosen")?;
+    let c = s.app.view3d.camera.position;
+    ensure(c.x.abs() < 3.8 && c.y > 0.2 && c.y < 5.8 && c.z > 0.5 && c.z < 2.5, "the camera is not inside the room")?;
+    let r = s.app.view3d.rect();
+    s.click_at(Pos2::new(r.right() - 30.0, r.bottom() - 30.0));
+    s.save(out, "7-inside.png")?;
+    println!("ok  \"Doors and rooms\" leads to the door and into the room");
     Ok(())
 }

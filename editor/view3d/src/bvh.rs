@@ -50,10 +50,15 @@ pub struct InstanceInfo {
     /// World bounds of the whole instance, also of parts outside the crop.
     pub lo: Vec3,
     pub hi: Vec3,
+    /// Number of the object it is a part of: a door's frame and its glass are
+    /// two instances and one object.
+    pub object: usize,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Bvh {
+    /// Width, height and thickness of every object that stands upright.
+    upright: Vec<Option<[f32; 3]>>,
     tris: Vec<Tri>,
     nodes: Vec<Node>,
     info: Vec<Option<InstanceInfo>>,
@@ -82,6 +87,21 @@ impl Bvh {
         let (wlo, whi) = (c - r, c + r);
         let touches = |lo: Vec3, hi: Vec3| radius.is_infinite() || (0..3).all(|k| axis(lo, k) <= axis(whi, k) && axis(hi, k) >= axis(wlo, k));
         let mut out = Bvh { info: vec![None; instances.len()], ..Bvh::default() };
+        let mut object_of = Vec::with_capacity(instances.len());
+        for (n, parts) in crate::finddoors::objects(instances).enumerate() {
+            object_of.resize(parts.end, n);
+            let near = parts.clone().any(|i| {
+                let i = &instances[i];
+                i.data.bounds().is_some_and(|(a, b)| {
+                    let reach = [0, 1, 2].map(|k| a[k].abs().max(b[k].abs()));
+                    let far = i.axes().iter().zip(reach).map(|(a, r)| a.length() * r).sum::<f32>();
+                    let at = Vec3::from(i.offset);
+                    let far = Vec3::new(far, far, far);
+                    touches(at - far, at + far)
+                })
+            });
+            out.upright.push(if near { crate::finddoors::upright(&instances[parts]).map(|u| u.2) } else { None });
+        }
         for (n, inst) in instances.iter().enumerate() {
             let world = inst.scene_positions();
             let Some(&first) = world.first() else { continue };
@@ -89,7 +109,7 @@ impl Bvh {
             if !touches(lo, hi) {
                 continue;
             }
-            out.info[n] = Some(InstanceInfo { id: inst.id, lo, hi });
+            out.info[n] = Some(InstanceInfo { id: inst.id, lo, hi, object: object_of[n] });
             for t in inst.data.indices.chunks_exact(3) {
                 let g = |i: u32| world.get(i as usize).copied();
                 let (Some(a), Some(b), Some(d)) = (g(t[0]), g(t[1]), g(t[2])) else { continue };
@@ -155,6 +175,11 @@ impl Bvh {
     }
 
     /// All source instances with something in the crop, with their index.
+    /// Width, height and thickness of an object that stands upright.
+    pub fn upright(&self, object: usize) -> Option<[f32; 3]> {
+        self.upright.get(object).copied().flatten()
+    }
+
     pub fn instances(&self) -> impl Iterator<Item = (usize, &InstanceInfo)> {
         self.info.iter().enumerate().filter_map(|(i, n)| Some((i, n.as_ref()?)))
     }

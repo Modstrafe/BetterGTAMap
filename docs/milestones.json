@@ -32,6 +32,12 @@
       "date": "2026-12-15"
     },
     {
+      "id": "M-INTERIORS",
+      "title": "The game's own interiors and doors found and shown at their true places",
+      "status": "done",
+      "date": "2026-12-15"
+    },
+    {
       "id": "M-DOORS",
       "title": "A discovered door unlocked with real player accessibility",
       "status": "not_started"

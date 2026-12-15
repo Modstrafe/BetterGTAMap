@@ -228,17 +228,29 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
     let cj = (((at.z - base) / cell) as isize).clamp(0, rows as isize - 1) as usize;
     let centre = cj * cols + ci;
     let is_hole = |k: usize| depth[k].is_none_or(|d| d >= HOLE);
-    let hole = is_hole(centre);
-    let separate = (!hole).then(|| owner[centre]).filter(|&n| world.instance(n).is_some_and(|b| leaf_shaped(b.lo, b.hi, right)));
-    let region = flood(cols, rows, centre, |k| match (hole, separate) {
-        (true, _) => is_hole(k),
-        (_, Some(n)) => owner[k] == n && !is_hole(k),
-        _ => depth[k].zip(depth[centre]).is_some_and(|(d, c)| (d - c).abs() <= 0.03),
-    });
+    let object = |n: usize| world.instance(n).map(|b| b.object);
+    let leaf_at = |k: usize| Some(owner[k]).filter(|&n| !is_hole(k) && object(n).and_then(|o| world.upright(o)).is_some_and(leaf_shaped));
+    // Between the bars of a gate there is a hole: its bars are close by.
+    let bars = (0.3 / cell) as isize;
+    let beside = || (1..=bars).flat_map(|d| [-d, d]).find_map(|d| leaf_at(cj * cols + (ci as isize + d).clamp(0, cols as isize - 1) as usize));
+    let separate = leaf_at(centre).or_else(|| is_hole(centre).then(beside).flatten());
+    let hole = is_hole(centre) && separate.is_none();
+    let region = match separate.and_then(object) {
+        Some(o) => Region::of(cols, rows, |k| object(owner[k]) == Some(o) && !is_hole(k)),
+        None if hole => flood(cols, rows, centre, is_hole),
+        None => flood(cols, rows, centre, |k| depth[k].zip(depth[centre]).is_some_and(|(d, c)| (d - c).abs() <= 0.03)),
+    };
     let wall_cells: Vec<f32> = (0..depth.len()).filter(|&k| !region.inside[k]).filter_map(|k| depth[k]).filter(|d| *d < HOLE).collect();
     let wall = most_common(&wall_cells, 0.02);
 
-    let surface = if hole { wall.unwrap_or(0.0) } else { depth[centre].unwrap_or(0.0) };
+    let surface = if hole {
+        wall.unwrap_or(0.0)
+    } else if is_hole(centre) {
+        let bars: Vec<f32> = (0..depth.len()).filter(|&k| region.inside[k]).filter_map(|k| depth[k]).collect();
+        most_common(&bars, 0.02).unwrap_or(0.0)
+    } else {
+        depth[centre].unwrap_or(0.0)
+    };
     let (i0, i1, j0, j1) = region.bounds;
     let (width, height) = ((i1 - i0 + 1) as f32 * cell, (j1 - j0 + 1) as f32 * cell);
     let sill = j0 as f32 * cell;
@@ -251,13 +263,14 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
         recess: wall.map_or(0.0, |w| surface - w),
     };
     let cut_off = i0 == 0 || i1 + 1 == cols || j1 + 1 == rows;
-    let full = region.count as f32 / ((i1 - i0 + 1) * (j1 - j0 + 1)) as f32 > 0.7;
+    // Bars do not fill their outline; an object is whole without that.
+    let full = separate.is_some() || region.count as f32 / ((i1 - i0 + 1) * (j1 - j0 + 1)) as f32 > 0.7;
     let door_sized = (0.55..=2.8).contains(&width) && (1.7..=3.4).contains(&height);
     s.form = if near == 0 || (hole && wall.is_none()) {
         Form::OpenArea
     } else if cut_off || !full {
         if hole && !cut_off { Form::OpenArea } else if hole { Form::WideOpening } else { Form::PlainSurface }
-    } else if sill > 0.4 {
+    } else if sill > 0.4 && !(door_sized && floor_behind(world, outline, inward, wall)) {
         Form::Window
     } else if door_sized {
         match (hole, separate) {
@@ -360,7 +373,7 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
         s.room = Some([l.distance + r.distance, probe_depth(far_wall.map(|h| h.distance), (probe - through).dot(inward) - behind)]);
         let (zlo, zhi) = (s.floor_inside.unwrap_or(base) - 0.3, s.ceiling.unwrap_or(base + 4.0) + 0.1);
         for (n, b) in world.instances() {
-            if s.leaf == Some(n) {
+            if s.leaf.is_some_and(|l| object(l) == Some(b.object)) {
                 continue;
             }
             let (c, size) = ((b.lo + b.hi) * 0.5, b.hi - b.lo);
@@ -386,20 +399,23 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
     s
 }
 
+/// Is there a floor behind the opening, level with its lower edge? Then it is a
+/// door however high it is above the ground outside.
+fn floor_behind(world: &Bvh, o: Outline, inward: Vec3, wall: Option<f32>) -> bool {
+    // From behind the wall and the door, whichever is deeper.
+    let deep = THROUGH - if wall.is_some() { o.recess.min(0.0) } else { 0.0 };
+    let from = o.foot + inward * (deep + 0.2) + Vec3::Z * 0.5;
+    world.cast(&Ray { origin: from, dir: -Vec3::Z }, 0.0, 1.0).is_some_and(|h| (h.point.z - o.foot.z).abs() <= 0.25)
+}
+
 /// Depth of the room: from behind the door to the far wall.
 fn probe_depth(ahead: Option<f32>, back: f32) -> f32 {
     ahead.unwrap_or(0.0) + back.max(0.0)
 }
 
-/// An object with the size of a door leaf: tall, door-wide along the wall, thin
-/// through it.
-fn leaf_shaped(lo: Vec3, hi: Vec3, right: Vec3) -> bool {
-    let size = hi - lo;
-    let along = size.x * right.x.abs() + size.y * right.y.abs();
-    // A thin leaf at an angle has a box as deep as it is wide, so only the
-    // larger of the two sides says something about its width.
-    let wide = size.x.max(size.y);
-    (1.7..=3.4).contains(&size.z) && (0.5..=2.8).contains(&along.min(wide)) && wide <= 2.8
+/// Width, height and thickness of a door leaf, or of two in one.
+fn leaf_shaped([wide, high, thick]: [f32; 3]) -> bool {
+    (1.7..=3.4).contains(&high) && (0.5..=2.8).contains(&wide) && thick <= 0.5
 }
 
 struct Region {
@@ -407,6 +423,21 @@ struct Region {
     /// First and last column, first and last row.
     bounds: (usize, usize, usize, usize),
     count: usize,
+}
+
+impl Region {
+    /// Every member, connected or not.
+    fn of(cols: usize, rows: usize, member: impl Fn(usize) -> bool) -> Region {
+        let inside: Vec<bool> = (0..cols * rows).map(member).collect();
+        let mut b = (cols, 0, rows, 0);
+        let mut count = 0;
+        for k in (0..inside.len()).filter(|&k| inside[k]) {
+            let (i, j) = (k % cols, k / cols);
+            b = (b.0.min(i), b.1.max(i), b.2.min(j), b.3.max(j));
+            count += 1;
+        }
+        Region { inside, bounds: if count == 0 { (0, 0, 0, 0) } else { b }, count }
+    }
 }
 
 fn flood(cols: usize, rows: usize, from: usize, member: impl Fn(usize) -> bool) -> Region {
@@ -505,6 +536,89 @@ mod tests {
         assert_eq!((wall.form, wall.leaf), (Form::EmbeddedLeaf, None), "{wall:?}");
         assert!(close(wall.outline.unwrap().width, 1.0, 0.101));
         assert_eq!(wall.space, Space::Empty, "the room behind is still seen");
+    }
+
+    /// The same house with every mesh placed by a basis, as the world's are.
+    fn placed(leaf: Leaf) -> Vec<MeshInstance> {
+        let mut all = House { leaf, ..House::default() }.instances();
+        all.iter_mut().for_each(|i| i.basis = Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]));
+        all
+    }
+
+    #[test]
+    fn a_pane_in_a_leaf_is_measured_with_its_frame() {
+        let mut scene = placed(Leaf::Object);
+        let door = scene.iter().position(|i| i.id == DOOR).unwrap();
+        // The door stands at a place of its own; its glass is a second part of it.
+        let mut frame = scene.remove(door);
+        frame.offset[2] += 0.0005;
+        let mut pane = frame.clone();
+        pane.id = DOOR + 1000;
+        let mut d = (*frame.data).clone();
+        for p in &mut d.positions {
+            *p = [p[0] * 0.7, p[1] - 0.01, p[2] * 0.8 + 0.2];
+        }
+        pane.data = std::sync::Arc::new(d);
+        scene.extend([frame, pane]);
+        let s = survey_instances(&scene, [0.1, 0.0, 1.0], SOUTH, Params::default());
+        assert_eq!(s.form, Form::SeparateLeaf, "{s:?}");
+        assert!(close(s.outline.unwrap().width, 1.0, 0.101) && s.outline.unwrap().sill < 0.06, "{s:?}");
+        assert!(s.objects.is_empty(), "the door's other part is not furniture");
+    }
+
+    /// A leaf of five upright bars and a rail, one object.
+    #[test]
+    fn a_gate_of_bars_is_one_door() {
+        let mut scene = placed(Leaf::Object);
+        let door = scene.iter().position(|i| i.id == DOOR).unwrap();
+        let leaf = scene.remove(door);
+        for n in 0..6 {
+            let mut bar = leaf.clone();
+            bar.offset[2] += 0.0005;
+            bar.id = DOOR + 100 + n;
+            let mut d = (*bar.data).clone();
+            for p in &mut d.positions {
+                *p = if n < 5 { [p[0] * 0.04 - 0.46 + n as f32 * 0.23, p[1], p[2]] } else { [p[0], p[1], p[2] * 0.03] };
+            }
+            bar.data = std::sync::Arc::new(d);
+            scene.push(bar);
+        }
+        // The middle bar is in the way of a ray through the middle: look beside it.
+        let s = survey_instances(&scene, [0.12, 0.0, 1.0], SOUTH, Params::default());
+        assert_eq!(s.form, Form::SeparateLeaf, "{s:?}");
+        let o = s.outline.unwrap();
+        assert!(close(o.width, 1.0, 0.11) && close(o.height, 2.1, 0.11) && close(o.recess, 0.08, 0.03), "{o:?}");
+        assert_eq!(s.space, Space::Empty, "{s:?}");
+    }
+
+    #[test]
+    fn a_door_to_a_raised_floor_is_not_a_window() {
+        let high = |floor: bool| {
+            let mut h = House { sill: 0.9, door: [1.0, 2.0], height: 3.4, leaf: Leaf::Object, ..House::default() }.instances();
+            if floor {
+                let mut slab = h[0].clone();
+                slab.id = 77_000;
+                slab.data = std::sync::Arc::new(crate::scene::MeshData {
+                    positions: vec![[-3.5, 0.2, 0.9], [3.5, 0.2, 0.9], [3.5, 5.5, 0.9], [-3.5, 5.5, 0.9]],
+                    normals: vec![[0.0, 0.0, 1.0]; 4],
+                    indices: vec![0, 1, 2, 0, 2, 3],
+                    ..Default::default()
+                });
+                h.push(slab);
+            }
+            survey_instances(&h, [0.1, 0.0, 1.6], SOUTH, Params::default())
+        };
+        assert_eq!(high(false).form, Form::Window);
+        let s = high(true);
+        assert_eq!(s.form, Form::SeparateLeaf, "{s:?}");
+        assert!(close(s.step().unwrap(), 0.9, 0.02), "{s:?}");
+    }
+
+    #[test]
+    fn a_door_that_is_a_part_of_the_houses_model_cannot_move() {
+        // Its own mesh, for its own material, but placed with the house.
+        let s = survey_instances(&placed(Leaf::Object), [0.1, 0.0, 1.0], SOUTH, Params::default());
+        assert_eq!((s.form, s.leaf), (Form::EmbeddedLeaf, None), "{s:?}");
     }
 
     #[test]

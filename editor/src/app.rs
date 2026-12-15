@@ -227,6 +227,10 @@ pub struct EditorApp {
     tool: Tool,
     /// The door inspected last in the 3D view.
     door: Option<DoorLook>,
+    /// The doors found in the loaded world.
+    around: crate::surroundings::Search,
+    /// The interior of the loaded world whose rooms are drawn.
+    interior: Option<usize>,
 }
 
 mod uicheck;
@@ -240,6 +244,14 @@ enum Tool {
     Door,
     /// Put the probe of "Geometry inspection" above the surface clicked.
     Probe,
+}
+
+/// What was chosen under "Doors and rooms".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GoIn {
+    Nothing,
+    Door(usize),
+    Interior(usize),
 }
 
 /// A door measured with the "Inspect door" tool.
@@ -304,6 +316,8 @@ impl EditorApp {
             look: Default::default(),
             tool: Tool::Select,
             door: None,
+            around: Default::default(),
+            interior: None,
             settings,
             lib,
             store: None,
@@ -2208,7 +2222,7 @@ impl EditorApp {
         // The panel has no frame, so that the view reaches its edges; the bars above it need a background.
         ui.painter().rect_filled(ui.max_rect(), CornerRadius::ZERO, ui.visuals().panel_fill);
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(AMBER, format!("{}  ·  Interiors unknown", self.map_source))
+            ui.colored_label(AMBER, if self.world.is_some() { self.map_source.to_string() } else { format!("{}  ·  Interiors unknown", self.map_source) })
                 .on_hover_text("Height scans and prop boxes cannot establish what is behind a door.");
             if !self.settings.plan_view {
                 let inspect = &mut self.inspection;
@@ -2234,8 +2248,10 @@ impl EditorApp {
             });
         }
         if !self.settings.plan_view {
-            self.geom_inspect_ui(ui);
-            self.door_look_ui(ui);
+            // With ids of their own: what appears here must not close an open
+            // menu of the bar below.
+            ui.push_id("geometry inspection", |ui| self.geom_inspect_ui(ui));
+            ui.push_id("inspected door", |ui| self.door_look_ui(ui));
         }
         let mut plan = self.settings.plan_view;
         let player = self.live.player().cloned();
@@ -2254,6 +2270,7 @@ impl EditorApp {
         let mut top_click = false;
         let mut move_click = false;
         let mut goto_click = false;
+        let mut go_in = None;
         let top_on = self.top_view.is_some();
         let move_on = self.move_place;
         let mut radius = self.settings.detail_radius();
@@ -2286,6 +2303,7 @@ impl EditorApp {
                 {
                     self.tool = if door_on { Tool::Select } else { Tool::Door };
                 }
+                go_in = self.around_menu(ui, place_pos);
                 if ui.selectable_label(top_on, "Top view").on_hover_text("Look straight down from high up; click the ground to go there (T)").clicked() {
                     top_click = true;
                 }
@@ -2487,6 +2505,9 @@ impl EditorApp {
                 self.scan_start([p[0], p[1]]);
             }
         }
+        if let Some(g) = go_in {
+            self.go_in(g);
+        }
         if goto_click {
             if let (Some(([x, y], z)), Some(place)) = (scene3d::parse_coordinates(&self.goto_text), place_pos) {
                 // Without a height: the ground there when the map knows it, else the place's own level.
@@ -2598,10 +2619,13 @@ impl EditorApp {
     fn load_world_around(&mut self, place: [f64; 3], ctx: &egui::Context) {
         if let Some(w) = self.world_loader.poll() {
             self.say(format!("Loaded the game's own geometry: {} objects, {} with textures", w.scene.instances.len(), w.scene.textured));
+            self.around.start(&w.scene, &w.source, ctx);
+            self.interior = None;
             self.world = Some(w);
             self.geom.result = None;
             self.door = None;
         }
+        self.around.poll();
         let loaded = self.world.as_ref().and_then(|w| w.region);
         if self.world_auto && !self.world_loader.busy() && !loaded.is_some_and(|r| r.serves(place[0], place[1])) {
             if let Some(r) = Region::around(place[0], place[1], self.settings.world_radius()) {
@@ -2688,6 +2712,9 @@ impl EditorApp {
         }
         if let Some(d) = &self.door {
             scene.lines.extend(crate::doors::overlay(&d.survey));
+        }
+        if let Some(i) = self.interior.and_then(|i| self.world.as_ref()?.scene.interiors.get(i)) {
+            scene.lines.extend(crate::surroundings::overlay(i, pos));
         }
         let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
         if let Some(e) = errors.into_iter().next() {
@@ -2962,6 +2989,88 @@ impl EditorApp {
             }
             ui.label(egui::RichText::new("For looking only: nothing here is exported").color(WEAK).small());
         });
+    }
+
+    /// "Doors and rooms": what one can go into here. Returns what was chosen.
+    fn around_menu(&mut self, ui: &mut Ui, place: Option<[f64; 3]>) -> Option<GoIn> {
+        let Some(w) = &self.world else {
+            ui.add_enabled(false, egui::Button::new("Doors and rooms")).on_disabled_hover_text("The world around the place is not loaded");
+            return None;
+        };
+        if !self.around.busy() && !self.around.done {
+            self.around.start(&w.scene, &w.source, ui.ctx());
+        }
+        let mut go = None;
+        let button = egui::containers::menu::MenuButton::new("Doors and rooms")
+            .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+        button.ui(ui, |ui| {
+            ui.set_min_width(430.0);
+            let far = |at: [f64; 3]| place.map_or(0.0, |p| (p[0] - at[0]).hypot(p[1] - at[1]));
+            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                ui.strong(format!("Interiors of the game: {}", w.scene.interiors.len()));
+                for (n, i) in w.scene.interiors.iter().enumerate() {
+                    let text = format!("Interior {}: {}", n + 1, crate::surroundings::describe(i));
+                    let hover = format!("{} parts stand in it. Click to look inside; blue: rooms, green: ways in, yellow: between rooms.", i.holds.len());
+                    if ui.selectable_label(self.interior == Some(n), text).on_hover_text(hover).clicked() {
+                        go = Some(GoIn::Interior(n));
+                    }
+                }
+                if self.interior.is_some() && ui.small_button("Hide the rooms").clicked() {
+                    go = Some(GoIn::Nothing);
+                }
+                ui.separator();
+                if self.around.busy() {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Measuring the doors…");
+                    });
+                    return;
+                }
+                ui.strong(format!("Doors that are objects of their own: {}", self.around.doors.len()));
+                let mut list: Vec<usize> = (0..self.around.doors.len()).collect();
+                list.sort_by(|a, b| far(self.around.doors[*a].at).total_cmp(&far(self.around.doors[*b].at)));
+                for (k, n) in list.into_iter().enumerate() {
+                    let d = &self.around.doors[n];
+                    let size = d.record.size.map_or(String::new(), |[w, h]| format!("{w:.2} x {h:.2} m  ·  "));
+                    let text = format!("Door {}, {:.0} m away: {size}{}", k + 1, far(d.at), crate::doors::space_label(d.record.space));
+                    let text = egui::RichText::new(text).color(crate::doors::space_color(d.record.space));
+                    if ui.selectable_label(false, text).on_hover_text(d.record.facts().join("\n")).clicked() {
+                        go = Some(GoIn::Door(n));
+                    }
+                }
+                ui.label(egui::RichText::new("A door that is part of a wall's mesh is not listed: find it with \"Inspect door\".").color(WEAK).small());
+            });
+        });
+        go
+    }
+
+    /// Put the camera in front of a door, or into an interior.
+    fn go_in(&mut self, what: GoIn) {
+        let Some(place) = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)).map(|d| d.data.position) else { return };
+        let Some(world) = &self.world else { return };
+        match what {
+            GoIn::Nothing => self.interior = None,
+            GoIn::Door(n) => {
+                let Some(d) = self.around.doors.get(n) else { return };
+                let at = scene3d::world_to_scene(place, d.at);
+                let survey = vodka_view3d::doorway::survey_instances(&world.scene.placed(place), at, d.heading, Default::default());
+                let record = crate::doors::Record::of(&survey, &world.source, crate::doors::position(place, &survey, at));
+                let from = vodka_view3d::Vec3::from(at) + vodka_view3d::math::heading_forward(d.heading) * 3.0 + vodka_view3d::Vec3::Z * 0.5;
+                self.view3d.camera.look_from(from, d.heading + 180.0);
+                self.door = Some(DoorLook { survey, record, place });
+            }
+            GoIn::Interior(n) => {
+                let Some(i) = world.scene.interiors.get(n) else { return };
+                self.interior = Some(n);
+                let Some(r) = crate::surroundings::main_room(i) else { return };
+                // From a corner, at the height of the eyes, across the room.
+                let (w, d) = (r.hi[0] - r.lo[0], r.hi[1] - r.lo[1]);
+                let eye = [r.lo[0] + w * 0.2, r.lo[1] + d * 0.2, r.lo[2] + (r.hi[2] - r.lo[2]).min(3.4) * 0.5];
+                let from = scene3d::world_to_scene(place, eye.map(|v| v as f64));
+                self.view3d.camera.look_from(from.into(), (-w).atan2(d).to_degrees());
+            }
+        }
+        self.top_view = None;
     }
 
     /// What was found at the door clicked with "Inspect door".

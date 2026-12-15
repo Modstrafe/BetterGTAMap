@@ -96,11 +96,13 @@ const requirements = [
   R('WORLD-01', 'world', 'Original world placement data (entities and batches of every map)', 'critical', 'implemented', 'verified_in_editor',
     ['Cycle 32: type 73 is read by the game\'s own schemas: 113,506 maps, 1,672,716 entities, 699,037 batches with 23,333,484 places; position, rotation, scale and the 64-bit name of the model. This replaces all earlier counts (46,735 / 94,475 / 13,819), which came from searching for patterns of numbers',
      'Checked against the running game: heights of the loaded geometry and heights the mod measured in the game differ by a median of 0.00 m at four places (7 to 9 thousand points in all)',
+     'Cycle 33: the turn of batches was read the wrong way round and is corrected. Settled by fences that must meet end to end (0.4 % of the ends before, 15.1 % after, 116,338 places); agreement with the heights measured in the game rose at all four places',
      'Type 6 has the bounds of the collision in the world (41,678 of 41,701 read)']),
   R('WORLD-02', 'world', 'Authentic world region reconstruction', 'critical', 'implemented', 'verified_in_editor',
     ['Cycle 32: the editor loads the game\'s buildings, roads, terrain and objects around the open place by itself: reader (own process, low priority) -> cache -> viewport. City, 100 m around -100,-1000: 18,273 of 18,279 objects, 58.7 M triangles, 97 % with their texture. Market, 60 m around -2850,750: 7,283 of 7,285 objects, 95 %',
      'Time: about 35 s once to index the world, then 3 to 9 s for a new region and under 3 s for one in the cache. The window stays usable meanwhile (the longest frame, with the upload to the GPU, 0.1 to 0.7 s)',
-     'Transforms checked against heights measured in the game: median difference 0.00 m, 71 to 92 % of the points within 0.25 m; moved 10 m aside only 23 to 54 %. `VodkaEdit --ui-world` repeats it',
+     'Transforms checked against heights measured in the game: median difference 0.00 m, 73 to 94 % of the points within 0.25 m; moved 10 m aside only 24 to 55 %. `VodkaEdit --ui-world` repeats it',
+     'Cycle 33: the game\'s interiors stand in the world with their furniture. 2,590 places, 1,706 interiors, 401,155 things in them; 140,911 things were checked against independent copies in the maps, place within 2 cm and heading within 1 degree (473 differ). 1 million distance copies are no longer drawn twice',
      'Stand-ins for the distance (flag 0x1000, child LOD distance, plant cards) are recognised and left out; the height scan makes room where the real geometry stands',
      'Not part of it: tint palettes (MAT-04), collision (INSP-03), grass, the maps in pack/. Not looked at by a person in an open window']),
   R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'partial', 'verified_in_editor',
@@ -116,18 +118,21 @@ const requirements = [
   R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'implemented', 'verified_in_editor',
     ['view3d has cut plane, solo, label controls',
      'Cycle 31: "View" menu with X-ray (adjustable), wires over/only, hide walls / floors / ceilings, walkable tint, one storey only, all done in the production shaders. A GPU test compares the pictures of each mode on a SYNTHETIC house; --ui-check switches X-ray and "Hide walls" by clicking the real menu off screen and checks that the view changes. Cross-section lines and occupied cells of "Geometry inspection" are drawn in the view']),
-  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'partial', 'integration_tested',
+  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'implemented', 'verified_in_editor',
     ['Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test, point-in-mesh enclosure), 17 tests on synthetic fixtures',
      'INTEGRATED into MapMaster Studio (scene3d::GeomInspect + app.rs geom_inspect_ui): a "Geometry inspection" panel with a probe point, clearance/walk-slope/region controls, a "Known interior" flag and a colour-coded 5-state readout (confirmed interior / empty enclosed / obstructed / missing geometry / unknown) + measurements (triangles, walkable floor, occupancy %, enclosed volume, headroom). Analysis runs on demand over the live merged map/world meshes, region-bounded around the probe; a probe marker is drawn. Cross-module editor->view3d analyze path UNIT + INTEGRATION TESTED (3 editor tests). Missing data is classified MissingGeometry, never auto-interpreted as an empty interior',
      'Cycle 31: view3d::doorway says what is behind a door: depth grid over the opening, flood fill of the free space, then 384 rays from behind the door. Furnished / empty / hollow shell / obstructed / not enclosed / no data; missing geometry is never called empty. 10 tests on SYNTHETIC houses. Occupancy grids are now exact and bounded, the crop around a probe no longer drops big walls, and the analysis no longer runs on height-scan blocks',
-     'Not yet run on an authentic building: the region decoded so far has no recognisable buildings in it. Interior DISCOVERY from the actual world still blocked on type-6 collision geometry decode (WORLD-03). Interactive VERIFIED IN EDITOR (seeing the overlay in the live GUI) pending window authorization']),
+     'Cycle 33: discovery from the game\'s own data. "Doors and rooms" lists the interiors around the place with their rooms and ways in, and looks inside; rooms and openings are drawn. Verified off screen on a real storeroom (9.7 x 7.0 x 3.6 m, 311 objects): the opening the game describes lies on the roller door, and the survey from its door measures the same height, 3.60 m',
+     'Open: furniture that interiors switch on only at times; a person looking at it in an open window']),
   R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'integration_tested',
     ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. Cross-section lines and occupied cells are drawn in the viewport since cycle 31. Collision is NOT the visual world geometry']),
   // --- Doors ---
-  R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'partial', 'integration_tested',
+  R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
      'What can be done with a door (leave / unlock / unlock and change / build an interior / replace) is derived from the measurement AND the capability table. No way to open a door of the game is proven, so every plan is "plan only" today',
-     'The whole path - click the button, click the door, read the result, add it, save, read it back - passes through the real interface off screen (VodkaEdit --ui-check, tests/ui.rs) on a SYNTHETIC house. Open: an authentic building, and finding doors without a click']),
+     'The whole path - click the button, click the door, read the result, add it, save, read it back - passes through the real interface off screen (VodkaEdit --ui-check, tests/ui.rs) on a SYNTHETIC house',
+     'Cycle 33: on real buildings, and without a click: "Doors and rooms" lists every door that is an object of its own around the place, measured from the side one comes from. 17, 7, 16 and 2 doors at the four reference places. A glass door of a garage: 1.00 x 2.20 m measured, 1.02 x 2.20 m in the game\'s model. Leaves of several parts, gates of bars and doors to raised floors are handled, each with a test',
+     'Open: doors that are part of a wall\'s mesh are found only by clicking; nothing was compared with the doors of the running game']),
   R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
   // --- Interiors ---
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
@@ -238,9 +243,11 @@ const metrics = {
   world_placement_coverage_pct: 99.9,
   world_placement_coverage_basis: 'share of type-6 tiles whose world AABB (position+footprint) is resolved. Entity positions (type-73) are reliably parsed (94,475 records, AABB-gated/stride-locked). NOT full placement: per-entity archetype->mesh/texture/material association (type-73 -> type-74 -> type-2 by name hash) is not yet implemented, so world placement is not marked complete.',
   verified_world_regions: 1,
-  discovered_doors: 0,
+  // Listed at the four reference places (docs/PROGRESS.md, cycle 33), not in the whole world.
+  discovered_doors: 42,
+  interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 32, view3d: 97, editor: 171 },
+  tests: { gamefiles_lib: 35, view3d: 104, editor: 174 },
 };
 
 const milestones = {
@@ -251,6 +258,7 @@ const milestones = {
     { id: 'M-WORLDTEX', title: 'Authentic world/character textures decoded from streaming packs', status: 'done', date: '2026-12-14' },
     { id: 'M-TEXMESH', title: 'Authentic world drawable exported with its referenced texture (OBJ+MTL+PNG)', status: 'done', date: '2026-12-14' },
     { id: 'M-WORLD', title: 'Authentic world region reconstructed at real coordinates', status: 'done', date: '2026-12-15' },
+    { id: 'M-INTERIORS', title: 'The game\'s own interiors and doors found and shown at their true places', status: 'done', date: '2026-12-15' },
     { id: 'M-DOORS', title: 'A discovered door unlocked with real player accessibility', status: 'not_started' },
   ],
 };
@@ -493,8 +501,9 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-15', 'The game\'s own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured'],
   ['2026-12-15', 'A real city block loads around the open place with its own textures, and its heights match those measured in the running game'],
-  ['2026-12-15', 'A door clicked in the 3D view is measured, and so is what is behind it (synthetic buildings so far)'],
+  ['2026-12-15', 'A door clicked in the 3D view is measured, and so is what is behind it , on real buildings too'],
   ['2026-12-15', 'The whole editor interface can be used and checked without a window'],
   ['2026-12-15', 'World placements read by the game\'s own schemas: 113,506 maps, 23 million batched objects'],
   ['2026-12-14', 'BC7 and BC6H textures of the game decoded'],

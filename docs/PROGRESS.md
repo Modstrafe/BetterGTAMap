@@ -2,6 +2,38 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 33 — 15 December 2026 — real interiors and real doors; batches turned the right way (WORLD-01, WORLD-02, INSP-02, DOOR-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen — the whole editor with the production renderer
+(RTX 5060 Ti) on the installed game. No window was opened and the game was not started.
+Nobody has used it in an open window yet, and no door was opened in the game. Editor 174
+tests with the GPU ones, view3d 104 (2 asset-dependent ones ignored), reader 35.
+
+- **The game's interiors are in the world.** 2,590 places with 1,706 different interiors,
+  their furniture, rooms and openings, read by the game's own schemas and put at their
+  true places. Seen: a storeroom of 9.7 x 7.0 x 3.6 m at the market with 311 objects and
+  readable labels; the game's opening lies exactly on its roller door.
+- **"Doors and rooms"** lists the interiors and the doors around the place, measured.
+  17, 7, 16 and 2 doors at the four reference places. A glass door of a garage measures
+  1.00 x 2.20 m; the model's own box is 1.02 x 2.20 m.
+- **The door survey on real buildings** found what synthetic houses could not: a leaf has
+  several parts (frame, glass) that must be measured as one; a part of a building's model
+  with a material of its own is *not* a door of its own; a gate has holes between its
+  bars; a door to a raised floor is not a window. Each has a test now.
+
+**Wrong before, and corrected.** Everything placed by batches (23.3 million places) was
+turned the wrong way round: right for trees and posts, wrong for fences, barriers and
+doors. Comparing heights did not show it; two things at one place with mirrored turns
+did. 1 million distance copies were drawn together with what they stand for. Agreement
+with the heights measured in the game rose at all four places: 92 → 94 %, 85 → 86 %,
+87 → 88 %, 71 → 73 %. Regions in the cache are made anew (version 4).
+
+**Not measured again**: the time of a frame. Another program was using the GPU during
+this run, so its figures (2.7 to 28 ms) say nothing against those of cycle 32.
+
+**Next**: frame time in dense regions; collision (type 6); what interiors switch on;
+finding a way to open a door in the running game (needs a session with the game).
+
 ## Cycle 32 — 15 December 2026 — the game's world in the editor, with its textures (WORLD-01, WORLD-02, MAT-02, MAT-03, MAT-04, REND-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen — the whole editor with the production renderer

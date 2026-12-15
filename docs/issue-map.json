@@ -17,30 +17,15 @@
       "url": "https://github.com/SamoM225/map_masterGTA/issues/3",
       "title": "[TEX-05] Smaller mip levels + volume/array textures"
     },
-    "MAT-03": {
-      "number": 4,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/4",
-      "title": "[MAT-03] Shader->material association, multiple materials per model"
-    },
     "MAT-04": {
       "number": 5,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/5",
       "title": "[MAT-04] Normal maps, transparency, material properties"
     },
-    "REND-02": {
-      "number": 6,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/6",
-      "title": "[REND-02] GPU rendering in MapMaster Studio viewport"
-    },
     "REND-03": {
       "number": 7,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/7",
       "title": "[REND-03] Offscreen/headless render for automated verification"
-    },
-    "WORLD-02": {
-      "number": 8,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/8",
-      "title": "[WORLD-02] Authentic world region reconstruction"
     },
     "WORLD-03": {
       "number": 9,

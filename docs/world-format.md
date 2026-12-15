@@ -42,15 +42,49 @@ the schemas out; they are then the same as in the files that have them.
 
 An entity has the model's name at +0x20, a position, a rotation, and a scale for x/y
 and one for z. **The rotation is stored inverted**: use the conjugate. A batch is an
-entity with a list of places.
+entity with a list of places, each 3 rows of 4 numbers; **its rotation is stored the
+other way round too**, so the 3 x 3 part is transposed before use. How that was settled:
+long thin models that repeat (fences, kerbs) should meet end to end. Of 116,338 turned
+places in batches 0.4 % of the ends meet as read and 15.1 % transposed; for entities
+(109,590) 0.6 % and 18.7 %.
 
 **Stand-ins for the distance** are in the same maps as what they stand for, and must be
 left out, or white boxes cover the buildings:
 
 - a batch with flag `0x1000` (692,250 places),
+- a batch with flag `0x800`, where an entity stands at the same place: it is that
+  entity's copy for the distance. 1,046,508 of its 1,225,942 places lie within 2 cm of an
+  entity of a map, and most of the rest on something inside an interior (below),
 - an entity whose "child LOD distance" is above 0 (120,454),
 - models made only of the plant-card shader: a white 1 m square at the place of every
   plant. The game gives it its size and picture while running.
+
+## Interiors: placed by type 73, described by type 74
+
+A map places an interior as an entity of the structure `0x09cc28be`; its "archetype" is
+the name of the interior. Type 74 describes it in the structure `0x10506455`: its
+entities, rooms and portals, all in the interior's own frame.
+
+| In the whole game | |
+|---|---|
+| Interiors described, and with something in them | 1,706, 1,358 |
+| Places where a map puts one | 2,590; every name is found |
+| Entities, rooms, portals | 401,155, 6,101, 13,771 |
+| Interiors with a portal to the outside | 1,702 |
+
+- **An interior's own rotation is stored as it is, not inverted.** The entities in it are
+  inverted like all others.
+- Room 0 is the outside. A portal names the two rooms it joins and has four corners; a
+  portal to room 0 is a way in or a window.
+- Rooms and portals list the entities that belong to them, by number.
+
+The maps' distance copies check this independently. With the contents put where the maps
+place the interiors, 141,487 things fall within 2 cm of a copy that has no entity of its
+own (25,228 with the interior's rotation inverted); 140,911 of those have the copy's
+heading to within 1 degree, 473 do not.
+
+Not read yet: the sets of entities an interior can switch on (about 139,000 entities of
+type 74 are in no interior's own list), and the floors of a few open halls.
 
 ## Models: types 2 and 3
 
@@ -114,7 +148,7 @@ A handful of plain textures (`blank_white` and the like) are in `textures.rpf` i
 
 | Check | Result |
 |---|---|
-| Heights of the loaded geometry against the heights the mod measured in the running game, four places, 1,920 to 2,371 points each | median difference 0.00 m at all four; 71–92 % within 0.25 m. Moved 10 m aside: 23–54 % |
+| Heights of the loaded geometry against the heights the mod measured in the running game, four places, 1,920 to 2,371 points each | median difference 0.00 m at all four; 73–94 % within 0.25 m. Moved 10 m aside: 24–55 %. Before the turn of batches was corrected it was 71–92 % |
 | City, 100 m around −100, −1000 | 18,273 of 18,279 objects drawn; 58.7 M triangles, 97 % with their texture |
 | Market, 60 m around −2850, 750 | 7,283 of 7,285 objects drawn; 12.1 M triangles, 95 % with their texture; the signs are readable |
 
@@ -129,7 +163,8 @@ pictures show the game's assets and stay on the computer.
 
 The reader writes what it found around a place as one neutral file, `.mmscene`, and the
 editor reads it (`editor/src/worldscene.rs` has the layout). A model is in it once,
-however often it is placed, and textures keep their compressed blocks. The files and an
+however often it is placed, and textures keep their compressed blocks. The interiors
+follow the placements: where each is, its rooms, its portals, and what stands in it. The files and an
 index of the world (6 MB, about 35 s to make, once) are in the cache folder of the
 game's build: `%LOCALAPPDATA%\MapMaster\cache\<build>`. The editor keeps at most 12
 regions or 8 GB there.

@@ -49,11 +49,12 @@
   "world_placement_coverage_pct": 99.9,
   "world_placement_coverage_basis": "share of type-6 tiles whose world AABB (position+footprint) is resolved. Entity positions (type-73) are reliably parsed (94,475 records, AABB-gated/stride-locked). NOT full placement: per-entity archetype->mesh/texture/material association (type-73 -> type-74 -> type-2 by name hash) is not yet implemented, so world placement is not marked complete.",
   "verified_world_regions": 1,
-  "discovered_doors": 0,
+  "discovered_doors": 42,
+  "interiors_placed": 2590,
   "supported_vehicles_verified": 0,
   "tests": {
-    "gamefiles_lib": 32,
-    "view3d": 97,
-    "editor": 171
+    "gamefiles_lib": 35,
+    "view3d": 104,
+    "editor": 174
   }
 }

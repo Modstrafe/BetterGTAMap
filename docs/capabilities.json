@@ -1,8 +1,8 @@
 {
   "generated": "2026-12-15",
   "product": "MapMaster GTA",
-  "implementation_pct": 76.8,
-  "verified_pct": 52.4,
+  "implementation_pct": 79.1,
+  "verified_pct": 55.1,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -107,17 +107,13 @@
     },
     "inspector": {
       "requirements": 3,
-      "implementation_pct": 70,
-      "verified_pct": 50.5,
+      "implementation_pct": 90,
+      "verified_pct": 73.5,
       "done": [
-        "INSP-01"
+        "INSP-01",
+        "INSP-02"
       ],
       "open": [
-        {
-          "id": "INSP-02",
-          "impl": "partial",
-          "blocked": false
-        },
         {
           "id": "INSP-03",
           "impl": "partial",
@@ -127,15 +123,12 @@
     },
     "doors": {
       "requirements": 2,
-      "implementation_pct": 25,
-      "verified_pct": 13.8,
-      "done": [],
+      "implementation_pct": 50,
+      "verified_pct": 42.5,
+      "done": [
+        "DOOR-01"
+      ],
       "open": [
-        {
-          "id": "DOOR-01",
-          "impl": "partial",
-          "blocked": false
-        },
         {
           "id": "DOOR-02",
           "impl": "not_started",

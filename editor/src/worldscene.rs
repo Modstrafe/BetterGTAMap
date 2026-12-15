@@ -32,6 +32,14 @@
 //!               u32 surface (0 solid, 1 cut out, 2 decal, 3 glass), RGBA8 colour
 //! u32 placement_count
 //!   per placement: u32 model, 3 rows of 4 f32: model to world
+//! then, when the reader knows interiors:
+//! magic   : "MMINSIDE"
+//! u32 interior_count
+//!   per interior: u32 name, 3 rows of 4 f32: interior to world,
+//!     u32 room_count, each: u32 name, f32 lo[3], hi[3] in the interior's frame
+//!     u32 portal_count, each: u32 from, u32 to, u32 flags, u32 corner_count,
+//!                             corners f32[3] in the interior's frame
+//!     u32 count, count * u32: the placements that belong to it
 //! ```
 //!
 //! In version 1 positions are world metres. Meshes carry no normals (the source drawable's
@@ -58,6 +66,62 @@ pub struct WorldScene {
     pub textured: usize,
     /// Distinct textures decoded.
     pub textures: usize,
+    pub interiors: Vec<Interior>,
+}
+
+/// An interior of the game where its map puts it. World coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Interior {
+    /// Hash of its name.
+    pub name: u32,
+    /// The first one is the outside.
+    pub rooms: Vec<Room>,
+    pub portals: Vec<Portal>,
+    /// What stands in it: indices into [`WorldScene::instances`].
+    pub holds: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Room {
+    pub name: u32,
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+}
+
+/// An opening between two rooms: a doorway, a window, a hatch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Portal {
+    /// Numbers of the rooms on its two sides.
+    pub rooms: [u32; 2],
+    pub flags: u32,
+    pub corners: Vec<[f32; 3]>,
+}
+
+impl Portal {
+    /// One side of it is the outside.
+    pub fn leads_out(&self) -> bool {
+        (self.rooms[0] == 0) != (self.rooms[1] == 0)
+    }
+
+    /// Middle, and width and height, of an upright opening.
+    pub fn opening(&self) -> Option<([f32; 3], [f32; 2])> {
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for c in &self.corners {
+            for k in 0..3 {
+                lo[k] = lo[k].min(c[k]);
+                hi[k] = hi[k].max(c[k]);
+            }
+        }
+        let size = [(hi[0] - lo[0]).hypot(hi[1] - lo[1]), hi[2] - lo[2]];
+        (self.corners.len() >= 3 && size[1] > 0.3).then(|| ([0, 1, 2].map(|k| (lo[k] + hi[k]) * 0.5), size))
+    }
+
+    /// Which way it faces, degrees; the other way is as good.
+    pub fn heading(&self) -> Option<f32> {
+        let p = |i: usize| self.corners.get(i).copied().map(vodka_view3d::Vec3::from);
+        let n = (p(1)? - p(0)?).cross(p(2)? - p(0)?);
+        (n.x.hypot(n.y) > 1e-4).then(|| vodka_view3d::camera::wrap_degrees((-n.x).atan2(n.y).to_degrees()))
+    }
 }
 
 impl WorldScene {
@@ -261,7 +325,7 @@ pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
         });
     }
 
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len() })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors: Vec::new() })
 }
 
 /// What follows the textures in version 2.
@@ -329,6 +393,8 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         return Err(format!("implausible placement count {count}"));
     }
     let mut instances = Vec::new();
+    // First instance of every placement, and the end of the last.
+    let mut first = vec![0usize];
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
     for p in 0..count {
         let m = c.u32()? as usize;
@@ -365,14 +431,69 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 texture: part.texture.clone(),
             });
         }
+        first.push(instances.len());
     }
+    let interiors = load_interiors(&mut c, &first)?;
     let bounds = (!instances.is_empty()).then_some((lo, hi));
     let center = bounds.map_or([0.0; 3], |(lo, hi)| [0, 1, 2].map(|k| (lo[k] + hi[k]) * 0.5));
     for i in &mut instances {
         i.offset = [0, 1, 2].map(|k| i.offset[k] - center[k]);
     }
     let textured = instances.iter().filter(|i| i.texture.is_some()).count();
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len() })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors })
+}
+
+/// The interiors, when the file goes on after the placements.
+fn load_interiors(c: &mut Cursor, first: &[usize]) -> Result<Vec<Interior>, String> {
+    if c.p == c.b.len() {
+        return Ok(Vec::new());
+    }
+    if c.take(8)? != b"MMINSIDE" {
+        return Err("unknown data after the placements".into());
+    }
+    let few = |c: &mut Cursor, what: &str| match c.u32()? {
+        n if n > 1_000_000 => Err(format!("implausible {what} count {n}")),
+        n => Ok(n),
+    };
+    let mut out = Vec::new();
+    for i in 0..few(c, "interior")? {
+        let name = c.u32()?;
+        let mut rows = [[0f32; 4]; 3];
+        for v in rows.iter_mut().flatten() {
+            *v = c.f32()?;
+        }
+        let point = |c: &mut Cursor| -> Result<[f32; 3], String> { Ok([c.f32()?, c.f32()?, c.f32()?]) };
+        let world = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
+        let mut rooms = Vec::new();
+        for _ in 0..few(c, "room")? {
+            let name = c.u32()?;
+            let (a, b) = (point(c)?, point(c)?);
+            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for n in 0..8 {
+                let w = world([0, 1, 2].map(|k| if n >> k & 1 == 0 { a[k] } else { b[k] }));
+                for k in 0..3 {
+                    lo[k] = lo[k].min(w[k]);
+                    hi[k] = hi[k].max(w[k]);
+                }
+            }
+            rooms.push(Room { name, lo, hi });
+        }
+        let mut portals = Vec::new();
+        for _ in 0..few(c, "portal")? {
+            let sides = [c.u32()?, c.u32()?];
+            let flags = c.u32()?;
+            let corners = (0..few(c, "corner")?).map(|_| Ok(world(point(c)?))).collect::<Result<Vec<_>, String>>()?;
+            portals.push(Portal { rooms: sides, flags, corners });
+        }
+        let mut holds = Vec::new();
+        for _ in 0..few(c, "content")? {
+            let p = c.u32()? as usize;
+            let (Some(a), Some(b)) = (first.get(p), first.get(p + 1)) else { return Err(format!("interior {i}: placement {p} out of range")) };
+            holds.extend(*a..*b);
+        }
+        out.push(Interior { name, rooms, portals, holds });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -517,6 +638,40 @@ mod tests {
         for n in 0..whole.len() {
             assert!(load_mmscene(&whole[..n]).is_err(), "{n}");
         }
+    }
+
+    #[test]
+    fn interiors_come_with_their_rooms_openings_and_things() {
+        let here = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+        let mut b = build2(&[(0, here), (0, here)]);
+        let plain = b.len();
+        let mut add = |v: &[f32]| v.iter().for_each(|v| b.extend(v.to_le_bytes()));
+        let n = |v: u32| f32::from_bits(v);
+        // "MMINSIDE", one interior: a quarter turn left, 10 m east.
+        add(&[f32::from_le_bytes(*b"MMIN"), f32::from_le_bytes(*b"SIDE"), n(1), n(77)]);
+        add(&[0.0, -1.0, 0.0, 10.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        add(&[n(2), n(0), -9.0, -9.0, -9.0, 9.0, 9.0, 9.0, n(5), 0.0, 0.0, 0.0, 4.0, 3.0, 2.5]);
+        add(&[n(1), n(1), n(0), n(64), n(4), 1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 0.0, 2.1, 1.0, 0.0, 2.1]);
+        add(&[n(1), n(1)]);
+        let w = load_mmscene(&b).unwrap();
+        let i = &w.interiors[0];
+        assert_eq!((i.name, i.rooms.len(), i.holds.clone()), (77, 2, vec![2, 3]), "the second placement's two parts");
+        assert_eq!((i.rooms[1].lo, i.rooms[1].hi), ([7.0, 0.0, 0.0], [10.0, 4.0, 2.5]));
+        let p = &i.portals[0];
+        assert!(p.leads_out());
+        let (at, size) = p.opening().unwrap();
+        assert_eq!(at, [10.0, 1.5, 1.05]);
+        assert!((size[0] - 1.0).abs() < 1e-5 && (size[1] - 2.1).abs() < 1e-5);
+        // In the interior it faces north or south; turned, east or west.
+        assert!((p.heading().unwrap().rem_euclid(180.0) - 90.0).abs() < 1e-3);
+        // Files without interiors still load, half an interior does not.
+        assert!(load_mmscene(&b[..plain]).unwrap().interiors.is_empty());
+        for n in plain + 1..b.len() {
+            assert!(load_mmscene(&b[..n]).is_err(), "{n}");
+        }
+        let end = b.len();
+        b[end - 4..].copy_from_slice(&9u32.to_le_bytes());
+        assert!(load_mmscene(&b).is_err(), "a placement that is not there");
     }
 
     #[test]

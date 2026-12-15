@@ -7,11 +7,11 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Status | Meaning | Count |
 |---|---|---|
 | VERIFIED IN GAME | Seen working in the game at least twice, once after a restart of the game. | 3 |
-| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 8 |
+| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 10 |
 | IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 2 |
 | UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 10 |
 | BLOCKED | Cannot be done until a named decision or permission is given. | 2 |
-| UNKNOWN | Nobody has tried it in this build of the game. | 13 |
+| UNKNOWN | Nobody has tried it in this build of the game. | 11 |
 
 ## Commerce
 
@@ -44,13 +44,13 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world at four places (15 Dec 2026) | The owner cleared reading key material from their own copy of the program (14 Dec 2026). Placements, models and textures of the world are read and shown in the editor at their real places; heights agree with those measured in the running game (median difference 0.00 m). Not read: tint palettes, collision, interiors as such, files with a cipher of their own. One build was validated. Keys stay in process memory; nothing from the game is committed, logged or packaged. |
+| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world at four places (15 Dec 2026) | The owner cleared reading key material from their own copy of the program (14 Dec 2026). Placements, models and textures of the world are read and shown in the editor at their real places; heights agree with those measured in the running game (median difference 0.00 m). The game's interiors are read with their rooms, openings and furniture. Not read: tint palettes, collision, files with a cipher of their own. One build was validated. Keys stay in process memory; nothing from the game is committed, logged or packaged. |
 
 ## Doors
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Finding the doors the game already has (`door.discover`) | UNKNOWN | none | Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called. The editor can measure a door that is clicked in loaded geometry; so far only made-up houses were measured. |
+| Finding the doors the game already has (`door.discover`) | EXPERIMENTAL | VodkaEdit --ui-world at four places, docs/PROGRESS.md cycle 33 (15 Dec 2026) | The editor lists and measures the doors that are objects of their own around a place, from the game's files. Doors that are part of a wall's mesh are found only by clicking them. Nothing was compared with the doors of the running game; the shape tests in the lab module were never called. |
 | Reading whether a door of the game is open, closed or locked (`door.state`) | UNKNOWN | none | IS_DOOR_CLOSED has a public name only. |
 | Unlocking, locking or opening a door of the game (`door.access`) | UNKNOWN | none | No door setter has a public name in this build. Packages may carry door plans; the mod does nothing with them and says so. |
 | Replacing a door that is an object of its own (`door.replace`) | UNKNOWN | none | Needs world.entity_override. |
@@ -59,8 +59,8 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Telling what is behind a door or wall (`interior.detect`) | UNKNOWN | F-0040 | The height map cannot answer it. The editor can tell from loaded geometry, tested on made-up houses only. Needs decoded buildings (asset.archives) or probing through the running game. |
-| Using an interior the game already has (`interior.existing`) | UNKNOWN | none | Interior natives have public names only. No list of interiors exists. |
+| Telling what is behind a door or wall (`interior.detect`) | EXPERIMENTAL | VodkaEdit --ui-world at four places, docs/PROGRESS.md cycle 33 (15 Dec 2026) | The editor tells it from the loaded geometry of real buildings and knows the game's own interiors with their rooms and ways in. The height map cannot answer it. Not compared with the running game. |
+| Using an interior the game already has (`interior.existing`) | UNKNOWN | none | Interior natives have public names only. Where the game's interiors are is known from its files (2,590 places); none was used through the running game. |
 | A new interior built from objects of the game (`interior.custom`) | UNSUPPORTED | none | Not implemented. Objects can be placed (world.props), but walls, floors, collision and a way in are not solved. |
 | An entrance that moves the player to an interior elsewhere (`interior.transition`) | UNSUPPORTED | F-0033 | Not implemented. Moving the player works; a trigger at a door and a way back do not exist. A fallback, not the goal. |
 
