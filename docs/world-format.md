@@ -132,6 +132,37 @@ decoded yet (54, 61, 65, and a few).
 
 A handful of plain textures (`blank_white` and the like) are in `textures.rpf` instead.
 
+## Collision: type 6
+
+88,719 files, all of them readable, with 504 million primitives. The layout is that of
+the bounds in this engine's older games. All of it stands at its place in the world; no
+entity is needed to place it.
+
+| A file | |
+|---|---|
+| +0x10 | 6, a composite |
+| +0x20, +0x30 | upper and lower corner of all of it |
+| +0x70, +0x98 | its bodies, and their number |
+| +0x88 | 16 bytes for each body; the first 4 say **what it is** |
+
+| A body | |
+|---|---|
+| +0x10 | 5, a mesh with a search tree |
+| +0x90, +0xa0 | step and middle: a corner is step × i16 + middle |
+| +0xb0, +0xd0 | corners, 3 × i16, and their number |
+| +0x88, +0xd4 | primitives, 16 bytes each, and their number |
+| +0xf0, +0x118 | materials, 8 bytes each, and one byte per primitive to choose one |
+
+The fourth byte of a primitive is its kind: 0 triangle (three corner numbers at +4), 1
+ball, 2 capsule and 4 cylinder (corner at +0, radius at +4, second corner at +8), 3 box
+(four corners that share no edge, at +4). Triangles are 96 % of them.
+
+**What it is**, as far as it is known: bit 1 stops bullets, bit 2 people, bit 5 vehicles.
+The names come from the older games. What speaks for them here: the heights of what has
+bit 2 are those the mod measured in the running game (next section), and with the pieces
+that have none of these bits they are not. A wall is often there twice, once in detail
+for bullets only and once simplified for everything else.
+
 ## What is not known
 
 - **Tint palettes.** Walls, furniture and lamps are often stored in white; the game
@@ -140,8 +171,8 @@ A handful of plain textures (`blank_white` and the like) are in `textures.rpf` i
   resource. 1,557 different palettes were looked for in every type of resource of all
   archives; there are only references to them. What remains is data with a per-file
   cipher, which this project does not open (ARCH-03). Such surfaces are shown white.
-- **Collision** (type 6). Every one has its bounds in the world at +0x20/+0x30. The
-  triangles are not decoded.
+- **Names of collision materials.** There are 398; only their numbers are known.
+- **The other bits** of what a piece of collision is (below).
 - Grass, water surfaces, and the maps and models in `pack/`.
 
 ## Checks
@@ -149,6 +180,8 @@ A handful of plain textures (`blank_white` and the like) are in `textures.rpf` i
 | Check | Result |
 |---|---|
 | Heights of the loaded geometry against the heights the mod measured in the running game, four places, 1,920 to 2,371 points each | median difference 0.00 m at all four; 73–94 % within 0.25 m. Moved 10 m aside: 24–55 %. Before the turn of batches was corrected it was 71–92 % |
+| The same with the collision that stops people, 2,441 to 2,453 points | 97.6, 99.3 and 99.3 % within 0.25 m at three places, median 0.000 m. At the fourth 77.6 %: the other 550 points are all on a lake, whose surface the scan measured and whose bed collision has; on land not one differs. With every kind of collision together 61–80 % |
+| All collision files | no corner outside the file's box, no corner number out of range; of 12.2 million boxes 245 are not square |
 | City, 100 m around −100, −1000 | 18,273 of 18,279 objects drawn; 58.7 M triangles, 97 % with their texture |
 | Market, 60 m around −2850, 750 | 7,283 of 7,285 objects drawn; 12.1 M triangles, 95 % with their texture; the signs are readable |
 
@@ -164,7 +197,8 @@ pictures show the game's assets and stay on the computer.
 The reader writes what it found around a place as one neutral file, `.mmscene`, and the
 editor reads it (`editor/src/worldscene.rs` has the layout). A model is in it once,
 however often it is placed, and textures keep their compressed blocks. The interiors
-follow the placements: where each is, its rooms, its portals, and what stands in it. The files and an
-index of the world (6 MB, about 35 s to make, once) are in the cache folder of the
+follow the placements: where each is, its rooms, its portals, and what stands in it. Last
+comes the collision, by what it is and material (`editor/src/collision.rs`). The files and an
+index of the world (8 MB, about 30 s to make, once) are in the cache folder of the
 game's build: `%LOCALAPPDATA%\MapMaster\cache\<build>`. The editor keeps at most 12
 regions or 8 GB there.

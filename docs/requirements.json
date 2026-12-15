@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 79.1,
-    "verified_pct": 55.1,
+    "implementation_pct": 79.7,
+    "verified_pct": 55.8,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -324,7 +324,7 @@
         "Transforms checked against heights measured in the game: median difference 0.00 m, 73 to 94 % of the points within 0.25 m; moved 10 m aside only 24 to 55 %. `VodkaEdit --ui-world` repeats it",
         "Cycle 33: the game's interiors stand in the world with their furniture. 2,590 places, 1,706 interiors, 401,155 things in them; 140,911 things were checked against independent copies in the maps, place within 2 cm and heading within 1 degree (473 differ). 1 million distance copies are no longer drawn twice",
         "Stand-ins for the distance (flag 0x1000, child LOD distance, plant cards) are recognised and left out; the height scan makes room where the real geometry stands",
-        "Not part of it: tint palettes (MAT-04), collision (INSP-03), grass, the maps in pack/. Not looked at by a person in an open window"
+        "Not part of it: tint palettes (MAT-04), grass, the maps in pack/. Not looked at by a person in an open window"
       ],
       "blockers": [],
       "updated": "2026-12-15"
@@ -397,10 +397,14 @@
       "module": "inspector",
       "desc": "Collision visualization",
       "priority": "medium",
-      "impl": "partial",
-      "verify": "integration_tested",
+      "impl": "implemented",
+      "verify": "verified_in_editor",
       "evidence": [
-        "Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. Cross-section lines and occupied cells are drawn in the viewport since cycle 31. Collision is NOT the visual world geometry"
+        "Cycle 34: the game's own collision (type 6) is decoded: 88,719 of 88,719 files, 504 million primitives, no corner outside its file's box",
+        "The heights of what stops people are within 0.25 m of those measured in the running game at 97.6, 99.3 and 99.3 % of about 2,450 points at three places; at a fourth all 550 others lie on a lake, whose surface the scan has and whose bed collision has",
+        "\"View\" shows it over the world or alone, for people, vehicles or bullets, with a legend; checked by clicking the real menu off screen (--ui-check) and with pictures of the market by the production renderer (local)",
+        "Things added, dropped or clicked into place stand on it (unit tested, and through the real interface off screen on a synthetic shelf)",
+        "Open: the collision of movable objects, names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game"
       ],
       "blockers": [],
       "updated": "2026-12-15"

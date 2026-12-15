@@ -8,8 +8,8 @@ What the product does not do, or does in a way a user should know about. The per
 - It needs the archive reader, which is not part of this repository, and a build of the game that was validated. Without them the height field is all there is, and the editor says why.
 - Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. The palettes were not found ([world-format.md](world-format.md), "What is not known").
 - There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
-- Collision is not read: what stops a player is not shown.
-- Placing on the ground goes by the height field, not by the loaded geometry.
+- Collision is that of the map. What stands in it as an object of its own (furniture, cars, doors) has its own, which is not read. Round pieces are shown with eight sides.
+- Placing goes by the game's collision where the world is loaded, elsewhere by the height field. On water, things go to the bottom.
 - A dense region takes about 1.8 GB of memory at 60 m, and 4.9 GB at 100 m in the middle of the city.
 - Props of a place are drawn as boxes of an approximate size, not as their models.
 

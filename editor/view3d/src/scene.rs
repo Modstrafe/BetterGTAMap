@@ -642,7 +642,7 @@ pub struct MeshInstance {
     /// axes point in the scene, and how long they are.
     pub basis: Option<[[f32; 3]; 3]>,
     pub surface: Surface,
-    /// One colour for the whole mesh; its alpha counts only for glass.
+    /// One colour for the whole mesh; its alpha counts only for decals and glass.
     pub color: Color32,
     /// Optional diffuse texture. When present and the mesh has UVs, the viewport
     /// samples it; otherwise the mesh renders with its colour alone. Meshes that

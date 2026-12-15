@@ -314,6 +314,9 @@ pub struct Look {
     pub one_storey: bool,
     pub floor: f32,
     pub storey_height: f32,
+    /// The game's collision, over what one sees or instead of it.
+    pub collision: crate::collision::Show,
+    pub stops: crate::collision::Stops,
 }
 
 impl Default for Look {
@@ -329,6 +332,8 @@ impl Default for Look {
             one_storey: false,
             floor: 0.0,
             storey_height: 3.0,
+            collision: Default::default(),
+            stops: Default::default(),
         }
     }
 }
@@ -351,7 +356,7 @@ impl Look {
     }
 
     pub fn is_plain(&self) -> bool {
-        self.view(45.0) == vodka_view3d::MeshView::default()
+        self.view(45.0) == vodka_view3d::MeshView::default() && self.collision == crate::collision::Show::Off
     }
 }
 

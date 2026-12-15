@@ -104,7 +104,7 @@ const requirements = [
      'Transforms checked against heights measured in the game: median difference 0.00 m, 73 to 94 % of the points within 0.25 m; moved 10 m aside only 24 to 55 %. `VodkaEdit --ui-world` repeats it',
      'Cycle 33: the game\'s interiors stand in the world with their furniture. 2,590 places, 1,706 interiors, 401,155 things in them; 140,911 things were checked against independent copies in the maps, place within 2 cm and heading within 1 degree (473 differ). 1 million distance copies are no longer drawn twice',
      'Stand-ins for the distance (flag 0x1000, child LOD distance, plant cards) are recognised and left out; the height scan makes room where the real geometry stands',
-     'Not part of it: tint palettes (MAT-04), collision (INSP-03), grass, the maps in pack/. Not looked at by a person in an open window']),
+     'Not part of it: tint palettes (MAT-04), grass, the maps in pack/. Not looked at by a person in an open window']),
   R('WORLD-03', 'world', 'World streaming, spatial partitioning, LOD, instancing, culling', 'high', 'partial', 'verified_in_editor',
     ['editor::worldregion::TileGrid - a uniform spatial grid over the ~40k placed tiles; near-query cost scales with the view radius, not the tile count. grid.near matches brute-force at every tested radius (unit tested)',
      'WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)',
@@ -125,8 +125,12 @@ const requirements = [
      'Cycle 31: view3d::doorway says what is behind a door: depth grid over the opening, flood fill of the free space, then 384 rays from behind the door. Furnished / empty / hollow shell / obstructed / not enclosed / no data; missing geometry is never called empty. 10 tests on SYNTHETIC houses. Occupancy grids are now exact and bounded, the crop around a probe no longer drops big walls, and the analysis no longer runs on height-scan blocks',
      'Cycle 33: discovery from the game\'s own data. "Doors and rooms" lists the interiors around the place with their rooms and ways in, and looks inside; rooms and openings are drawn. Verified off screen on a real storeroom (9.7 x 7.0 x 3.6 m, 311 objects): the opening the game describes lies on the roller door, and the survey from its door measures the same height, 3.60 m',
      'Open: furniture that interiors switch on only at times; a person looking at it in an open window']),
-  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'integration_tested',
-    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. Cross-section lines and occupied cells are drawn in the viewport since cycle 31. Collision is NOT the visual world geometry']),
+  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'implemented', 'verified_in_editor',
+    ['Cycle 34: the game\'s own collision (type 6) is decoded: 88,719 of 88,719 files, 504 million primitives, no corner outside its file\'s box',
+     'The heights of what stops people are within 0.25 m of those measured in the running game at 97.6, 99.3 and 99.3 % of about 2,450 points at three places; at a fourth all 550 others lie on a lake, whose surface the scan has and whose bed collision has',
+     '"View" shows it over the world or alone, for people, vehicles or bullets, with a legend; checked by clicking the real menu off screen (--ui-check) and with pictures of the market by the production renderer (local)',
+     'Things added, dropped or clicked into place stand on it (unit tested, and through the real interface off screen on a synthetic shelf)',
+     'Open: the collision of movable objects, names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game']),
   // --- Doors ---
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
@@ -248,7 +252,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 35, view3d: 106, editor: 174 },
+  tests: { gamefiles_lib: 42, view3d: 106, editor: 177 },
 };
 
 const milestones = {
@@ -502,6 +506,7 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-15', 'The game\'s own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points'],
   ['2026-12-15', 'The game\'s own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured'],
   ['2026-12-15', 'A real city block loads around the open place with its own textures, and its heights match those measured in the running game'],
   ['2026-12-15', 'A door clicked in the 3D view is measured, and so is what is behind it , on real buildings too'],

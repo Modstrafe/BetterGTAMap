@@ -144,7 +144,7 @@ pub fn locate_reader() -> Option<PathBuf> {
 
 /// Version of what the reader writes for a region. Raising it makes every cached
 /// region of an older reader be extracted again.
-pub const REGION_VERSION: u32 = 4;
+pub const REGION_VERSION: u32 = 5;
 /// How large a region may be, metres.
 pub const REGION_RADIUS: std::ops::RangeInclusive<u32> = 20..=250;
 /// What the cache keeps of regions: at most this many, and this many bytes.

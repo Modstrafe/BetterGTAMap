@@ -3,6 +3,7 @@
 mod app;
 mod capability;
 mod checks;
+mod collision;
 mod doors;
 mod folder;
 mod gamedetect;

@@ -40,6 +40,7 @@
 //!     u32 portal_count, each: u32 from, u32 to, u32 flags, u32 corner_count,
 //!                             corners f32[3] in the interior's frame
 //!     u32 count, count * u32: the placements that belong to it
+//! then, when it knows collision: "MMSOLIDS", see [`crate::collision`]
 //! ```
 //!
 //! In version 1 positions are world metres. Meshes carry no normals (the source drawable's
@@ -67,6 +68,7 @@ pub struct WorldScene {
     /// Distinct textures decoded.
     pub textures: usize,
     pub interiors: Vec<Interior>,
+    pub solids: Vec<crate::collision::Solid>,
 }
 
 /// An interior of the game where its map puts it. World coordinates.
@@ -325,7 +327,7 @@ pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
         });
     }
 
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors: Vec::new() })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors: Vec::new(), solids: Vec::new() })
 }
 
 /// What follows the textures in version 2.
@@ -434,13 +436,17 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         first.push(instances.len());
     }
     let interiors = load_interiors(&mut c, &first)?;
+    let solids = match c.b.get(c.p..).unwrap_or_default() {
+        [] => Vec::new(),
+        rest => rest.strip_prefix(b"MMSOLIDS").and_then(crate::collision::parse).ok_or("bad collision after the interiors")?,
+    };
     let bounds = (!instances.is_empty()).then_some((lo, hi));
     let center = bounds.map_or([0.0; 3], |(lo, hi)| [0, 1, 2].map(|k| (lo[k] + hi[k]) * 0.5));
     for i in &mut instances {
         i.offset = [0, 1, 2].map(|k| i.offset[k] - center[k]);
     }
     let textured = instances.iter().filter(|i| i.texture.is_some()).count();
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors, solids })
 }
 
 /// The interiors, when the file goes on after the placements.

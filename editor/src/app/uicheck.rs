@@ -187,6 +187,26 @@ fn interior() -> crate::worldscene::Interior {
     }
 }
 
+/// In front of the house, a wall nobody sees that stops people, and next to it
+/// one that stops bullets.
+fn solids() -> Vec<crate::collision::Solid> {
+    let p = [PLACE[0] as f32, PLACE[1] as f32, PLACE[2] as f32 - 1.0];
+    let wall = |x: f32, flags| crate::collision::Solid {
+        flags,
+        material: 1,
+        verts: [(0.0, 0.0), (3.0, 0.0), (3.0, 2.5), (0.0, 2.5)].iter().map(|(a, z)| [p[0] + x + a, p[1] - 1.5, p[2] + z]).collect(),
+        indices: vec![0, 1, 2, 0, 2, 3],
+    };
+    // Inside: the floor, and a shelf 1 m above it.
+    let flat = |x: [f32; 2], y: [f32; 2], z: f32| crate::collision::Solid {
+        flags: 0x3e,
+        material: 2,
+        verts: [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])].iter().map(|(x, y)| [p[0] + x, p[1] + y, p[2] + z]).collect(),
+        indices: vec![0, 1, 2, 0, 2, 3],
+    };
+    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0)]
+}
+
 /// The synthetic house as world geometry around [`PLACE`].
 fn world() -> World {
     let house = House { leaf: Leaf::Object, furniture: 3, ..Default::default() };
@@ -204,8 +224,8 @@ fn world() -> World {
         }
         m.data = Arc::new(data);
     }
-    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()] };
-    World { scene, source: "synthetic house".into(), region: None }
+    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()], solids: solids() };
+    World::new(scene, "synthetic house".into(), None)
 }
 
 fn ensure(ok: bool, what: &str) -> Result<(), String> {
@@ -296,12 +316,17 @@ pub fn run(out: Option<&Path>) -> i32 {
 /// nothing of each other. With `shift` the world is moved aside first, to see
 /// what a wrong place would score.
 fn against_the_scan(s: &Stage, place: [f64; 3], shift: f32) -> Option<(usize, f64, f32)> {
+    // Probes go through leaves; what is see-through was not measured either.
+    let solid: Vec<_> = s.app.world.as_ref()?.scene.placed(place).into_iter().filter(|i| i.surface == vodka_view3d::Surface::Solid).collect();
+    heights(s, place, &solid, shift)
+}
+
+/// The same for any geometry in the scene of the open place.
+fn heights(s: &Stage, place: [f64; 3], solid: &[vodka_view3d::MeshInstance], shift: f32) -> Option<(usize, f64, f32)> {
     let w = s.app.world.as_ref()?;
     let [cx, cy, r] = w.hole(place)?;
     let ground = s.app.ground.as_ref()?;
-    // Probes go through leaves; what is see-through was not measured either.
-    let solid: Vec<_> = w.scene.placed(place).into_iter().filter(|i| i.surface == vodka_view3d::Surface::Solid).collect();
-    let bvh = vodka_view3d::Bvh::build(&solid);
+    let bvh = vodka_view3d::Bvh::build(solid);
     let mut off: Vec<f32> = Vec::new();
     let n = (r / 2.0) as i32;
     for (i, j) in (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i, j))) {
@@ -367,6 +392,12 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
                 ensure(near > wrong, "the world fits the measured heights no better than when it is moved")?;
             }
         }
+        for (stops, name) in crate::collision::Stops::EACH {
+            let solid = s.app.world.as_mut().map(|w| w.collision.instances(stops, crate::collision::Show::Only, place)).unwrap_or_default();
+            if let Some((n, near, median)) = heights(s, place, &solid, 0.0) {
+                println!("    the collision that stops {name}, {} triangles: {:.1} % of {n} points, median {median:.3} m", s.app.world.as_ref().map_or(0, |w| w.collision.triangles(stops)), near * 100.0);
+            }
+        }
         let t = Instant::now();
         while !s.app.around.done {
             ensure(t.elapsed() < Duration::from_secs(120), "the doors were not found in 2 minutes")?;
@@ -395,6 +426,12 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         s.app.view3d.camera.pitch = -30.0;
         s.settle();
         s.save(out, "world-above.png")?;
+        for (show, stops, name) in [(crate::collision::Show::Over, crate::collision::Stops::People, "world-collision-over.png"), (crate::collision::Show::Only, crate::collision::Stops::All, "world-collision.png")] {
+            (s.app.look.collision, s.app.look.stops) = (show, stops);
+            s.settle();
+            s.save(out, name)?;
+        }
+        s.app.look = Default::default();
 
         let rooms = s.app.world.as_ref().map_or(0, |w| w.scene.interiors.len());
         println!("ok  {} doors that are objects of their own and {rooms} interiors of the game around the place", s.app.around.doors.len());
@@ -480,6 +517,42 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.changed_in_view(&solid) > 2000, "the hidden walls changed nothing in the view")?;
     s.save(out, "5-no-walls.png")?;
     println!("ok  the \"View\" menu changes the view");
+
+    // Collision: first what stops people, then bullets too.
+    s.app.look = Default::default();
+    s.settle();
+    let plain = s.pixels();
+    s.click("View")?;
+    s.click("on top")?;
+    ensure(s.sees("stops people, lets bullets through") && !s.sees("stops bullets only"), "the legend does not say what is shown")?;
+    let people = s.changed_in_view(&plain);
+    s.click("everything")?;
+    ensure(s.sees("stops bullets only"), "the legend does not follow the choice")?;
+    let all = s.changed_in_view(&plain);
+    ensure(people > 500 && all > people + 500, &format!("collision is not in the view: {people} and {all} pixels changed"))?;
+    s.save(out, "5-collision.png")?;
+    s.click("alone")?;
+    s.click_at(Pos2::new(r.right() - 30.0, r.top() + 30.0));
+    ensure(s.changed_in_view(&plain) > all, "the house is still there")?;
+    s.app.look = Default::default();
+    s.settle();
+    ensure(s.changed_in_view(&plain) < 50, "collision stays in the view")?;
+    println!("ok  collision is shown for people and for everything, over the house and alone");
+
+    // A thing from the library goes on the shelf the view looks at, not on the
+    // ground under the house.
+    let before = s.app.view3d.camera;
+    let eye = vodka_view3d::Vec3::new(2.0, 1.0, 1.9);
+    s.app.view3d.camera.look_from(eye, 0.0);
+    s.app.view3d.camera.pitch = -(0.9f32 / 3.5).atan().to_degrees();
+    s.settle();
+    s.click("Metal workbench")?;
+    let at = s.app.cur.and_then(|c| s.app.store.as_ref()?.premises.get(c)?.data.props.last().map(|p| p.offset)).ok_or("nothing was added")?;
+    ensure((at[0] - 2.0).abs() < 0.05 && (at[1] - 4.5).abs() < 0.05 && at[2].abs() < 0.02, &format!("it was put at {at:?}"))?;
+    s.click("Undo")?;
+    s.app.view3d.camera = before;
+    s.settle();
+    println!("ok  a thing added while looking at a shelf in the house stands on the shelf");
 
     // What there is to go into, from the list.
     s.app.look = Default::default();

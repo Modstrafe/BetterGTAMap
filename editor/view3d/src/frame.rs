@@ -155,11 +155,11 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
             data: m.data.clone(),
             model: m.model(),
             normal_mat: m.normal_model(),
-            // A mesh's own alpha counts only for glass; the view makes the
+            // A mesh's own alpha counts only where it is mixed; the view makes the
             // others see-through.
             color: {
                 let c = rgba(m.color);
-                let own = if m.surface == crate::scene::Surface::Glass { c[3] } else { 1.0 };
+                let own = if m.surface.blends() { c[3] } else { 1.0 };
                 [c[0], c[1], c[2], own * scene.mesh_view.opacity.clamp(0.02, 1.0)]
             },
             surface: m.surface,

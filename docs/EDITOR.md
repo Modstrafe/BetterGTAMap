@@ -85,7 +85,9 @@ This needs the world's own geometry, which loads around the open place by itself
 
 "No data" means the geometry there was not read. It does not mean that nothing is there. The plans are only stored for now: the mod has no proven way to open a door of the game.
 
-"View" changes how the world is drawn: see-through, with wires, without walls, floors or ceilings, one storey only, or with the ground one can walk on in green. It changes nothing in the property.
+"View" changes how the world is drawn: see-through, with wires, without walls, floors or ceilings, one storey only, or with the ground one can walk on in green. "Collision" there shows what is solid in the game, on top of what one sees or alone, for people, vehicles or bullets; the colours are explained in the menu. It changes nothing in the property.
+
+Things added, dropped or clicked into place stand on the game's own floors, shelves and roofs. With "One storey only" the roof is looked through, so a room can be furnished from above.
 
 ## A home needs a bed and a kitchen
 

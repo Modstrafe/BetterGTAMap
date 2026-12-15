@@ -4,6 +4,7 @@
 //! for the region ([`gamedetect::ensure_region`]), which runs the archive reader
 //! the first time, and parses the scene. The editor polls once per frame.
 
+use crate::collision::Collision;
 use crate::gamedetect::{self, Region};
 use crate::worldscene::WorldScene;
 use std::path::Path;
@@ -13,6 +14,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 /// A loaded piece of the world.
 pub struct World {
     pub scene: WorldScene,
+    /// Taken out of the scene: it is drawn and clicked another way.
+    pub collision: Collision,
     /// Names the geometry in what is measured on it.
     pub source: String,
     /// What was asked for; `None` for a file given by hand.
@@ -20,6 +23,11 @@ pub struct World {
 }
 
 impl World {
+    pub fn new(mut scene: WorldScene, source: String, region: Option<Region>) -> World {
+        let collision = Collision::new(std::mem::take(&mut scene.solids), scene.center);
+        World { scene, collision, source, region }
+    }
+
     /// Where the map scan is left out of the view of a place, because the world's
     /// own ground and buildings stand there: x, y and radius in the scene.
     pub fn hole(&self, place: [f64; 3]) -> Option<[f32; 3]> {
@@ -43,7 +51,7 @@ pub fn read(path: &Path, region: Option<Region>) -> Result<World, String> {
     }
     // The cache folder is named after the build of the game.
     let source = path.parent().and_then(|p| p.file_name()).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    Ok(World { scene, source, region })
+    Ok(World::new(scene, source, region))
 }
 
 enum Step {
@@ -142,7 +150,7 @@ mod tests {
     use super::*;
 
     fn empty() -> WorldScene {
-        WorldScene { instances: Vec::new(), center: [0.0; 3], bounds: None, textured: 0, textures: 0, interiors: Vec::new() }
+        WorldScene { instances: Vec::new(), center: [0.0; 3], bounds: None, textured: 0, textures: 0, interiors: Vec::new(), solids: Vec::new() }
     }
 
     fn wait(l: &mut Loader) -> Option<World> {
@@ -167,7 +175,7 @@ mod tests {
         assert!(l.start_with(region, &ctx, move |r, say| {
             say("reading");
             gate.recv().unwrap();
-            Ok(World { scene: empty(), source: "test".into(), region: Some(r) })
+            Ok(World::new(empty(), "test".into(), Some(r)))
         }));
         assert!(l.busy() && l.poll().is_none());
         assert!(!l.start_with(region, &ctx, |_, _| panic!("a second one must not start")));
@@ -193,7 +201,7 @@ mod tests {
 
     #[test]
     fn the_scan_is_left_out_where_the_world_stands() {
-        let mut w = World { scene: empty(), source: String::new(), region: Region::around(100.0, 200.0, 80.0) };
+        let mut w = World::new(empty(), String::new(), Region::around(100.0, 200.0, 80.0));
         assert_eq!(w.hole([90.0, 230.0, 7.0]), Some([10.0, -30.0, 80.0]));
         w.region = None;
         assert_eq!(w.hole([0.0; 3]), None);

@@ -2075,7 +2075,8 @@ impl EditorApp {
             let in_3d = if self.settings.plan_view {
                 None
             } else {
-                scene3d::ground_hit(&self.view3d.ray(self.view3d.rect().center()), self.ground.as_ref())
+                let place = self.cur.and_then(|c| Some(self.store.as_ref()?.premises.get(c)?.data.position));
+                place.and_then(|p| self.stand(&self.view3d.ray(self.view3d.rect().center()), p))
             };
             match in_3d {
                 Some(hit) => self.add_prop_at(&m, scene3d::drop_offset(hit)),
@@ -2553,6 +2554,20 @@ impl EditorApp {
         }
     }
 
+    /// Where something put under the mouse would stand, in the scene of the
+    /// place at `place`: on the game's own floors, shelves and roofs where they
+    /// are loaded, elsewhere on the map scan.
+    fn stand(&self, ray: &vodka_view3d::Ray, place: [f64; 3]) -> Option<[f32; 3]> {
+        let scan = scene3d::ground_hit(ray, self.ground.as_ref());
+        let Some(w) = &self.world else { return scan };
+        let top = self.look.one_storey.then_some(self.look.floor + self.look.storey_height);
+        let Some(own) = w.collision.stand(ray, place, top) else { return scan };
+        let away = |p: [f32; 3]| (vodka_view3d::Vec3::from(p) - ray.origin).length();
+        // The scan is not shown where the world is, but may stand before it.
+        let hidden = |p: [f32; 3]| w.hole(place).is_none_or(|[x, y, r]| (p[0] - x).hypot(p[1] - y) < r);
+        Some(scan.filter(|s| !hidden(*s) && away(*s) < away(own)).unwrap_or(own))
+    }
+
     /// "Top view" on: straight down from high above the point the view looks
     /// at; off: back to the camera as it was.
     fn toggle_top_view(&mut self) {
@@ -2694,7 +2709,12 @@ impl EditorApp {
             self.world_placed = self.world.as_ref().map(|w| (pos, Arc::new(w.scene.placed(pos))));
         }
         let world = self.world_placed.as_ref().map(|p| p.1.clone()).unwrap_or_default();
-        meshes.extend(world.iter().cloned());
+        if self.look.collision != crate::collision::Show::Only {
+            meshes.extend(world.iter().cloned());
+        }
+        if let Some(w) = &mut self.world {
+            meshes.extend(w.collision.instances(self.look.stops, self.look.collision, pos));
+        }
         scene3d::add_map(&mut scene, meshes);
         scene.stand_in_hole = self.world.as_ref().and_then(|w| w.hole(pos));
         self.inspection.apply(&mut scene);
@@ -2742,7 +2762,7 @@ impl EditorApp {
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         let last_rect = self.view3d.rect();
         if let (Some(p), Some(at)) = (&payload, pointer.filter(|p| last_rect.contains(*p))) {
-            if let Some(g) = scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref()) {
+            if let Some(g) = self.stand(&self.view3d.ray(at), pos) {
                 scene.boxes.push(scene3d::ghost_box(&self.lib, &p.0, g));
             }
         }
@@ -2810,7 +2830,7 @@ impl EditorApp {
             }
         }
         if let Some(c) = ev.clicked {
-            let hit = pointer.and_then(|at| scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref()));
+            let hit = pointer.and_then(|at| self.stand(&self.view3d.ray(at), pos));
             if self.move_place {
                 match hit {
                     Some(h) => self.move_place_to(ci, h),
@@ -2863,7 +2883,7 @@ impl EditorApp {
         // Dropping a library model: where the mouse ray meets the ground.
         if released && in_view {
             if let Some(p) = egui::DragAndDrop::take_payload::<LibDrag>(&ctx) {
-                match pointer.and_then(|at| scene3d::ground_hit(&self.view3d.ray(at), self.ground.as_ref())) {
+                match pointer.and_then(|at| self.stand(&self.view3d.ray(at), pos)) {
                     Some(g) => self.add_prop_at(&p.0, scene3d::drop_offset(g)),
                     None => self.say_error("Drop it on the ground, below the horizon"),
                 }
@@ -2953,7 +2973,8 @@ impl EditorApp {
 
     /// "View": how the meshes in the 3D view are looked at.
     fn look_menu(&mut self, ui: &mut Ui) {
-        let l = &mut self.look;
+        let nothing = Default::default();
+        let (l, solid) = (&mut self.look, self.world.as_ref().map_or(&nothing, |w| &w.collision));
         let title = if l.is_plain() { "View" } else { "View *" };
         let button = egui::containers::menu::MenuButton::new(title)
             .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
@@ -2974,6 +2995,34 @@ impl EditorApp {
             ui.checkbox(&mut l.hide_floors, "Hide floors and roofs").on_hover_text("Everything that faces up, the ground too");
             ui.checkbox(&mut l.hide_ceilings, "Hide ceilings").on_hover_text("Everything that faces down");
             ui.checkbox(&mut l.walkable, "Show where one can walk").on_hover_text("Green: not steeper than the walk slope in \"Geometry inspection\"");
+            ui.separator();
+            ui.add_enabled_ui(!solid.is_empty(), |ui| {
+                use crate::collision::{Show, Stops, LEGEND};
+                ui.horizontal(|ui| {
+                    ui.label("Collision").on_hover_text("What is solid in the game, whatever it looks like").on_disabled_hover_text("No collision is loaded here");
+                    for (s, name) in [(Show::Off, "hidden"), (Show::Over, "on top"), (Show::Only, "alone")] {
+                        ui.selectable_value(&mut l.collision, s, name);
+                    }
+                });
+                if l.collision == Show::Off {
+                    return;
+                }
+                ui.horizontal(|ui| {
+                    ui.label("that stops");
+                    for (s, name) in Stops::EACH {
+                        ui.selectable_value(&mut l.stops, s, name);
+                    }
+                });
+                for (n, (color, says)) in LEGEND.iter().enumerate() {
+                    if solid.has(l.stops, n) {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                            ui.painter().rect_filled(r, 2.0, *color);
+                            ui.label(egui::RichText::new(*says).color(WEAK).small());
+                        });
+                    }
+                }
+            });
             ui.separator();
             ui.checkbox(&mut l.one_storey, "One storey only");
             ui.add_enabled_ui(l.one_storey, |ui| {

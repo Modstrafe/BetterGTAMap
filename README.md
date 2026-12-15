@@ -7,11 +7,11 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **79.1%** | **55.1%** | 45 | 3 | 315 (Rust) |
+| **79.7%** | **55.8%** | 45 | 3 | 325 (Rust) |
 
 State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 79.1%, verified completion 55.1%](dashboard/history.svg)
+![Progress over time: implementation 79.7%, verified completion 55.8%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -21,6 +21,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-15** The game's own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points
 - **2026-12-15** The game's own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured
 - **2026-12-15** A real city block loads around the open place with its own textures, and its heights match those measured in the running game
 - **2026-12-15** A door clicked in the 3D view is measured, and so is what is behind it , on real buildings too
@@ -39,7 +40,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**19** open tasks · **14** contributor-ready without GTA VI. Jump in:
+**18** open tasks · **13** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -62,7 +63,6 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
 | GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | available | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | in progress | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
-| INSP-03 — Collision visualization | inspector | intermediate | medium | no | in progress | [#12](https://github.com/SamoM225/map_masterGTA/issues/12) |
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | in progress | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | PROD-01 — MapMaster GTA product identity (naming, independent product layer) | product | beginner | medium | no | in progress | [#24](https://github.com/SamoM225/map_masterGTA/issues/24) |

@@ -68,7 +68,7 @@ void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
     if (distance(v_world.xy, u_hole.xy) < u_hole.z) discard;
     if (any(lessThan(v_world, u_box_lo)) || any(greaterThan(v_world, u_box_hi))) discard;
-    vec3 n = normalize(v_normal);
+    vec3 n = dot(v_normal, v_normal) > 1e-8 ? normalize(v_normal) : FACING(v_world);
     // What to leave out, by the way it faces: upright, up, down.
     float up = n.z;
     if (up > 0.7071) { if (u_hide.y > 0.5) discard; }
@@ -189,6 +189,8 @@ pub fn shader_header(v: ShaderVersion, stage: Stage) -> String {
         } else {
             "#define LEVEL(t, uv) 0.0\n"
         });
+        // The way a surface faces whose mesh does not say: towards the camera.
+        s.push_str(if v.is_new_shader_interface() { "#define FACING(p) normalize(cross(dFdx(p), dFdy(p)))\n" } else { "#define FACING(p) vec3(0.0, 0.0, 1.0)\n" });
     }
     s
 }

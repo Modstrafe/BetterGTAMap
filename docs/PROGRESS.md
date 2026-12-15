@@ -2,7 +2,7 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
-## Cycle 34 — 15 December 2026 — dense places drawn in half the time (WORLD-03)
+## Cycle 34 — 15 December 2026 — the game's collision; dense places in half the time (INSP-03, WORLD-03)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer (RTX 5060 Ti). The build
 before and the build after, one after the other, at the same place:
@@ -19,6 +19,27 @@ before and the build after, one after the other, at the same place:
   market is there after about a second, and the window does not stand still.
 - What would not fill a pixel is not drawn. Pictures of before and after differ in at
   most 0.4 % of their pixels, the path in the toolbar included.
+
+**Collision** (type 6), open until now, is read: all 88,719 files, 504 million
+primitives, none refused.
+
+- **It agrees with the running game better than anything before.** The heights of what
+  stops people are within 0.25 m of those the mod measured at 97.6, 99.3 and 99.3 % of
+  the points of three places. At a fourth it is 77.6 %, and every one of the other points
+  is on a lake: the scan has its surface, collision its bed.
+- **"View" shows it**, over the world or alone, for people, vehicles or bullets.
+- **Things stand on it.** What is added, dropped or clicked into place goes on the floor,
+  shelf or roof under the mouse, and not through it onto the height scan.
+- **The reader unpacks about twice as fast** (a new decoder, the same bytes out) and keeps the archive
+  open: 2.8 GB in 2.2 s instead of 8.2. The index of the world takes 32 s; with
+  the collision in it and the old way of reading it was 95 to 143 s.
+
+Editor 177 tests with the GPU ones, view3d 106 (2 asset-dependent ones ignored), reader
+42. The cached regions are made anew (version 5). **Not measured**: frame times with
+collision shown; another program had the GPU at 97 %.
+
+**Next**: what interiors switch on; the region following the camera; the collision of
+objects; editing rooms.
 
 ## Cycle 33 — 15 December 2026 — real interiors and real doors; batches turned the right way (WORLD-01, WORLD-02, INSP-02, DOOR-01)
 

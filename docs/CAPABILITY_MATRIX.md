@@ -44,7 +44,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world at four places (15 Dec 2026) | The owner cleared reading key material from their own copy of the program (14 Dec 2026). Placements, models and textures of the world are read and shown in the editor at their real places; heights agree with those measured in the running game (median difference 0.00 m). The game's interiors are read with their rooms, openings and furniture. Not read: tint palettes, collision, files with a cipher of their own. One build was validated. Keys stay in process memory; nothing from the game is committed, logged or packaged. |
+| Reading the game's own archives (models, textures, placements, collision, interiors) (`asset.archives`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world at four places (15 Dec 2026) | The owner cleared reading key material from their own copy of the program (14 Dec 2026). Placements, models and textures of the world are read and shown in the editor at their real places; heights agree with those measured in the running game (median difference 0.00 m). The game's interiors are read with their rooms, openings and furniture, and the collision of the map. Not read: tint palettes, the collision of movable objects, files with a cipher of their own. One build was validated. Keys stay in process memory; nothing from the game is committed, logged or packaged. |
 
 ## Doors
 
