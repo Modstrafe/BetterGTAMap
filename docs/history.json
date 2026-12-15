@@ -1,0 +1,161 @@
+[
+  {
+    "time": "2026-12-14T12:14Z",
+    "implementation_pct": 40.9,
+    "verified_pct": 25.2,
+    "requirements": 44,
+    "commit": "32a4e1b"
+  },
+  {
+    "time": "2026-12-14T12:32Z",
+    "implementation_pct": 42.1,
+    "verified_pct": 26,
+    "requirements": 44,
+    "commit": "6ac425b"
+  },
+  {
+    "time": "2026-12-14T12:36Z",
+    "implementation_pct": 42.4,
+    "verified_pct": 26.1,
+    "requirements": 45,
+    "commit": "5630315"
+  },
+  {
+    "time": "2026-12-14T12:41Z",
+    "implementation_pct": 47.6,
+    "verified_pct": 30,
+    "requirements": 45,
+    "commit": "c39dd37"
+  },
+  {
+    "time": "2026-12-14T12:43Z",
+    "implementation_pct": 48.8,
+    "verified_pct": 30.7,
+    "requirements": 45,
+    "commit": "a3c39b6"
+  },
+  {
+    "time": "2026-12-14T12:58Z",
+    "implementation_pct": 51.8,
+    "verified_pct": 33.1,
+    "requirements": 45,
+    "commit": "d81391a"
+  },
+  {
+    "time": "2026-12-14T13:21Z",
+    "implementation_pct": 53.5,
+    "verified_pct": 34.1,
+    "requirements": 45,
+    "commit": "99bbcb3"
+  },
+  {
+    "time": "2026-12-14T18:15Z",
+    "implementation_pct": 57.1,
+    "verified_pct": 36.7,
+    "requirements": 45,
+    "commit": "78c7626"
+  },
+  {
+    "time": "2026-12-14T18:30Z",
+    "implementation_pct": 58.2,
+    "verified_pct": 37.2,
+    "requirements": 45,
+    "commit": "3415d4e"
+  },
+  {
+    "time": "2026-12-14T18:43Z",
+    "implementation_pct": 58.2,
+    "verified_pct": 37.7,
+    "requirements": 45,
+    "commit": "9a98785"
+  },
+  {
+    "time": "2026-12-14T20:28Z",
+    "implementation_pct": 59.4,
+    "verified_pct": 38.7,
+    "requirements": 45,
+    "commit": "4c998d5"
+  },
+  {
+    "time": "2026-12-15T08:14Z",
+    "implementation_pct": 60.6,
+    "verified_pct": 39.2,
+    "requirements": 45,
+    "commit": "a136b12"
+  },
+  {
+    "time": "2026-12-15T08:46Z",
+    "implementation_pct": 60.6,
+    "verified_pct": 39,
+    "requirements": 45,
+    "commit": "5a547e9"
+  },
+  {
+    "time": "2026-12-15T08:54Z",
+    "implementation_pct": 61.2,
+    "verified_pct": 39.4,
+    "requirements": 45,
+    "commit": "a6cc240"
+  },
+  {
+    "time": "2026-12-15T09:09Z",
+    "implementation_pct": 61.8,
+    "verified_pct": 39.6,
+    "requirements": 45,
+    "commit": "3bdb8c3"
+  },
+  {
+    "time": "2026-12-15T13:10Z",
+    "implementation_pct": 63.5,
+    "verified_pct": 40.4,
+    "requirements": 45,
+    "commit": "e19b534"
+  },
+  {
+    "time": "2026-12-15T13:12Z",
+    "implementation_pct": 64.1,
+    "verified_pct": 40.6,
+    "requirements": 45,
+    "commit": "5ed21fc"
+  },
+  {
+    "time": "2026-12-15T13:31Z",
+    "implementation_pct": 64.1,
+    "verified_pct": 40.9,
+    "requirements": 45,
+    "commit": "0bfd30b"
+  },
+  {
+    "time": "2026-12-15T13:49Z",
+    "implementation_pct": 65.3,
+    "verified_pct": 41.4,
+    "requirements": 45,
+    "commit": "f2306f4"
+  },
+  {
+    "time": "2026-12-15T14:03Z",
+    "implementation_pct": 66.5,
+    "verified_pct": 42.2,
+    "requirements": 45,
+    "commit": "20ca204"
+  },
+  {
+    "time": "2026-12-15T17:07Z",
+    "implementation_pct": 68.8,
+    "verified_pct": 43.9,
+    "requirements": 45,
+    "commit": "aaddf4d"
+  },
+  {
+    "time": "2026-12-15T17:12Z",
+    "implementation_pct": 69.4,
+    "verified_pct": 44.2,
+    "requirements": 45
+  },
+  {
+    "time": "2026-12-15T17:13Z",
+    "implementation_pct": 70.6,
+    "verified_pct": 45.5,
+    "requirements": 45
+  }
+]

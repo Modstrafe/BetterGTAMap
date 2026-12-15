@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-14",
+  "generated": "2026-12-15",
   "product": "MapMaster GTA",
-  "implementation_pct": 68.8,
-  "verified_pct": 43.9,
+  "implementation_pct": 70.6,
+  "verified_pct": 45.5,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -206,19 +206,16 @@
     },
     "commerce": {
       "requirements": 3,
-      "implementation_pct": 44.4,
-      "verified_pct": 21.1,
-      "done": [],
+      "implementation_pct": 66.7,
+      "verified_pct": 45.6,
+      "done": [
+        "COMM-02"
+      ],
       "open": [
         {
           "id": "COMM-01",
           "impl": "partial",
           "blocked": false
-        },
-        {
-          "id": "COMM-02",
-          "impl": "partial",
-          "blocked": true
         },
         {
           "id": "COMM-03",
@@ -262,8 +259,8 @@
     },
     "infra": {
       "requirements": 4,
-      "implementation_pct": 75,
-      "verified_pct": 35,
+      "implementation_pct": 87.5,
+      "verified_pct": 41.9,
       "done": [
         "INFRA-01",
         "INFRA-03",
@@ -272,8 +269,8 @@
       "open": [
         {
           "id": "INFRA-02",
-          "impl": "not_started",
-          "blocked": true
+          "impl": "partial",
+          "blocked": false
         }
       ]
     }

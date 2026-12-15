@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-14",
+  "generated": "2026-12-15",
   "repo": "SamoM225/map_masterGTA",
   "issues": {
     "ARCH-03": {
@@ -46,11 +46,6 @@
       "number": 9,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/9",
       "title": "[WORLD-03] World streaming, spatial partitioning, LOD, instancing, culling"
-    },
-    "INSP-01": {
-      "number": 10,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/10",
-      "title": "[INSP-01] Free camera, X-ray/wireframe/clipping/isolation/cross-section"
     },
     "INSP-02": {
       "number": 11,
@@ -111,11 +106,6 @@
       "number": 22,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/22",
       "title": "[COMM-03] Native tuning marketplace via in-game smartphone"
-    },
-    "PKG-01": {
-      "number": 23,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/23",
-      "title": "[PKG-01] .mmgta package format (manifest, 3-layer, export/import/validate)"
     },
     "PROD-01": {
       "number": 24,

@@ -1,6 +1,6 @@
 {
   "product": "MapMaster GTA",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "methodology": {
     "implementation": "sum(impl_weight*priority_weight)/sum(priority_weight)",
     "verified": "sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)",
@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 68.8,
-    "verified_pct": 43.9,
+    "implementation_pct": 70.6,
+    "verified_pct": 45.5,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -508,13 +508,14 @@
       "module": "commerce",
       "desc": "Purchase persistence / ownership after restart",
       "priority": "high",
-      "impl": "partial",
-      "verify": "none",
-      "evidence": [],
-      "blockers": [
-        "Previously identified purchase persistence risk to resolve"
+      "impl": "implemented",
+      "verify": "integration_tested",
+      "evidence": [
+        "The ownership record is written before the money is asked for; a purchase cut short is settled at the next start; an unreadable record sells nothing and is kept. 11 groups of checks in tests/unit/purchase_tests.cpp, all passing (cycle 31)",
+        "Ownership after a restart was seen in the game with the earlier purchase order (F-0038). The present order has not been seen there yet"
       ],
-      "updated": "2026-12-14"
+      "blockers": [],
+      "updated": "2026-12-15"
     },
     {
       "id": "COMM-03",
@@ -537,12 +538,13 @@
       "evidence": [
         ".mmgta is the MapMaster package extension, a SUPERSET of schema-2 .vodka (editor/src/package/v2.rs). export()/install() accept and write .mmgta; .vodka stays readable/writable (dual-extension, case-insensitive). Manifest carries a \"format\" marker and an optional \"base\" {id,version}; from_json tolerates a legacy manifest with neither (schema stays 2)",
         "DELTA PIPELINE complete and wired into the CLI (VodkaEdit --package install-delta / rollback / list): apply_delta merges a delta onto the base it patches (same id, exact from-version) — delta properties override by id, new ones added, a \"removes\" list dropped, pictures and per-property door plans merged, result is a full package carrying no base. Base dependency resolution + version-compatibility + conflict detection (wrong version, absent remove target, switched-off base). install_delta is TRANSACTIONAL: snapshot-then-atomic-replace, a failed replace leaves the base untouched; rollback_delta restores the pre-patch bytes; remove cleans the snapshot. 7 package tests cover merge/install/rollback (151 editor tests pass)",
-        "Remaining for in-game use: the mod-side C++ reader (mods/shop/src/package.cpp) accepting .mmgta names and merged packages, then VERIFIED IN GAME. A GUI panel (CLI is done) and a third local-override layer are later niceties"
+        "Cycle 31: the mod itself reads .mmgta as well as .vodka and refuses a delta with the reason (mods/shop/src/package.cpp, vmod_unit). Before this the editor installed .mmgta files that the mod never looked at. tools/test-property.ps1 takes a .mmgta from the editor through the mod's loader and back",
+        "Open: seen in the game; installing a delta from the window (the command line does it); a third local-override layer"
       ],
       "blockers": [
-        "Mod-side C++ .mmgta reader + in-game verification pending"
+        "In-game verification pending"
       ],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "PKG-02",
@@ -621,13 +623,15 @@
       "module": "infra",
       "desc": "GitHub repo map_masterGTA + CI/CD + releases",
       "priority": "medium",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
-      "blockers": [
-        "Needs GitHub authentication (user action): connector not authorized in this session"
+      "impl": "partial",
+      "verify": "integration_tested",
+      "evidence": [
+        "Two private mirrors, issues, milestones and a project board; CI builds and tests the Rust crates and the dashboard on every push",
+        "Cycle 31: CI also builds the C++ mods and runs vmod_unit. They were left out before, and a stale check had gone unnoticed since cycle 4",
+        "Open: releases. None is published: the licence and publishing are the owner's decision"
       ],
-      "updated": "2026-12-14"
+      "blockers": [],
+      "updated": "2026-12-15"
     },
     {
       "id": "INFRA-03",

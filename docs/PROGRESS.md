@@ -29,6 +29,17 @@ game, and no door of an authentic building was measured.
 - The window is now called MapMaster Studio. The program, its settings folder and
   its commands keep the name VodkaEdit for now.
 
+**Packages.** The editor installed packages as `.mmgta`, and the mod looked only for
+`.vodka`, so a package installed by the editor of cycles 30k and 30l never reached the
+game. The mod now reads both names, and refuses a delta with the reason instead of
+taking it as a whole package. `vmod_unit`: 2,590 checks, 0 failed;
+`tools\test-property.ps1` passes with a `.mmgta`. One check in `package_tests.cpp` had
+been out of date since cycle 4: CI did not build the C++ side. It does now.
+
+**README.** Starts with the numbers, the progress over time (read out of the git
+history of the registry), the modules, blockers and open tasks. The text about the
+mod moved to [RUNTIME.md](RUNTIME.md).
+
 **The 192-placement region, looked at again.** Cycle 30f says that building shells are
 "present", judging by vertex counts. Rendered at its place, it shows small scattered
 objects and no recognisable building. It is good for regression tests of the

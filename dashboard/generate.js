@@ -34,9 +34,9 @@ const PRIORITY_WEIGHT = { critical: 3, high: 2, medium: 1, low: 0.5 };
 
 // Requirements registry. Each entry: id, module, desc, priority,
 // impl, verify, evidence[], blockers[], updated.
-const TODAY = '2026-12-14';
+const TODAY = new Date().toISOString().slice(0, 10);
 const R = (id, module, desc, priority, impl, verify, evidence = [], blockers = []) =>
-  ({ id, module, desc, priority, impl, verify, evidence, blockers, updated: TODAY });
+  ({ id, module, desc, priority, impl, verify, evidence, blockers });
 
 const requirements = [
   // --- Asset pipeline (reader) ---
@@ -149,15 +149,17 @@ const requirements = [
   // --- Commerce ---
   R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
     ['Properties appear in native Real Estate app; Buy uses pocket cash and places props']),
-  R('COMM-02', 'commerce', 'Purchase persistence / ownership after restart', 'high', 'partial', 'none', [],
-    ['Previously identified purchase persistence risk to resolve']),
+  R('COMM-02', 'commerce', 'Purchase persistence / ownership after restart', 'high', 'implemented', 'integration_tested',
+    ['The ownership record is written before the money is asked for; a purchase cut short is settled at the next start; an unreadable record sells nothing and is kept. 11 groups of checks in tests/unit/purchase_tests.cpp, all passing (cycle 31)',
+     'Ownership after a restart was seen in the game with the earlier purchase order (F-0038). The present order has not been seen there yet']),
   R('COMM-03', 'commerce', 'Native tuning marketplace via in-game smartphone', 'low', 'not_started', 'none'),
   // --- Packages / product ---
   R('PKG-01', 'packages', '.mmgta package format (manifest, 3-layer, export/import/validate)', 'high', 'implemented', 'integration_tested',
     ['.mmgta is the MapMaster package extension, a SUPERSET of schema-2 .vodka (editor/src/package/v2.rs). export()/install() accept and write .mmgta; .vodka stays readable/writable (dual-extension, case-insensitive). Manifest carries a "format" marker and an optional "base" {id,version}; from_json tolerates a legacy manifest with neither (schema stays 2)',
      'DELTA PIPELINE complete and wired into the CLI (VodkaEdit --package install-delta / rollback / list): apply_delta merges a delta onto the base it patches (same id, exact from-version) — delta properties override by id, new ones added, a "removes" list dropped, pictures and per-property door plans merged, result is a full package carrying no base. Base dependency resolution + version-compatibility + conflict detection (wrong version, absent remove target, switched-off base). install_delta is TRANSACTIONAL: snapshot-then-atomic-replace, a failed replace leaves the base untouched; rollback_delta restores the pre-patch bytes; remove cleans the snapshot. 7 package tests cover merge/install/rollback (151 editor tests pass)',
-     'Remaining for in-game use: the mod-side C++ reader (mods/shop/src/package.cpp) accepting .mmgta names and merged packages, then VERIFIED IN GAME. A GUI panel (CLI is done) and a third local-override layer are later niceties'],
-    ['Mod-side C++ .mmgta reader + in-game verification pending']),
+     'Cycle 31: the mod itself reads .mmgta as well as .vodka and refuses a delta with the reason (mods/shop/src/package.cpp, vmod_unit). Before this the editor installed .mmgta files that the mod never looked at. tools/test-property.ps1 takes a .mmgta from the editor through the mod\'s loader and back',
+     'Open: seen in the game; installing a delta from the window (the command line does it); a third local-override layer'],
+    ['In-game verification pending']),
   R('PKG-02', 'packages', 'Legacy .vodka package compatibility', 'high', 'implemented', 'integration_tested',
     ['schema 1 package import into the mod premises reader']),
   R('PROD-01', 'product', 'MapMaster GTA product identity (naming, independent product layer)', 'medium', 'partial', 'none',
@@ -176,8 +178,10 @@ const requirements = [
   R('INFRA-01', 'infra', 'Machine-readable requirements registry + auto dashboard', 'medium', 'implemented', 'unit_tested',
     ['this generator: docs/*.json + dashboard/index.html, reproducible',
      'dashboard-first README: the status block (impl/verified %, test count, top open work) and an SVG progress-by-module chart (dashboard/progress.svg) are generated from the registry into README.md between STATUS:AUTO markers, so headline numbers are never hand-set']),
-  R('INFRA-02', 'infra', 'GitHub repo map_masterGTA + CI/CD + releases', 'medium', 'not_started', 'none', [],
-    ['Needs GitHub authentication (user action): connector not authorized in this session']),
+  R('INFRA-02', 'infra', 'GitHub repo map_masterGTA + CI/CD + releases', 'medium', 'partial', 'integration_tested',
+    ['Two private mirrors, issues, milestones and a project board; CI builds and tests the Rust crates and the dashboard on every push',
+     'Cycle 31: CI also builds the C++ mods and runs vmod_unit. They were left out before, and a stale check had gone unnoticed since cycle 4',
+     'Open: releases. None is published: the licence and publishing are the owner\'s decision']),
   R('INFRA-03', 'infra', 'Independent external backups (git bundle + checksums)', 'medium', 'implemented', 'unit_tested',
     ['tools/backup.ps1 produces a checksummed git bundle outside the working tree']),
   R('INFRA-04', 'infra', 'Local git baseline (no remote per directive until authorized)', 'medium', 'implemented', 'verified_in_reader',
@@ -264,15 +268,22 @@ const compatibility = {
       supported: ['ARCH-01', 'ARCH-02', 'GEOM-01', 'GEOM-02', 'TEX-01', 'TEX-02', 'TEX-03', 'TEX-04'],
       verification: 'verified_in_reader / visually_verified',
       limitations: 'per-file ciphered resources and world material textures not yet resolved',
-      last_verified: TODAY,
+      last_verified: '2026-12-14',
     },
   ],
 };
 
 // --- Emit JSON --------------------------------------------------------------
 const prog = progress(requirements);
-for (const id of ['INSP-01', 'INSP-02', 'INSP-03', 'DOOR-01', 'WORLD-03']) {
-  requirements.find((r) => r.id === id).updated = '2026-12-15';
+// A requirement keeps its date until something about it changes.
+{
+  const p = path.join(ROOT, 'docs/requirements.json');
+  const before = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')).requirements : [];
+  const same = ({ updated, ...r }) => JSON.stringify(r);
+  for (const r of requirements) {
+    const old = before.find(o => o.id === r.id);
+    r.updated = old && same(old) === same(r) ? old.updated : TODAY;
+  }
 }
 
 const registry = { product: 'MapMaster GTA', updated: TODAY, methodology: {
@@ -289,6 +300,21 @@ writeJson('docs/requirements.json', registry);
 writeJson('docs/metrics.json', metrics);
 writeJson('docs/milestones.json', milestones);
 writeJson('docs/compatibility.json', compatibility);
+
+// --- History ----------------------------------------------------------------
+// One entry per change of the numbers, oldest first. The entries up to cycle 30
+// were read out of the git history of docs/requirements.json.
+const history = (() => {
+  const p = path.join(ROOT, 'docs/history.json');
+  const list = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : [];
+  const now = { time: new Date().toISOString().slice(0, 16) + 'Z', implementation_pct: prog.implementation_pct, verified_pct: prog.verified_pct, requirements: requirements.length };
+  const last = list[list.length - 1];
+  if (!last || ['implementation_pct', 'verified_pct', 'requirements'].some(k => last[k] !== now[k])) {
+    list.push(now);
+    writeJson('docs/history.json', list);
+  }
+  return list;
+})();
 
 // --- Module rollup ----------------------------------------------------------
 const modules = {};
@@ -374,48 +400,86 @@ ${blockers.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span
 
 fs.writeFileSync(path.join(ROOT, 'dashboard/index.html'), html);
 
-// --- Auto-generated progress chart (SVG) ------------------------------------
-// One row per module: implementation (blue) over verified (green). Self-contained
-// so it renders inline in the README on GitHub and in the dashboard.
-function progressSvg() {
-  const rowsIn = [{ module: 'OVERALL', implementation_pct: prog.implementation_pct, verified_pct: prog.verified_pct, count: requirements.length },
-    ...moduleRows].slice();
-  const padL = 96, padR = 54, padT = 40, padB = 16, rowH = 26, barH = 9, w = 720;
-  const chartW = w - padL - padR;
-  const h = padT + rowsIn.length * rowH + padB;
-  const x = pct => padL + (chartW * pct) / 100;
-  let body = '';
-  rowsIn.forEach((m, i) => {
-    const y = padT + i * rowH;
-    const strong = m.module === 'OVERALL';
-    const label = `${m.module}${strong ? '' : ` (${m.count})`}`;
-    body += `<text x="${padL - 8}" y="${y + barH}" text-anchor="end" class="${strong ? 'lbls' : 'lbl'}">${esc(label)}</text>`;
-    // track
-    body += `<rect x="${padL}" y="${y}" width="${chartW}" height="${barH}" rx="3" class="trk"/>`;
-    body += `<rect x="${padL}" y="${y}" width="${Math.max(0, x(m.implementation_pct) - padL)}" height="${barH}" rx="3" class="impl"/>`;
-    // verified bar just under it
-    body += `<rect x="${padL}" y="${y + barH + 2}" width="${chartW}" height="${barH}" rx="3" class="trk"/>`;
-    body += `<rect x="${padL}" y="${y + barH + 2}" width="${Math.max(0, x(m.verified_pct) - padL)}" height="${barH}" rx="3" class="ver"/>`;
-    body += `<text x="${w - padR + 6}" y="${y + barH}" class="num">${m.implementation_pct}%</text>`;
-    body += `<text x="${w - padR + 6}" y="${y + 2 * barH + 2}" class="numv">${m.verified_pct}%</text>`;
-  });
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="MapMaster GTA progress by module">
-<style>
-  text{font:11px -apple-system,Segoe UI,Roboto,sans-serif;fill:#8b949e}
-  .lbls{fill:#e6edf3;font-weight:700}.num{fill:#2f81f7}.numv{fill:#3fb950}
-  .trk{fill:#21262d}.impl{fill:#2f81f7}.ver{fill:#3fb950}
-  .ttl{fill:#e6edf3;font-size:14px;font-weight:700}.leg{font-size:11px}
-</style>
-<rect width="${w}" height="${h}" fill="#0e1116"/>
-<text x="${padL - 8}" y="22" text-anchor="end" class="ttl">Progress</text>
-<rect x="${padL}" y="14" width="10" height="10" class="impl"/><text x="${padL + 14}" y="23" class="leg">implementation</text>
-<rect x="${padL + 110}" y="14" width="10" height="10" class="ver"/><text x="${padL + 124}" y="23" class="leg">verified completion</text>
-<text x="${w - padR + 6}" y="23" class="leg" fill="#8b949e">${TODAY}</text>
+// --- Auto-generated charts (SVG) ---------------------------------------------
+// Pictures in the README run no script and follow the reader's light or dark
+// setting by themselves. They carry their own background, so they stay readable
+// where the page and the system disagree. Blue is implementation and orange
+// verified completion everywhere; every value is also written out.
+const CHART_STYLE = `<style>
+  svg{--bg:#fff;--ink:#191919;--mut:#666;--grid:#e3e3e3;--impl:#257de0;--ver:#f47230}
+  @media (prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--mut:#9c9c9c;--grid:#333;--impl:#338ced;--ver:#e76624}}
+  text{font:12px -apple-system,Segoe UI,Roboto,sans-serif;fill:var(--mut)}
+  .bg{fill:var(--bg)}.ttl{font-size:14px;font-weight:600;fill:var(--ink)}.num{fill:var(--ink)}.all{fill:var(--ink);font-weight:600}
+  .grid{stroke:var(--grid);stroke-width:1}.impl{fill:var(--impl)}.ver{fill:var(--ver)}
+  .limpl,.lver{fill:none;stroke-width:2;stroke-linejoin:round}.limpl{stroke:var(--impl)}.lver{stroke:var(--ver)}
+  .dot{stroke:var(--bg);stroke-width:2}
+</style>`;
+const legend = (x, y) => `<rect x="${x}" y="${y - 9}" width="10" height="10" rx="2" class="impl"/><text x="${x + 15}" y="${y}">Implementation</text>` +
+  `<rect x="${x + 115}" y="${y - 9}" width="10" height="10" rx="2" class="ver"/><text x="${x + 130}" y="${y}">Verified completion</text>`;
+const svgOf = (w, h, label, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
+${CHART_STYLE}
+<rect width="${w}" height="${h}" rx="8" class="bg"/>
 ${body}
 </svg>\n`;
-  fs.writeFileSync(path.join(ROOT, 'dashboard/progress.svg'), svg);
+
+// One row per module, the whole product first.
+function progressSvg() {
+  const rowsIn = [{ module: 'all modules', ...prog, count: requirements.length },
+    ...[...moduleRows].sort((a, b) => b.implementation_pct - a.implementation_pct || b.verified_pct - a.verified_pct || a.module.localeCompare(b.module))];
+  const w = 760, padL = 130, padR = 100, padT = 62, rowH = 28, barH = 8, chartW = w - padL - padR;
+  const h = padT + rowsIn.length * rowH + 10;
+  // A bar starts square at the axis and ends round.
+  const barOf = (y, pct, cls) => {
+    const len = (chartW * pct) / 100;
+    if (len <= 0) return '';
+    const r = Math.min(4, len);
+    return `<path d="M${padL} ${y}h${(len - r).toFixed(1)}a${r} 4 0 0 1 ${r} 4a${r} 4 0 0 1 -${r} 4h-${(len - r).toFixed(1)}z" class="${cls}"/>`;
+  };
+  let body = `<text x="16" y="26" class="ttl">Progress by module</text>${legend(16, 46)}`;
+  for (const p of [0, 25, 50, 75, 100]) {
+    const x = padL + (chartW * p) / 100;
+    body += `<line x1="${x}" x2="${x}" y1="${padT - 4}" y2="${h - 12}" class="grid"/>`;
+  }
+  rowsIn.forEach((m, i) => {
+    const y = padT + i * rowH;
+    body += `<text x="${padL - 10}" y="${y + 13}" text-anchor="end" class="${i ? '' : 'all'}">${esc(m.module)} (${m.count})</text>`;
+    body += barOf(y, m.implementation_pct, 'impl') + barOf(y + barH + 2, m.verified_pct, 'ver');
+    body += `<text x="${w - padR + 10}" y="${y + 13}" class="${i ? 'num' : 'all'}">${Math.round(m.implementation_pct)}% / ${Math.round(m.verified_pct)}%</text>`;
+  });
+  fs.writeFileSync(path.join(ROOT, 'dashboard/progress.svg'), svgOf(w, h, 'Implementation and verified completion by module', body));
 }
 progressSvg();
+
+// The two numbers over time. They stay as they were until the next change, so
+// the lines are steps.
+function historySvg() {
+  const w = 760, h = 260, padL = 48, padR = 130, padT = 62, padB = 30;
+  const t = history.map(e => Date.parse(e.time));
+  const t0 = t[0], t1 = Math.max(t[t.length - 1], t0 + 1);
+  const x = v => padL + ((w - padL - padR) * (v - t0)) / (t1 - t0);
+  const y = p => h - padB - ((h - padT - padB) * p) / 100;
+  let body = `<text x="16" y="26" class="ttl">Progress over time</text>${legend(16, 46)}`;
+  for (const p of [0, 25, 50, 75, 100]) {
+    body += `<line x1="${padL}" x2="${w - padR}" y1="${y(p)}" y2="${y(p)}" class="grid"/><text x="${padL - 8}" y="${y(p) + 4}" text-anchor="end">${p}%</text>`;
+  }
+  // At most six days are named, whatever the span.
+  const day = 86400000, first = Math.ceil(t0 / day), days = Math.floor(t1 / day) - first + 1;
+  const name = v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  body += `<text x="${padL}" y="${h - 10}">${name(t0)}</text>`;
+  for (let i = 0; i < days; i += Math.max(1, Math.ceil(days / 6))) {
+    const at = x((first + i) * day);
+    if (at > padL + 50) body += `<line x1="${at.toFixed(1)}" x2="${at.toFixed(1)}" y1="${h - padB}" y2="${h - padB + 4}" class="grid"/><text x="${at.toFixed(1)}" y="${h - 10}">${name((first + i) * day)}</text>`;
+  }
+  for (const [key, cls, label] of [['implementation_pct', 'impl', 'implemented'], ['verified_pct', 'ver', 'verified']]) {
+    let d = '';
+    history.forEach((e, i) => { d += i ? `H${x(t[i]).toFixed(1)}V${y(e[key]).toFixed(1)}` : `M${x(t[i]).toFixed(1)} ${y(e[key]).toFixed(1)}`; });
+    const last = history[history.length - 1][key];
+    body += `<path d="${d}" class="l${cls}"/><circle cx="${x(t1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="5" class="${cls} dot"/>`;
+    body += `<text x="${(x(t1) + 12).toFixed(1)}" y="${(y(last) + 4).toFixed(1)}" class="num">${last}% ${label}</text>`;
+  }
+  fs.writeFileSync(path.join(ROOT, 'dashboard/history.svg'), svgOf(w, h, 'Implementation and verified completion over time', body));
+}
+historySvg();
 
 // --- Auto-generated README status block -------------------------------------
 // Rewrites the region between the STATUS:AUTO markers in README.md (and the
@@ -430,25 +494,50 @@ function topOpen(n) {
     .join(' · ');
 }
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
-function statusBlock(lang) {
-  const t = lang === 'sk' ? {
-    prog: 'Postup', impl: 'implementácia', ver: 'overené dokončenie', across: 'naprieč',
-    reqs: 'požiadavkami', blk: 'otvorených blokérov', tests: 'automatických testov prechádza',
-    alt: 'Postup podľa modulov', next: 'Najvyššia priorita otvorenej práce',
-    gen: 'generované z docs/requirements.json — needituj ručne',
-  } : {
-    prog: 'Progress', impl: 'implementation', ver: 'verified completion', across: 'across',
-    reqs: 'requirements', blk: 'open blockers', tests: 'automated tests passing',
-    alt: 'Progress by module', next: 'Highest-priority open work',
-    gen: 'generated from docs/requirements.json — do not edit by hand',
-  };
-  return `<!-- STATUS:AUTO (${t.gen}) -->
-**${t.prog} (${TODAY}):** ${t.impl} **${prog.implementation_pct}%**, ${t.ver} **${prog.verified_pct}%**, ${t.across} ${prog.requirements_total} ${t.reqs}, ${blockers.length} ${t.blk}. ${testsTotal} ${t.tests}.
+// Newest first. Only what was shown to work, with how it was shown.
+const BREAKTHROUGHS = [
+  ['2026-12-15', 'A door clicked in the 3D view is measured, and so is what is behind it (synthetic buildings so far)'],
+  ['2026-12-15', 'The whole editor interface can be used and checked without a window'],
+  ['2026-12-15', 'Authentic world objects drawn at their real positions by the production renderer, off screen'],
+  ['2026-12-15', 'Link from a placed entity to its archetype identified'],
+  ['2026-12-14', 'BC7 and BC6H textures of the game decoded'],
+  ['2026-12-14', 'The whole map measured in the running game: 9,762 tiles of ground and building height'],
+];
+function statusBlock() {
+  const next = milestones.items.filter(m => m.status !== 'done');
+  const cell = s => String(s).replace(/\|/g, '\\|');
+  return `<!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
+| Implemented | Verified | Requirements | Open blockers | Automated tests |
+|:---:|:---:|:---:|:---:|:---:|
+| **${prog.implementation_pct}%** | **${prog.verified_pct}%** | ${prog.requirements_total} | ${blockers.length} | ${testsTotal} (Rust) |
 
-![${t.alt}](dashboard/progress.svg)
+State of ${TODAY}. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-${t.next}: ${topOpen(6)}.
+![Progress over time: implementation ${prog.implementation_pct}%, verified completion ${prog.verified_pct}%](dashboard/history.svg)
+
+![Progress by module](dashboard/progress.svg)
+
+### Milestone
+
+**Next:** ${next.map(m => m.title).join(' · ') || 'none is set'}. Most important open work: ${topOpen(6)}.
+
+### Breakthroughs
+
+${BREAKTHROUGHS.map(([date, what]) => `- **${date}** ${what}`).join('\n')}
+
+### Blockers
+
+${blockers.map(b => `- **${b.id}** ${b.desc}: ${cell(b.blockers[0].split('. ')[0].slice(0, 220))}`).join('\n') || 'None.'}
 <!-- /STATUS:AUTO -->`;
+}
+function compatBlock() {
+  return `<!-- COMPAT:AUTO (generated — do not edit by hand) -->
+| Game build | MapMaster | Works | How it was checked | Limits |
+|---|---|---|---|---|
+${compatibility.matrix.map(m => `| ${m.game_build} | ${m.mapmaster_version} | ${m.supported.join(', ')} | ${m.verification.replace(/_/g, ' ')}, ${m.last_verified} | ${m.limitations} |`).join('\n')}
+
+On any other build the mod leaves the game alone, and the editor reads nothing from its archives.
+<!-- /COMPAT:AUTO -->`;
 }
 // --- Auto-generated contributor block (Help Build + task table) -------------
 // A dashboard-first "Help Build MapMaster GTA" section and a task table derived
@@ -509,28 +598,24 @@ _Derived from the requirements registry; issues created by \`tools/github-sync.m
 <!-- /CONTRIB:AUTO -->`;
 }
 
-// Returns 'updated' (rewritten), 'current' (markers present, already in sync),
-// 'absent' (no markers) or 'missing' (no such file).
-function updateReadme(rel, lang) {
-  const p = path.join(ROOT, rel);
+// Rewrites the generated parts of README.md between their markers; what stands
+// around them is written by hand.
+function updateReadme() {
+  const p = path.join(ROOT, 'README.md');
   if (!fs.existsSync(p)) return 'missing';
-  let text = fs.readFileSync(p, 'utf8');
-  const re = /<!-- STATUS:AUTO[\s\S]*?<!-- \/STATUS:AUTO -->/;
-  if (!re.test(text)) return 'absent';
-  let next = text.replace(re, statusBlock(lang));
-  // English README also carries the contributor block.
-  if (lang === 'en') {
-    const cre = /<!-- CONTRIB:AUTO[\s\S]*?<!-- \/CONTRIB:AUTO -->/;
-    if (cre.test(next)) next = next.replace(cre, contribBlock());
+  const text = fs.readFileSync(p, 'utf8');
+  let next = text.replace(/\r\n/g, '\n');
+  for (const [name, block] of [['STATUS', statusBlock()], ['CONTRIB', contribBlock()], ['COMPAT', compatBlock()]]) {
+    const re = new RegExp(`<!-- ${name}:AUTO[\\s\\S]*?<!-- /${name}:AUTO -->`);
+    if (!re.test(next)) throw new Error(`README.md has no ${name}:AUTO block`);
+    next = next.replace(re, () => block);
   }
-  if (next !== text) { fs.writeFileSync(p, next); return 'updated'; }
-  return 'current';
+  if (next === text.replace(/\r\n/g, '\n')) return 'current';
+  fs.writeFileSync(p, next);
+  return 'updated';
 }
-const readmeResults = ['README.md', 'README.sk.md']
-  .map(f => ({ f, r: updateReadme(f, f.includes('.sk.') ? 'sk' : 'en') }))
-  .filter(x => x.r === 'updated' || x.r === 'current');
+const readme = updateReadme();
 
 console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
-console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, capabilities.json, dashboard/index.html, dashboard/progress.svg');
-if (readmeResults.length) console.log('README status block: ' + readmeResults.map(x => `${x.f} (${x.r})`).join(', '));
-else console.log('README STATUS:AUTO markers not found — add them to auto-generate the status block');
+console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, capabilities.json, history.json, dashboard/index.html, dashboard/progress.svg, dashboard/history.svg');
+console.log('README.md: ' + readme);

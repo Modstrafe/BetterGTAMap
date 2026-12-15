@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="260" viewBox="0 0 760 260" role="img" aria-label="Implementation and verified completion over time">
+<style>
+  svg{--bg:#fff;--ink:#191919;--mut:#666;--grid:#e3e3e3;--impl:#257de0;--ver:#f47230}
+  @media (prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--mut:#9c9c9c;--grid:#333;--impl:#338ced;--ver:#e76624}}
+  text{font:12px -apple-system,Segoe UI,Roboto,sans-serif;fill:var(--mut)}
+  .bg{fill:var(--bg)}.ttl{font-size:14px;font-weight:600;fill:var(--ink)}.num{fill:var(--ink)}.all{fill:var(--ink);font-weight:600}
+  .grid{stroke:var(--grid);stroke-width:1}.impl{fill:var(--impl)}.ver{fill:var(--ver)}
+  .limpl,.lver{fill:none;stroke-width:2;stroke-linejoin:round}.limpl{stroke:var(--impl)}.lver{stroke:var(--ver)}
+  .dot{stroke:var(--bg);stroke-width:2}
+</style>
+<rect width="760" height="260" rx="8" class="bg"/>
+<text x="16" y="26" class="ttl">Progress over time</text><rect x="16" y="37" width="10" height="10" rx="2" class="impl"/><text x="31" y="46">Implementation</text><rect x="131" y="37" width="10" height="10" rx="2" class="ver"/><text x="146" y="46">Verified completion</text><line x1="48" x2="630" y1="230" y2="230" class="grid"/><text x="40" y="234" text-anchor="end">0%</text><line x1="48" x2="630" y1="188" y2="188" class="grid"/><text x="40" y="192" text-anchor="end">25%</text><line x1="48" x2="630" y1="146" y2="146" class="grid"/><text x="40" y="150" text-anchor="end">50%</text><line x1="48" x2="630" y1="104" y2="104" class="grid"/><text x="40" y="108" text-anchor="end">75%</text><line x1="48" x2="630" y1="62" y2="62" class="grid"/><text x="40" y="66" text-anchor="end">100%</text><text x="48" y="250">14 Dec</text><line x1="284.3" x2="284.3" y1="230" y2="234" class="grid"/><text x="284.3" y="250">15 Dec</text><path d="M48.0 161.3H54.0V159.3H55.4V158.8H57.0V150.0H57.7V148.0H62.7V143.0H70.4V140.1H168.8V134.1H173.8V132.2H178.2V132.2H213.3V130.2H449.6V128.2H460.3V128.2H463.0V127.2H468.0V126.2H548.7V123.3H549.3V122.3H555.7V122.3H561.7V120.3H566.4V118.3H628.0V114.4H629.7V113.4H630.0V111.4" class="limpl"/><circle cx="630.0" cy="111.4" r="5" class="impl dot"/><text x="642.0" y="115.4" class="num">70.6% implemented</text><path d="M48.0 187.7H54.0V186.3H55.4V186.2H57.0V179.6H57.7V178.4H62.7V174.4H70.4V172.7H168.8V168.3H173.8V167.5H178.2V166.7H213.3V165.0H449.6V164.1H460.3V164.5H463.0V163.8H468.0V163.5H548.7V162.1H549.3V161.8H555.7V161.3H561.7V160.4H566.4V159.1H628.0V156.2H629.7V155.7H630.0V153.6" class="lver"/><circle cx="630.0" cy="153.6" r="5" class="ver dot"/><text x="642.0" y="157.6" class="num">45.5% verified</text>
+</svg>
