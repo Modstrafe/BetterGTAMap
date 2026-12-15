@@ -1,8 +1,8 @@
 {
   "generated": "2026-12-15",
   "product": "MapMaster GTA",
-  "implementation_pct": 79.7,
-  "verified_pct": 55.8,
+  "implementation_pct": 80.3,
+  "verified_pct": 56.3,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -151,13 +151,13 @@
     },
     "vehicles": {
       "requirements": 2,
-      "implementation_pct": 0,
-      "verified_pct": 0,
+      "implementation_pct": 25,
+      "verified_pct": 21.3,
       "done": [],
       "open": [
         {
           "id": "VEH-01",
-          "impl": "not_started",
+          "impl": "partial",
           "blocked": false
         },
         {

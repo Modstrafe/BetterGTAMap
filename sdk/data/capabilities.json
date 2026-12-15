@@ -262,9 +262,9 @@
       "id": "vehicle.view3d",
       "area": "vehicles",
       "title": "The vehicle's real model in the editor",
-      "status": "blocked",
-      "evidence": "D-022",
-      "note": "Needs asset.archives."
+      "status": "experimental",
+      "evidence": "docs/world-format.md; VodkaEdit --ui-world (15 Dec 2026)",
+      "note": "All 328 vehicles of one build are listed and shown in full detail. Paint is white, wheels are plain discs, and the files hold no names of vehicles."
     },
     {
       "id": "preview.live",

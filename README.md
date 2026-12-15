@@ -7,11 +7,11 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **79.7%** | **55.8%** | 45 | 3 | 330 (Rust) |
+| **80.3%** | **56.3%** | 45 | 3 | 336 (Rust) |
 
 State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 79.7%, verified completion 55.8%](dashboard/history.svg)
+![Progress over time: implementation 80.3%, verified completion 56.3%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -21,6 +21,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-15** All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph
 - **2026-12-15** The game's own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points
 - **2026-12-15** The game's own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured
 - **2026-12-15** A real city block loads around the open place with its own textures, and its heights match those measured in the running game
@@ -67,7 +68,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | PROD-01 — MapMaster GTA product identity (naming, independent product layer) | product | beginner | medium | no | in progress | [#24](https://github.com/SamoM225/map_masterGTA/issues/24) |
 | PROD-03 — Multi-build compatibility profiles + capability manifests | product | beginner | medium | no | in progress | [#26](https://github.com/SamoM225/map_masterGTA/issues/26) |
-| VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | available | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
+| VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | in progress | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
 | VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | available | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
 | COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | available | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
 | TEX-05 — Smaller mip levels + volume/array textures | texture | advanced | low | yes | in progress | [#3](https://github.com/SamoM225/map_masterGTA/issues/3) |

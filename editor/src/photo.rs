@@ -4,7 +4,8 @@
 //! (see [`crate::headless`]); the camera/framing logic here is pure and unit
 //! tested without a GPU.
 
-use vodka_view3d::{Camera, Scene, Style, Vec3};
+use image::RgbaImage;
+use vodka_view3d::{Camera, MeshInstance, Scene, Style, Vec3};
 
 /// One studio camera preset: a named orbit angle around the subject.
 pub struct Angle {
@@ -54,6 +55,67 @@ pub fn studio_shots(scene: &Scene, style: &Style, size: u32) -> Result<Vec<Shot>
         shots.push(Shot { name: a.name, rgba, width: size, height: size });
     }
     Ok(shots)
+}
+
+/// How vehicles are looked at: from the front, a little to the side and above.
+/// They face north.
+pub const FRONT_QUARTER: Angle = Angle { name: "front-quarter", heading: 130.0, pitch: -14.0 };
+/// The lens for a picture of one thing: long, so that its near end is not blown up.
+pub const LENS: f32 = 22.0;
+
+/// A picture of `size` of each scene from `angle`, filling it, or `None` for
+/// one with nothing in it. All through one windowless context.
+pub fn portraits(scenes: impl Iterator<Item = Scene>, angle: &Angle, style: &Style, size: [u32; 2]) -> Result<Vec<Option<RgbaImage>>, String> {
+    let [w, h] = size;
+    crate::headless::with_gl(w, h, |gl| {
+        scenes
+            .map(|s| {
+                if s.meshes.is_empty() {
+                    return Ok(None);
+                }
+                let mut cam = Camera { heading: angle.heading, pitch: angle.pitch, fov_y: LENS, ..Camera::default() };
+                cam.fit_points(corners(&s.meshes), w as f32 / h as f32, 0.9);
+                smooth(gl, &s, &cam, style, size).map(Some)
+            })
+            .collect()
+    })
+}
+
+/// Every corner of the meshes, where it is in the scene.
+pub fn corners(meshes: &[MeshInstance]) -> impl Iterator<Item = Vec3> + '_ {
+    meshes.iter().flat_map(|m| {
+        let at = m.model();
+        m.data.positions.iter().map(move |p| at.transform_point(Vec3::from(*p)))
+    })
+}
+
+/// One picture of `size` as `camera` sees the scene. On a thread of its own:
+/// the caller's may have a context of the window's.
+pub fn picture(scene: &Scene, camera: &Camera, style: &Style, size: [u32; 2]) -> Result<RgbaImage, String> {
+    std::thread::scope(|s| s.spawn(|| crate::headless::with_gl(size[0], size[1], |gl| smooth(gl, scene, camera, style, size))).join())
+        .map_err(|_| "taking the picture stopped unexpectedly".to_string())?
+}
+
+/// Drawn at twice the size and made smaller: without jagged edges.
+fn smooth(gl: &glow::Context, scene: &Scene, camera: &Camera, style: &Style, [w, h]: [u32; 2]) -> Result<RgbaImage, String> {
+    let big = vodka_view3d::render_offscreen(gl, scene, camera, style, w * 2, h * 2)?;
+    let big = RgbaImage::from_raw(w * 2, h * 2, big).ok_or("the picture has the wrong size")?;
+    Ok(image::imageops::thumbnail(&big, w, h))
+}
+
+/// Pictures of `size` side by side, `columns` to a row; the cell of a missing
+/// one stays empty.
+pub fn sheet(pictures: &[Option<RgbaImage>], size: [u32; 2], columns: u32) -> RgbaImage {
+    let [w, h] = size;
+    let rows = (pictures.len() as u32).div_ceil(columns);
+    let mut out = RgbaImage::new(columns * w, rows * h);
+    for (i, p) in pictures.iter().enumerate() {
+        if let Some(p) = p {
+            let i = i as u32;
+            image::imageops::replace(&mut out, p, (i % columns * w) as i64, (i / columns * h) as i64);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

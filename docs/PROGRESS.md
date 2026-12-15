@@ -2,6 +2,27 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 36 — 15 December 2026 — all vehicles of the game in the editor (VEH-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer.
+
+- **328 vehicles**, found through the game's own tables, with no list of names: type 11
+  in a form of sections not read before ([world-format.md](world-format.md)).
+- **Each one whole.** The detailed model has no wheels; it gets those of the coarse one,
+  placed by its bones. All 328 were built (33 s, 42 million triangles) and looked at.
+- **The Vehicles tab** shows the vehicle of the file in 3D and all of them in pictures to
+  choose from: 3.3 s the first time, then from the cache. A name somebody types is hashed
+  and finds its vehicle, or is called wrong.
+- **"Take picture"** gives the file a 512 x 512 picture from the side one looks from.
+  A picture now fills its frame exactly (`Camera::fit_points`).
+- `--ui-check` goes through it with two made-up vehicles; `--ui-world` with the game's
+  own, one of each kind in full detail, its size against the box in the game's table.
+- `VodkaEdit --contact-sheet` puts pictures of many models into one, for looking over.
+
+Open: paint (with MAT-04), detailed wheels, names, tuning parts (VEH-02).
+
+Editor 183 tests with the GPU ones, view3d 108 (2 asset-dependent ones ignored), reader 45.
+
 ## Cycle 35 — 15 December 2026 — the props of a place as the game's own models (INT-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, at the market (-2850, 750) and on the made-up house.

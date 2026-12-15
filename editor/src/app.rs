@@ -225,6 +225,7 @@ pub struct EditorApp {
     world_auto: bool,
     /// The game's own models of the props, loaded in the background.
     models: crate::propmodels::PropModels,
+    showroom: garage::Showroom,
     /// X-ray, wires, storeys: how the meshes are looked at.
     look: scene3d::Look,
     /// What the next click in the 3D view does.
@@ -237,6 +238,7 @@ pub struct EditorApp {
     interior: Option<usize>,
 }
 
+mod garage;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
 
@@ -319,6 +321,7 @@ impl EditorApp {
             world_loader: Default::default(),
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
+            showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             look: Default::default(),
             tool: Tool::Select,
             door: None,
@@ -1100,6 +1103,7 @@ impl eframe::App for EditorApp {
         self.scan_stop();
         if let Some(gl) = gl {
             self.view3d.destroy(gl);
+            self.showroom.view.destroy(gl);
         }
     }
 }
@@ -1187,9 +1191,7 @@ impl EditorApp {
                 Tab::Premises => {
                     egui::CentralPanel::default().show(ui, |ui| self.empty_premises(ui));
                 }
-                Tab::Vehicles => {
-                    egui::CentralPanel::default().show(ui, |ui| self.vehicles_screen(ui));
-                }
+                Tab::Vehicles => self.vehicles_screen(ui),
             }
         }
 
@@ -1582,7 +1584,10 @@ impl EditorApp {
                 if list_row(ui, current == Some(i), &title, &sub, for_sale, dirty, errors, warnings).clicked() {
                     match self.tab {
                         Tab::Premises => self.select_premises(i),
-                        Tab::Vehicles => self.cur_vehicle = Some(i),
+                        Tab::Vehicles => {
+                            self.cur_vehicle = Some(i);
+                            self.showroom.look_at = None;
+                        }
                     }
                 }
             }
@@ -2423,6 +2428,7 @@ impl EditorApp {
                     {
                         self.world_auto = world_auto;
                         self.models = crate::propmodels::PropModels::new(world_auto);
+                        self.showroom.garage = crate::vehicles::Garage::new(world_auto);
                     }
                     ui.horizontal(|ui| {
                         ui.label("World within");
@@ -3518,102 +3524,6 @@ impl EditorApp {
         if let Some(t) = game_tip {
             if self.drag.is_none() {
                 resp.on_hover_text_at_pointer(t);
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // Vehicles
-
-    fn vehicles_screen(&mut self, ui: &mut Ui) {
-        egui::Frame::new()
-            .fill(Color32::from_rgb(58, 47, 28))
-            .stroke(Stroke::new(1.0, AMBER))
-            .corner_radius(CornerRadius::same(6))
-            .inner_margin(10.0)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(egui::RichText::new("Saved for later: the mod does not deliver vehicles yet.").color(AMBER).strong());
-                ui.label(egui::RichText::new("You can prepare the cars for the shop now; they are stored in vehicles\\ and will be used once the mod can deliver them.").small());
-            });
-        ui.add_space(8.0);
-        let Some(i) = self.cur_vehicle else {
-            ui.label(egui::RichText::new("No vehicle yet. Press New on the left.").color(WEAK));
-            return;
-        };
-        let ctx = ui.ctx().clone();
-        let Some(dir) = self.store.as_ref().map(|s| s.vehicles_dir()) else { return };
-        let Some(v) = self.store.as_ref().and_then(|s| s.vehicles.get(i)).map(|d| d.data.clone()) else { return };
-        let file_name = self.store.as_ref().map(|s| s.vehicles[i].file_name()).unwrap_or_default();
-        let pic_state = self.picture(&dir, &v.picture);
-        let tex = if v.picture.trim().is_empty() { None } else { self.picture_texture(&ctx, &dir, &v.picture) };
-        let mut v2 = v.clone();
-        let mut pick = false;
-        let issues = self.vehicle_issues(i);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(640.0);
-            section(ui, "Vehicle", Some(&file_name));
-            egui::Grid::new("veh_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                ui.label("Name");
-                ui.add(egui::TextEdit::singleline(&mut v2.name).desired_width(f32::INFINITY));
-                ui.end_row();
-                ui.label("ID").on_hover_text("Unique among the vehicle files. Letters, digits, '.', '_' and '-'.");
-                ui.add(egui::TextEdit::singleline(&mut v2.id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
-                ui.end_row();
-                ui.label("Model").on_hover_text("The game's vehicle model name");
-                ui.add(egui::TextEdit::singleline(&mut v2.model).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
-                ui.end_row();
-                ui.label("Category");
-                ui.add(egui::TextEdit::singleline(&mut v2.category).desired_width(f32::INFINITY).hint_text("e.g. compact, sports, van"));
-                ui.end_row();
-                ui.label("For sale");
-                toggle(ui, &mut v2.for_sale);
-                ui.end_row();
-                ui.label("Price");
-                ui.vertical(|ui| {
-                    ui.add(egui::DragValue::new(&mut v2.price).range(0..=10_000_000).speed(10.0).prefix("$ "));
-                    if v2.price > POCKET_LIMIT {
-                        ui.label(egui::RichText::new("Over the pocket limit: the pocket holds at most $20,000 and must hold more than the price.").color(RED).small());
-                    }
-                });
-                ui.end_row();
-                ui.label("Description");
-                ui.add(egui::TextEdit::multiline(&mut v2.description).desired_rows(2).desired_width(f32::INFINITY));
-                ui.end_row();
-                ui.label("Picture");
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut v2.picture).desired_width(180.0).hint_text("file beside the json"));
-                        if ui.button("Choose...").clicked() {
-                            pick = true;
-                        }
-                    });
-                    picture_preview(ui, tex.as_ref(), pic_state, &v2.picture);
-                });
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new("Checks").strong());
-            if issues.is_empty() {
-                ui.label(egui::RichText::new("No problems found").color(GREEN));
-            } else {
-                issues_list(ui, &issues);
-            }
-        });
-        if pick {
-            if let Some(src) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
-                match import_picture(&src, &dir) {
-                    Ok(name) => {
-                        v2.picture = name.clone();
-                        self.pictures.remove(&dir.join(&name));
-                    }
-                    Err(e) => self.say_error(format!("Picture not added: {e}")),
-                }
-            }
-        }
-        if v2 != v {
-            if let Some(s) = self.store.as_mut() {
-                s.vehicles[i].data = v2;
             }
         }
     }

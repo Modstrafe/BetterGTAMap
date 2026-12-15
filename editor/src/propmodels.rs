@@ -18,8 +18,9 @@ pub const MODELS_ENV: &str = "VODKA_PROP_MODELS";
 
 /// How many names one run of the reader gets.
 const BATCH: usize = 48;
-/// How many models stay in memory when they are not in view.
 const KEEP: usize = 64;
+/// A vehicle is some ten megabytes.
+const KEEP_VEHICLES: usize = 8;
 /// Ids of these meshes lie below those of the world (`worldload`) and above
 /// those of map tiles and collision.
 const FIRST_ID: u64 = 0xE800_0000_0000_0000;
@@ -72,19 +73,20 @@ enum Found {
     Nothing,
 }
 
-#[derive(Default)]
 enum Source {
-    #[default]
     Nowhere,
     Game,
+    /// Whole vehicles of the game, wheels and all.
+    Vehicles,
     Folder(PathBuf),
 }
 
 type Batch = Result<Vec<(String, Found)>, String>;
 
-#[derive(Default)]
 pub struct PropModels {
     from: Source,
+    /// How many models stay in memory when they are not in view.
+    keep: usize,
     /// By name in small letters, as the game looks them up.
     found: HashMap<String, Found>,
     asked: BTreeSet<String>,
@@ -92,7 +94,18 @@ pub struct PropModels {
     error: Option<String>,
 }
 
+impl Default for PropModels {
+    fn default() -> Self {
+        PropModels { from: Source::Nowhere, keep: KEEP, found: HashMap::new(), asked: BTreeSet::new(), job: None, error: None }
+    }
+}
+
 impl PropModels {
+    /// Vehicles, from `folder` or else from the installed game.
+    pub fn vehicles(folder: Option<PathBuf>) -> PropModels {
+        PropModels { from: folder.map_or(Source::Vehicles, Source::Folder), keep: KEEP_VEHICLES, ..Default::default() }
+    }
+
     /// From the folder [`MODELS_ENV`] names, else from the installed game when
     /// `game` allows it.
     pub fn new(game: bool) -> PropModels {
@@ -160,7 +173,7 @@ impl PropModels {
             }
         }
         let held = self.found.values().filter(|f| matches!(f, Found::Model(_, Some(_)))).count();
-        if held > KEEP.max(shown.len()) {
+        if held > self.keep.max(shown.len()) {
             for (n, f) in &mut self.found {
                 if let (Found::Model(_, m), false) = (f, shown.contains(n)) {
                     *m = None;
@@ -178,10 +191,11 @@ impl PropModels {
     }
 
     fn start(&mut self, names: Vec<String>, ctx: &eframe::egui::Context) {
-        let folder = match &self.from {
+        let (folder, vehicles) = match &self.from {
             Source::Nowhere => return,
-            Source::Game => None,
-            Source::Folder(d) => Some(d.clone()),
+            Source::Game => (None, false),
+            Source::Vehicles => (None, true),
+            Source::Folder(d) => (Some(d.clone()), false),
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let (ctx, list) = (ctx.clone(), names.clone());
@@ -189,6 +203,7 @@ impl PropModels {
         std::thread::spawn(move || {
             let dir = match folder {
                 Some(d) => Ok(d),
+                None if vehicles => gamedetect::ensure_vehicle_models(&list),
                 None => gamedetect::ensure_models(&list),
             };
             let _ = tx.send(dir.map(|d| list.into_iter().map(|n| (read(&d, &n, cache), n)).map(|(f, n)| (n, f)).collect()));
@@ -202,7 +217,7 @@ impl PropModels {
         let batch = match rx.try_recv() {
             Ok(b) => b,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err("loading the props' models stopped unexpectedly".into()),
+            Err(TryRecvError::Disconnected) => Err("loading the models stopped unexpectedly".into()),
         };
         self.job = None;
         match batch {

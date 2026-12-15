@@ -248,7 +248,7 @@ fn trim_regions(dir: &Path, keep: &Path, files: usize, bytes: u64) {
 /// The error is a sentence for the person at the editor: no game, a build this
 /// version does not know, no reader, or what the reader said.
 pub fn ensure_region(region: Region, say: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let game = detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))?;
+    let game = installed_game()?;
     let dir = cache_dir_for(&game.build);
     let out = dir.join(region.file_name());
     if AssetCache::is_fresh_for(&dir, &game.build) && out.is_file() {
@@ -292,12 +292,48 @@ const KEEP_MODEL_BYTES: u64 = 2 << 30;
 /// the origin, and return their folder. A name the game's archive does not have
 /// gives a scene with nothing in it. The names must be valid model names.
 pub fn ensure_models(names: &[String]) -> Result<PathBuf, String> {
+    ensure_scenes(names, "models", MODELS_FOLDER, KEEP_MODEL_BYTES)
+}
+
+/// The same for whole vehicles: in full detail and with their wheels.
+pub fn ensure_vehicle_models(names: &[String]) -> Result<PathBuf, String> {
+    ensure_scenes(names, "vehicle-models", "vehicles_v1", 1 << 30)
+}
+
+/// The list of the game's vehicles ([`crate::vehicles::List`]) in the cache.
+pub fn ensure_vehicle_list() -> Result<PathBuf, String> {
+    let game = installed_game()?;
+    let cache = cache_dir_for(&game.build);
+    let out = cache.join("vehicles_v1.list");
+    if !(AssetCache::is_fresh_for(&cache, &game.build) && out.is_file()) {
+        let mut cmd = std::process::Command::new(reader_for(&game, &cache)?);
+        cmd.arg("vehicles").arg(&game.exe).arg(&game.levels).arg(&out);
+        run_reader(cmd, &mut |_| ())?;
+    }
+    Ok(out)
+}
+
+/// Write the coarse models of vehicles into `dir`: not kept in the cache.
+pub fn coarse_vehicles(names: &[String], dir: &Path) -> Result<(), String> {
+    let game = installed_game()?;
+    let mut cmd = std::process::Command::new(reader_for(&game, &cache_dir_for(&game.build))?);
+    cmd.arg("coarse-vehicles").arg(&game.exe).arg(&game.levels).arg(dir).args(names);
+    run_reader(cmd, &mut |_| ())
+}
+
+fn installed_game() -> Result<GameInstall, String> {
+    detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))
+}
+
+/// Have the reader's `command` write those of `names` that `folder` of the
+/// cache lacks, and keep no more than `bytes` there.
+fn ensure_scenes(names: &[String], command: &str, folder: &str, bytes: u64) -> Result<PathBuf, String> {
     if let Some(bad) = names.iter().find(|n| !crate::library::model_name_is_valid(n)) {
         return Err(format!("\"{bad}\" is not a model name"));
     }
-    let game = detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))?;
+    let game = installed_game()?;
     let cache = cache_dir_for(&game.build);
-    let dir = cache.join(MODELS_FOLDER);
+    let dir = cache.join(folder);
     let file = |n: &String| dir.join(format!("{n}.mmscene"));
     let fresh = AssetCache::is_fresh_for(&cache, &game.build);
     let missing: Vec<&String> = names.iter().filter(|n| !(fresh && file(n).is_file())).collect();
@@ -307,9 +343,9 @@ pub fn ensure_models(names: &[String]) -> Result<PathBuf, String> {
     let reader = reader_for(&game, &cache)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut cmd = std::process::Command::new(&reader);
-    cmd.arg("models").arg(&game.exe).arg(&game.levels).arg(&dir).args(missing);
+    cmd.arg(command).arg(&game.exe).arg(&game.levels).arg(&dir).args(missing);
     run_reader(cmd, &mut |_| ())?;
-    trim_models(&dir, &names.iter().map(file).collect::<Vec<_>>(), KEEP_MODEL_BYTES);
+    trim_models(&dir, &names.iter().map(file).collect::<Vec<_>>(), bytes);
     Ok(dir)
 }
 

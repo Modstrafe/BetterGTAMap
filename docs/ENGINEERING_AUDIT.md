@@ -65,7 +65,7 @@ Categories as the directive defines them. "In game" always means the owner's gam
 | Terrain tiles and overview | Functional, approximate | Built from the height scan; labelled as such in the UI. |
 | Prop library | Functional | 18 tried models plus the user's own list. |
 | Doors | Partially implemented | Stored plans (label, offset, lock intent). One boolean-like field, not the capability model the directive asks for. Travel in packages since this cycle; the mod does not act on them and says so. |
-| Vehicles | Partially implemented | Stored drafts, no 3D model, no delivery. |
+| Vehicles | Partially implemented | Stored drafts; since 15 December 2026 the game's own models to choose from and to photograph; no delivery. |
 | Photography | Missing | A cover is a picture file the creator chooses. |
 | Packages | Was insufficient, now implemented and tested | Schema 1: one property, no doors, 18 built-in models only, read by the editor only. Schema 2: see [ARCHITECTURE.md](ARCHITECTURE.md). |
 | Capability display | New: implemented, not seen on screen | "Capabilities" window and export notes. |

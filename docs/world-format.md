@@ -163,6 +163,38 @@ bit 2 are those the mod measured in the running game (next section), and with th
 that have none of these bits they are not. A wall is often there twice, once in detail
 for bullets only and once simplified for everything else.
 
+## Tables: type 11
+
+Two forms. One is laid out like a map (type 73). The other, used for vehicles, is a file of
+sections, each `{tag, u32 length}`, the length big-endian and counting its own 8 bytes:
+
+| Section | What it holds |
+|---|---|
+| `PSIN` | block headers `{u32 type, u32 size, 8 filler}`, then the blocks, each aligned to 16 bytes from the start of the file |
+| `LSCH` | the types: 32 bytes each, their members, 16 bytes each, after them |
+| `LRSC` | the head: root reference at +0x10, count of types u16 at +0x38, of blocks u16 at +0x3c |
+| `LENM`, `LSNS`, `LGID`, `CHKS` | not needed and not read |
+
+Two kinds of member the maps do not have: `0x5c`, a list `{u32 count, u32 room, u64 reference}`,
+and `0x4f`, the 64-bit name of a model.
+
+**Vehicles.** 45 packages of `levels.rpf` have such a table; together they name 328 vehicles.
+Each vehicle and each of its parts (bumpers, bonnets, spoilers: some 3,500
+for the muscle cars alone) has an entry with its model, its box and the models of all its
+levels of detail. The most detailed one has 8,000 to 440,000 triangles, half of them more
+than 139,000, with the cabin but **without wheels**; the coarse one, some 2,600 triangles,
+has wheels as plain discs. The bones of the coarse model (`wheel_lf` and so on: skeleton at
++0x18 of the model, bones of 0x50 bytes at +0x28, the matrices that undo their rest position
+at +0x30, count at +0x68) say where a wheel belongs. A whole vehicle here is the detailed
+model with the coarse one's wheels.
+
+Every one of the 328 was built and looked at in pictures (15 December 2026); none is empty.
+
+Not found: the detailed wheels, in no archive looked into, nor which vehicle has which.
+Paint is applied by a layered shader from values that are not read, so bodies are white,
+and black where a vehicle has a dark texture under the paint. No file says what a vehicle is
+called: only a name somebody knows can be hashed and compared.
+
 ## What is not known
 
 - **Tint palettes.** Walls, furniture and lamps are often stored in white; the game

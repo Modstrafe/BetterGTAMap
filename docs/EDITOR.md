@@ -99,6 +99,17 @@ The shipped library has neither. It holds only the 18 models that somebody has s
 
 A model name that the game does not know puts up nothing; the mod's log says which prop failed.
 
+## Vehicles
+
+The **Vehicles** tab has the vehicle of the open file in the middle, as the game's own model and in its true size, its fields on the right and all vehicles of the installed game in pictures at the bottom (seen off screen only so far).
+
+- Click a picture to look at that vehicle: right mouse turns the view, W A S D moves, Alt and the left button go around it. **Use this vehicle** puts it into the file, or into a new one.
+- The list can be narrowed to a kind. A whole model name that you know finds its vehicle; the game's files hold no names, so a chosen vehicle is written as `0x` and 16 digits.
+- **Take picture** photographs the vehicle from the side you see, 512 x 512, and puts the picture into the file. It is made of the game's model: keep it for yourself, do not share it.
+- The paint is white and the wheels are plain discs: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
+
+The first time takes a few seconds; the list and the pictures then come from the editor's cache. Without the game the tab works as before, with the fields only.
+
 ## What the mod does not use yet
 
 The editor stores these, and the mod ignores them for now:

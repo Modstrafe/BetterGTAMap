@@ -147,12 +147,16 @@ const requirements = [
      'Cycle 35: the props of a place are drawn, sized, picked and dragged as the game\'s own models, read by name in the background (editor/src/propmodels.rs). All 18 models of the library found and shown at a real place, off screen; `--ui-check` covers it with a made-up model',
      'Open: authoring rooms and floors']),
   // --- Vehicles ---
-  R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'not_started', 'none'),
+  R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'partial', 'verified_in_editor',
+    ['Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty',
+     'The Vehicles tab shows the vehicle of the file in 3D and all of them in pictures to choose from (editor/src/vehicles.rs, editor/src/app/garage.rs); a typed name is hashed and recognised; "Take picture" makes the 512 x 512 picture for the shop. `--ui-check` covers it with made-up vehicles, `--ui-world` with one of each kind of the real ones. Off screen, production renderer',
+     'Open: paint is white (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window']),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),
   // --- Photography ---
   R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'visually_verified',
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',
      'VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window',
+     'Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture',
      'Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety']),
   // --- Commerce ---
   R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
@@ -254,7 +258,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 42, view3d: 107, editor: 181 },
+  tests: { gamefiles_lib: 45, view3d: 108, editor: 183 },
 };
 
 const milestones = {
@@ -508,6 +512,7 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-15', 'All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph'],
   ['2026-12-15', 'The game\'s own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points'],
   ['2026-12-15', 'The game\'s own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured'],
   ['2026-12-15', 'A real city block loads around the open place with its own textures, and its heights match those measured in the running game'],

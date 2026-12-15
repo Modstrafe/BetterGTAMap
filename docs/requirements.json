@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 79.7,
-    "verified_pct": 55.8,
+    "implementation_pct": 80.3,
+    "verified_pct": 56.3,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -469,11 +469,15 @@
       "module": "vehicles",
       "desc": "Authentic vehicle rendering + browser",
       "priority": "medium",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty",
+        "The Vehicles tab shows the vehicle of the file in 3D and all of them in pictures to choose from (editor/src/vehicles.rs, editor/src/app/garage.rs); a typed name is hashed and recognised; \"Take picture\" makes the 512 x 512 picture for the shop. `--ui-check` covers it with made-up vehicles, `--ui-world` with one of each kind of the real ones. Off screen, production renderer",
+        "Open: paint is white (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window"
+      ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "VEH-02",
@@ -496,10 +500,11 @@
       "evidence": [
         "OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)",
         "VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window",
+        "Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture",
         "Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "COMM-01",

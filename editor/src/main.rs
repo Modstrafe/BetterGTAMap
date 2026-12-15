@@ -25,6 +25,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod vehicles;
 mod surroundings;
 mod worldload;
 mod worldmap;
@@ -494,6 +495,36 @@ fn inspect_door_command(args: &[String]) -> i32 {
         }
         Err(e) => {
             println!("{out}: {e}");
+            1
+        }
+    }
+}
+
+/// One picture with a portrait of every model given, in that order.
+fn contact_sheet_command(args: &[String]) -> i32 {
+    const CELL: [u32; 2] = [240, 150];
+    let Some((out, files)) = args.split_first().filter(|a| !a.1.is_empty()) else {
+        println!("usage: VodkaEdit --contact-sheet <out.png> <model.mmscene>...");
+        return 1;
+    };
+    let scenes = files.iter().map(|f| {
+        let read = std::fs::read(f).map_err(|e| e.to_string()).and_then(|b| worldscene::load_mmscene(&b));
+        let meshes = read.map(|s| s.instances).unwrap_or_else(|e| {
+            eprintln!("{f}: {e}");
+            Vec::new()
+        });
+        vodka_view3d::Scene { meshes, hide_grid: true, ..Default::default() }
+    });
+    let style = vodka_view3d::Style::default();
+    match photo::portraits(scenes, &photo::FRONT_QUARTER, &style, CELL).and_then(|p| {
+        photo::sheet(&p, CELL, 10).save(out).map_err(|e| format!("{out}: {e}"))
+    }) {
+        Ok(()) => {
+            println!("{out}: {} models", files.len());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
             1
         }
     }
@@ -1012,6 +1043,10 @@ fn main() {
         Some("--photo") => {
             attach_parent_console();
             std::process::exit(photo_command(&args[1..]));
+        }
+        Some("--contact-sheet") => {
+            attach_parent_console();
+            std::process::exit(contact_sheet_command(&args[1..]));
         }
         Some("--detect") => {
             attach_parent_console();

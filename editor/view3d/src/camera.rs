@@ -218,6 +218,31 @@ impl Camera {
         self.pitch = 0.0;
     }
 
+    /// Moves the camera, without turning it, to where all `points` just fit
+    /// within `fill` (0..1) of the picture's width and height, in its middle:
+    /// for pictures of one thing. Does nothing without points.
+    pub fn fit_points(&mut self, points: impl Iterator<Item = Vec3>, aspect: f32, fill: f32) {
+        let (f, r, u) = (self.forward(), self.right(), self.up());
+        let ty = (self.fov_y.to_radians() * 0.5).tan() * fill.clamp(0.05, 1.0);
+        let tx = ty * aspect.max(1e-3);
+        // For each side of the picture the plane through it that touches the
+        // points from outside; two opposite ones meet where the camera goes.
+        let (mut high, mut low, mut nearest) = ([f32::MIN; 2], [f32::MAX; 2], f32::MAX);
+        for p in points {
+            let z = p.dot(f);
+            nearest = nearest.min(z);
+            for (k, (axis, t)) in [(r, tx), (u, ty)].into_iter().enumerate() {
+                high[k] = high[k].max(p.dot(axis) - t * z);
+                low[k] = low[k].min(p.dot(axis) + t * z);
+            }
+        }
+        if nearest == f32::MAX {
+            return;
+        }
+        let back = ((high[0] - low[0]) / (2.0 * tx)).max((high[1] - low[1]) / (2.0 * ty)).max(self.near * 2.0 - nearest);
+        self.position = r * ((high[0] + low[0]) * 0.5) + u * ((high[1] + low[1]) * 0.5) - f * back;
+    }
+
     /// Moves the camera back along its view direction so that the box
     /// `min..max` fills the view. A nearly level view is tilted down to 30
     /// degrees first, which reads better for a room seen from outside.
@@ -253,6 +278,28 @@ pub fn wrap_degrees(d: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn points_are_fitted_tightly_and_in_the_middle() {
+        let mut c = Camera { heading: 145.0, pitch: -16.0, ..Camera::default() };
+        let corners: Vec<Vec3> = (0..8).map(|k| Vec3::new([-1.0, 1.0][k & 1], [7.0, 12.0][k >> 1 & 1], [0.0, 1.5][k >> 2])).collect();
+        for (w, h) in [(300.0, 100.0), (100.0, 300.0), (200.0, 200.0)] {
+            c.fit_points(corners.iter().copied(), w / h, 0.9);
+            let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h));
+            let mut seen = Rect::NOTHING;
+            for p in &corners {
+                seen.extend_with(c.project(rect, *p).unwrap());
+            }
+            let (sx, sy) = (seen.width() / w, seen.height() / h);
+            assert!((sx.max(sy) - 0.9).abs() < 1e-3, "{sx} {sy}");
+            // The tight direction is in the middle to the point.
+            let off = if sx > sy { seen.center().x - w * 0.5 } else { seen.center().y - h * 0.5 };
+            assert!(off.abs() < 0.2, "{off}");
+        }
+        let before = c.position;
+        c.fit_points(std::iter::empty(), 1.0, 0.9);
+        assert_eq!(c.position, before);
+    }
     use crate::math::{close, close3};
     use egui::vec2;
 

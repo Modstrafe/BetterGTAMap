@@ -7,10 +7,10 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Status | Meaning | Count |
 |---|---|---|
 | VERIFIED IN GAME | Seen working in the game at least twice, once after a restart of the game. | 3 |
-| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 10 |
+| EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 11 |
 | IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 2 |
 | UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 10 |
-| BLOCKED | Cannot be done until a named decision or permission is given. | 2 |
+| BLOCKED | Cannot be done until a named decision or permission is given. | 1 |
 | UNKNOWN | Nobody has tried it in this build of the game. | 11 |
 
 ## Commerce
@@ -72,7 +72,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Paint, wheels, parts and other looks of a vehicle (`vehicle.customize`) | UNKNOWN | docs/research/editor-map-vehicles-doors.md | Public sources say this build has no colour setter; looks are built from part "recipes". Nothing was tried. |
 | Engine, brakes, grip and other handling of a vehicle (`vehicle.handling`) | UNKNOWN | none | Sources are silent. |
 | A vehicle or its tuning kept across restarts of the game (`vehicle.persist`) | UNKNOWN | none | Nothing public about garages or saved vehicles. |
-| The vehicle's real model in the editor (`vehicle.view3d`) | BLOCKED | D-022 | Needs asset.archives. |
+| The vehicle's real model in the editor (`vehicle.view3d`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world (15 Dec 2026) | All 328 vehicles of one build are listed and shown in full detail. Paint is white, wheels are plain discs, and the files hold no names of vehicles. |
 
 ## Preview
 

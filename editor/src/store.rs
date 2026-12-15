@@ -291,6 +291,21 @@ pub fn import_picture(src: &Path, dir: &Path) -> Result<String, String> {
     Ok(target.file_name().unwrap().to_string_lossy().into_owned())
 }
 
+/// Save a picture taken here as `<name>.png` in `dir`, beside what is there.
+/// Returns the file name.
+pub fn save_picture(img: &image::RgbaImage, dir: &Path, name: &str) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let stem: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
+    let stem = if stem.trim_matches('.').is_empty() { "picture" } else { stem.as_str() };
+    let mut target = dir.join(format!("{stem}.png"));
+    if target.exists() {
+        target = free_path(dir, stem, "png");
+    }
+    let rgb = image::DynamicImage::ImageRgba8(img.clone()).to_rgb8();
+    rgb.save(&target).map_err(|e| format!("could not save the picture: {e}"))?;
+    Ok(target.file_name().unwrap().to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

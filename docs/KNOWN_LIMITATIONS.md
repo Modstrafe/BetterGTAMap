@@ -20,6 +20,8 @@ What the product does not do, or does in a way a user should know about. The per
 - The interiors of the game are shown as the game describes them, without the furniture it switches on only at times. Garages, halls and shops that are part of a building are not in the list of interiors; their doors are in the list of doors.
 - Nothing is known yet about opening the game's doors, about using its interiors while it runs, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
 - A vehicle in the editor is a draft and is never delivered.
+- The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is white (the game mixes it from values that are not read), the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
+- The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.
 
 ## Commerce
 

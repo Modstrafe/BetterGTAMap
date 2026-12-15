@@ -454,17 +454,16 @@ The editor lists these problems as you work:
 
 ## Limits (version 0)
 
-- **No real map yet.** The 3D view shows the place as boxes, with the
-  player's live position, on a grid or on map scan tiles (shape only, see
-  "Map scan"; the mod cannot make them yet). The game's own models and
-  textures are not shown: that needs the archive reader in `editor/gamefiles`,
-  which so far reads only the archives' headers (see `docs/EDITOR.md`). The
-  real look of a place is the live preview in the running game.
+- **The game's own models need the archive reader.** With it and the installed
+  game, the 3D view shows the world around the open place, the props and the
+  vehicles as the game has them, but surfaces the game tints are white (see
+  `docs/KNOWN_LIMITATIONS.md`). Without it: boxes and the map scan's shapes.
 - **A place's heading is stored and not used.** A prop's heading is applied
   by the mod (tried in the game on 13 December 2026, in one run).
 - **Doors are planned and not used by the mod yet.** Whether doors can be
   opened is still being researched.
-- **Vehicles are saved for later.** The mod does not deliver vehicles yet.
+- **Vehicles are saved for later.** You can choose them among the game's own and
+  photograph them; the mod does not deliver vehicles yet.
 - **Untried models** (imported or added by hand) may not appear in the game.
   Try them in the game, then right-click them in the library and choose "Mark
   as tried in the game".

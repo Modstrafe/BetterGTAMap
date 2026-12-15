@@ -81,7 +81,7 @@ Needs Milestone 4 and `interior.existing`. Furniture in an existing interior is 
 
 | Item | Status | Needs |
 |---|---|---|
-| Pictures from the editor's view | UNSUPPORTED | real models (D3); a height field makes no sellable picture |
+| Pictures from the editor's view | VERIFIED IN EDITOR for vehicles, off screen; places open | colours of painted surfaces |
 | Pictures from the game with a controlled camera | UNKNOWN | D1: camera natives, hiding the interface |
 
 ## Milestone 7 — Vehicles (Journeys F, G)
@@ -90,7 +90,7 @@ Needs Milestone 4 and `interior.existing`. Furniture in an existing interior is 
 |---|---|---|
 | Spawn a vehicle | UNKNOWN | D1+D2 |
 | Looks, handling, persistence | UNKNOWN | D1+D2 |
-| Vehicle model in the editor | BLOCKED | D3 |
+| Vehicle model in the editor | VERIFIED IN EDITOR, off screen (15 December 2026) | paint colours and detailed wheels |
 | An app in the game's phone to sell from | EXPERIMENTAL (inert tile, lab only) | D1 |
 
 ## Milestone 8 — Sharing, removal, recovery (Journeys H, I, J)

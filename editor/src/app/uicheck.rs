@@ -290,6 +290,7 @@ fn with_editor(
             stage.save(out, "failed.png")?;
         }
         stage.app.view3d.destroy(gl);
+        stage.app.showroom.view.destroy(gl);
         stage.painter.destroy();
         result
     });
@@ -312,7 +313,8 @@ pub fn run(out: Option<&Path>) -> i32 {
     std::env::remove_var(mapscan::MAP_DIR_ENV);
     let models = match tempfile::tempdir().and_then(|d| {
         let model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255]);
-        std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model).map(|_| d)
+        std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model)?;
+        make_vehicles(d.path()).map(|_| d)
     }) {
         Ok(d) => d,
         Err(e) => {
@@ -321,6 +323,7 @@ pub fn run(out: Option<&Path>) -> i32 {
         }
     };
     std::env::set_var(crate::propmodels::MODELS_ENV, models.path());
+    std::env::set_var(crate::vehicles::VEHICLES_ENV, models.path());
     with_editor(PLACE, 0.0, |app| app.world = Some(world()), out, steps)
 }
 
@@ -495,7 +498,7 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
             s.settle();
             s.save(out, "world-interior.png")?;
         }
-        Ok(())
+        real_garage(s, out)
     })
 }
 
@@ -661,5 +664,118 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click_at(Pos2::new(r.right() - 30.0, r.bottom() - 30.0));
     s.save(out, "7-inside.png")?;
     println!("ok  \"Doors and rooms\" leads to the door and into the room");
+    garage(s, out)
+}
+
+/// Two made-up vehicles as the reader gives them: a van by name, 2 x 5 x 2 m
+/// with its origin off the middle, and a boat.
+fn make_vehicles(dir: &Path) -> std::io::Result<()> {
+    let boxes = [(crate::vehicles::model_key(VAN), 1, [-1.0, -2.0, -0.4], [1.0, 3.0, 1.6], [230, 20, 200, 255]), (BOAT, 0, [-1.5, -5.0, -1.0], [1.5, 5.0, 1.0], [20, 60, 230, 255])];
+    for (key, _, lo, hi, color) in boxes {
+        let scene = crate::propmodels::box_scene(lo, hi, color);
+        std::fs::write(dir.join(format!("0x{key:016x}.mmscene")), &scene)?;
+        if key != BOAT {
+            std::fs::write(dir.join(format!("{VAN}.mmscene")), &scene)?;
+        }
+    }
+    let list = crate::vehicles::list_file(&["Boats", "Vans"], &boxes.map(|(key, kind, lo, hi, _)| (key, kind, lo, hi)));
+    std::fs::write(dir.join(crate::vehicles::LIST_FILE), list)
+}
+
+const VAN: &str = "made_up_van";
+const BOAT: u64 = 0x0123_4567_89ab_cdef;
+
+/// Wait until the vehicles screen has all it asked for.
+fn garage_is_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
+    let t = Instant::now();
+    s.settle();
+    while s.app.showroom.garage.busy() {
+        ensure(t.elapsed() < Duration::from_secs(seconds), "the vehicles did not come in time")?;
+        s.frame(Vec::new());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let g = &s.app.showroom.garage;
+    if let Some(e) = g.error.as_deref().or(g.sheet_error.as_deref()).or(g.models.error()) {
+        return Err(e.to_owned());
+    }
+    s.settle();
+    for _ in 0..2000 {
+        if s.app.showroom.view.waiting() == 0 {
+            break;
+        }
+        s.frame(Vec::new());
+    }
+    Ok(())
+}
+
+/// The vehicles screen: looking at one of the game's, taking it, a picture of it.
+fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    s.click_start("Vehicles (")?;
+    garage_is_ready(s, 20)?;
+    ensure(s.sees("The game's vehicles") && s.sees("10.0 m") && s.sees("5.0 m"), "the two vehicles are not offered")?;
+    // What colour is in the middle of the view, over the ground.
+    let middle = |s: &Stage| {
+        let r = s.app.showroom.view.rect();
+        s.pixels()[(r.center().x as usize, r.center().y as usize)]
+    };
+    s.click("10.0 m")?;
+    garage_is_ready(s, 20)?;
+    let c = middle(s);
+    ensure(c.b() > 100 && c.r() < 90, &format!("the boat is not in the view: {c:?}"))?;
+    ensure(s.sees("10.00 x 3.00 x 2.00 m") && s.sees("0x0123456789abcdef"), "the boat's size or number is missing")?;
+    s.click("Use this vehicle")?;
+    let file = |s: &Stage| s.app.store.as_ref().and_then(|st| st.vehicles.first()).map(|d| d.data.clone()).ok_or("there is no vehicle file");
+    let v = file(s)?;
+    ensure(v.model == "0x0123456789abcdef" && v.category == "boats", &format!("the file says {} and {}", v.model, v.category))?;
+    ensure(!s.sees("Use this vehicle"), "what is in the file is still offered")?;
+
+    // A name in the file finds its vehicle in the list.
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    doc.data.model = VAN.into();
+    garage_is_ready(s, 20)?;
+    let c = middle(s);
+    ensure(c.r() > 90 && c.g() < 80, &format!("the van is not in the view: {c:?}"))?;
+    ensure(s.sees("5.00 x 2.00 x 2.00 m") && !s.sees("Not a vehicle of the game"), "the van was not recognised by its name")?;
+    s.save(out, "8-vehicles.png")?;
+    s.click("Take picture")?;
+    let (v, dir) = (file(s)?, s.app.store.as_ref().map(|st| st.vehicles_dir()).unwrap_or_default());
+    let img = image::open(dir.join(&v.picture)).map_err(|e| format!("the picture \"{}\": {e}", v.picture))?.to_rgb8();
+    ensure(img.dimensions() == (512, 512), "the picture has the wrong size")?;
+    let pink = img.pixels().filter(|p| p[0] > 90 && p[1] < 80 && p[2] > 70).count();
+    ensure(pink > 512 * 512 / 8, &format!("the van fills {pink} pixels of its picture"))?;
+    s.click("Undo")?;
+    ensure(file(s)?.picture.is_empty(), "\"Undo\" left the picture in the file")?;
+
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    doc.data.model = "no_such_car".into();
+    garage_is_ready(s, 20)?;
+    ensure(s.sees("Not a vehicle of the game"), "a wrong name is not pointed out")?;
+    println!("ok  a vehicle of the game is looked at, taken into the file, found by its name and photographed");
+    Ok(())
+}
+
+/// The vehicles of the installed game: all listed and pictured, some looked at.
+fn real_garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let t = Instant::now();
+    s.click_start("Vehicles (")?;
+    garage_is_ready(s, 180)?;
+    let list = s.app.showroom.garage.list.as_ref().ok_or("there is no list of vehicles")?;
+    println!("ok  {} vehicles of {} kinds listed and pictured in {:.1} s", list.all.len(), list.kinds.len(), t.elapsed().as_secs_f64());
+    ensure(list.all.len() > 100, "the list is too short")?;
+    s.save(out, "vehicles.png")?;
+    // One of every kind, in full detail.
+    let one: Vec<(String, String, [f32; 3])> = (0..list.kinds.len()).filter_map(|k| list.all.iter().find(|v| v.kind == k).map(|v| (list.kinds[k].clone(), v.name(), v.size))).collect();
+    let t = Instant::now();
+    for (kind, name, size) in &one {
+        s.app.showroom.look_at = Some(name.clone());
+        garage_is_ready(s, 60)?;
+        let shape = s.app.showroom.garage.models.shape(name).ok_or(format!("{kind}: {name} has no model"))?;
+        // The game's own box may be larger: rotors turn, doors open.
+        ensure((0..3).all(|k| shape.size[k] > size[k] * 0.3 && shape.size[k] < size[k] * 3.0), &format!("{kind}: {name} measures {:?}, the game says {size:?}", shape.size))?;
+        if ["Coupes", "Aircraft", "Boats", "Motorcycles"].contains(&kind.as_str()) {
+            s.save(out, &format!("vehicle-{}.png", kind.to_lowercase()))?;
+        }
+    }
+    println!("ok  one of each kind looked at in full detail, {:.1} s each", t.elapsed().as_secs_f64() / one.len() as f64);
     Ok(())
 }
