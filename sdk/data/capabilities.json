@@ -301,7 +301,7 @@
     {
       "id": "package.v2",
       "area": "packages",
-      "title": "One .vodka file read by the mod itself",
+      "title": "One package file (.mmgta or .vodka) read by the mod itself",
       "status": "unverified",
       "evidence": "unit and contract tests",
       "note": "Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game."

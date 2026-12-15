@@ -34,7 +34,7 @@ $bitmap.Save("$source/premises/cover.png", [System.Drawing.Imaging.ImageFormat]:
 $bitmap.Dispose()
 
 # Editor -> package -> the mod's own loader.
-$package = "$root/yard.vodka"
+$package = "$root/yard.mmgta"
 Invoke-CheckedProgram $editor @('--export',$source,'prop.workshop_yard',$package,'QA')
 Invoke-CheckedProgram $editor @('--package','info',$package)
 $mod = (New-Item -ItemType Directory -Path "$root/mod").FullName
@@ -45,7 +45,7 @@ Invoke-CheckedProgram $editor @('--package','disable',$mod,'qa.workshop_yard')
 Invoke-CheckedProgram $editor @('--package','enable',$mod,'qa.workshop_yard')
 Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--packages',"$mod/packages")
 Invoke-CheckedProgram $editor @('--package','remove',$mod,'qa.workshop_yard')
-if (Get-ChildItem "$mod/packages" -Filter *.vodka -Recurse) { throw 'A removed package left a file behind' }
+if (Get-ChildItem "$mod/packages" -Include *.mmgta,*.vodka -Recurse) { throw 'A removed package left a file behind' }
 
 # The mod's code -> package -> the editor.
 Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--write',"$root/from-mod.vodka")

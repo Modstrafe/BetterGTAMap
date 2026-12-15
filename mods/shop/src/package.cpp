@@ -370,6 +370,11 @@ std::string write_zip(const std::vector<Entry>& entries) {
     return out;
 }
 
+bool is_package_name(const fs::path& path) {
+    const std::string extension = vmod::lower(vmod::narrow(path.extension().wstring()));
+    return extension == ".mmgta" || extension == ".vodka";
+}
+
 bool parse_manifest(std::string_view text, Manifest* out, std::string* error) {
     auto fail = [&](std::string why) {
         if (error) *error = "manifest.json: " + std::move(why);
@@ -389,6 +394,13 @@ bool parse_manifest(std::string_view text, Manifest* out, std::string* error) {
     m.name = doc["name"].as_str(m.id);
     m.version = doc["version"].as_str();
     if (m.version.empty() || m.version.size() > 32) return fail("no \"version\"");
+    // Only a part of a package. Taken as a whole one it would silently lose
+    // everything its base holds.
+    if (const Value& base = doc["base"]; !base.is_null()) {
+        return fail("only a change to " + (base["id"].as_str().empty() ? std::string("another package") : base["id"].as_str()) +
+                    (base["version"].as_str().empty() ? std::string() : " " + base["version"].as_str()) +
+                    ", not a whole package: install it with MapMaster Studio, which puts it into the package it changes");
+    }
     m.creator = doc["creator"].as_str();
     if (m.creator.empty() || m.creator.size() > 100) return fail("\"creator\" is empty or longer than 100 bytes");
     if (m.name.size() > 100) return fail("\"name\" is longer than 100 bytes");
@@ -493,7 +505,7 @@ bool open(std::string_view bytes, Package* out, std::string* error) {
             pkg.entries.push_back(std::move(entry));
         }
     }
-    if (!have_manifest) return fail("no manifest.json: not a VODKA package of schema 2");
+    if (!have_manifest) return fail("no manifest.json: not a package of schema 2");
     // Every entry is listed, and every listed entry is there and is the one that was packed.
     if (pkg.manifest.files.size() != pkg.entries.size()) return fail("the manifest lists other entries than the package holds");
     for (const FileRef& ref : pkg.manifest.files) {
@@ -537,13 +549,13 @@ size_t Report::count(State state) const {
 
 Report add_folder(Catalog& catalog, const fs::path& folder, const Options& options) {
     const caps::Table& table = options.capabilities ? *options.capabilities : caps::built_in();
-    auto vodka_files = [](const fs::path& dir) {
+    auto package_files = [](const fs::path& dir) {
         std::vector<fs::path> files;
         std::error_code ec;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code type_ec;
             if (!it->is_regular_file(type_ec)) continue;
-            if (vmod::lower(vmod::narrow(it->path().extension().wstring())) == ".vodka") files.push_back(it->path());
+            if (is_package_name(it->path())) files.push_back(it->path());
         }
         std::sort(files.begin(), files.end());
         return files;
@@ -560,7 +572,7 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
     };
 
     std::vector<Candidate> candidates;
-    for (const fs::path& path : vodka_files(folder)) {
+    for (const fs::path& path : package_files(folder)) {
         Candidate c;
         c.result.file = vmod::narrow(path.filename().wstring());
         std::string bytes, error;
@@ -661,7 +673,7 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
 
     Report report;
     for (Candidate& c : candidates) report.packages.push_back(std::move(c.result));
-    for (const fs::path& path : vodka_files(folder / L"disabled")) {
+    for (const fs::path& path : package_files(folder / L"disabled")) {
         Result r;
         r.file = "disabled/" + vmod::narrow(path.filename().wstring());
         r.state = State::Disabled;

@@ -1,5 +1,5 @@
-// A .vodka package: what a creator shares and a player drops into the mod's
-// `packages` folder. The mod reads it itself at the start of the game; the
+// A package (.mmgta, or .vodka as it was called first; the same file inside):
+// what a creator shares and a player drops into the mod's `packages` folder. The mod reads it itself at the start of the game; the
 // player edits nothing and registers nothing by hand.
 //
 // The file (schema 2) is a ZIP archive whose entries are stored, not
@@ -137,7 +137,10 @@ struct Options {
     std::filesystem::path cache;          // where the pictures of packages are unpacked
 };
 
-/// Every *.vodka in `folder`, in name order, added to the catalog or refused;
+/// True for a file name a package may have: *.mmgta or *.vodka, in any case.
+bool is_package_name(const std::filesystem::path& path);
+
+/// Every package in `folder`, in name order, added to the catalog or refused;
 /// those in `folder\disabled` are named and left alone. A missing folder holds none.
 Report add_folder(Catalog& catalog, const std::filesystem::path& folder, const Options& options);
 

@@ -398,8 +398,8 @@ impl EditorApp {
         let (Some(store), Some(index)) = (self.store.as_ref(), self.cur) else { return };
         let Some(doc) = store.premises.get(index) else { return };
         let meta = crate::package::v2::Meta::for_property(&doc.data, &self.creator);
-        let name = format!("{}.vodka", if meta.id.is_empty() { "property" } else { meta.id.as_str() });
-        let Some(path) = rfd::FileDialog::new().add_filter("VODKA package", &["vodka"]).set_file_name(name).save_file() else {
+        let name = format!("{}.mmgta", if meta.id.is_empty() { "property" } else { meta.id.as_str() });
+        let Some(path) = rfd::FileDialog::new().add_filter("MapMaster package", &["mmgta", "vodka"]).set_file_name(name).save_file() else {
             return;
         };
         match crate::package::export(store, &[index], &path, &meta, &self.lib, &self.caps) {
@@ -1498,7 +1498,7 @@ impl EditorApp {
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(self.cur.is_some(), egui::Button::new("Export…"))
-                        .on_hover_text("Writes the selected property, its picture and its door plans as one .vodka file")
+                        .on_hover_text("Writes the selected property, its picture and its door plans as one .mmgta file")
                         .clicked()
                     {
                         self.export_package();
@@ -1507,7 +1507,7 @@ impl EditorApp {
                         .on_disabled_hover_text("Turn off live preview before importing")
                         .on_hover_text("Unpacks a package into this folder so that it can be edited. Use an offline project.")
                         .clicked() {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("Property", &["vodka"]).pick_file() {
+                        if let Some(path) = rfd::FileDialog::new().add_filter("MapMaster package", &["mmgta", "vodka"]).pick_file() {
                             match crate::package::import(self.store.as_mut().unwrap(), &path) {
                                 Ok(added) => {
                                     self.search.clear();

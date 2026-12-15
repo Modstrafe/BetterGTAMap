@@ -667,10 +667,10 @@ fn mod_folder_for_console(picked: &std::path::Path) -> PathBuf {
 }
 
 const PACKAGE_USAGE: &str = "\
-VodkaEdit --export <folder> <id[,id...]> <file.vodka> <creator>
+VodkaEdit --export <folder> <id[,id...]> <file.mmgta> <creator>
                                           write properties of a project as one package, no window
-VodkaEdit --import <folder> <file.vodka>  unpack a package into a project for editing, no window
-VodkaEdit --package info <file.vodka>     what a package holds and what the mod would do with it
+VodkaEdit --import <folder> <file.mmgta>  unpack a package into a project for editing, no window
+VodkaEdit --package info <file.mmgta>     what a package holds and what the mod would do with it
 VodkaEdit --package install <mod folder> <file.mmgta>
 VodkaEdit --package install-delta <mod folder> <file.mmgta>
                                           apply a delta onto the base it patches (atomic, with rollback)

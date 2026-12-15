@@ -92,7 +92,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| One .vodka file read by the mod itself (`package.v2`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit and contract tests | Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game. |
+| One package file (.mmgta or .vodka) read by the mod itself (`package.v2`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit and contract tests | Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game. |
 | Packages picked up without restarting the game (`package.live_reload`) | UNSUPPORTED | none | Not implemented: packages and property files are read once, at the start of the game. |
 
 ## Safety

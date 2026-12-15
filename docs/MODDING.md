@@ -176,7 +176,7 @@ A missing `premises` folder is not an error: the summary then says 0 files. In t
 
 ## Packages: one file from a creator
 
-A creator's work travels as one `.vodka` file. The player puts it into `mods\VodkaShop\packages\` (or lets the editor do it: `VodkaEdit --package install <mod folder> <file>`) and starts the game. Nothing else is edited or registered by hand.
+A creator's work travels as one `.mmgta` file. Files called `.vodka`, the first name of the same format, work just as well. The player puts it into `mods\VodkaShop\packages\` (or lets the editor do it: `VodkaEdit --package install <mod folder> <file>`) and starts the game. Nothing else is edited or registered by hand.
 
 A package is a ZIP archive whose entries are stored, not compressed, so any ZIP tool opens it:
 
@@ -189,7 +189,7 @@ A package is a ZIP archive whose entries are stored, not compressed, so any ZIP 
 
 It carries the creator's own text and pictures. Models are named, never included.
 
-At the start of the game the mod reads every `*.vodka` in the folder, in name order, and writes what it did to `mods\VodkaShop\packages-state.json` and the log:
+At the start of the game the mod reads every `*.mmgta` and `*.vodka` in the folder, in name order, and writes what it did to `mods\VodkaShop\packages-state.json` and the log:
 
 ```
 packages: ann.yard.vodka (ann.yard 1.0.0 by Ann) is in: 1 property(ies)

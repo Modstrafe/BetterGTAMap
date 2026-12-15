@@ -44,11 +44,11 @@ void test_capabilities() {
     CHECK(table.list.size() > 20 && !table.runtime.empty() && table.builds.size() == 1);
     CHECK(table.runtime == VMOD_VERSION);  // the table describes this version
     CHECK(table.usable("estate.listing") && table.usable("world.props") && table.usable("estate.purchase"));
-    CHECK(!table.usable("door.access") && !table.usable("asset.archives") && !table.usable("vehicle.customize"));
+    CHECK(!table.usable("door.access") && !table.usable("world.custom_models") && !table.usable("vehicle.customize"));
     CHECK(!table.usable("no.such.thing") && has(table.why_not("no.such.thing"), "not known to this version"));
     CHECK(table.why_not("estate.listing").empty());
-    const std::string why = table.why_not("asset.archives");
-    CHECK(has(why, "blocked") && has(why, "asset.archives"));
+    const std::string why = table.why_not("world.custom_models");
+    CHECK(has(why, "blocked") && has(why, "world.custom_models"));
     for (const caps::Capability& c : table.list) {
         // Every entry says what it is and where it stands; one that is called
         // verified or experimental names its evidence.
@@ -245,6 +245,39 @@ void test_open() {
         R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": [{"path": "../x", "size": 1, "sha256": ""}]})", &bad, &error));
     CHECK(package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": []})", &bad, &error) &&
           bad.name == "a");
+
+    // What MapMaster Studio adds to a whole package does not get in the way.
+    CHECK(package::parse_manifest(R"({"schema": 2, "format": "mmgta", "id": "a", "version": "1", "creator": "x", "files": []})", &bad, &error));
+    // A change to another package is not one of its own.
+    CHECK(!package::parse_manifest(
+              R"({"schema": 2, "format": "mmgta", "id": "a", "version": "2", "creator": "x", "base": {"id": "a", "version": "1"}, "files": []})",
+              &bad, &error) &&
+          has(error, "only a change to a 1") && has(error, "MapMaster Studio"));
+    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "a", "version": "2", "creator": "x", "base": "a", "files": []})", &bad, &error) &&
+          has(error, "another package"));
+}
+
+/// A package may be called .mmgta or .vodka; inside they are the same.
+void test_names() {
+    std::printf("package: both file names\n");
+    CHECK(package::is_package_name("a.mmgta") && package::is_package_name("A.MMGTA") && package::is_package_name("a.b.vodka"));
+    CHECK(!package::is_package_name("a.zip") && !package::is_package_name("mmgta") && !package::is_package_name("a.mmgta.bak"));
+    const fs::path dir = fresh_dir("names");
+    const auto one = [](const char* id, const char* property_id) {
+        return package::build(manifest(id), {{"commerce/properties.json", properties({property(property_id)})}});
+    };
+    write_file(dir / "new.mmgta", one("qa.new", "prop.new"));
+    write_file(dir / "old.vodka", one("qa.old", "prop.old"));
+    // The same package under both names, as after an update from an older editor: one is enough.
+    write_file(dir / "old.mmgta", one("qa.old", "prop.old"));
+    write_file(dir / "disabled" / "off.mmgta", one("qa.off", "prop.off"));
+    shop::Catalog catalog;
+    const package::Report report = package::add_folder(catalog, dir, options(dir));
+    CHECK(report.packages.size() == 4);
+    CHECK(report.count(State::Active) == 2 && report.count(State::Refused) == 1 && report.count(State::Disabled) == 1);
+    CHECK(catalog.find("prop.new") && catalog.find("prop.old") && !catalog.find("prop.off") && catalog.items.size() == 2);
+    const package::Result* twice = result_of(report, "old.vodka");
+    CHECK(twice && twice->state == State::Refused && has(twice->reason, "same package as old.mmgta"));
 }
 
 void test_folder() {
@@ -439,6 +472,7 @@ void test_package_all() {
     test_paths_and_versions();
     test_zip();
     test_open();
+    test_names();
     test_folder();
     test_capability_gate();
 }

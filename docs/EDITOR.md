@@ -60,10 +60,10 @@ VodkaEdit.exe --template "Workshop yard" <mod folder> > out.txt
 Packages and capabilities, also without a window:
 
 ```
-VodkaEdit.exe --export <project folder> <id[,id...]> <file.vodka> <creator>
-VodkaEdit.exe --import <project folder> <file.vodka>
-VodkaEdit.exe --package info <file.vodka>
-VodkaEdit.exe --package install <mod folder> <file.vodka>
+VodkaEdit.exe --export <project folder> <id[,id...]> <file.mmgta> <creator>
+VodkaEdit.exe --import <project folder> <file.mmgta>
+VodkaEdit.exe --package info <file.mmgta>
+VodkaEdit.exe --package install <mod folder> <file.mmgta>
 VodkaEdit.exe --package list <mod folder>
 VodkaEdit.exe --package disable|enable|remove <mod folder> <package id>
 VodkaEdit.exe --capabilities [mod folder]

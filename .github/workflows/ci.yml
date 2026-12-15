@@ -28,6 +28,20 @@ jobs:
       - name: Test (view3d)
         run: cargo test -p vodka-view3d
 
+  build-test-cpp:
+    name: Build & test (C++ mods)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: tools/build.ps1 -Compiler msvc -BuildDir build-ci
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          ./build-ci/vmod_unit.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
   format:
     name: Formatting (advisory)
     runs-on: ubuntu-latest
