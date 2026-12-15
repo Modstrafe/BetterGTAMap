@@ -17,11 +17,15 @@ data, no change to the 192-instance scene path or the renderer.
   - `vertical_hits` / `headroom_above` — doorway clearance & headroom.
   - `box_overlaps_geometry` — exact tri/AABB (Möller) object-placement validation.
   - `occupancy` — coarse 3-D voxel occupancy grid (spatial occupancy analysis).
+  - `point_in_mesh` — off-axis ray-parity enclosure test (is a point interior?).
+  - `enclosed_volume` — divergence-theorem volume of a closed mesh (room volume).
 - Explicitly **does not** treat collision geometry as the visible production map;
   these measure occupancy/clearance/walkability of whatever mesh they are handed.
 - Registry: INSP-02 → partial/unit_tested (space-classification primitives done;
   interior *discovery* still blocked on WORLD-03), INSP-03 → partial/unit_tested
-  (analysis layer ready, awaiting type-6 decode). Dashboard regenerated.
+  (analysis layer ready, awaiting type-6 decode), INT-02 → partial/unit_tested
+  (interior-construction validation primitives: enclosure, volume, placement,
+  clearance). Dashboard regenerated. 11 inspect tests, 71 view3d, 141 editor.
 
 ## Cycle 30h — 15 December 2026 — type-6 base-geometry (roads/terrain) is a quantized-BVH format, not an embedded drawable (WORLD-03)
 

@@ -127,7 +127,8 @@ const requirements = [
   R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
   // --- Interiors ---
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
-  R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'not_started', 'none'),
+  R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'unit_tested',
+    ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance. Construction UI/pipeline not yet built']),
   // --- Vehicles ---
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'not_started', 'none'),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),

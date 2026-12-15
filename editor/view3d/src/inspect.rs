@@ -298,6 +298,62 @@ pub fn occupancy(mesh: &MeshData, cell: f32) -> OccupancyGrid {
     grid
 }
 
+// --- Enclosure / interior volume ---------------------------------------------
+
+/// Möller–Trumbore ray/triangle intersection. Returns the ray parameter `t > 0`
+/// at the hit, or `None`. `dir` need not be unit length.
+fn ray_triangle(orig: Vec3, dir: Vec3, tri: &[Vec3; 3]) -> Option<f32> {
+    let e1 = tri[1] - tri[0];
+    let e2 = tri[2] - tri[0];
+    let p = dir.cross(e2);
+    let det = e1.dot(p);
+    if det.abs() <= 1e-9 {
+        return None; // ray parallel to triangle
+    }
+    let inv = 1.0 / det;
+    let tvec = orig - tri[0];
+    let u = tvec.dot(p) * inv;
+    if !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+    let q = tvec.cross(e1);
+    let v = dir.dot(q) * inv;
+    if v < 0.0 || u + v > 1.0 {
+        return None;
+    }
+    let t = e2.dot(q) * inv;
+    if t > 1e-6 {
+        Some(t)
+    } else {
+        None
+    }
+}
+
+/// Is `point` inside the (assumed closed) mesh? Casts a ray along +X and counts
+/// surface crossings: an odd count means inside. Correct for a watertight mesh
+/// with consistent winding; a point exactly on a surface is unreliable, as for
+/// any parity test.
+pub fn point_in_mesh(mesh: &MeshData, point: [f32; 3]) -> bool {
+    let orig = Vec3::from(point);
+    // A faintly off-axis direction so the ray does not graze a shared triangle
+    // edge or an axis-aligned face (which would be double-counted and flip the
+    // parity). The tiny tilt does not change which closed volume contains it.
+    let dir = Vec3::from([1.0, 7.3e-4, 3.1e-4]);
+    let crossings = triangles(mesh).filter(|t| ray_triangle(orig, dir, t).is_some()).count();
+    crossings % 2 == 1
+}
+
+/// The volume enclosed by a closed triangle mesh, m³ (divergence theorem: the
+/// summed signed tetrahedron volumes from the origin). Returns the absolute
+/// value, so winding direction does not matter. Meaningless for an open mesh.
+pub fn enclosed_volume(mesh: &MeshData) -> f32 {
+    let mut v6 = 0.0f32;
+    for t in triangles(mesh) {
+        v6 += t[0].dot(t[1].cross(t[2]));
+    }
+    (v6 / 6.0).abs()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,6 +459,32 @@ mod tests {
     }
 
     #[test]
+    fn point_in_mesh_distinguishes_inside_from_outside() {
+        let m = unit_box();
+        assert!(point_in_mesh(&m, [0.5, 0.5, 0.5]), "centre is inside");
+        assert!(!point_in_mesh(&m, [1.5, 0.5, 0.5]), "beyond +x face is outside");
+        assert!(!point_in_mesh(&m, [-0.5, 0.5, 0.5]), "before -x face is outside");
+        assert!(!point_in_mesh(&m, [0.5, 0.5, 2.0]), "above the box is outside");
+    }
+
+    #[test]
+    fn enclosed_volume_of_the_unit_box_is_one() {
+        let m = unit_box();
+        assert!((enclosed_volume(&m) - 1.0).abs() < 1e-4, "volume {}", enclosed_volume(&m));
+        // A 2x3x4 box encloses 24 m³.
+        let p = [
+            [0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0], [0.0, 3.0, 0.0],
+            [0.0, 0.0, 4.0], [2.0, 0.0, 4.0], [2.0, 3.0, 4.0], [0.0, 3.0, 4.0],
+        ];
+        let idx = [
+            0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+            1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+        ];
+        let big = MeshData::flat_from_triangles(&p, &idx);
+        assert!((enclosed_volume(&big) - 24.0).abs() < 1e-3, "volume {}", enclosed_volume(&big));
+    }
+
+    #[test]
     fn empty_mesh_is_well_defined() {
         let m = MeshData::default();
         assert!(cross_section_z(&m, 0.0).is_empty());
@@ -410,5 +492,7 @@ mod tests {
         assert!(vertical_hits(&m, 0.0, 0.0).is_empty());
         assert_eq!(occupancy(&m, 1.0).total(), 0);
         assert!(!box_overlaps_geometry(&m, [0.0; 3], [1.0; 3]));
+        assert!(!point_in_mesh(&m, [0.0; 3]));
+        assert_eq!(enclosed_volume(&m), 0.0);
     }
 }

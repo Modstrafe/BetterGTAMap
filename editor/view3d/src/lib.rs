@@ -31,8 +31,8 @@ pub mod world;
 pub use camera::{fly_from_keys, Camera, Fly, Keys, Ray};
 pub use headless::render_offscreen;
 pub use inspect::{
-    box_overlaps_geometry, cross_section_z, headroom_above, occupancy, triangles, vertical_hits,
-    walkable_surface, OccupancyGrid, WalkableReport,
+    box_overlaps_geometry, cross_section_z, enclosed_volume, headroom_above, occupancy,
+    point_in_mesh, triangles, vertical_hits, walkable_surface, OccupancyGrid, WalkableReport,
 };
 pub use math::Vec3;
 pub use scene::{BoxId, BoxItem, BoxState, Ground, Marker, MarkerKind, MeshData, MeshId, MeshInstance, Scene};
