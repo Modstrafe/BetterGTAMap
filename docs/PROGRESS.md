@@ -19,6 +19,33 @@ EVIDENCE: VERIFIED on the real machine (RTX 5060 Ti, windowless); GPU-gated
   `offscreen_cube_render_is_deterministic_and_occludes_the_sky`) pass on the
   RTX 5060 Ti with no visible window.
 
+## Cycle 30e — 15 December 2026 — archetype route integrated into region-scene; 192-instance block rendered through GPU (WORLD-02, intermediate)
+
+EVIDENCE: VERIFIED IN READER + VISUALLY VERIFIED (intermediate, honest). Render
+PNGs kept locally only (git-ignored `docs/research/renders/`); nothing
+proprietary committed or distributed.
+
+- **`region-scene` now combines both resolution routes and aggregates spatially.**
+  It builds the `joaat → drawable` map, collects **every** resolvable placement
+  across `levels.rpf` with its world position (direct `+0x78` preferred, else
+  archetype `+0x0c`), bins them into 150 m cells, takes the densest 3×3 block, and
+  bakes the type-2 geometry into a neutral `.mmscene`.
+- **Measured:** 7,496 resolvable placements collected; densest ~450 m block =
+  **192 placements (64 direct + 128 archetype), 86 distinct drawables, 168,563
+  verts / 142,309 tris**, AABB ≈ 440×446 m, Z 1.3–26.4 m. Rendered offscreen
+  through the **production GPU renderer** (RTX 5060 Ti, windowless) + 4 studio
+  angles.
+- **Honest assessment:** the archetype route doubles instances over direct-only
+  and the set *contains* building shells (vert distribution min 8 / median 148 /
+  **max 13,257**; 8 drawables ≥ 4,700 verts), BUT the block renders as
+  predominantly small-object scatter (props/kerbs/fences), **not** a coherent
+  building-rich cityscape. Geometry + placement + GPU render path are confirmed on
+  authentic data; a representative building region is **NOT yet demonstrated**.
+- **Next:** (a) per def pick the *largest* drawable (hi-LOD shell) not the first
+  type-2 key; (b) rank regions by building-geometry density, not placement count;
+  (c) confirm a large archetype→drawable is a building by a close render.
+  Orientation still identity; textures (MAT-02) separate. Promise NOT emitted.
+
 ## Cycle 30c — 15 December 2026 — entity→archetype link IDENTIFIED: record+0x0c = joaat-32 archetype name (WORLD-02)
 
 EVIDENCE: VERIFIED IN READER (reader `arch-joaat`, git-ignored; 1,798

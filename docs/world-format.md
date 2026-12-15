@@ -491,13 +491,42 @@ is permissive, so the raw "defs found" count is inflated; the 50.8 % resolution
 and the 1,590 distinct drawables are the meaningful figures, far above any
 coincidental baseline — the map covers 78,659 / 2³² joaats ≈ 0.002 %.)
 
-**Next slice (well-defined):** extend `region-scene` to resolve placements via
-this archetype route (pick a dense region, resolve each entity's `+0x0c` through
-the `joaat → drawable` map, fall back to `+0x78`, bake position, decode the type-2
-geometry, emit `.mmscene`) and render it offscreen through the production GPU path
-— the visual confirmation that building shells appear. Per-def the chosen drawable
-is the first type-2 key in the body window; verify the pick visually and refine to
-the exact `CBaseArchetypeDef` drawable slot where a def carries several (LODs).
+### `region-scene` integrated: combined routes + spatial aggregation (VERIFIED IN READER / VISUALLY VERIFIED, intermediate)
+
+`region-scene` now resolves placements by **both** routes and assembles a scene by
+**world-space aggregation** instead of from one resource (each real-placement
+`CMapData` is only ~5–9 entities, so a building-rich block spans many). It (1)
+builds the `joaat → drawable` map, (2) walks all real-placement resources and
+collects **every** resolvable placement with its world position (direct `+0x78`
+preferred, else archetype `+0x0c`), (3) bins placements into 150 m XY cells and
+takes the **densest 3×3 cell block** (`VODKA_REGION_SKIP` steps to the Nth-densest),
+(4) extracts the type-2 geometry for the block's drawables and bakes world
+positions into a neutral `.mmscene`.
+
+Measured on `levels.rpf`: **7,496** resolvable placements collected; the densest
+~450 m block holds **192 placements (64 direct + 128 archetype), 86 distinct
+drawables, 168,563 vertices / 142,309 triangles**, world AABB ≈ 440 × 446 m, Z
+1.3 … 26.4 m. Rendered offscreen through the **production GPU renderer**
+(`--render-scene-gl`, RTX 5060 Ti, windowless) and from four studio angles.
+
+**Honest visual assessment (do not over-claim).** The archetype route doubles the
+instance count over direct-only (128 vs 64) and the drawable set *does* contain
+genuine building shells — the vertex distribution over the 86 drawables is min 8 /
+median 148 / **max 13,257**, with 8 drawables ≥ 4,700 verts (building-sized). **But
+the rendered block reads as predominantly small-object scatter (props, kerbs,
+fences), not a coherent building-rich cityscape:** the median drawable is 148
+verts, and the densest-by-count cell is dominated by that prop/detail layer. So
+geometry, placement and the production render path are confirmed on authentic data,
+but **a representative building region is NOT yet demonstrated** — this is
+intermediate. Evidence PNGs are kept locally only (git-ignored
+`docs/research/renders/`); no proprietary asset is committed or distributed.
+
+**Next refinements:** (a) **drawable pick** — per def, prefer the *largest* drawable
+(hi-LOD building shell) over the first type-2 key in the body window, which may be
+a bound/shadow/low-LOD proxy; (b) **region selection** — rank cells by resolved
+*building* geometry (large-drawable density), not raw placement count, to land on a
+downtown block; (c) confirm a single large archetype→drawable is a building by a
+close/solo render. Orientation is still baked identity (rotation undecoded).
 Textures (type-4/67, MAT-02) remain a separate blocker.
 
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
