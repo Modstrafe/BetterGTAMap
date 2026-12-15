@@ -2,7 +2,30 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
-## Cycle 30b — 15 December 2026 — archetype defs proven EXTERNAL to levels.rpf; "local archetype table" refuted (WORLD-02)
+## Cycle 30c — 15 December 2026 — entity→archetype link IDENTIFIED: record+0x0c = joaat-32 archetype name (WORLD-02)
+
+EVIDENCE: VERIFIED IN READER (reader `arch-joaat`, git-ignored; 1,798
+real-placement CMapData resources / 13,819 records; controlled baseline).
+
+- The long-open entity→archetype reference is **identified and validated**:
+  **`record+0x0c` is a joaat-32 archetype-name hash**. `arch-joaat` builds two
+  key sets from type-74 payloads — ALL hash-like `u32` (53.1 M, baseline 1.237 %)
+  and a structurally-isolated **def-name** set (value repeating at +0x00/+0x08
+  with a small count at +0x04 = the `CBaseArchetypeDef` header; 226 k, baseline
+  **0.0053 %**) — then tests every entity 32-bit offset.
+- Result: **+0x0c matches a def name in 66.40 %** of records (≈ 12,500× over
+  baseline); every other offset is noise; the direct-drawable halves +0x78/+0x7c
+  (which lit up against the catch-all) correctly score **0 %** against the
+  def-name set, confirming they are drawable keys, not archetype names.
+- The 66 % (not 100 %) is expected: mixed record strides (0x70/0x90) and the
+  ~18 % pure +0x78 direct-drawable placements. This supersedes the "joaat-32 or
+  index" uncertainty from Cycle 30b.
+- **Next slice (docs/world-format.md):** read the def body's drawable
+  `name_hash64` (def+0x40 area) to complete `entity.+0x0c → type-74 def →
+  drawable`, build the per-archive `joaat → def-offset` map, and extend
+  `region-scene` to the archetype route (brings in the ~82 % + building shells).
+
+## Cycle 30b — 15 December 2026 — "local archetype table" refuted; defs are in levels.rpf, link is not name_hash64 (WORLD-02)
 
 EVIDENCE: VERIFIED IN READER (reader `arch-table`, git-ignored; 10 real-placement
 CMapData resources). Structural finding only — no names/hashes/keys committed.

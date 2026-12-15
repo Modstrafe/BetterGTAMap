@@ -434,15 +434,45 @@ or a **local slot index** — resolved to the type-74 def through the engine's
 name→slot map at load. This is a materially sharper statement of the open problem
 than before.
 
-**Next slice (well-defined):** inside each type-74 resource, find the
-archetype-name hash **array** (the parallel `m_names`/sorted-hash table the engine
-keeps for `GetSlotByHash`: the `u32` array whose length equals the def count and
-whose entries are all hash-like) and collect it as the **joaat-32 archetype key
-set** (direct from bytes, no name strings). Then test the entity record's 32-bit
-fields against it — primary candidates: the per-entity varying id near
-`record+0x48`, and each 32-bit half of the `record+0x3c` value. A hit identifies
-the archetype reference and unlocks the ~82 % archetype-indirect placements
-(building shells); the +0x78 subset renders meanwhile.
+### Entity → archetype IS `record+0x0c` = a joaat-32 archetype name (VERIFIED IN READER)
+
+`arch-joaat` validates the joaat-32 hypothesis against a near-zero-baseline
+**def-name** set. It builds two key sets from the type-74 payloads: (a) ALL
+distinct 4-byte-aligned hash-like `u32` (53.1 M values, random-hit baseline
+**1.237 %**), and (b) the **def-name** set — a value `V` that repeats at `o` and
+`o+8` with a small count (1..16) at `o+4`, matching the documented
+`CBaseArchetypeDef` header (name@+0x00, count@+0x04, name@+0x08). Set (b) is
+226,435 values, baseline **0.0053 %**. It then reports, for each entity-record
+32-bit offset over the 1,798 real-placement resources (13,819 records), the
+fraction of records whose hash-like `u32` there is in each set:
+
+| record offset | vs ALL (base 1.24 %) | vs DEF-NAME (base 0.0053 %) | reading |
+|---------------|----------------------|------------------------------|---------|
+| **+0x0c**     | **66.81 %**          | **66.40 %**                  | **joaat-32 archetype name** |
+| +0x78         | 60.60 %              | 0.00 %                       | low half of the direct drawable `name_hash64` |
+| +0x7c         | 52.62 %              | 0.03 %                       | high half of the direct drawable `name_hash64` |
+| (every other) | ≤ 4.7 %              | ≤ 0.11 %                     | noise |
+
+**`record+0x0c` matches a type-74 def NAME in 66.4 % of records — a ~12,500×
+enrichment over the 0.0053 % baseline**, while every other offset is at noise and
+the drawable-reference halves (+0x78/+0x7c) correctly collapse to ~0 % against the
+def-name set (they are drawable keys, not archetype names). So the per-entity
+archetype reference, which `arch-table`/`arch-global` had narrowed to "joaat-32 or
+index", is now pinned: **`record+0x0c` is a joaat-32 archetype-name hash** that
+keys a `levels.rpf` type-74 `CBaseArchetypeDef`. The 66 % (not 100 %) is expected:
+the real-placement records mix strides (0x70 / 0x90) where +0x0c means different
+things, and the ~18 % pure +0x78 direct-drawable placements carry no archetype
+ref. This is the long-standing WORLD-02 entity→archetype link, validated from
+bytes with a controlled baseline (no asset name strings used).
+
+**Next slice (well-defined):** parse the `CBaseArchetypeDef` body to read its
+**drawable `name_hash64`** (the def+0x40-area reference already shown to be two
+type-2 drawable-store keys), giving the full chain
+`entity.record+0x0c (joaat-32) → type-74 def → drawable name_hash64 → type-2
+geometry`. Then extend `region-scene` to resolve placements via this archetype
+route (not only the +0x78 direct subset), which brings in **building shells** and
+the dense ~82 %. The joaat→def lookup is a per-archive map built once from the
+def-name pattern above (name joaat → def offset).
 
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
 
@@ -556,14 +586,17 @@ detail / props); **building shells arrive via the archetype route**, still open.
   header block is an archetype-key array — **refuting the "local archetype table"
   model**; and (4) `arch-global` shows the archetype defs are **in `levels.rpf`**
   (packs/common/data add ~0 type-74 keys; union 5,674 vs 5,672) yet the per-offset
-  `name_hash64` match against that **global** set is still ≈ 0 %. **Net: the
-  entity→archetype reference is not a `name_hash64` in any form; it is a joaat-32
-  hash or a local slot index into `levels.rpf`'s own 5,672 type-74 archetypes,
-  resolved via `GetSlotByHash`.** Remaining: (a) extract the type-74 **joaat-32
-  archetype-name array** (the `m_names` table, length = def count, all-hash-like
-  `u32`) from bytes and test the entity record's 32-bit fields against it (the
-  varying id near +0x48, or a 32-bit half of +0x3c); (b) exact def layout per
-  archetype subclass; (c) extend `region-scene` to that route. The direct +0x78
+  `name_hash64` match against that **global** set is still ≈ 0 %; but (5)
+  `arch-joaat` then **identifies the link**: `record+0x0c` is a **joaat-32
+  archetype-name hash** — it matches a type-74 `CBaseArchetypeDef` name (isolated
+  by the name@+0x00/repeat@+0x08/count@+0x04 pattern) in **66.4 %** of records, a
+  ~12,500× enrichment over the 0.0053 % baseline, while all other offsets are
+  noise and the +0x78/+0x7c drawable-hash halves correctly score 0 % against the
+  def-name set. **So entity→archetype = `record+0x0c` joaat-32 → `levels.rpf`
+  type-74 def.** Remaining: (a) read the def body's drawable `name_hash64`
+  (def+0x40 area, already shown) to complete `entity → def → drawable`; (b) build
+  the per-archive `joaat → def-offset` map once; (c) extend `region-scene` to the
+  archetype route (brings in the ~82 % and building shells). The direct +0x78
   route already renders (see "Region resolver → neutral `.mmscene`" above).
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
