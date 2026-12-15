@@ -16,7 +16,7 @@
 //! Conventions match the viewport: x east, y north, **z up**.
 
 use crate::math::Vec3;
-use crate::scene::MeshData;
+use crate::scene::{MeshData, MeshInstance};
 
 /// Iterate a mesh's triangles as `[a, b, c]` corner points (world/mesh frame).
 /// Indices out of range are skipped.
@@ -354,9 +354,187 @@ pub fn enclosed_volume(mesh: &MeshData) -> f32 {
     (v6 / 6.0).abs()
 }
 
+// --- Space classification ----------------------------------------------------
+
+/// How a queried location was classified. **Missing geometry is never reported
+/// as empty** — the absence of data is its own distinct state, so a region the
+/// world decoder has not produced is never silently treated as a hollow room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpaceClass {
+    /// Enclosed, clear, and confirmed by external metadata as a known interior.
+    ConfirmedInterior,
+    /// Enclosed and clear, but not tagged as a known existing interior.
+    EmptyEnclosed,
+    /// Enclosed, but geometry intrudes into the immediate clearance volume.
+    Obstructed,
+    /// No geometry data covers this location — unknown, explicitly NOT empty.
+    MissingGeometry,
+    /// Geometry is present but the point is not inside a closed volume
+    /// (open / exterior), or the evidence is ambiguous.
+    Unknown,
+}
+
+/// Tuning for [`classify_space`].
+#[derive(Clone, Copy, Debug)]
+pub struct ClassifyParams {
+    /// How far beyond the mesh's own bounds still counts as "covered by data",
+    /// metres. A point outside this margin is [`SpaceClass::MissingGeometry`].
+    pub coverage_margin: f32,
+    /// Half-extent of the clearance box tested for obstructions, metres.
+    pub clearance: f32,
+    /// Whether external metadata confirms this is a known existing interior.
+    /// Pure geometry cannot establish this, so it is supplied by the caller;
+    /// `false` keeps an enclosed space at [`SpaceClass::EmptyEnclosed`].
+    pub confirmed_interior: bool,
+}
+
+impl Default for ClassifyParams {
+    fn default() -> Self {
+        ClassifyParams { coverage_margin: 2.0, clearance: 0.3, confirmed_interior: false }
+    }
+}
+
+/// Classify the space at `point` within `mesh`. The order of tests guarantees
+/// that a location with no surrounding data is [`SpaceClass::MissingGeometry`],
+/// never confused with an empty room.
+pub fn classify_space(mesh: &MeshData, point: [f32; 3], params: ClassifyParams) -> SpaceClass {
+    let Some((lo, hi)) = mesh.bounds() else {
+        return SpaceClass::MissingGeometry; // no data at all
+    };
+    let m = params.coverage_margin.max(0.0);
+    let covered = (0..3).all(|k| point[k] >= lo[k] - m && point[k] <= hi[k] + m);
+    if !covered {
+        return SpaceClass::MissingGeometry; // outside the decoded data footprint
+    }
+    if !point_in_mesh(mesh, point) {
+        return SpaceClass::Unknown; // present but open/exterior/ambiguous
+    }
+    let c = params.clearance.max(0.0);
+    let bmin = [point[0] - c, point[1] - c, point[2] - c];
+    let bmax = [point[0] + c, point[1] + c, point[2] + c];
+    if box_overlaps_geometry(mesh, bmin, bmax) {
+        return SpaceClass::Obstructed;
+    }
+    if params.confirmed_interior {
+        SpaceClass::ConfirmedInterior
+    } else {
+        SpaceClass::EmptyEnclosed
+    }
+}
+
+// --- Scene-level analysis (bake instances, then inspect) ---------------------
+
+/// Bake a scene's [`MeshInstance`]s into one world-space mesh: each instance's
+/// vertices and normals are rotated by its heading (about +Z) and shifted by its
+/// offset. The result is what the inspection analyses run on.
+pub fn merge_instances(instances: &[MeshInstance]) -> MeshData {
+    let mut out = MeshData::default();
+    for inst in instances {
+        let base = out.positions.len() as u32;
+        let off = Vec3::from(inst.offset);
+        for p in &inst.data.positions {
+            out.positions.push((Vec3::from(*p).rotated_z(inst.heading) + off).to_array());
+        }
+        for n in &inst.data.normals {
+            out.normals.push(Vec3::from(*n).rotated_z(inst.heading).to_array());
+        }
+        while out.normals.len() < out.positions.len() {
+            out.normals.push([0.0, 0.0, 1.0]);
+        }
+        out.indices.extend(inst.data.indices.iter().map(|i| base + i));
+    }
+    out
+}
+
+/// Bake instances into world space but keep only triangles with a vertex within
+/// `radius` (Chebyshev) of `center` — a local neighbourhood around the probe, so
+/// occupancy grids and analyses stay bounded over a large streamed world. The
+/// result is de-indexed (three vertices per triangle). A `radius` that comfortably
+/// exceeds the enclosing room keeps enclosure tests correct.
+pub fn merge_instances_near(instances: &[MeshInstance], center: [f32; 3], radius: f32) -> MeshData {
+    let c = Vec3::from(center);
+    let r = radius.max(0.0);
+    let mut out = MeshData::default();
+    for inst in instances {
+        let off = Vec3::from(inst.offset);
+        let wv: Vec<Vec3> = inst.data.positions.iter().map(|p| Vec3::from(*p).rotated_z(inst.heading) + off).collect();
+        for tri in inst.data.indices.chunks_exact(3) {
+            let idx = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+            if idx.iter().any(|&i| i >= wv.len()) {
+                continue;
+            }
+            let near = idx.iter().any(|&i| {
+                let d = wv[i] - c;
+                d.x.abs() <= r && d.y.abs() <= r && d.z.abs() <= r
+            });
+            if !near {
+                continue;
+            }
+            let base = out.positions.len() as u32;
+            for &i in &idx {
+                out.positions.push(wv[i].to_array());
+                let n = inst.data.normals.get(i).map(|n| Vec3::from(*n).rotated_z(inst.heading).to_array());
+                out.normals.push(n.unwrap_or([0.0, 0.0, 1.0]));
+            }
+            out.indices.extend([base, base + 1, base + 2]);
+        }
+    }
+    out
+}
+
+/// A one-shot inspection summary of a scene at a probe point.
+#[derive(Clone, Copy, Debug)]
+pub struct SceneAnalysis {
+    /// The classified condition at the probe point.
+    pub class: SpaceClass,
+    /// Triangles in the merged mesh.
+    pub triangles: usize,
+    /// Walkable floor area, m² (up-facing within the slope limit).
+    pub walkable_floor_area: f32,
+    /// Occupancy grid fill fraction, 0..1.
+    pub occupancy_fill: f32,
+    /// Enclosed volume of the merged mesh, m³ (meaningful only if closed).
+    pub enclosed_volume: f32,
+    /// Headroom above the probe point, m, or `None` if nothing is above it.
+    pub headroom: Option<f32>,
+}
+
+/// Run every inspection analysis over a scene's instances at `probe`. `cell` is
+/// the occupancy voxel size (m); `walk_slope_deg` the walkable slope limit.
+/// `region_radius` bounds the analysis to a local neighbourhood (Chebyshev) of
+/// the probe so occupancy and the merged mesh stay tractable over a large
+/// streamed world; pass `<= 0.0` to analyse every instance in full. Pick a
+/// radius that comfortably exceeds the enclosing room, or enclosure tests may
+/// read an open edge where a far wall was cropped away.
+pub fn analyze_instances(
+    instances: &[MeshInstance],
+    probe: [f32; 3],
+    params: ClassifyParams,
+    cell: f32,
+    walk_slope_deg: f32,
+    region_radius: f32,
+) -> SceneAnalysis {
+    let mesh = if region_radius > 0.0 {
+        merge_instances_near(instances, probe, region_radius)
+    } else {
+        merge_instances(instances)
+    };
+    SceneAnalysis {
+        class: classify_space(&mesh, probe, params),
+        triangles: mesh.indices.len() / 3,
+        walkable_floor_area: walkable_surface(&mesh, walk_slope_deg).floor_area,
+        occupancy_fill: occupancy(&mesh, cell).fill_fraction(),
+        enclosed_volume: enclosed_volume(&mesh),
+        headroom: headroom_above(&mesh, probe[0], probe[1], probe[2]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::MeshInstance;
+    use egui::Color32;
+    use std::sync::Arc;
 
     /// A clearly SYNTHETIC unit box [0,0,0]..[1,1,1], 12 triangles, flat-shaded.
     /// Not authentic game data.
@@ -482,6 +660,98 @@ mod tests {
         ];
         let big = MeshData::flat_from_triangles(&p, &idx);
         assert!((enclosed_volume(&big) - 24.0).abs() < 1e-3, "volume {}", enclosed_volume(&big));
+    }
+
+    #[test]
+    fn classify_never_calls_missing_data_empty() {
+        let hollow = unit_box();
+        let p = ClassifyParams::default();
+        // Far outside the decoded footprint: missing, not empty.
+        assert_eq!(classify_space(&hollow, [50.0, 50.0, 50.0], p), SpaceClass::MissingGeometry);
+        // No mesh at all: missing, not empty.
+        assert_eq!(classify_space(&MeshData::default(), [0.0; 3], p), SpaceClass::MissingGeometry);
+    }
+
+    #[test]
+    fn classify_distinguishes_the_five_states() {
+        let box_ = unit_box();
+        let base = ClassifyParams { coverage_margin: 2.0, clearance: 0.2, confirmed_interior: false };
+        // Interior centre, clear, not tagged -> empty enclosed.
+        assert_eq!(classify_space(&box_, [0.5, 0.5, 0.5], base), SpaceClass::EmptyEnclosed);
+        // Same, tagged as a known interior -> confirmed.
+        let confirmed = ClassifyParams { confirmed_interior: true, ..base };
+        assert_eq!(classify_space(&box_, [0.5, 0.5, 0.5], confirmed), SpaceClass::ConfirmedInterior);
+        // Enclosed but hard against a wall -> obstructed.
+        assert_eq!(classify_space(&box_, [0.1, 0.5, 0.5], base), SpaceClass::Obstructed);
+        // Covered by data but outside the closed volume -> unknown (not empty).
+        assert_eq!(classify_space(&box_, [1.5, 0.5, 0.5], base), SpaceClass::Unknown);
+    }
+
+    fn instance(mesh: MeshData, offset: [f32; 3], heading: f32) -> MeshInstance {
+        MeshInstance {
+            id: 1,
+            version: 0,
+            data: Arc::new(mesh),
+            offset,
+            heading,
+            color: Color32::WHITE,
+            texture: None,
+        }
+    }
+
+    #[test]
+    fn merge_places_each_instance_in_world_space() {
+        let a = instance(unit_box(), [0.0, 0.0, 0.0], 0.0);
+        let b = instance(unit_box(), [10.0, 0.0, 0.0], 0.0);
+        let merged = merge_instances(&[a, b]);
+        let (lo, hi) = merged.bounds().unwrap();
+        assert!((lo[0]).abs() < 1e-4 && (hi[0] - 11.0).abs() < 1e-4, "spans both boxes: {lo:?}..{hi:?}");
+        assert_eq!(merged.indices.len(), unit_box().indices.len() * 2);
+    }
+
+    #[test]
+    fn analyze_reports_enclosure_and_floor_for_a_room() {
+        let room = instance(unit_box(), [0.0, 0.0, 0.0], 0.0);
+        let r = analyze_instances(&[room], [0.5, 0.5, 0.5], ClassifyParams::default(), 0.25, 5.0, 0.0);
+        assert_eq!(r.class, SpaceClass::EmptyEnclosed);
+        assert!((r.enclosed_volume - 1.0).abs() < 1e-3);
+        assert!((r.walkable_floor_area - 1.0).abs() < 1e-3, "top face area");
+        assert_eq!(r.headroom, Some(0.5)); // ceiling 0.5 m above the probe
+        assert!(r.occupancy_fill > 0.0 && r.occupancy_fill < 1.0);
+    }
+
+    #[test]
+    fn analyze_outside_the_data_is_missing_not_empty() {
+        let room = instance(unit_box(), [0.0, 0.0, 0.0], 0.0);
+        let r = analyze_instances(&[room], [50.0, 50.0, 50.0], ClassifyParams::default(), 0.25, 5.0, 0.0);
+        assert_eq!(r.class, SpaceClass::MissingGeometry);
+    }
+
+    #[test]
+    fn region_crop_bounds_analysis_to_the_probe_neighbourhood() {
+        // A room at the origin and a far-away box 100 m east. A tight region
+        // radius must exclude the far box from the merged mesh and analysis.
+        let scene = [
+            instance(unit_box(), [0.0, 0.0, 0.0], 0.0),
+            instance(unit_box(), [100.0, 0.0, 0.0], 0.0),
+        ];
+        let cropped = merge_instances_near(&scene, [0.5, 0.5, 0.5], 5.0);
+        assert_eq!(cropped.indices.len() / 3, 12, "only the near room survives");
+        for p in &cropped.positions {
+            assert!(p[0] < 10.0, "no far-box vertices leaked in");
+        }
+        // The region-bounded analysis still classifies the near room correctly.
+        let r = analyze_instances(
+            &scene,
+            [0.5, 0.5, 0.5],
+            ClassifyParams::default(),
+            0.25,
+            5.0,
+            5.0,
+        );
+        assert_eq!(r.class, SpaceClass::EmptyEnclosed);
+        assert_eq!(r.triangles, 12);
+        assert!((r.enclosed_volume - 1.0).abs() < 1e-3);
     }
 
     #[test]

@@ -31,7 +31,7 @@
   },
   "progress": {
     "implementation_pct": 64.1,
-    "verified_pct": 40.6,
+    "verified_pct": 40.9,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -377,9 +377,11 @@
       "desc": "Hidden interior discovery + space classification",
       "priority": "high",
       "impl": "partial",
-      "verify": "unit_tested",
+      "verify": "integration_tested",
       "evidence": [
-        "Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test), 9 tests on synthetic fixtures. Interior DISCOVERY from the world still blocked on type-6 collision geometry decode (WORLD-03)"
+        "Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test, point-in-mesh enclosure), 17 tests on synthetic fixtures",
+        "INTEGRATED into MapMaster Studio (scene3d::GeomInspect + app.rs geom_inspect_ui): a \"Geometry inspection\" panel with a probe point, clearance/walk-slope/region controls, a \"Known interior\" flag and a colour-coded 5-state readout (confirmed interior / empty enclosed / obstructed / missing geometry / unknown) + measurements (triangles, walkable floor, occupancy %, enclosed volume, headroom). Analysis runs on demand over the live merged map/world meshes, region-bounded around the probe; a probe marker is drawn. Cross-module editor->view3d analyze path UNIT + INTEGRATION TESTED (3 editor tests). Missing data is classified MissingGeometry, never auto-interpreted as an empty interior",
+        "Interior DISCOVERY from the actual world still blocked on type-6 collision geometry decode (WORLD-03). Interactive VERIFIED IN EDITOR (seeing the overlay in the live GUI) pending window authorization"
       ],
       "blockers": [],
       "updated": "2026-12-14"
@@ -390,9 +392,9 @@
       "desc": "Collision visualization",
       "priority": "medium",
       "impl": "partial",
-      "verify": "unit_tested",
+      "verify": "integration_tested",
       "evidence": [
-        "Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh); awaiting type-6 phBound collision-geometry decode to feed it. Collision is NOT the visual world geometry"
+        "Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. A visual collision overlay (cross-section lines / occupancy voxels drawn in the viewport) is not yet rendered. Collision is NOT the visual world geometry"
       ],
       "blockers": [],
       "updated": "2026-12-14"
@@ -436,9 +438,10 @@
       "desc": "Custom interior construction (rooms/floors/props/collision)",
       "priority": "medium",
       "impl": "partial",
-      "verify": "unit_tested",
+      "verify": "integration_tested",
       "evidence": [
-        "Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance. Construction UI/pipeline not yet built"
+        "Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance",
+        "The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested. Construction UI/pipeline (authoring rooms/floors/props) not yet built"
       ],
       "blockers": [],
       "updated": "2026-12-14"

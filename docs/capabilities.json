@@ -2,7 +2,7 @@
   "generated": "2026-12-14",
   "product": "MapMaster GTA",
   "implementation_pct": 64.1,
-  "verified_pct": 40.6,
+  "verified_pct": 40.9,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -120,7 +120,7 @@
     "inspector": {
       "requirements": 3,
       "implementation_pct": 50,
-      "verified_pct": 29,
+      "verified_pct": 33.5,
       "done": [],
       "open": [
         {
@@ -161,7 +161,7 @@
     "interiors": {
       "requirements": 2,
       "implementation_pct": 16.7,
-      "verified_pct": 6.7,
+      "verified_pct": 9.2,
       "done": [],
       "open": [
         {

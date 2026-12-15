@@ -332,6 +332,97 @@ impl Inspection {
     }
 }
 
+/// Geometry-inspection state: runs the `view3d::inspect` analyses over the live
+/// scene meshes at a probe point. Distinct from [`Inspection`] (the visual
+/// cut/solo/label controls) — this produces *measured* results and a space
+/// classification for the editor's inspection readout.
+#[derive(Clone)]
+pub struct GeomInspect {
+    /// Whether the inspection section is expanded.
+    pub show: bool,
+    /// The probe point, scene metres.
+    pub probe: [f32; 3],
+    /// External metadata says this is a known existing interior (geometry alone
+    /// cannot establish it). Off keeps an enclosed space at "empty enclosed".
+    pub confirmed: bool,
+    /// Half-extent of the clearance box tested for obstructions, metres.
+    pub clearance: f32,
+    /// Occupancy voxel size, metres.
+    pub cell: f32,
+    /// Walkable slope limit, degrees.
+    pub slope_deg: f32,
+    /// Half-extent of the neighbourhood analysed around the probe, metres. Keeps
+    /// occupancy and the merged mesh bounded over a large streamed world; should
+    /// comfortably exceed the room being inspected.
+    pub region_radius: f32,
+    /// The most recent analysis, shown in the readout.
+    pub result: Option<vodka_view3d::SceneAnalysis>,
+    /// Set by the UI to request a run once the scene meshes are built.
+    pub run: bool,
+    /// Draw a marker at the probe point.
+    pub marker: bool,
+}
+
+impl Default for GeomInspect {
+    fn default() -> Self {
+        Self {
+            show: false,
+            probe: [0.0, 0.0, 1.5],
+            confirmed: false,
+            clearance: 0.5,
+            cell: 2.0,
+            slope_deg: 35.0,
+            region_radius: 40.0,
+            result: None,
+            run: false,
+            marker: true,
+        }
+    }
+}
+
+impl GeomInspect {
+    /// Run all analyses over the merged scene meshes at the probe point.
+    pub fn analyze(&mut self, meshes: &[vodka_view3d::MeshInstance]) {
+        let params = vodka_view3d::ClassifyParams {
+            coverage_margin: 2.0,
+            clearance: self.clearance.max(0.0),
+            confirmed_interior: self.confirmed,
+        };
+        self.result = Some(vodka_view3d::analyze_instances(
+            meshes,
+            self.probe,
+            params,
+            self.cell.max(0.25),
+            self.slope_deg,
+            self.region_radius.max(0.0),
+        ));
+    }
+}
+
+/// A label and colour for a classified space, for the inspection readout. The
+/// five states are kept visually distinct; "missing geometry" is never shown as
+/// an empty room.
+pub fn space_label(class: vodka_view3d::SpaceClass) -> (&'static str, eframe::egui::Color32) {
+    use eframe::egui::Color32;
+    use vodka_view3d::SpaceClass::*;
+    match class {
+        ConfirmedInterior => ("Confirmed interior", Color32::from_rgb(110, 200, 100)),
+        EmptyEnclosed => ("Empty enclosed space", Color32::from_rgb(120, 180, 230)),
+        Obstructed => ("Obstructed space", Color32::from_rgb(226, 140, 70)),
+        MissingGeometry => ("Missing geometry — no data (not empty)", Color32::from_rgb(190, 120, 215)),
+        Unknown => ("Unknown / open space", Color32::from_rgb(170, 170, 170)),
+    }
+}
+
+/// A marker at the probe point, reusing the origin glyph in a distinct colour.
+pub fn probe_marker(p: [f32; 3]) -> Marker {
+    let mut m = Marker::origin();
+    m.position = p;
+    m.label = "probe".to_owned();
+    m.color = eframe::egui::Color32::from_rgb(240, 210, 80);
+    m
+}
+
 /// Adds the map tiles to the scene; with any shown, the flat grid at the
 /// place's ground height is hidden (the ground itself is there).
 pub fn add_map(scene: &mut Scene, tiles: Vec<vodka_view3d::MeshInstance>) {
@@ -578,5 +669,67 @@ mod tests {
         let cam = vodka_view3d::Camera { position: pos.into(), heading, pitch, ..Default::default() };
         let to = (Vec3::new(100.0, 200.0, 3.0) - cam.position).normalized();
         assert!(to.dot(cam.forward()) > 0.9999);
+    }
+
+    /// A clearly SYNTHETIC closed box, scene metres, for exercising the
+    /// geometry-inspection wiring. Not authentic game data.
+    fn box_instance(min: [f32; 3], max: [f32; 3]) -> vodka_view3d::MeshInstance {
+        let [x0, y0, z0] = min;
+        let [x1, y1, z1] = max;
+        let p = [
+            [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+            [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+        ];
+        let idx = [
+            0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+            1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+        ];
+        vodka_view3d::MeshInstance {
+            id: 1,
+            version: 0,
+            data: std::sync::Arc::new(vodka_view3d::MeshData::flat_from_triangles(&p, &idx)),
+            offset: [0.0, 0.0, 0.0],
+            heading: 0.0,
+            color: eframe::egui::Color32::WHITE,
+            texture: None,
+        }
+    }
+
+    #[test]
+    fn geom_inspect_classifies_and_labels_an_enclosed_room() {
+        let room = box_instance([0.0, 0.0, 0.0], [4.0, 3.0, 2.5]);
+        let mut g = GeomInspect::default();
+        g.probe = [2.0, 1.5, 1.2];
+        g.analyze(std::slice::from_ref(&room));
+        let r = g.result.expect("analysis ran");
+        assert_eq!(r.class, vodka_view3d::SpaceClass::EmptyEnclosed);
+        assert!((r.enclosed_volume - 30.0).abs() < 1e-2, "4*3*2.5 = 30 m^3");
+        assert!(r.headroom.is_some());
+        let (label, _) = space_label(r.class);
+        assert_eq!(label, "Empty enclosed space");
+        // The "known interior" flag promotes the same enclosed space.
+        g.confirmed = true;
+        g.analyze(std::slice::from_ref(&room));
+        assert_eq!(g.result.unwrap().class, vodka_view3d::SpaceClass::ConfirmedInterior);
+    }
+
+    #[test]
+    fn geom_inspect_calls_missing_data_missing_not_empty() {
+        let room = box_instance([0.0, 0.0, 0.0], [4.0, 3.0, 2.5]);
+        let mut g = GeomInspect::default();
+        // A probe far outside any geometry: must read as missing, never empty.
+        g.probe = [500.0, 500.0, 500.0];
+        g.analyze(std::slice::from_ref(&room));
+        assert_eq!(g.result.unwrap().class, vodka_view3d::SpaceClass::MissingGeometry);
+        // An empty scene is also missing data, not an empty interior.
+        g.analyze(&[]);
+        assert_eq!(g.result.unwrap().class, vodka_view3d::SpaceClass::MissingGeometry);
+    }
+
+    #[test]
+    fn probe_marker_sits_at_the_probe_point() {
+        let m = probe_marker([1.0, 2.0, 3.0]);
+        assert_eq!(m.position, [1.0, 2.0, 3.0]);
+        assert_eq!(m.label, "probe");
     }
 }

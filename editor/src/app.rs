@@ -157,6 +157,7 @@ pub struct EditorApp {
     /// The text of "Go to…" in the 3D view: a position in the world.
     goto_text: String,
     inspection: scene3d::Inspection,
+    geom: scene3d::GeomInspect,
     settings: Settings,
     lib: Library,
     store: Option<Store>,
@@ -280,6 +281,7 @@ impl EditorApp {
             export_notes: Vec::new(),
             goto_text: String::new(),
             inspection: Default::default(),
+            geom: Default::default(),
             // Connecting to a running game must be an explicit per-session action.
             preview_on: false,
             preview: None,
@@ -2096,6 +2098,70 @@ impl EditorApp {
     }
 
     // -----------------------------------------------------------------------
+    // Geometry inspection: measured space analysis over the live scene meshes.
+
+    /// Controls and a colour-coded readout for the geometry inspector. The run
+    /// itself happens after the scene meshes are built (see `centre`), because
+    /// it needs the merged world/map geometry, not just the prop boxes.
+    fn geom_inspect_ui(&mut self, ui: &mut Ui) {
+        let g = &mut self.geom;
+        egui::CollapsingHeader::new("Geometry inspection")
+            .id_salt("geom_inspect")
+            .default_open(g.show)
+            .show(ui, |ui| {
+                g.show = true;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Probe");
+                    for (i, axis) in ["x", "y", "z"].iter().enumerate() {
+                        ui.add(
+                            egui::DragValue::new(&mut g.probe[i])
+                                .speed(0.25)
+                                .prefix(format!("{axis} "))
+                                .suffix(" m"),
+                        );
+                    }
+                    if ui.button("Analyze").clicked() {
+                        g.run = true;
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Slider::new(&mut g.clearance, 0.1..=2.0).text("clearance"))
+                        .on_hover_text("Half-size of the box tested around the probe for obstructions.");
+                    ui.add(egui::Slider::new(&mut g.slope_deg, 0.0..=60.0).text("walk slope°"));
+                    ui.add(egui::Slider::new(&mut g.region_radius, 5.0..=120.0).text("region"))
+                        .on_hover_text("Only geometry within this distance of the probe is analysed.");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut g.confirmed, "Known interior").on_hover_text(
+                        "External metadata confirms a real interior here. Geometry alone cannot \
+                         establish this, so leave it off unless you know.",
+                    );
+                    ui.checkbox(&mut g.marker, "Show probe");
+                });
+                match g.result {
+                    Some(r) => {
+                        let (label, color) = scene3d::space_label(r.class);
+                        ui.colored_label(color, label);
+                        ui.small(format!(
+                            "{} triangles · walkable floor {:.1} m² · occupancy {:.0}% · enclosed {:.1} m³{}",
+                            r.triangles,
+                            r.walkable_floor_area,
+                            r.occupancy_fill * 100.0,
+                            r.enclosed_volume,
+                            match r.headroom {
+                                Some(h) => format!(" · headroom {h:.2} m"),
+                                None => String::new(),
+                            },
+                        ));
+                    }
+                    None => {
+                        ui.small("Set a probe point and press Analyze to classify and measure the space.");
+                    }
+                }
+            });
+    }
+
+    // -----------------------------------------------------------------------
     // Centre: "3D | Plan" and the 3D view
 
     fn centre(&mut self, ui: &mut Ui) {
@@ -2123,6 +2189,9 @@ impl EditorApp {
                 ui.checkbox(&mut inspect.flip, "Reverse");
                 ui.small("Visual only · ground unchanged");
             });
+        }
+        if !self.settings.plan_view {
+            self.geom_inspect_ui(ui);
         }
         let mut plan = self.settings.plan_view;
         let player = self.live.player().cloned();
@@ -2435,6 +2504,15 @@ impl EditorApp {
         meshes.extend(self.world_overlay.iter().cloned());
         scene3d::add_map(&mut scene, meshes);
         self.inspection.apply(&mut scene);
+        // Geometry inspection runs over the merged map/world meshes on demand,
+        // and marks the probe point once a result exists.
+        if self.geom.run {
+            self.geom.analyze(&scene.meshes);
+            self.geom.run = false;
+        }
+        if self.geom.marker && self.geom.result.is_some() {
+            scene.markers.push(scene3d::probe_marker(self.geom.probe));
+        }
         let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
         if let Some(e) = errors.into_iter().next() {
             self.say_error(format!("Map: {e}"));

@@ -118,17 +118,20 @@ const requirements = [
   // --- Inspector ---
   R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'partial', 'verified_in_editor',
     ['view3d has cut plane, solo, label controls']),
-  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'partial', 'unit_tested',
-    ['Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test), 9 tests on synthetic fixtures. Interior DISCOVERY from the world still blocked on type-6 collision geometry decode (WORLD-03)']),
-  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'unit_tested',
-    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh); awaiting type-6 phBound collision-geometry decode to feed it. Collision is NOT the visual world geometry']),
+  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'partial', 'integration_tested',
+    ['Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test, point-in-mesh enclosure), 17 tests on synthetic fixtures',
+     'INTEGRATED into MapMaster Studio (scene3d::GeomInspect + app.rs geom_inspect_ui): a "Geometry inspection" panel with a probe point, clearance/walk-slope/region controls, a "Known interior" flag and a colour-coded 5-state readout (confirmed interior / empty enclosed / obstructed / missing geometry / unknown) + measurements (triangles, walkable floor, occupancy %, enclosed volume, headroom). Analysis runs on demand over the live merged map/world meshes, region-bounded around the probe; a probe marker is drawn. Cross-module editor->view3d analyze path UNIT + INTEGRATION TESTED (3 editor tests). Missing data is classified MissingGeometry, never auto-interpreted as an empty interior',
+     'Interior DISCOVERY from the actual world still blocked on type-6 collision geometry decode (WORLD-03). Interactive VERIFIED IN EDITOR (seeing the overlay in the live GUI) pending window authorization']),
+  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'integration_tested',
+    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. A visual collision overlay (cross-section lines / occupancy voxels drawn in the viewport) is not yet rendered. Collision is NOT the visual world geometry']),
   // --- Doors ---
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'not_started', 'none'),
   R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
   // --- Interiors ---
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
-  R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'unit_tested',
-    ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance. Construction UI/pipeline not yet built']),
+  R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'integration_tested',
+    ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
+     'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested. Construction UI/pipeline (authoring rooms/floors/props) not yet built']),
   // --- Vehicles ---
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'not_started', 'none'),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),

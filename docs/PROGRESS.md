@@ -2,6 +2,38 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30j — 15 December 2026 — geometry inspection INTEGRATED into MapMaster Studio (INSP-02 / INSP-03 / INT-02)
+
+EVIDENCE: INTEGRATION TESTED — the `view3d::inspect` analysis is now wired into the
+editor, not a disconnected library. **view3d 77 pass** (2 ignored), **editor 144 pass**
+(+3 new cross-module tests). Release binary builds clean. No game data; the
+192-instance scene path and renderer are untouched.
+
+- Per the "/goal" INTEGRATE-COMPLETED-COMPONENTS directive. The inspection module is
+  reachable from actual editor controls, with a meaningful classified readout:
+  - `view3d::analyze_instances` gained a **region radius**: it merges only triangles
+    within a Chebyshev neighbourhood of the probe (`merge_instances_near`), so
+    occupancy grids and the merged mesh stay bounded over a km-scale streamed world.
+  - `scene3d::GeomInspect` (+ `space_label`, `probe_marker`): editor-side state,
+    the five-state colour map, and the probe glyph.
+  - `app.rs geom_inspect_ui`: a "Geometry inspection" panel — probe XYZ, clearance /
+    walk-slope / region sliders, a **"Known interior"** flag, a **"Show probe"**
+    toggle, an **Analyze** button, and a colour-coded readout: *confirmed interior /
+    empty enclosed / obstructed / **missing geometry (no data — not empty)** /
+    unknown*, plus triangles, walkable floor m², occupancy %, enclosed volume m³ and
+    headroom. Analysis runs on demand over the **live merged map/world meshes**; a
+    probe marker is drawn once a result exists.
+- **Missing data is never auto-interpreted as an empty interior**: outside the
+  geometry's bounds → MissingGeometry; inside-bounds-but-not-enclosed → Unknown;
+  only a genuinely enclosed, unobstructed space → EmptyEnclosed; the "Known interior"
+  flag (external metadata, not geometry) is what promotes it to ConfirmedInterior.
+- Registry: INSP-02 / INSP-03 / INT-02 → verify **integration_tested** (cross-module
+  editor→view3d analyze path, 3 editor tests). impl stays **partial**: interior
+  *discovery* from the real world is still blocked on type-6 decode (WORLD-03); a
+  visual collision **overlay** in the viewport and the interior **construction** UI
+  are not yet built; interactive VERIFIED IN EDITOR is window-gated. Dashboard
+  regenerated: impl 64.1% / verified 40.9%.
+
 ## Cycle 30i — 15 December 2026 — geometry-inspection primitives for the editor (INSP-02 / INSP-03)
 
 EVIDENCE: UNIT TESTED — new `view3d::inspect` module, **9 tests pass** on clearly
