@@ -386,6 +386,43 @@ set (81,367 keys) and the type-74 archetype key set (5,672 keys):
   pointers — not a record-offset `name_hash64`. This is now the primary open RE
   problem for the ~82 % (and for building shells).
 
+### Archetype defs are EXTERNAL to levels.rpf — the "local archetype table" is refuted (VERIFIED IN READER)
+
+`arch-table` tested the last standing in-resource hypothesis: that a `CMapData`
+header block pointer leads to a per-resource archetype **dependency table** (an
+array of archetype `name_hash64`, a subset of the type-74 key set) that the
+entity record indexes. For each real-placement `CMapData` it builds the type-74
+key set (5,672) and the type-2 key set (81,367), follows every in-range header
+block pointer (offsets 0..0x100), reads each block as a `u64` array at stride 8
+and 0x20, and also scans the **whole resource** for any key of either kind.
+
+Result over 10 real-placement resources (stride-0x70/0x90 families, genuine
+world AABBs): **not one type-74 archetype key appears anywhere in any resource**
+(whole-resource count = 0 in all 10); the only keys present are a handful of
+**type-2 drawable** keys (8, 4, 2, 0, …) — i.e. exactly the direct +0x78
+references for the ~18 % subset, and nothing else. No header block is an array
+of archetype keys (contiguous-run = 0, total-in-1024 = 0 for every block).
+
+**Conclusion.** The archetype *definitions* a world tile references are **not
+present in `levels.rpf`** at all, so the per-entity archetype reference cannot be
+matched against a levels.rpf type-74 key or found in a local in-resource table.
+This refutes the "local archetype table in `CMapData`" model and matches the
+store-architecture evidence: references **resolve by name hash through the
+engine's global name→slot map (`GetSlotByHash`) at load**, against a **global
+archetype store defined in another archive** (the engine's global-types package,
+not the level pack). The direct `record+0x78 → type-2 drawable` route is the only
+reference these resources carry inline, which is why it alone renders today.
+
+**Next slice (well-defined):** build a **global** archetype key set across the
+archetype-defining archives (e.g. `packs.rpf`, `common.rpf`, and the `pack/`
+type-74 resources — not just `levels.rpf`), in both `name_hash64` and **joaat-32**
+forms, then re-run the per-offset entity-record membership test against that
+global set (the record's unresolved 32-bit fields — e.g. the per-entity varying
+id near +0x48, or a half of the +0x3c 64-bit value — are the joaat candidates).
+Only a global key set can confirm the archetype hash, because the defs are
+external. Until then the ~82 % archetype-indirect placements (building shells)
+stay blocked on this global resolution, while the +0x78 subset renders.
+
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
 
 The resolver and its render target now exist end-to-end for the directly-
@@ -492,16 +529,20 @@ detail / props); **building shells arrive via the archetype route**, still open.
   `arch-link2` tests whether the entity's hash-like record values appear *inside*
   type-74 def content and finds **no clear offset** (top fractions ≤ ~15 % are
   noise against an 8.4 M-value set; +0x3c does not stand out), so the archetype
-  reference is **not a direct value match into type-74** either. The link is
-  therefore an indirect resolution — a **joaat/32-bit archetype hash resolved
-  through the engine's name→slot map** (`GetSlotByHash`), or a **local index into
-  the `CMapData` header's archetype-dependency table**. Remaining: (a) follow the
-  `CMapData` header block pointers to that per-resource archetype table (it names
-  its archetypes by `name_hash64`) and resolve `entity-index → archetype
-  name_hash64 → type-74 def → drawable` (the route for the ~82 % and for building
-  shells); (b) exact def layout per archetype subclass; (c) extend `region-scene`
-  to that route. The direct +0x78 route already renders (see "Region resolver →
-  neutral `.mmscene`" above).
+  reference is **not a direct value match into type-74** either; and (3)
+  `arch-table` shows **no `levels.rpf` type-74 key appears anywhere** in a
+  real-placement `CMapData` (whole-resource count = 0 over 10 resources) and no
+  header block is an archetype-key array — **refuting the "local archetype table"
+  model** and proving the archetype *defs are external to `levels.rpf`*. The link
+  is therefore an indirect resolution through the engine's **global** name→slot
+  map (`GetSlotByHash`) against a **global archetype store in another archive**.
+  Remaining: (a) build a **global** archetype key set (across `packs.rpf` /
+  `common.rpf` / `pack/` type-74), in `name_hash64` **and joaat-32**, and re-run
+  the per-offset entity-record membership test against it (the record's
+  unresolved 32-bit fields — the varying id near +0x48, or a half of the +0x3c
+  value — are the joaat candidates); (b) exact def layout per archetype subclass;
+  (c) extend `region-scene` to that route. The direct +0x78 route already renders
+  (see "Region resolver → neutral `.mmscene`" above).
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6

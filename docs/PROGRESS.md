@@ -2,6 +2,28 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30b — 15 December 2026 — archetype defs proven EXTERNAL to levels.rpf; "local archetype table" refuted (WORLD-02)
+
+EVIDENCE: VERIFIED IN READER (reader `arch-table`, git-ignored; 10 real-placement
+CMapData resources). Structural finding only — no names/hashes/keys committed.
+
+- The last in-resource hypothesis for the entity→archetype link (a per-resource
+  archetype **dependency table** reachable from a `CMapData` header block pointer,
+  indexed by the entity record) is **refuted**. `arch-table` follows every
+  in-range header block pointer as a `name_hash64` array (stride 8 and 0x20) and
+  also scans the whole resource for keys: **0 `levels.rpf` type-74 archetype keys
+  appear anywhere** in any of the 10 resources; the only keys present are a few
+  **type-2 drawable** keys (the direct +0x78 refs for the ~18 % subset).
+- **Conclusion:** the archetype *definitions* a world tile references are not in
+  `levels.rpf`; the reference resolves through the engine's **global** name→slot
+  map (`GetSlotByHash`) against a **global archetype store in another archive**.
+  This matches the decompiled store-architecture evidence (references resolve by
+  name hash at load, not stored pointers).
+- **Next slice (documented in `docs/world-format.md`):** build a **global**
+  archetype key set across `packs.rpf` / `common.rpf` / `pack/` type-74, in
+  `name_hash64` **and joaat-32**, then re-run per-offset entity-record membership
+  against it. The +0x78 direct-drawable route continues to render meanwhile.
+
 ## Cycle 30 — 15 December 2026 — visual-regression guard for the diagnostic software rasteriser (REND-03)
 
 EVIDENCE: UNIT TESTED (2 new tests; 141 editor tests pass).
