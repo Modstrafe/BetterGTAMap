@@ -117,6 +117,20 @@ GAME). Each claim below is labelled with how it was established.
     which needs a **dedicated decoder** — the standard vertex-buffer path cannot
     read it. This is the base roads/terrain/footprint layer and the next geometry
     RE target alongside the texture store.
+  - **Format identified = RAGE `phBound` family (quantized collision/base geometry).**
+    Decoded header fields on a sample tile: **+0x14** f32 radius-around-centroid
+    (≈ 48.7 m, matching the ~68 m tile span); **+0x20** Vec4 `BoundingBoxMax`,
+    **+0x30** Vec4 `BoundingBoxMin`, **+0x40** Vec4 centroid (= exact midpoint of
+    min/max), **+0x50** Vec4 CG offset; **+0xb0** a **16-byte quantized BVH-node
+    array** (u16 min/max per axis + child/axis words); a **geometry sub-object**
+    reached via the header pointers (here near +0xfa00) holding a transform matrix
+    then a **quantum ≈ 0.0006 and a world offset**. Triangles are therefore
+    **u16-quantized vertices** dequantised as `pos = v_u16 · quantum + offset`,
+    indexed by a `phPolygon` array. **To write the decoder, the one remaining
+    unknown is the exact vertex-count / polygon-count / vertex-array / polygon-array
+    offsets** — read them from the exe's `BvhDrawableStore` / `phBound` parser
+    (REA) or locate them empirically, then emit a triangle mesh (untextured but
+    authentic shape: ground, roads, building footprints).
 
 ## Evidence: store registration (PROVEN)
 
