@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 60.6,
-    "verified_pct": 39,
+    "implementation_pct": 61.2,
+    "verified_pct": 39.4,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -464,9 +464,13 @@
       "module": "photography",
       "desc": "Integrated photography studio (offscreen + game renderer)",
       "priority": "medium",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "visually_verified",
+      "evidence": [
+        "OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)",
+        "VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window",
+        "Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },

@@ -13,6 +13,7 @@ mod mapscan;
 mod model;
 mod overview;
 mod package;
+mod photo;
 mod preview;
 mod scene3d;
 mod sceneraster;
@@ -347,6 +348,65 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// `--photo <in.mmscene> <out_prefix> [size]`: render a studio set of the scene
+/// through the production renderer, offscreen, and save one PNG per angle
+/// (`<prefix>_front.png`, `_three-quarter.png`, `_side.png`, `_top.png`). No
+/// window. The offscreen half of the Photography Studio (PHOTO-01).
+fn photo_command(args: &[String]) -> i32 {
+    let (Some(inp), Some(prefix)) = (args.first(), args.get(1)) else {
+        println!("usage: VodkaEdit --photo <in.mmscene> <out_prefix> [size]");
+        return 1;
+    };
+    let size: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1024);
+    let bytes = match std::fs::read(inp) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let ws = match worldscene::load_mmscene(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let scene = vodka_view3d::Scene {
+        mesh_clip: None,
+        boxes: Vec::new(),
+        markers: Vec::new(),
+        meshes: ws.instances,
+        hide_grid: false,
+        ground: None,
+    };
+    println!("Photographing {} instances through the production renderer, offscreen, no window...", scene.meshes.len());
+    let shots = match photo::studio_shots(&scene, &vodka_view3d::Style::default(), size) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("photo studio failed: {e}");
+            return 1;
+        }
+    };
+    for shot in &shots {
+        let out = format!("{prefix}_{}.png", shot.name);
+        let img = match image::RgbaImage::from_raw(shot.width, shot.height, shot.rgba.clone()) {
+            Some(i) => i,
+            None => {
+                eprintln!("{out}: pixel buffer size mismatch");
+                return 1;
+            }
+        };
+        if let Err(e) = img.save(&out) {
+            eprintln!("{out}: {e}");
+            return 1;
+        }
+        println!("  wrote {out} ({}x{})", shot.width, shot.height);
+    }
+    println!("{} studio photos written.", shots.len());
+    0
 }
 
 /// `--scene-info <in.mmscene>`: load a neutral world scene through the live
@@ -730,6 +790,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(render_scene_gl_command(&args[1..]));
         }
+        Some("--photo") => {
+            attach_parent_console();
+            std::process::exit(photo_command(&args[1..]));
+        }
         Some("--detect") => {
             attach_parent_console();
             std::process::exit(detect_command());
@@ -761,6 +825,9 @@ fn main() {
             println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
             println!("                                          render a world scene through the ACTUAL glow renderer");
             println!("                                          (production shaders) offscreen to a PNG, no window");
+            println!("VodkaEdit --photo <in.mmscene> <out_prefix> [size]");
+            println!("                                          photograph a scene from studio angles (front/3-4/side/top)");
+            println!("                                          through the production renderer, offscreen, no window");
             println!("VodkaEdit --detect                        auto-detect the game install, build and asset cache, no window");
             println!("VodkaEdit --build-region [min] [tex_index_dir]");
             println!("                                          extract an authentic region into the detected build's cache");

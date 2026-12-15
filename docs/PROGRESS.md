@@ -2,6 +2,27 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 29b — 15 December 2026 — offscreen Photography Studio (PHOTO-01) on the headless renderer; direct-ref region density exhausted
+
+EVIDENCE: VISUALLY VERIFIED (4 studio photos through the production renderer,
+offscreen) + UNIT TESTED (3 GPU-free camera tests; 138 editor tests pass).
+
+- **`editor::photo` (tracked).** Renders a studio set of a scene through the
+  production renderer (`crate::headless`) with no window: four auto-framed angles
+  (front / three-quarter / side / top). `VodkaEdit --photo <in.mmscene>
+  <out_prefix> [size]` writes one PNG per angle. The camera/framing logic is pure
+  and unit tested without a GPU. VERIFIED on the real machine: four 768×768
+  photos of the authentic cached region, offscreen. The in-game-renderer half of
+  PHOTO-01 remains for runtime integration.
+- **World negative result (prevents a repeat experiment):** `region-scene` over
+  `levels.rpf` with `min_resolved=50` finds **no** CMapData region with ≥50
+  directly-resolvable `+0x78` drawables. The direct-reference subset is genuinely
+  sparse prop/rock scatter; representative buildings/roads therefore **require**
+  the entity→archetype *indirect* resolution (no denser direct-ref region exists
+  as a shortcut). Next actionable world step: resolve `CEntityDef.archetypeName`
+  (likely a joaat32 into a per-resource archetype list or via the streaming
+  GetArchetype/GetSlotByHash path) — a dedicated RE task, not another value-match.
+
 ## Cycle 29 — 15 December 2026 — headless GPU rendering through the production renderer (REND-03), offscreen, no window
 
 EVIDENCE: OFFSCREEN VISUALLY VERIFIED (real NVIDIA hardware GL 3.3) + UNIT/
