@@ -69,7 +69,7 @@ pub fn render_offscreen(
         let mut r = Renderer::new(gl)?;
         let data = frame::build(scene, camera, aspect, style, None, None);
         let mut cache: MeshCache<Option<GpuMesh>> = MeshCache::default();
-        r.sync_meshes(gl, &mut cache, &data);
+        r.sync_meshes(gl, &mut cache, &data, None);
         if let Some(e) = r.texture_error() {
             eprintln!("a texture could not be shown: {e}");
         }

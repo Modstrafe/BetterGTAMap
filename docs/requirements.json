@@ -342,6 +342,7 @@
         "VERIFIED IN EDITOR: headless --world-region at the city centre (1500 m radius) streams 9967 tiles via the grid (7097 cells), LOD trims to 8543; editor::worldobj writes a wireframe OBJ for offscreen verification; 15 MB peak",
         "Cycle 31: meshes outside the view are skipped by their bounds (unit tested); textures have mipmaps. A loaded region is drawn at its true world position, not centred on the property",
         "Cycle 32: an index of all maps and models with their bounds (6 MB) finds what is near a place in 0.1 s. Placements of one model share its mesh and textures on the GPU. Cached regions are kept to 12 or 8 GB, the one unused longest goes first; an older reader's regions are removed",
+        "Cycle 34: meshes share vertex pages and come to the GPU 8 ms a frame, the nearest first; what would not fill a pixel is left out. Measured before and after at the market: a frame 10.3 -> 4.9 ms, the longest while loading 698 -> 17 ms",
         "Open: one region is loaded at a time, around the place or the camera on request; nothing follows the camera. Distance is filled by the height scan, not by the game's own far models"
       ],
       "blockers": [],

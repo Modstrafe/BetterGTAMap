@@ -218,6 +218,8 @@ pub struct EditorApp {
     /// place in the world. The only meshes with walls and doors: the map scan
     /// has none.
     world: Option<World>,
+    /// Its instances in the scene of the place they were last shown at.
+    world_placed: Option<([f64; 3], Arc<Vec<vodka_view3d::MeshInstance>>)>,
     world_loader: crate::worldload::Loader,
     /// Load the surroundings of the open place without being asked.
     world_auto: bool,
@@ -311,6 +313,7 @@ impl EditorApp {
             scan: None,
             scan_state: None,
             world: world_by_hand(),
+            world_placed: None,
             world_loader: Default::default(),
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             look: Default::default(),
@@ -2622,6 +2625,7 @@ impl EditorApp {
             self.around.start(&w.scene, &w.source, ctx);
             self.interior = None;
             self.world = Some(w);
+            self.world_placed = None;
             self.geom.result = None;
             self.door = None;
         }
@@ -2686,7 +2690,10 @@ impl EditorApp {
         let detail = self.map.detail_keys();
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
-        let world = self.world.as_ref().map(|w| w.scene.placed(pos)).unwrap_or_default();
+        if self.world_placed.as_ref().is_none_or(|p| p.0 != pos) {
+            self.world_placed = self.world.as_ref().map(|w| (pos, Arc::new(w.scene.placed(pos))));
+        }
+        let world = self.world_placed.as_ref().map(|p| p.1.clone()).unwrap_or_default();
         meshes.extend(world.iter().cloned());
         scene3d::add_map(&mut scene, meshes);
         scene.stand_in_hole = self.world.as_ref().and_then(|w| w.hole(pos));

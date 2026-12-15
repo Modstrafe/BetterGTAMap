@@ -52,8 +52,14 @@ pub struct Events {
 struct Gpu {
     renderer: Option<Renderer>,
     meshes: MeshCache<Option<GpuMesh>>,
+    /// Meshes the last frame had no time to put on the GPU.
+    waiting: usize,
     error: Option<String>,
 }
+
+/// How long a frame may put new meshes on the GPU. A city street is a few
+/// hundred megabytes: at once, the window would stand still.
+const UPLOAD_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
 
 /// The 3D view. Keep one per view in the app state, call [`View3d::show`]
 /// every frame and [`View3d::destroy`] on exit.
@@ -257,6 +263,7 @@ impl View3d {
         let drag_override = self.drag.as_ref().map(|d| (d.id, d.center));
         let data = Arc::new(frame::build(scene, &self.camera, aspect_of(rect), &self.style, self.hovered, drag_override));
         let gpu = self.gpu.clone();
+        let ctx = ui.ctx().clone();
         let callback = egui_glow::CallbackFn::new(move |info, painter| {
             let gl = painter.gl();
             let mut g = gpu.lock().unwrap_or_else(PoisonError::into_inner);
@@ -266,9 +273,12 @@ impl View3d {
                     Err(e) => g.error = Some(e),
                 }
             }
-            let Gpu { renderer, meshes, .. } = &mut *g;
+            let Gpu { renderer, meshes, waiting, .. } = &mut *g;
             if let Some(r) = renderer {
-                r.sync_meshes(gl, meshes, &data);
+                *waiting = r.sync_meshes(gl, meshes, &data, Some(UPLOAD_BUDGET));
+                if *waiting > 0 {
+                    ctx.request_repaint();
+                }
                 r.paint(gl, &info, &data, meshes);
             }
         });
@@ -396,6 +406,12 @@ impl View3d {
     /// The reason the GL side could not start (shader compile errors), if any.
     pub fn gpu_error(&self) -> Option<String> {
         self.gpu.lock().unwrap_or_else(PoisonError::into_inner).error.clone()
+    }
+
+    /// How many meshes of the scene are not on the GPU yet; they follow in the
+    /// next frames.
+    pub fn waiting(&self) -> usize {
+        self.gpu.lock().unwrap_or_else(PoisonError::into_inner).waiting
     }
 
     /// Why a texture is not shown, if one could not be put on the GPU.

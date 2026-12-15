@@ -81,6 +81,13 @@ impl Stage<'_> {
         for _ in 0..4 {
             self.frame(Vec::new());
         }
+        // Meshes come to the GPU over several frames.
+        for _ in 0..2000 {
+            if self.app.view3d.waiting() == 0 {
+                break;
+            }
+            self.frame(Vec::new());
+        }
     }
 
     fn click_at(&mut self, pos: Pos2) {
@@ -326,7 +333,11 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         ensure(s.sees("Loading the world") || s.app.world.is_some(), "the editor does not say that it is loading")?;
         let t = Instant::now();
         let mut slowest = 0.0f64;
-        while s.app.world.is_none() {
+        let mut loaded = None;
+        while s.app.world.is_none() || s.app.view3d.waiting() > 0 {
+            if s.app.world.is_some() && loaded.is_none() {
+                loaded = Some(t.elapsed().as_secs_f64());
+            }
             if let Some(e) = s.app.world_loader.error() {
                 return Err(e.to_owned());
             }
@@ -334,9 +345,9 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
             let f = Instant::now();
             s.frame(Vec::new());
             slowest = slowest.max(f.elapsed().as_secs_f64());
-            std::thread::sleep(Duration::from_millis(16));
+            std::thread::sleep(Duration::from_millis(if loaded.is_some() { 0 } else { 16 }));
         }
-        println!("ok  the world loaded by itself in {:.1} s; the longest frame meanwhile, with the upload, took {:.0} ms", t.elapsed().as_secs_f64(), slowest * 1e3);
+        println!("ok  the world loaded by itself in {:.1} s and was on the GPU after {:.1} s; the longest frame meanwhile took {:.0} ms", loaded.unwrap_or_else(|| t.elapsed().as_secs_f64()), t.elapsed().as_secs_f64(), slowest * 1e3);
         let w = s.app.world.as_ref().ok_or("no world")?;
         ensure(w.region.is_some_and(|r| r.serves(place[0], place[1])), "another region was loaded")?;
         println!("    {} objects, {} with textures", w.scene.instances.len(), w.scene.textured);
@@ -364,18 +375,22 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         }
         println!("ok  the doors were found in {:.1} s more", t.elapsed().as_secs_f64());
         // Turning around once, each frame waited for.
+        let mut own: Vec<f64> = Vec::new();
         let mut times: Vec<f64> = (0..72)
             .map(|k| {
                 s.app.view3d.camera.look_from(eye, heading as f32 + k as f32 * 5.0);
                 let f = Instant::now();
                 s.frame(Vec::new());
+                own.push(f.elapsed().as_secs_f64() * 1e3);
                 // SAFETY: the context is current on this thread.
                 unsafe { s.gl.finish() };
                 f.elapsed().as_secs_f64() * 1e3
             })
             .collect();
         times.sort_by(f64::total_cmp);
-        println!("ok  a frame takes {:.1} ms (median of {}), at worst {:.1} ms", times[times.len() / 2], times.len(), times[times.len() - 1]);
+        own.sort_by(f64::total_cmp);
+        let half = times.len() / 2;
+        println!("ok  a frame takes {:.1} ms (median of {}), at worst {:.1} ms; {:.1} ms of it before the GPU is waited for", times[half], times.len(), times[times.len() - 1], own[half]);
         s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -60.0, 45.0), 0.0);
         s.app.view3d.camera.pitch = -30.0;
         s.settle();

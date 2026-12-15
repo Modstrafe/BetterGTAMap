@@ -21,7 +21,8 @@ use egui_glow::ShaderVersion;
 use glow::HasContext as _;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 const SOLID_VS: &str = r#"
 IN vec3 a_pos;
@@ -354,31 +355,134 @@ impl Textures {
 /// One uploaded triangle mesh, optionally with a diffuse texture. A textured
 /// mesh uses the 11-float layout (adds `a_uv` at offset 36) and binds its
 /// texture when drawn; a plain mesh uses the 9-float layout and `u_textured` 0.
+///
+/// Its vertices and indices lie in a [`Page`] together with other meshes':
+/// switching the vertex array costs the driver far more than drawing does.
 pub struct GpuMesh {
-    vao: glow::VertexArray,
-    vbo: glow::Buffer,
-    ibo: glow::Buffer,
-    count: i32,
+    page: Arc<Page>,
+    verts: Range<usize>,
+    indices: Range<usize>,
     tex: Option<Arc<GpuTexture>>,
     /// In the mesh's own frame, for leaving out what is not in view.
     bounds: ([f32; 3], [f32; 3]),
 }
 
 impl GpuMesh {
-    /// Upload a plain (untextured) mesh in the 9-float layout.
-    unsafe fn new(gl: &glow::Context, floats: &[f32], indices: &[u32]) -> Result<GpuMesh, String> {
-        unsafe { GpuMesh::upload(gl, floats, indices, mesh::SOLID_FLOATS, None) }
+    /// `gl` must be the context that made it. A page goes with its last mesh.
+    unsafe fn destroy(self, gl: &glow::Context) {
+        let GpuMesh { page, verts, indices, tex, .. } = self;
+        let empty = {
+            let mut room = page.room.lock().unwrap_or_else(PoisonError::into_inner);
+            room.verts.give(verts);
+            room.indices.give(indices);
+            room.verts.is_empty()
+        };
+        unsafe {
+            if empty {
+                gl.delete_vertex_array(page.vao);
+                gl.delete_buffer(page.vbo);
+                gl.delete_buffer(page.ibo);
+            }
+            // With the last mesh that uses it.
+            if let Some(t) = tex.as_ref().filter(|t| Arc::strong_count(t) == 1) {
+                gl.delete_texture(t.texture);
+            }
+        }
     }
 
-    unsafe fn upload(gl: &glow::Context, floats: &[f32], indices: &[u32], layout: usize, tex: Option<Arc<GpuTexture>>) -> Result<GpuMesh, String> {
+    /// Deletes the GL objects; `gl` must be the context that made them.
+    pub fn free(self, gl: &glow::Context) {
+        unsafe { self.destroy(gl) };
+    }
+}
+
+/// One vertex array with buffers that many meshes of one layout share.
+struct Page {
+    vao: glow::VertexArray,
+    vbo: glow::Buffer,
+    ibo: glow::Buffer,
+    /// Floats per vertex.
+    layout: usize,
+    room: Mutex<Room>,
+}
+
+struct Room {
+    verts: Space,
+    indices: Space,
+}
+
+/// Vertices of a page: the first is small, so that a small scene stays small.
+const PAGE_MIN: usize = 1 << 14;
+const PAGE_MAX: usize = 1 << 20;
+/// Indices for each vertex of a page; the game's models need 3 to 5.
+const PAGE_INDICES: usize = 4;
+
+/// The pages in use. The meshes own them.
+#[derive(Default)]
+struct Pages(Vec<Weak<Page>>);
+
+impl Pages {
+    unsafe fn upload(&mut self, gl: &glow::Context, floats: &[f32], indices: &[u32], layout: usize, tex: Option<Arc<GpuTexture>>) -> Result<GpuMesh, String> {
+        let count = floats.len() / layout;
+        self.0.retain(|p| p.strong_count() > 0);
+        let mut vertices = 0;
+        let mut found = None;
+        // The newest has the most room.
+        for page in self.0.iter().rev().filter_map(Weak::upgrade).filter(|p| p.layout == layout) {
+            let mut room = page.room.lock().unwrap_or_else(PoisonError::into_inner);
+            vertices += room.verts.size;
+            if let Some(v) = room.verts.take(count) {
+                if let Some(i) = room.indices.take(indices.len()) {
+                    drop(room);
+                    found = Some((page, v, i));
+                    break;
+                }
+                room.verts.give(v);
+            }
+        }
+        let (page, verts, places) = match found {
+            Some(f) => f,
+            None => {
+                let size = vertices.clamp(PAGE_MIN, PAGE_MAX).max(count);
+                let mut room = Room { verts: Space::new(size), indices: Space::new((size * PAGE_INDICES).max(indices.len())) };
+                let (v, i) = room.verts.take(count).zip(room.indices.take(indices.len())).ok_or("a new page is too small")?;
+                let page = Arc::new(unsafe { Page::new(gl, layout, room)? });
+                self.0.push(Arc::downgrade(&page));
+                (page, v, i)
+            }
+        };
+        // Counted from the start of the page: OpenGL ES 3.0 cannot add it itself.
+        let first = verts.start as u32;
+        let moved: Vec<u32> = indices.iter().map(|i| i + first).collect();
+        unsafe {
+            gl.bind_vertex_array(Some(page.vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(page.vbo));
+            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, (verts.start * layout * 4) as i32, &f32_bytes(floats));
+            gl.buffer_sub_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, (places.start * 4) as i32, &u32_bytes(&moved));
+            gl.bind_vertex_array(None);
+            gl.bind_buffer(glow::ARRAY_BUFFER, None);
+        }
+        let mut bounds = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for v in floats.chunks_exact(layout) {
+            for k in 0..3 {
+                bounds.0[k] = bounds.0[k].min(v[k]);
+                bounds.1[k] = bounds.1[k].max(v[k]);
+            }
+        }
+        Ok(GpuMesh { page, verts, indices: places, tex, bounds })
+    }
+}
+
+impl Page {
+    unsafe fn new(gl: &glow::Context, layout: usize, room: Room) -> Result<Page, String> {
         unsafe {
             let vao = gl.create_vertex_array()?;
             let vbo = gl.create_buffer()?;
             let ibo = gl.create_buffer()?;
             gl.bind_vertex_array(Some(vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &f32_bytes(floats), glow::STATIC_DRAW);
             let stride = (layout * 4) as i32;
+            gl.buffer_data_size(glow::ARRAY_BUFFER, i32::try_from(room.verts.size * layout * 4).map_err(|_| "mesh too large")?, glow::STATIC_DRAW);
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, stride, 0);
             gl.enable_vertex_attrib_array(1);
@@ -390,35 +494,52 @@ impl GpuMesh {
                 gl.vertex_attrib_pointer_f32(3, 2, glow::FLOAT, false, stride, 36);
             }
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ibo));
-            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &u32_bytes(indices), glow::STATIC_DRAW);
+            gl.buffer_data_size(glow::ELEMENT_ARRAY_BUFFER, i32::try_from(room.indices.size * 4).map_err(|_| "mesh too large")?, glow::STATIC_DRAW);
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
-            let mut bounds = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-            for v in floats.chunks_exact(layout) {
-                for k in 0..3 {
-                    bounds.0[k] = bounds.0[k].min(v[k]);
-                    bounds.1[k] = bounds.1[k].max(v[k]);
-                }
-            }
-            Ok(GpuMesh { vao, vbo, ibo, count: indices.len() as i32, tex, bounds })
+            Ok(Page { vao, vbo, ibo, layout, room: Mutex::new(room) })
+        }
+    }
+}
+
+/// Which parts of a buffer are free: by start, never touching each other.
+struct Space {
+    size: usize,
+    free: Vec<Range<usize>>,
+}
+
+impl Space {
+    fn new(size: usize) -> Space {
+        Space { size, free: std::iter::once(0..size).collect() }
+    }
+
+    /// The first place where `count` fit.
+    fn take(&mut self, count: usize) -> Option<Range<usize>> {
+        let k = self.free.iter().position(|f| f.len() >= count)?;
+        let start = self.free[k].start;
+        self.free[k].start += count;
+        if self.free[k].is_empty() {
+            self.free.remove(k);
+        }
+        Some(start..start + count)
+    }
+
+    fn give(&mut self, part: Range<usize>) {
+        if part.is_empty() {
+            return;
+        }
+        let k = self.free.partition_point(|f| f.start < part.start);
+        self.free.insert(k, part);
+        if k + 1 < self.free.len() && self.free[k].end == self.free[k + 1].start {
+            self.free[k].end = self.free.remove(k + 1).end;
+        }
+        if k > 0 && self.free[k - 1].end == self.free[k].start {
+            self.free[k - 1].end = self.free.remove(k).end;
         }
     }
 
-    unsafe fn destroy(self, gl: &glow::Context) {
-        unsafe {
-            gl.delete_vertex_array(self.vao);
-            gl.delete_buffer(self.vbo);
-            gl.delete_buffer(self.ibo);
-            // With the last mesh that uses it.
-            if let Some(t) = self.tex.as_ref().filter(|t| Arc::strong_count(t) == 1) {
-                gl.delete_texture(t.texture);
-            }
-        }
-    }
-
-    /// Deletes the GL objects; `gl` must be the context that made them.
-    pub fn free(self, gl: &glow::Context) {
-        unsafe { self.destroy(gl) };
+    fn is_empty(&self) -> bool {
+        self.free.first().is_some_and(|f| f.len() == self.size)
     }
 }
 
@@ -465,9 +586,11 @@ impl LineBuffer {
 /// All GPU objects of one view.
 pub struct Renderer {
     solid: Program,
+    hot: Hot,
     line: Program,
     sky: Program,
     cube: GpuMesh,
+    pages: Pages,
     sky_vao: glow::VertexArray,
     sky_vbo: glow::Buffer,
     grid: LineBuffer,
@@ -488,6 +611,8 @@ pub struct Stats {
     pub meshes_drawn: usize,
     /// Left out because they are outside the view.
     pub meshes_skipped: usize,
+    /// Left out because they would not fill a pixel.
+    pub meshes_tiny: usize,
     pub triangles: usize,
     /// Textures on the GPU.
     pub textures: usize,
@@ -516,7 +641,8 @@ impl Renderer {
             )?;
             let (verts, idx) = mesh::unit_box();
             let floats = mesh::solid_floats(verts.iter().map(|v| (&v.pos, &v.normal, mesh::WHITE3)));
-            let cube = GpuMesh::new(gl, &floats, &idx)?;
+            let mut pages = Pages::default();
+            let cube = pages.upload(gl, &floats, &idx, mesh::SOLID_FLOATS, None)?;
 
             let sky_vao = gl.create_vertex_array()?;
             let sky_vbo = gl.create_buffer()?;
@@ -532,10 +658,12 @@ impl Renderer {
             let grid = LineBuffer::new(gl)?;
             let lines = LineBuffer::new(gl)?;
             Ok(Renderer {
+                hot: Hot::new(&solid),
                 solid,
                 line,
                 sky,
                 cube,
+                pages,
                 sky_vao,
                 sky_vbo,
                 grid,
@@ -571,7 +699,11 @@ impl Renderer {
     /// Brings the mesh cache in line with this frame: frees what is gone,
     /// uploads what is new. A mesh whose data is invalid is cached as `None`
     /// (not drawn, not retried until its version changes).
-    pub fn sync_meshes(&mut self, gl: &glow::Context, cache: &mut MeshCache<Option<GpuMesh>>, frame: &FrameData) {
+    ///
+    /// Stops after `budget`, the nearest meshes first; the next call goes on.
+    /// Returns how many are still to come.
+    pub fn sync_meshes(&mut self, gl: &glow::Context, cache: &mut MeshCache<Option<GpuMesh>>, frame: &FrameData, budget: Option<Duration>) -> usize {
+        let start = Instant::now();
         let wanted: Vec<(u64, u64)> = frame.meshes.iter().map(|m| (m.id, m.version)).collect();
         let plan = cache.plan(&wanted);
         for h in plan.free.into_iter().flatten() {
@@ -579,14 +711,22 @@ impl Renderer {
         }
         self.textures.tidy();
         if plan.upload.is_empty() {
-            return;
+            return 0;
         }
         let mut first: HashMap<(MeshId, u64), &crate::frame::MeshDraw> = HashMap::with_capacity(plan.upload.len());
         for m in &frame.meshes {
             first.entry((m.id, m.version)).or_insert(m);
         }
-        for (id, version) in plan.upload {
-            let Some(m) = first.get(&(id, version)) else { continue };
+        let mut upload: Vec<&crate::frame::MeshDraw> = plan.upload.iter().filter_map(|key| first.get(key).copied()).collect();
+        if budget.is_some() {
+            let away = |m: &crate::frame::MeshDraw| (m.model.transform_point(crate::math::Vec3::ZERO) - frame.camera_pos).length();
+            upload.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        }
+        for (done, m) in upload.iter().enumerate() {
+            if budget.is_some_and(|b| done > 0 && start.elapsed() > b) {
+                return upload.len() - done;
+            }
+            let (id, version) = (m.id, m.version);
             let d = &m.data;
             // A texture is used only when it is valid and the mesh has one UV
             // per vertex; otherwise the mesh draws untextured.
@@ -596,19 +736,20 @@ impl Renderer {
                         let floats = mesh::textured_floats(
                             (0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])),
                         );
-                        unsafe { GpuMesh::upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok()
+                        unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok()
                     }
                     None => {
                         let floats = mesh::solid_floats(
                             d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))),
                         );
-                        unsafe { GpuMesh::new(gl, &floats, &d.indices) }.ok()
+                        unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::SOLID_FLOATS, None) }.ok()
                     }
                 },
                 _ => None,
             };
             cache.insert(id, version, gpu);
         }
+        0
     }
 
     /// Draws one frame into the callback's rectangle.
@@ -661,13 +802,16 @@ impl Renderer {
             // Only the meshes that reach into the view.
             self.stats = Stats { textures: self.textures.by_data.len(), ..Stats::default() };
             let mut seen = Vec::with_capacity(frame.meshes.len());
+            let size = PixelSize::new(frame, vp.height_px as f32);
             for m in &frame.meshes {
                 let Some(Some(gpu)) = cache.get(m.id) else { continue };
-                if (frame.view_proj * m.model).misses_view(gpu.bounds.0, gpu.bounds.1) {
+                if size.of(&m.model, gpu.bounds) < TINY {
+                    self.stats.meshes_tiny += 1;
+                } else if (frame.view_proj * m.model).misses_view(gpu.bounds.0, gpu.bounds.1) {
                     self.stats.meshes_skipped += 1;
                 } else {
                     self.stats.meshes_drawn += 1;
-                    self.stats.triangles += gpu.count as usize / 3;
+                    self.stats.triangles += gpu.indices.len() / 3;
                     seen.push((m, gpu));
                 }
             }
@@ -679,6 +823,9 @@ impl Renderer {
                     if s.0.surface.blends() { later.push(*s); }
                     !s.0.surface.blends()
                 });
+                // Solids may come in any order: those with the same page, picture
+                // and shape together, so that little has to be changed between them.
+                seen.sort_unstable_by_key(|(m, gpu)| (Arc::as_ptr(&gpu.page) as usize, gpu.tex.as_ref().map_or(0, |t| Arc::as_ptr(t) as usize), m.id));
                 self.draw_meshes(gl, frame, &seen);
             }
             self.no_mesh_view(gl);
@@ -798,21 +945,23 @@ impl Renderer {
                 }
             };
             let wires = if self.can_wire { frame.wires } else { Wires::Off };
+            let mut last = None;
             if wires != Wires::Only {
                 for (m, gpu) in seen {
                     set_hole(m.surface);
-                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color, m.surface);
+                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color, m.surface);
                 }
             }
             if wires != Wires::Off {
                 gl.polygon_mode(glow::FRONT_AND_BACK, glow::LINE);
                 // Edges lie on the surfaces: without the offset they win.
                 gl.disable(glow::POLYGON_OFFSET_FILL);
+                last = None;
                 for (m, gpu) in seen {
                     set_hole(m.surface);
                     let c = m.color;
                     let edge = if wires == Wires::Over { [0.05, 0.07, 0.10, 1.0] } else { [c[0], c[1], c[2], 1.0] };
-                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge, Surface::Solid);
+                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge, Surface::Solid);
                 }
                 gl.enable(glow::POLYGON_OFFSET_FILL);
                 gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
@@ -833,41 +982,154 @@ impl Renderer {
     }
 
     unsafe fn draw_solid(&self, gl: &glow::Context, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4], surface: Surface) {
+        unsafe { self.draw_after(gl, &mut None, mesh, view_proj, model, normal_mat, color, surface) }
+    }
+
+    /// Draws one mesh and sets only what differs from `last`, the draw before it.
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_after(&self, gl: &glow::Context, last: &mut Option<Drawn>, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4], surface: Surface) {
+        let now = Drawn {
+            vao: mesh.page.vao,
+            texture: mesh.tex.as_ref().map(|t| t.texture),
+            depth: !(color[3] < 0.999 || surface.blends()),
+            color,
+            // Whether and how the shader samples the diffuse texture.
+            textured: match (&mesh.tex, surface) {
+                (None, _) => 0.0,
+                (_, Surface::Solid | Surface::StandIn) => 1.0,
+                (_, Surface::Cutout) => 2.0,
+                (_, Surface::Decal | Surface::Glass) => 3.0,
+            },
+        };
+        let was = last.replace(now);
+        let same = |of: fn(&Drawn, &Drawn) -> bool| was.as_ref().is_some_and(|w| of(w, &now));
+        let at = &self.hot;
         unsafe {
-            if color[3] < 0.999 || surface.blends() {
-                gl.depth_mask(false);
-            } else {
-                gl.depth_mask(true);
+            if !same(|a, b| a.depth == b.depth) {
+                gl.depth_mask(now.depth);
             }
-            self.solid.mat4(gl, "u_mvp", &(*view_proj * *model));
-            self.solid.mat4(gl, "u_model", model);
-            self.solid.mat4(gl, "u_normal_mat", normal_mat);
-            gl.uniform_4_f32(self.solid.loc("u_color"), color[0], color[1], color[2], color[3]);
-            // Bind the diffuse texture on unit 0 and flag the shader to sample it.
-            match &mesh.tex {
-                Some(t) => {
-                    gl.active_texture(glow::TEXTURE0);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t.texture));
-                    gl.uniform_1_f32(self.solid.loc("u_textured"), match surface {
-                        Surface::Solid | Surface::StandIn => 1.0,
-                        Surface::Cutout => 2.0,
-                        Surface::Decal | Surface::Glass => 3.0,
-                    });
-                }
-                None => {
-                    gl.uniform_1_f32(self.solid.loc("u_textured"), 0.0);
-                    gl.bind_texture(glow::TEXTURE_2D, None);
-                }
+            gl.uniform_matrix_4_f32_slice(at.mvp.as_ref(), false, &(*view_proj * *model).to_cols_array());
+            gl.uniform_matrix_4_f32_slice(at.model.as_ref(), false, &model.to_cols_array());
+            gl.uniform_matrix_4_f32_slice(at.normal_mat.as_ref(), false, &normal_mat.to_cols_array());
+            if !same(|a, b| a.color == b.color) {
+                gl.uniform_4_f32(at.color.as_ref(), color[0], color[1], color[2], color[3]);
             }
-            gl.bind_vertex_array(Some(mesh.vao));
-            gl.draw_elements(glow::TRIANGLES, mesh.count, glow::UNSIGNED_INT, 0);
+            if !same(|a, b| a.textured == b.textured) {
+                gl.uniform_1_f32(at.textured.as_ref(), now.textured);
+            }
+            // The diffuse texture is on unit 0.
+            if !same(|a, b| a.texture == b.texture) {
+                gl.active_texture(glow::TEXTURE0);
+                gl.bind_texture(glow::TEXTURE_2D, now.texture);
+            }
+            if !same(|a, b| a.vao == b.vao) {
+                gl.bind_vertex_array(Some(mesh.page.vao));
+            }
+            gl.draw_elements(glow::TRIANGLES, mesh.indices.len() as i32, glow::UNSIGNED_INT, (mesh.indices.start * 4) as i32);
         }
+    }
+}
+
+/// What a draw left set.
+#[derive(Clone, Copy)]
+struct Drawn {
+    vao: glow::VertexArray,
+    texture: Option<glow::Texture>,
+    depth: bool,
+    color: [f32; 4],
+    textured: f32,
+}
+
+/// Uniforms of the solid program that every mesh sets, found once.
+struct Hot {
+    mvp: Option<glow::UniformLocation>,
+    model: Option<glow::UniformLocation>,
+    normal_mat: Option<glow::UniformLocation>,
+    color: Option<glow::UniformLocation>,
+    textured: Option<glow::UniformLocation>,
+}
+
+impl Hot {
+    fn new(p: &Program) -> Hot {
+        let at = |n: &str| p.loc(n).cloned();
+        Hot { mvp: at("u_mvp"), model: at("u_model"), normal_mat: at("u_normal_mat"), color: at("u_color"), textured: at("u_textured") }
+    }
+}
+
+/// Meshes whose largest extent is under this many pixels are not drawn.
+const TINY: f32 = 1.0;
+
+/// How large things come out on the screen.
+struct PixelSize {
+    camera: crate::math::Vec3,
+    /// Pixels of something 1 m large, 1 m away.
+    scale: f32,
+}
+
+impl PixelSize {
+    fn new(frame: &FrameData, height_px: f32) -> PixelSize {
+        // The second row of the view's matrix is its up axis, times the zoom.
+        let c = &frame.view_proj.cols;
+        let zoom = (c[0][1] * c[0][1] + c[1][1] * c[1][1] + c[2][1] * c[2][1]).sqrt();
+        PixelSize { camera: frame.camera_pos, scale: zoom * height_px * 0.5 }
+    }
+
+    /// Diameter in pixels of the ball around a mesh. Near or inside: infinite.
+    fn of(&self, model: &Mat4, (lo, hi): ([f32; 3], [f32; 3])) -> f32 {
+        let half = [0, 1, 2].map(|k| (hi[k] - lo[k]) * 0.5);
+        let middle = model.transform_point(crate::math::Vec3::new(lo[0] + half[0], lo[1] + half[1], lo[2] + half[2]));
+        // Half the box's diagonal, however the axes are turned and scaled.
+        let long = [0, 1, 2].map(|k| {
+            let [x, y, z, _] = model.cols[k];
+            (x * x + y * y + z * z).sqrt() * half[k]
+        });
+        let radius = long[0] + long[1] + long[2];
+        let away = (middle - self.camera).length() - radius;
+        if away <= 0.0 { f32::INFINITY } else { 2.0 * radius * self.scale / away }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn space_is_taken_and_given_back_whole() {
+        let mut s = Space::new(10);
+        assert_eq!((s.take(4), s.take(3), s.take(4), s.take(3)), (Some(0..4), Some(4..7), None, Some(7..10)));
+        assert!(s.free.is_empty() && !s.is_empty());
+        s.give(4..7);
+        assert_eq!(s.take(2), Some(4..6));
+        s.give(0..4);
+        s.give(4..6);
+        assert_eq!(s.free, [0..7]);
+        s.give(7..10);
+        assert!(s.is_empty());
+        assert_eq!(s.free, [0..10]);
+        assert_eq!(s.take(0), Some(0..0));
+        s.give(0..0);
+        assert!(s.is_empty());
+    }
+
+    #[test]
+    fn pixel_size_follows_distance_and_scale() {
+        let mut camera = crate::camera::Camera::default();
+        camera.look_from(crate::math::Vec3::new(0.0, 0.0, 0.0), 0.0);
+        camera.pitch = 0.0;
+        camera.fov_y = 90.0;
+        let frame = crate::frame::build(&crate::scene::Scene::default(), &camera, 1.5, &crate::style::Style::default(), None, None);
+        let size = PixelSize::new(&frame, 1000.0);
+        let at = |y: f32, s: f32| {
+            let mut m = Mat4::translation(crate::math::Vec3::new(0.0, y, 0.0));
+            (0..3).for_each(|k| m.cols[k][k] = s);
+            size.of(&m, ([-0.01, 0.0, 0.0], [0.01, 0.0, 0.0]))
+        };
+        // 90 degrees show 2 m at 1 m: 2 cm at 10 m are 1 pixel of 1000.
+        assert!((at(10.0, 1.0) - 1.0).abs() < 0.01, "{}", at(10.0, 1.0));
+        assert!((at(20.0, 2.0) - 1.0).abs() < 0.01);
+        assert!((at(-10.0, 1.0) - 1.0).abs() < 0.01, "behind is as far");
+        assert_eq!(at(0.005, 1.0), f32::INFINITY);
+    }
 
     #[test]
     fn shader_headers_per_version() {

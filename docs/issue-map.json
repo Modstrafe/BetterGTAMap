@@ -32,20 +32,10 @@
       "url": "https://github.com/SamoM225/map_masterGTA/issues/9",
       "title": "[WORLD-03] World streaming, spatial partitioning, LOD, instancing, culling"
     },
-    "INSP-02": {
-      "number": 11,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/11",
-      "title": "[INSP-02] Hidden interior discovery + space classification"
-    },
     "INSP-03": {
       "number": 12,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/12",
       "title": "[INSP-03] Collision visualization"
-    },
-    "DOOR-01": {
-      "number": 13,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/13",
-      "title": "[DOOR-01] Door discovery + capability classification"
     },
     "DOOR-02": {
       "number": 14,

@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 34 — 15 December 2026 — dense places drawn in half the time (WORLD-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer (RTX 5060 Ti). The build
+before and the build after, one after the other, at the same place:
+
+| Market (-2850, 750) | Before | After |
+|---|---|---|
+| a frame, median of 72 | 10.3 ms | 4.9 ms |
+| the longest frame while the world arrives | 698 ms | 17 ms |
+
+- **Meshes share buffers.** Each mesh had a vertex array of its own, and switching it was
+  most of a frame: the same loop without it took 1.1 of 16 ms. Now up to a million
+  vertices lie in one page, and meshes are drawn page by page.
+- **New meshes come over several frames**, 8 ms of each, the nearest first. The whole
+  market is there after about a second, and the window does not stand still.
+- What would not fill a pixel is not drawn. Pictures of before and after differ in at
+  most 0.4 % of their pixels, the path in the toolbar included.
+
 ## Cycle 33 — 15 December 2026 — real interiors and real doors; batches turned the right way (WORLD-01, WORLD-02, INSP-02, DOOR-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen — the whole editor with the production renderer
@@ -29,7 +47,8 @@ with the heights measured in the game rose at all four places: 92 → 94 %, 85 �
 87 → 88 %, 71 → 73 %. Regions in the cache are made anew (version 4).
 
 **Not measured again**: the time of a frame. Another program was using the GPU during
-this run, so its figures (2.7 to 28 ms) say nothing against those of cycle 32.
+this run, so its figures (2.7 to 28 ms) say nothing against those of cycle 32. See
+cycle 34.
 
 **Next**: frame time in dense regions; collision (type 6); what interiors switch on;
 finding a way to open a door in the running game (needs a session with the game).
