@@ -465,14 +465,40 @@ things, and the ~18 % pure +0x78 direct-drawable placements carry no archetype
 ref. This is the long-standing WORLD-02 entity→archetype link, validated from
 bytes with a controlled baseline (no asset name strings used).
 
-**Next slice (well-defined):** parse the `CBaseArchetypeDef` body to read its
-**drawable `name_hash64`** (the def+0x40-area reference already shown to be two
-type-2 drawable-store keys), giving the full chain
+### Full chain resolved — archetype route reaches 50.8 % of placements (VERIFIED IN READER)
+
+`arch-resolve` completes and **measures** the chain. It builds (a) the type-2
+drawable `name_hash64` set (81,367), then (b) a `joaat-32 → drawable name_hash64`
+map by walking the type-74 defs: for each `CBaseArchetypeDef` (name@+0x00 /
+repeat@+0x08 / count@+0x04 pattern) it scans the def body (next 0x100 B) for a
+64-bit value that is a type-2 drawable key and records `def-name joaat → that
+drawable`. That yields a **78,659-entry** map. It then walks `levels.rpf`'s 1,798
+real-placement resources (13,819 records) and, per entity, resolves the drawable
+two ways:
+
+| route | records | share |
+|-------|---------|-------|
+| direct `record+0x78 → type-2` | 2,489 | **18.0 %** (unchanged — sanity check) |
+| have a `record+0x0c` archetype joaat | 9,255 | 67.0 % (matches `arch-joaat`) |
+| **resolved `+0x0c → def → drawable`** | **7,016** | **50.8 %**, **1,590 distinct drawables** |
+
+So the archetype route lifts resolvable placements from **18 % → ~51 %** and, more
+importantly, pulls in **1,590 distinct drawables** — real geometry variety
+(building shells, not just the +0x78 rock/prop scatter). The chain
 `entity.record+0x0c (joaat-32) → type-74 def → drawable name_hash64 → type-2
-geometry`. Then extend `region-scene` to resolve placements via this archetype
-route (not only the +0x78 direct subset), which brings in **building shells** and
-the dense ~82 %. The joaat→def lookup is a per-archive map built once from the
-def-name pattern above (name joaat → def offset).
+geometry` is therefore established end-to-end in the reader. (The def-name pattern
+is permissive, so the raw "defs found" count is inflated; the 50.8 % resolution
+and the 1,590 distinct drawables are the meaningful figures, far above any
+coincidental baseline — the map covers 78,659 / 2³² joaats ≈ 0.002 %.)
+
+**Next slice (well-defined):** extend `region-scene` to resolve placements via
+this archetype route (pick a dense region, resolve each entity's `+0x0c` through
+the `joaat → drawable` map, fall back to `+0x78`, bake position, decode the type-2
+geometry, emit `.mmscene`) and render it offscreen through the production GPU path
+— the visual confirmation that building shells appear. Per-def the chosen drawable
+is the first type-2 key in the body window; verify the pick visually and refine to
+the exact `CBaseArchetypeDef` drawable slot where a def carries several (LODs).
+Textures (type-4/67, MAT-02) remain a separate blocker.
 
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
 

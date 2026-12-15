@@ -37,10 +37,20 @@ real-placement CMapData resources / 13,819 records; controlled baseline).
 - The 66 % (not 100 %) is expected: mixed record strides (0x70/0x90) and the
   ~18 % pure +0x78 direct-drawable placements. This supersedes the "joaat-32 or
   index" uncertainty from Cycle 30b.
-- **Next slice (docs/world-format.md):** read the def body's drawable
-  `name_hash64` (def+0x40 area) to complete `entity.+0x0c → type-74 def →
-  drawable`, build the per-archive `joaat → def-offset` map, and extend
-  `region-scene` to the archetype route (brings in the ~82 % + building shells).
+- **Chain completed + measured (same cycle, reader `arch-resolve`):** building a
+  `joaat-32 → drawable name_hash64` map from the type-74 defs (78,659 entries)
+  and resolving `levels.rpf`'s 13,819 real-placement records gives: direct +0x78
+  route 18.0 % (unchanged sanity check), **archetype route `+0x0c → def →
+  drawable` resolves 50.8 %** (7,016 records) with **1,590 distinct drawables**.
+  So the full chain `entity.+0x0c (joaat-32) → type-74 def → drawable
+  name_hash64 → type-2 geometry` is established end-to-end, lifting resolvable
+  placements from 18 % → ~51 % and pulling in real geometry variety (building
+  shells, not just the +0x78 rock/prop scatter).
+- **Next slice (docs/world-format.md):** extend reader `region-scene` to the
+  archetype route (resolve +0x0c via the map, fall back to +0x78, bake position,
+  decode type-2 geometry, emit `.mmscene`) and render offscreen through the GPU
+  path — the visual confirmation of building shells. Textures (type-4/67,
+  MAT-02) remain separate.
 
 ## Cycle 30b — 15 December 2026 — "local archetype table" refuted; defs are in levels.rpf, link is not name_hash64 (WORLD-02)
 
