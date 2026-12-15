@@ -521,13 +521,24 @@ but **a representative building region is NOT yet demonstrated** — this is
 intermediate. Evidence PNGs are kept locally only (git-ignored
 `docs/research/renders/`); no proprietary asset is committed or distributed.
 
-**Next refinements:** (a) **drawable pick** — per def, prefer the *largest* drawable
-(hi-LOD building shell) over the first type-2 key in the body window, which may be
-a bound/shadow/low-LOD proxy; (b) **region selection** — rank cells by resolved
-*building* geometry (large-drawable density), not raw placement count, to land on a
-downtown block; (c) confirm a single large archetype→drawable is a building by a
-close/solo render. Orientation is still baked identity (rotation undecoded).
-Textures (type-4/67, MAT-02) remain a separate blocker.
+**Refinement attempted and REFUTED (Cycle 30f):** ranking cells by resolved
+drawable **resource `virtual_size`** (and picking the largest-by-size drawable per
+def) to favour buildings over props **regressed** — the top cell held 11
+placements / 7 drawables / 717 verts (max 125). A drawable's `virtual_size`
+counts its shader and texture pages, so it is **not** a proxy for vertex count;
+reverted to density + first-type-2-drawable (the 192-instance block above). A real
+building-mass ranking needs an up-front **extraction** pass to read true vertex
+counts per drawable before cell selection (future `VODKA_REGION_BY_VERTS`), traded
+off against runtime. Orientation is still baked identity (rotation undecoded).
+
+**Textures (MAT-02) — located.** On this block the diffuse resolve decoded **0**
+textures; the archive-wide type-5 walk reached only **270** dictionaries from the
+top of `levels.rpf` and matched **none** of the drawables' texture-hash
+candidates. World building diffuses are therefore **not** in the reachable type-5
+dictionary path — they are in the undecoded **type-4/67 main-world texture store**.
+Embedded grcTexture headers are rare in world drawables (1 of 86) and the single
+hit parses to non-mult-of-4 dims (2055×2762, dxgi 54 — not a BC albedo), so the
+embedded route is not the main path. Next MAT-02 step: RE the type-4/67 store.
 
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
 

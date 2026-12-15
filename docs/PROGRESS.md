@@ -2,6 +2,42 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30f — 15 December 2026 — building-mass selection refuted (virtual_size ≠ geometry); world diffuse confirmed absent from the reachable type-5 path (WORLD-02 / MAT-02)
+
+EVIDENCE: VERIFIED IN READER on the owner's local `levels.rpf`. Reader-only
+change (git-ignored); no tracked crate affected. Honest negative + a located
+texture blocker.
+
+- **Refuted: resource `virtual_size` as a building-mass proxy.** Cycle 30e picked
+  the densest 3×3 cell by raw placement count. A follow-up experiment ranked cells
+  by Σ `virtual_size` of each placement's resolved drawable (TOC-cheap, no
+  decompress) and picked the largest type-2 drawable per archetype def by the same
+  measure, on the theory that a building shell's resource is larger than a prop's.
+  **It regressed badly:** the top-ranked cell held only **11 placements / 7
+  drawables / 717 verts (max 125)** — a sparse pocket whose few drawables merely
+  have large *resource* size (shader + texture pages), not large *geometry*. So
+  `virtual_size` is **not** a usable proxy for vertex count. Reverted both changes
+  (density ranking + first-type-2-drawable-per-def). The restored run reproduces
+  the Cycle-30e block exactly: **192 instances, 86 distinct drawables, 168,563
+  verts / 142,309 tris**, AABB X[−1500.4..−1059.1] Y[753.4..1199.9] Z[1.3..26.4],
+  with genuine building shells present (drawables of 13,257 / 12,183 / 10,290 /
+  9,183 / 9,004 / 6,098 / 5,776 / 4,706 verts). A true building-mass ranking would
+  need an up-front *extraction* pass to read real vertex counts (future:
+  `VODKA_REGION_BY_VERTS`); it was not worth the regression risk this cycle.
+- **MAT-02 located, not yet solved.** On this 86-drawable world block the diffuse
+  resolve decoded **0** textures: the archive-wide type-5 walk reached only **270**
+  `.ytd`-style dictionaries from the top of `levels.rpf` and matched **none** of
+  the drawables' texture-hash candidates. This corroborates that world building
+  diffuses are **not** in the reachable type-5 dictionary path — they live in the
+  undecoded **type-4/67 main-world texture store** (the standing MAT-02 blocker).
+  Embedded grcTexture headers are rare in world drawables (1 of 86), and the one
+  found parses to non-mult-of-4 dims (2055×2762, dxgi 54), i.e. not a
+  block-compressed albedo — likely a heuristic false positive, so the embedded
+  route is not the main path. Next MAT-02 step: RE the type-4/67 store header.
+- Geometry remains **untextured**; the promise's "textured" criterion is therefore
+  genuinely unmet. No inflation: this cycle restores known-good geometry and
+  pins down where the textures are, nothing more.
+
 ## Cycle 30d — 15 December 2026 — GPU visual-regression test through the production renderer (REND-03)
 
 EVIDENCE: VERIFIED on the real machine (RTX 5060 Ti, windowless); GPU-gated
