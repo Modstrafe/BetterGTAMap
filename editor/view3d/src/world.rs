@@ -33,6 +33,7 @@ impl WorldTile {
             label: String::new(),
             selected: false,
             state: BoxState::Normal,
+            hollow: false,
         }
     }
 }

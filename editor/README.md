@@ -14,7 +14,8 @@ twice a second to follow the game.
 - Lists the premises of a mod folder, with search, a "for sale" dot, an
   unsaved marker (`*`) and the number of problems found in each one.
 - Shows each place top-down on a plan in metres, north up. Props are drawn as
-  rectangles at an approximate size. You can click, drag, rotate (R), nudge
+  rectangles at the size of their own models (approximate until those are
+  loaded). You can click, drag, rotate (R), nudge
   (arrow keys), duplicate (Ctrl+D) and delete (Delete) them, and undo or redo
   every change (Ctrl+Z / Ctrl+Y).
 - Edits every field of a place: name, id, kind, for sale, price, area,
@@ -169,7 +170,8 @@ treats the game as not running.
   program and holds only the 18 models that were tried in the game. Each entry
   looks like this:
   `{ "model": "...", "label": "...", "category": "...", "size": [w, d], "tried": true }`.
-  The sizes are **approximate** and are used only for drawing on the plan.
+  The sizes are **approximate** and are used only for drawing, and only until the
+  game's own model is loaded.
 - `%APPDATA%\VodkaEdit\props-user.json` is your own library, in the same
   format. "Add model..." adds one name by hand. "Import names..." takes a text,
   pasted in or from a file, with one model per line. A line can be

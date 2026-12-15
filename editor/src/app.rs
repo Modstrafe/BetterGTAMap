@@ -223,6 +223,8 @@ pub struct EditorApp {
     world_loader: crate::worldload::Loader,
     /// Load the surroundings of the open place without being asked.
     world_auto: bool,
+    /// The game's own models of the props, loaded in the background.
+    models: crate::propmodels::PropModels,
     /// X-ray, wires, storeys: how the meshes are looked at.
     look: scene3d::Look,
     /// What the next click in the 3D view does.
@@ -316,6 +318,7 @@ impl EditorApp {
             world_placed: None,
             world_loader: Default::default(),
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
+            models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             look: Default::default(),
             tool: Tool::Select,
             door: None,
@@ -1106,6 +1109,15 @@ impl EditorApp {
     /// code off screen.
     fn frame_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // Not in the middle of a drag: a size that changes would move the prop.
+        if self.drag3d.is_none() {
+            let open = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c));
+            let dragged = egui::DragAndDrop::payload::<LibDrag>(&ctx);
+            // A name being typed is not asked for letter by letter.
+            let typed = if ctx.text_edit_focused() { self.sel } else { Sel::None };
+            let props = open.into_iter().flat_map(|d| d.data.props.iter().enumerate()).filter(|(i, _)| typed != Sel::Prop(*i)).map(|(_, p)| p.model.as_str());
+            self.models.update(props.chain(dragged.as_ref().map(|d| d.0.as_str())), &ctx);
+        }
         #[cfg(debug_assertions)]
         if let Some(path) = std::env::var_os("VODKAEDIT_QA_SCREENSHOT") {
             if ctx.cumulative_frame_nr() < 12 {
@@ -1842,6 +1854,11 @@ impl EditorApp {
                 }
             });
             ui.end_row();
+            if let Some(s) = self.models.shape(&prop.model) {
+                ui.label("Size").on_hover_text("Width, depth and height of the game's own model");
+                ui.label(format!("{:.2} x {:.2} x {:.2} m", s.size[0], s.size[1], s.size[2]));
+                ui.end_row();
+            }
             ui.label("Label");
             ui.add(egui::TextEdit::singleline(&mut prop.label).desired_width(f32::INFINITY));
             ui.end_row();
@@ -2048,7 +2065,7 @@ impl EditorApp {
                 ui.label(egui::RichText::new("No model matches.").color(WEAK));
             }
             for (p, user) in &items {
-                let r = library_row(ui, p, *user);
+                let r = library_row(ui, p, *user, &mut self.models);
                 if r.clicked() {
                     add = Some(p.model.clone());
                 }
@@ -2128,8 +2145,9 @@ impl EditorApp {
                 if let Some(p) = d.data.props.get(i) {
                     self.view.center = [p.offset[0], p.offset[1]];
                     if !self.settings.plan_view {
-                        let size = scene3d::prop_size(&self.lib, &p.model);
-                        self.view3d.frame_box(scene3d::prop_center(p.offset, size[2]), size, p.heading as f32);
+                        let shape = scene3d::prop_shape(&self.lib, &self.models, &p.model);
+                        let heading = p.heading as f32;
+                        self.view3d.frame_box(scene3d::prop_center(p.offset, shape.shift(heading)), shape.size, heading);
                     }
                     self.sel = Sel::Prop(i);
                 }
@@ -2404,6 +2422,7 @@ impl EditorApp {
                         .changed()
                     {
                         self.world_auto = world_auto;
+                        self.models = crate::propmodels::PropModels::new(world_auto);
                     }
                     ui.horizontal(|ui| {
                         ui.label("World within");
@@ -2619,6 +2638,10 @@ impl EditorApp {
         }
         if let Some(e) = self.world_loader.error() {
             say(ui, AMBER, "World not loaded".into(), e);
+        } else if let Some(e) = self.models.error() {
+            say(ui, AMBER, "Props are drawn as boxes".into(), e);
+        } else if self.models.busy() {
+            say(ui, AMBER, "Loading models…".into(), "The props' own models are read from the installed game");
         }
         let Some(w) = &self.world else { return };
         let (objects, textured) = (w.scene.instances.len(), w.scene.textured);
@@ -2680,6 +2703,7 @@ impl EditorApp {
         let mut scene = scene3d::build_scene(&scene3d::SceneInput {
             place,
             lib: &self.lib,
+            models: &self.models,
             selected_prop,
             selected_door,
             marks: &marks,
@@ -2757,13 +2781,13 @@ impl EditorApp {
         self.view3d.camera.fit_clip(height, scene3d::VIEW_DISTANCE);
         self.view3d.style.fog = Some(scene3d::FOG);
 
-        // A library model dragged over the view: a see-through box on the ground.
+        // A library model dragged over the view, on the ground.
         let payload = egui::DragAndDrop::payload::<LibDrag>(&ctx);
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         let last_rect = self.view3d.rect();
         if let (Some(p), Some(at)) = (&payload, pointer.filter(|p| last_rect.contains(*p))) {
             if let Some(g) = self.stand(&self.view3d.ray(at), pos) {
-                scene.boxes.push(scene3d::ghost_box(&self.lib, &p.0, g));
+                scene3d::add_ghost(&mut scene, &self.lib, &self.models, &p.0, g);
             }
         }
 
@@ -2866,8 +2890,8 @@ impl EditorApp {
                     }
                     DragPhase::Moved | DragPhase::Finished => {
                         if let Some(p) = doc.data.props.get_mut(i) {
-                            let h = scene3d::prop_size(&self.lib, &p.model)[2];
-                            p.offset = scene3d::drag_to_offset(p.offset, h, d.center);
+                            let shape = scene3d::prop_shape(&self.lib, &self.models, &p.model);
+                            p.offset = scene3d::drag_to_offset(p.offset, shape.shift(p.heading as f32), d.center);
                         }
                         if d.phase == DragPhase::Finished {
                             self.drag3d = None;
@@ -3218,7 +3242,13 @@ impl EditorApp {
         let to_w = |p: Pos2| view.to_world([p.x as f64, p.y as f64], sc);
 
         // Select and move with the left button.
-        let lib = &self.lib;
+        // The footprint of a prop: its middle and size, metres from the position.
+        let (lib, models) = (&self.lib, &self.models);
+        let footprint = |model: &str, at: [f64; 2], heading: f64| {
+            let s = scene3d::prop_shape(lib, models, model);
+            let shift = s.shift(heading as f32);
+            ([at[0] + shift[0] as f64, at[1] + shift[1] as f64], [s.size[0] as f64, s.size[1] as f64])
+        };
         let hit = |data: &Premises, p: Pos2| -> Sel {
             for (i, d) in data.doors.iter().enumerate().rev() {
                 if to_s([d.offset[0], d.offset[1]]).distance(p) <= 9.0 {
@@ -3228,9 +3258,9 @@ impl EditorApp {
             let w = to_w(p);
             let min = 10.0 / view.scale;
             for (i, pr) in data.props.iter().enumerate().rev() {
-                let size = lib.size_of(&pr.model);
+                let (middle, size) = footprint(&pr.model, [pr.offset[0], pr.offset[1]], pr.heading);
                 let size = [size[0].max(min), size[1].max(min)];
-                if geom::point_in_rotated_rect(w, [pr.offset[0], pr.offset[1]], size, pr.heading) {
+                if geom::point_in_rotated_rect(w, middle, size, pr.heading) {
                     return Sel::Prop(i);
                 }
             }
@@ -3315,8 +3345,8 @@ impl EditorApp {
         let font = FontId::proportional(12.0);
         for (i, pr) in data.props.iter().enumerate() {
             let entry = self.lib.find(&pr.model);
-            let size = entry.map(|e| e.size).unwrap_or([0.6, 0.6]);
-            let corners = geom::rect_corners([pr.offset[0], pr.offset[1]], size, pr.heading);
+            let (middle, size) = footprint(&pr.model, [pr.offset[0], pr.offset[1]], pr.heading);
+            let corners = geom::rect_corners(middle, size, pr.heading);
             let pts: Vec<Pos2> = corners.iter().map(|c| to_s(*c)).collect();
             let selected = self.sel == Sel::Prop(i);
             let ok = entry.map(|e| e.tried).unwrap_or(false);
@@ -3333,8 +3363,8 @@ impl EditorApp {
             painter.add(Shape::convex_polygon(pts.clone(), fill, stroke));
             // A tick on the front edge shows the heading.
             let front = geom::rotate([0.0, size[1] / 2.0], pr.heading);
-            let c = to_s([pr.offset[0], pr.offset[1]]);
-            let f = to_s([pr.offset[0] + front[0], pr.offset[1] + front[1]]);
+            let c = to_s(middle);
+            let f = to_s([middle[0] + front[0], middle[1] + front[1]]);
             painter.line_segment([c.lerp(f, 0.6), f], Stroke::new(1.5, stroke.color));
             // The live preview's report: a badge on the top right corner.
             let badge = match game {
@@ -3403,9 +3433,8 @@ impl EditorApp {
         // the raw pointer position.
         let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p));
         if let (Some(payload), Some(hp)) = (&hovering_drag, pointer) {
-            let size = self.lib.size_of(&payload.0);
-            let w = to_w(hp);
-            let pts: Vec<Pos2> = geom::rect_corners(w, size, 0.0).iter().map(|c| to_s(*c)).collect();
+            let (middle, size) = footprint(&payload.0, to_w(hp), 0.0);
+            let pts: Vec<Pos2> = geom::rect_corners(middle, size, 0.0).iter().map(|c| to_s(*c)).collect();
             painter.add(Shape::convex_polygon(pts, Color32::from_rgba_premultiplied(40, 96, 90, 120), Stroke::new(1.0, ACCENT)));
         }
 
@@ -3414,9 +3443,10 @@ impl EditorApp {
         painter.arrow(n + Vec2::new(0.0, 14.0), Vec2::new(0.0, -26.0), Stroke::new(2.0, WEAK));
         painter.text(n + Vec2::new(0.0, -16.0), Align2::CENTER_BOTTOM, "N", FontId::proportional(13.0), WEAK);
         let legend = format!(
-            "Plan view, north up.  Grid {} m, bold every {} m.  Prop sizes are approximate.",
+            "Plan view, north up.  Grid {} m, bold every {} m.{}",
             step,
-            step * 5.0
+            step * 5.0,
+            if data.props.iter().all(|p| self.models.shape(&p.model).is_some()) { "" } else { "  Some prop sizes are approximate." }
         );
         painter.text(rect.left_top() + Vec2::new(10.0, 8.0), Align2::LEFT_TOP, legend, FontId::proportional(11.5), WEAK);
         if let Some(hp) = hover {
@@ -3976,7 +4006,7 @@ fn list_row(ui: &mut Ui, selected: bool, title: &str, sub: &str, for_sale: bool,
     resp.on_hover_text(tip)
 }
 
-fn library_row(ui: &mut Ui, p: &LibProp, user: bool) -> egui::Response {
+fn library_row(ui: &mut Ui, p: &LibProp, user: bool, models: &mut crate::propmodels::PropModels) -> egui::Response {
     let w = ui.available_width().min(ui.clip_rect().right() - ui.cursor().left()).max(1.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 38.0), Sense::click_and_drag());
     let painter = ui.painter();
@@ -4001,7 +4031,15 @@ fn library_row(ui: &mut Ui, p: &LibProp, user: bool) -> egui::Response {
     if user {
         tag("yours", WEAK);
     }
-    painter.text(rect.right_bottom() + Vec2::new(-6.0, -3.0), Align2::RIGHT_BOTTOM, format!("approx. {:.1} x {:.1} m", p.size[0], p.size[1]), FontId::proportional(10.5), WEAK);
+    if ui.is_rect_visible(rect) {
+        models.want_shape(&p.model);
+    }
+    let size = match models.shape(&p.model) {
+        Some(s) => format!("{:.2} x {:.2} x {:.2} m", s.size[0], s.size[1], s.size[2]),
+        None if models.unknown(&p.model) => "model not found".into(),
+        None => format!("approx. {:.1} x {:.1} m", p.size[0], p.size[1]),
+    };
+    painter.text(rect.right_bottom() + Vec2::new(-6.0, -3.0), Align2::RIGHT_BOTTOM, size, FontId::proportional(10.5), WEAK);
     resp.on_hover_text(if p.tried {
         "Click: add in the middle of the view. Drag: drop onto the view."
     } else {

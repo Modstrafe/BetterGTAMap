@@ -2,6 +2,23 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 35 — 15 December 2026 — the props of a place as the game's own models (INT-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, at the market (-2850, 750) and on the made-up house.
+
+- **Props are drawn as what they are.** The library's 18 models are all in `levels.rpf`;
+  the reader gets them by name (`models`) in 1.8 s, once, and the editor keeps them in
+  its cache. Until a model is there, and without the game, the box stays.
+- **The boxes were wrong in more than their size.** Every model stands on its origin, but
+  many are not in the middle of it: the sofa reaches 0.81 m back and 0.16 m forward. The
+  outline, the click, the drag, the plan and "go to" now use the measured shape. What a
+  place's file says did not change.
+- The library and the panel of a prop give the measured size.
+
+Editor 181 tests with the GPU ones, view3d 107 (2 asset-dependent ones ignored), reader 42.
+
+**Next**: rooms built in the editor; vehicles by the same way of reading.
+
 ## Cycle 34 — 15 December 2026 — the game's collision; dense places in half the time (INSP-03, WORLD-03)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer (RTX 5060 Ti). The build

@@ -201,7 +201,8 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
                 d.dot(d)
             },
         };
-        if color[3] < 0.999 {
+        if b.hollow {
+        } else if color[3] < 0.999 {
             f.translucent.push(draw);
         } else {
             f.opaque.push(draw);
@@ -227,6 +228,9 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
         }
         if b.state == BoxState::Failed {
             mesh::top_cross(center, size, b.heading, failed_c, &mut f.lines);
+        }
+        if b.hollow && edge.is_none() {
+            continue;
         }
         let tick = mesh::mix(rgba(b.color), [0.0, 0.0, 0.0, 1.0], 0.55);
         mesh::front_tick(center, size, b.heading, [tick[0], tick[1], tick[2], 1.0], &mut f.lines);
@@ -345,6 +349,25 @@ mod tests {
         assert!(f.grid_offset.is_none());
         let first = &f.opaque[0];
         assert_eq!(first.model.transform_point(Vec3::ZERO), Vec3::new(5.0, 5.0, 0.5));
+    }
+
+    #[test]
+    fn a_hollow_box_is_only_its_outline_and_only_when_there_is_a_reason() {
+        let cam = Camera::default();
+        let mut s = Scene { hide_grid: true, ..Default::default() };
+        s.boxes.push(crate::BoxItem { hollow: true, ..crate::BoxItem::standing(7, [0.0; 2], 0.0, [1.0; 3], 0.0) });
+        let lines = |s: &Scene, hovered| {
+            let f = build(s, &cam, 1.0, &Style::default(), hovered, None);
+            assert!(f.opaque.is_empty() && f.translucent.is_empty());
+            f.lines.len()
+        };
+        let none = lines(&s, None);
+        assert!(lines(&s, Some(7)) >= none + 24, "the twelve edges");
+        s.boxes[0].selected = true;
+        assert!(lines(&s, None) >= none + 24);
+        s.boxes[0].selected = false;
+        s.boxes[0].state = BoxState::Failed;
+        assert!(lines(&s, None) > none + 24, "the cross stays");
     }
 
     #[test]

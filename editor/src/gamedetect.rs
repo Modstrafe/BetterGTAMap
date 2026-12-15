@@ -256,15 +256,7 @@ pub fn ensure_region(region: Region, say: &mut dyn FnMut(&str)) -> Result<PathBu
         let _ = std::fs::File::options().write(true).open(&out).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         return Ok(out);
     }
-    let profile = profile_for(&game.build);
-    if !profile.caps.world_read {
-        return Err(format!("{}: {}", profile.label, profile.note));
-    }
-    let reader = locate_reader()
-        .ok_or_else(|| format!("archive reader ({}) not installed; set {READER_ENV} to its path", reader_name()))?;
-    AssetCache::invalidate_if_stale(&dir, &game.build)
-        .map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
-    AssetCache::open(&game.build).map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
+    let reader = reader_for(&game, &dir)?;
 
     let mut cmd = std::process::Command::new(&reader);
     cmd.arg("region-scene").arg(&game.exe).arg(&game.levels).arg(&out);
@@ -275,6 +267,69 @@ pub fn ensure_region(region: Region, say: &mut dyn FnMut(&str)) -> Result<PathBu
     }
     trim_regions(&dir, &out, KEEP_REGIONS, KEEP_BYTES);
     Ok(out)
+}
+
+/// The reader, for a build it may read, with that build's cache folder ready.
+fn reader_for(game: &GameInstall, dir: &Path) -> Result<PathBuf, String> {
+    let profile = profile_for(&game.build);
+    if !profile.caps.world_read {
+        return Err(format!("{}: {}", profile.label, profile.note));
+    }
+    let reader = locate_reader()
+        .ok_or_else(|| format!("archive reader ({}) not installed; set {READER_ENV} to its path", reader_name()))?;
+    AssetCache::invalidate_if_stale(dir, &game.build)
+        .map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
+    AssetCache::open(&game.build).map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
+    Ok(reader)
+}
+
+/// Where single models are cached; a new name when the reader writes them
+/// another way.
+const MODELS_FOLDER: &str = "models_v1";
+const KEEP_MODEL_BYTES: u64 = 2 << 30;
+
+/// Make sure the cache has these models, each as `<name>.mmscene` standing at
+/// the origin, and return their folder. A name the game's archive does not have
+/// gives a scene with nothing in it. The names must be valid model names.
+pub fn ensure_models(names: &[String]) -> Result<PathBuf, String> {
+    if let Some(bad) = names.iter().find(|n| !crate::library::model_name_is_valid(n)) {
+        return Err(format!("\"{bad}\" is not a model name"));
+    }
+    let game = detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))?;
+    let cache = cache_dir_for(&game.build);
+    let dir = cache.join(MODELS_FOLDER);
+    let file = |n: &String| dir.join(format!("{n}.mmscene"));
+    let fresh = AssetCache::is_fresh_for(&cache, &game.build);
+    let missing: Vec<&String> = names.iter().filter(|n| !(fresh && file(n).is_file())).collect();
+    if missing.is_empty() {
+        return Ok(dir);
+    }
+    let reader = reader_for(&game, &cache)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut cmd = std::process::Command::new(&reader);
+    cmd.arg("models").arg(&game.exe).arg(&game.levels).arg(&dir).args(missing);
+    run_reader(cmd, &mut |_| ())?;
+    trim_models(&dir, &names.iter().map(file).collect::<Vec<_>>(), KEEP_MODEL_BYTES);
+    Ok(dir)
+}
+
+/// Remove the models written longest ago until no more than `bytes` are left.
+fn trim_models(dir: &Path, keep: &[PathBuf], bytes: u64) {
+    let mut found: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "mmscene"))
+        .filter_map(|e| e.metadata().ok().and_then(|m| Some((m.modified().ok()?, m.len(), e.path()))))
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut sum = 0;
+    for (_, size, path) in found {
+        sum += size;
+        if sum > bytes && !keep.contains(&path) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// Run the reader to its end: no console window, below the priority of what the
@@ -569,6 +624,40 @@ mod tests {
         assert!(!made, "a refused build leaves no cache behind");
         assert_eq!(got, Ok(scene));
         assert!(stale.is_err());
+    }
+
+    #[test]
+    fn cached_models_need_no_reader_and_old_ones_go_first() {
+        let _g = ENV_LOCK.lock().unwrap();
+        let s = Scratch::new("models");
+        let root = s.0.join("game");
+        fake_install(&root, 7777);
+        std::env::set_var(GAME_DIR_ENV, &root);
+        std::env::set_var(CACHE_DIR_ENV, s.0.join("cacheroot"));
+        let names = ["a_chair".to_string(), "b_table".to_string()];
+        let refused = ensure_models(&names);
+        let build = detect_game().unwrap().build;
+        let made = cache_dir_for(&build).exists();
+        let dir = AssetCache::open(&build).unwrap().artifact(MODELS_FOLDER);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (n, age) in names.iter().zip([100, 50]) {
+            let p = dir.join(format!("{n}.mmscene"));
+            std::fs::write(&p, [0; 10]).unwrap();
+            let t = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+        }
+        let got = ensure_models(&names);
+        let outside = ensure_models(&["../b_table".to_string()]);
+        std::env::remove_var(GAME_DIR_ENV);
+        std::env::remove_var(CACHE_DIR_ENV);
+        assert!(refused.unwrap_err().contains("unrecognised build"));
+        assert!(!made, "a refused build leaves no cache behind");
+        assert_eq!(got, Ok(dir.clone()));
+        assert!(outside.unwrap_err().contains("not a model name"));
+        trim_models(&dir, &[], 15);
+        assert!(!dir.join("a_chair.mmscene").exists() && dir.join("b_table.mmscene").exists());
+        trim_models(&dir, &[dir.join("b_table.mmscene")], 0);
+        assert!(dir.join("b_table.mmscene").exists(), "what was asked for stays");
     }
 
     #[test]

@@ -143,7 +143,9 @@ const requirements = [
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
   R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'integration_tested',
     ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
-     'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested. Construction UI/pipeline (authoring rooms/floors/props) not yet built']),
+     'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested',
+     'Cycle 35: the props of a place are drawn, sized, picked and dragged as the game\'s own models, read by name in the background (editor/src/propmodels.rs). All 18 models of the library found and shown at a real place, off screen; `--ui-check` covers it with a made-up model',
+     'Open: authoring rooms and floors']),
   // --- Vehicles ---
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'not_started', 'none'),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),
@@ -252,7 +254,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 42, view3d: 106, editor: 177 },
+  tests: { gamefiles_lib: 42, view3d: 107, editor: 181 },
 };
 
 const milestones = {

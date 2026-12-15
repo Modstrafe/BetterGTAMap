@@ -10,6 +10,7 @@ use crate::library::Library;
 use crate::live::Live;
 use crate::model::{Premises, GROUND_BELOW_POSITION};
 use crate::preview::{PropReport, PropState};
+use crate::propmodels::{PropModels, Shape};
 use eframe::egui;
 use std::collections::HashMap;
 use vodka_view3d::{BoxItem, BoxState, Ground, Marker, Ray, Scene};
@@ -46,38 +47,40 @@ pub fn height_for_category(cat: &str) -> f32 {
     }
 }
 
-/// The box size of a model: the library's footprint and a height from its
-/// category, or [`UNKNOWN_SIZE`].
-pub fn prop_size(lib: &Library, model: &str) -> [f32; 3] {
-    match lib.find(model) {
-        Some(p) => [p.size[0] as f32, p.size[1] as f32, height_for_category(&p.category)],
-        None => UNKNOWN_SIZE,
-    }
+/// The size of a model and where it stands from its origin: measured on the
+/// game's own model when that is known, else the library's footprint with a
+/// height from its category, or [`UNKNOWN_SIZE`].
+pub fn prop_shape(lib: &Library, models: &PropModels, model: &str) -> Shape {
+    models.shape(model).unwrap_or_else(|| {
+        Shape::standing(match lib.find(model) {
+            Some(p) => [p.size[0] as f32, p.size[1] as f32, height_for_category(&p.category)],
+            None => UNKNOWN_SIZE,
+        })
+    })
 }
 
-/// The box centre in the scene for a prop offset and box height.
-pub fn prop_center(offset: [f64; 3], height: f32) -> [f32; 3] {
-    [
-        offset[0] as f32,
-        offset[1] as f32,
-        (offset[2] + GROUND_BELOW_POSITION) as f32 + height * 0.5,
-    ]
+/// The point of the scene a prop offset stands for: the origin of its model.
+pub fn prop_origin(offset: [f64; 3]) -> [f32; 3] {
+    [offset[0] as f32, offset[1] as f32, (offset[2] + GROUND_BELOW_POSITION) as f32]
+}
+
+/// The box centre in the scene for a prop offset; `shift` is [`Shape::shift`].
+pub fn prop_center(offset: [f64; 3], shift: [f32; 3]) -> [f32; 3] {
+    let o = prop_origin(offset);
+    [0, 1, 2].map(|k| o[k] + shift[k])
 }
 
 /// The prop offset for a box centre in the scene (the inverse of [`prop_center`]).
-pub fn offset_from_center(center: [f32; 3], height: f32) -> [f64; 3] {
-    [
-        center[0] as f64,
-        center[1] as f64,
-        (center[2] - height * 0.5) as f64 - GROUND_BELOW_POSITION,
-    ]
+pub fn offset_from_center(center: [f32; 3], shift: [f32; 3]) -> [f64; 3] {
+    let o = [0, 1, 2].map(|k| (center[k] - shift[k]) as f64);
+    [o[0], o[1], o[2] - GROUND_BELOW_POSITION]
 }
 
 /// The offset after a drag moved the box to `center`. An axis the drag did
 /// not move keeps its old value exactly; a moved one is rounded to 1 cm.
-pub fn drag_to_offset(old: [f64; 3], height: f32, center: [f32; 3]) -> [f64; 3] {
-    let was = prop_center(old, height);
-    let exact = offset_from_center(center, height);
+pub fn drag_to_offset(old: [f64; 3], shift: [f32; 3], center: [f32; 3]) -> [f64; 3] {
+    let was = prop_center(old, shift);
+    let exact = offset_from_center(center, shift);
     let mut out = old;
     for k in 0..3 {
         if (center[k] - was[k]).abs() > 1e-4 {
@@ -229,19 +232,25 @@ pub fn arrive_at(point: [f32; 3]) -> ([f32; 3], f32, f32) {
     ([point[0], point[1] - 30.0, point[2] + 20.0], 0.0, -33.7)
 }
 
-/// The see-through box of a library model being dragged over the view,
-/// standing on the scene point `at`.
-pub fn ghost_box(lib: &Library, model: &str, at: [f32; 3]) -> BoxItem {
-    let size = prop_size(lib, model);
-    let mut b = BoxItem::standing(GHOST_ID, [at[0], at[1]], at[2], size, 0.0);
+/// Adds a library model being dragged over the view, standing on the scene
+/// point `at`: the model itself in an outline, or a see-through box.
+pub fn add_ghost(scene: &mut Scene, lib: &Library, models: &PropModels, model: &str, at: [f32; 3]) {
+    let shape = prop_shape(lib, models, model);
+    let mut b = BoxItem::standing(GHOST_ID, [0.0; 2], 0.0, shape.size, 0.0);
+    b.center = [0, 1, 2].map(|k| at[k] + shape.shift(0.0)[k]);
     b.state = BoxState::Loading;
-    b
+    if let Some(m) = models.get(model) {
+        b.hollow = true;
+        scene.meshes.extend(m.placed(at, 0.0));
+    }
+    scene.boxes.push(b);
 }
 
 /// What to draw for the selected place.
 pub struct SceneInput<'a> {
     pub place: &'a Premises,
     pub lib: &'a Library,
+    pub models: &'a PropModels,
     pub selected_prop: Option<usize>,
     pub selected_door: Option<usize>,
     /// The live preview's report per prop key (empty when not current).
@@ -250,15 +259,21 @@ pub struct SceneInput<'a> {
     pub player: Option<&'a Live>,
 }
 
-/// The scene: one box per prop (id = the prop's index), markers for the
-/// place's position, the doors and the player.
+/// The scene: one box per prop (id = the prop's index), only an outline where
+/// the game's own model is there to be drawn; markers for the place's position,
+/// the doors and the player.
 pub fn build_scene(input: &SceneInput) -> Scene {
     let place = input.place;
     let mut scene = Scene::default();
     for (i, pr) in place.props.iter().enumerate() {
-        let size = prop_size(input.lib, &pr.model);
-        let mut b = BoxItem::standing(i as u64, [0.0, 0.0], 0.0, size, pr.heading as f32);
-        b.center = prop_center(pr.offset, size[2]);
+        let shape = prop_shape(input.lib, input.models, &pr.model);
+        let heading = pr.heading as f32;
+        let mut b = BoxItem::standing(i as u64, [0.0, 0.0], 0.0, shape.size, heading);
+        b.center = prop_center(pr.offset, shape.shift(heading));
+        if let Some(m) = input.models.get(&pr.model) {
+            b.hollow = true;
+            scene.meshes.extend(m.placed(prop_origin(pr.offset), heading));
+        }
         b.label = if pr.label.is_empty() { pr.model.clone() } else { pr.label.clone() };
         b.selected = input.selected_prop == Some(i);
         b.color = match input.lib.find(&pr.model) {
@@ -635,10 +650,10 @@ mod tests {
         let p = place();
         let mut marks = HashMap::new();
         marks.insert(p.props[1].key, PropReport { key: p.props[1].key.to_string(), state: PropState::Failed, error: "x".into() });
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: Some(1), selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: Some(1), selected_door: None, marks: &marks, player: None });
         assert_eq!(s.boxes.len(), 2);
         let sofa = &s.boxes[0];
-        let lsize = lib.size_of("prop_am_sofa_01a_3s");
+        let lsize = lib.find("prop_am_sofa_01a_3s").unwrap().size;
         assert_eq!(sofa.id, 0);
         assert_eq!([sofa.size[0], sofa.size[1]], [lsize[0] as f32, lsize[1] as f32]);
         // Offset z -1.0: standing on the ground, bottom at scene z 0.
@@ -657,7 +672,7 @@ mod tests {
         assert!((other.center[2] - (0.5 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-6);
         // Loading too.
         marks.get_mut(&p.props[1].key).unwrap().state = PropState::Loading;
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: None, marks: &marks, player: None });
         assert_eq!(s.boxes[1].state, BoxState::Loading);
         assert!(s.boxes.iter().all(|b| !b.selected));
     }
@@ -667,7 +682,7 @@ mod tests {
         let (lib, _) = Library::load(None);
         let p = place();
         let marks = HashMap::new();
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: Some(0), marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: Some(0), marks: &marks, player: None });
         assert_eq!(s.markers.len(), 2);
         assert_eq!(s.markers[0].kind, MarkerKind::Origin);
         assert_eq!(s.markers[0].position, [0.0, 0.0, 0.0]);
@@ -675,7 +690,7 @@ mod tests {
         assert_eq!(s.markers[1].position, [0.0, -4.0, 0.0]);
         assert_eq!(s.markers[1].label, "Front");
         let pl = Live { time: String::new(), in_world: true, position: [103.0, 196.0, 31.5], heading: 45.0 };
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, selected_prop: None, selected_door: None, marks: &marks, player: Some(&pl) });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: None, marks: &marks, player: Some(&pl) });
         let m = s.markers.iter().find(|m| m.kind == MarkerKind::Player).unwrap();
         // Relative to the place; the player's feet 1.5 m above the place's ground.
         assert_eq!(m.position, [3.0, -4.0, 1.5]);
@@ -700,7 +715,7 @@ mod tests {
 
     #[test]
     fn offset_and_centre_both_ways() {
-        let h = 0.8;
+        let h = Shape::standing([1.0, 1.0, 0.8]).shift(0.0);
         // On the ground.
         assert_eq!(prop_center([1.5, -2.0, -1.0], h), [1.5, -2.0, 0.4]);
         let o = offset_from_center([1.5, -2.0, 0.4], h);
@@ -714,7 +729,8 @@ mod tests {
 
     #[test]
     fn drags_move_only_the_axes_that_moved() {
-        let h = 0.9;
+        // Off its origin, as many of the game's models are.
+        let h = Shape { size: [2.0, 1.0, 0.9], middle: [0.1, -0.35, 0.45] }.shift(30.0);
         // An odd height that is not on the 1 cm grid stays exactly as it was
         // when the drag is horizontal.
         let old = [1.0, 2.0, -0.8765];
@@ -739,7 +755,12 @@ mod tests {
         let sky = Ray { origin: Vec3::new(0.0, 0.0, 2.0), dir: Vec3::new(0.0, 1.0, 0.2).normalized() };
         assert!(ground_hit(&sky, None).is_none());
         let (lib, _) = Library::load(None);
-        let b = ghost_box(&lib, "nothing_known", [2.0, 3.0, 0.0]);
+        let ghost = |at| {
+            let mut s = Scene::default();
+            add_ghost(&mut s, &lib, &Default::default(), "nothing_known", at);
+            s.boxes.remove(0)
+        };
+        let b = ghost([2.0, 3.0, 0.0]);
         assert_eq!(b.id, GHOST_ID);
         assert_eq!(b.center, [2.0, 3.0, UNKNOWN_SIZE[2] * 0.5]);
         // With map ground: a place at z 3.1 (ground 2.1); the ground 6 m east
@@ -757,7 +778,7 @@ mod tests {
         assert!(close(o[2], world[2] - place[2]), "the files' convention");
         // On the ground at the place: -1.0.
         assert_eq!(drop_offset([0.004, -0.004, 0.0]), [0.0, 0.0, -1.0]);
-        let b = ghost_box(&lib, "nothing_known", hit);
+        let b = ghost(hit);
         assert!((b.center[2] - (7.4 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-5);
         // Over a hole in the map the flat ground is used.
         let holes = Ground::new(|_, _| None);

@@ -137,6 +137,9 @@ pub struct BoxItem {
     pub label: String,
     pub selected: bool,
     pub state: BoxState,
+    /// Something else is drawn in its place, such as the prop's own model: only
+    /// the outline is shown, when there is a reason for one. It is picked as ever.
+    pub hollow: bool,
 }
 
 impl BoxItem {
@@ -151,6 +154,7 @@ impl BoxItem {
             label: String::new(),
             selected: false,
             state: BoxState::Normal,
+            hollow: false,
         }
     }
 }

@@ -96,11 +96,6 @@ impl Library {
         self.find(model).is_some()
     }
 
-    /// The drawing size of a model (a default for models not in the library).
-    pub fn size_of(&self, model: &str) -> [f64; 2] {
-        self.find(model).map(|p| p.size).unwrap_or([0.6, 0.6])
-    }
-
     /// Adds the props of an imported text that are not in the library yet.
     /// Returns how many were added and how many lines were skipped.
     pub fn import_text(&mut self, text: &str) -> (usize, usize) {

@@ -11,7 +11,7 @@ What the product does not do, or does in a way a user should know about. The per
 - Collision is that of the map. What stands in it as an object of its own (furniture, cars, doors) has its own, which is not read. Round pieces are shown with eight sides.
 - Placing goes by the game's collision where the world is loaded, elsewhere by the height field. On water, things go to the bottom.
 - A dense region takes about 1.8 GB of memory at 60 m, and 4.9 GB at 100 m in the middle of the city.
-- Props of a place are drawn as boxes of an approximate size, not as their models.
+- Props of a place are drawn as the game's own models when the game and the reader are there; a model that is not in `levels.rpf`, and every prop without the reader, is a box of an approximate size. Their collision is not read, so other things do not stand on them.
 
 ## Doors, interiors, vehicles
 

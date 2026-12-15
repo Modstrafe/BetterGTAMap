@@ -1,0 +1,379 @@
+//! The game's own models of the props, for the 3D view and for their true sizes.
+//!
+//! Asked for by name and loaded in the background, a few at a time, the first
+//! time through the archive reader ([`gamedetect::ensure_models`]). Until a
+//! model is there, and when it cannot be had, the editor goes by the library's
+//! approximate size and draws a box.
+
+use crate::gamedetect;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
+use vodka_view3d::{MeshInstance, Vec3};
+
+/// A folder of `<name>.mmscene` files to take models from instead of the game.
+pub const MODELS_ENV: &str = "VODKA_PROP_MODELS";
+
+/// How many names one run of the reader gets.
+const BATCH: usize = 48;
+/// How many models stay in memory when they are not in view.
+const KEEP: usize = 64;
+/// Ids of these meshes lie below those of the world (`worldload`) and above
+/// those of map tiles and collision.
+const FIRST_ID: u64 = 0xE800_0000_0000_0000;
+/// The view keeps meshes by their id: never the same one for two models.
+static NEXT_ID: AtomicU64 = AtomicU64::new(FIRST_ID);
+
+/// How big a prop is and where that is from its origin, in its own frame: x
+/// right, y to the front, z up, metres. The origin is what a place's file positions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    pub size: [f32; 3],
+    /// The middle of it.
+    pub middle: [f32; 3],
+}
+
+impl Shape {
+    /// Of a thing nobody measured: standing in the middle of its origin.
+    pub fn standing(size: [f32; 3]) -> Shape {
+        Shape { size, middle: [0.0, 0.0, size[2] * 0.5] }
+    }
+
+    /// From the origin to the middle for a prop turned by `heading`.
+    pub fn shift(&self, heading: f32) -> [f32; 3] {
+        Vec3::from(self.middle).rotated_z(heading).to_array()
+    }
+}
+
+/// One model as the game has it.
+pub struct PropModel {
+    /// Standing at the origin.
+    parts: Vec<MeshInstance>,
+}
+
+impl PropModel {
+    /// The model with its origin at the scene point `at`, turned by `heading`.
+    pub fn placed(&self, at: [f32; 3], heading: f32) -> impl Iterator<Item = MeshInstance> + '_ {
+        self.parts.iter().map(move |p| MeshInstance {
+            offset: (Vec3::from(p.offset).rotated_z(heading) + Vec3::from(at)).to_array(),
+            basis: Some(p.axes().map(|a| a.rotated_z(heading).to_array())),
+            ..p.clone()
+        })
+    }
+}
+
+#[derive(Clone)]
+enum Found {
+    /// The shape stays known when the model itself was let go.
+    Model(Shape, Option<Arc<PropModel>>),
+    /// The archive has nothing by this name.
+    Nothing,
+}
+
+#[derive(Default)]
+enum Source {
+    #[default]
+    Nowhere,
+    Game,
+    Folder(PathBuf),
+}
+
+type Batch = Result<Vec<(String, Found)>, String>;
+
+#[derive(Default)]
+pub struct PropModels {
+    from: Source,
+    /// By name in small letters, as the game looks them up.
+    found: HashMap<String, Found>,
+    asked: BTreeSet<String>,
+    job: Option<(Vec<String>, Receiver<Batch>)>,
+    error: Option<String>,
+}
+
+impl PropModels {
+    /// From the folder [`MODELS_ENV`] names, else from the installed game when
+    /// `game` allows it.
+    pub fn new(game: bool) -> PropModels {
+        let from = match std::env::var_os(MODELS_ENV) {
+            Some(d) => Source::Folder(d.into()),
+            None if game => Source::Game,
+            None => Source::Nowhere,
+        };
+        PropModels { from, ..Default::default() }
+    }
+
+    /// Why no more models come.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.job.is_some() || !self.asked.is_empty()
+    }
+
+    /// The model, when it is in memory.
+    pub fn get(&self, name: &str) -> Option<&Arc<PropModel>> {
+        match self.found.get(&name.to_ascii_lowercase())? {
+            Found::Model(_, m) => m.as_ref(),
+            Found::Nothing => None,
+        }
+    }
+
+    pub fn shape(&self, name: &str) -> Option<Shape> {
+        match self.found.get(&name.to_ascii_lowercase())? {
+            Found::Model(s, _) => Some(*s),
+            Found::Nothing => None,
+        }
+    }
+
+    /// Whether the game's archive was looked into and has no such model.
+    pub fn unknown(&self, name: &str) -> bool {
+        matches!(self.found.get(&name.to_ascii_lowercase()), Some(Found::Nothing))
+    }
+
+    /// Ask for the size of a model.
+    pub fn want_shape(&mut self, name: &str) {
+        let name = name.to_ascii_lowercase();
+        if !self.found.contains_key(&name) {
+            self.ask(name);
+        }
+    }
+
+    fn ask(&mut self, name: String) {
+        let off = matches!(self.from, Source::Nowhere) || self.error.is_some();
+        let coming = self.job.as_ref().is_some_and(|j| j.0.contains(&name));
+        if !off && !coming && crate::library::model_name_is_valid(&name) {
+            self.asked.insert(name);
+        }
+    }
+
+    /// Once per frame, with the names of what the view shows: takes what
+    /// arrived, lets go of what is not needed and starts the next load.
+    pub fn update<'a>(&mut self, shown: impl Iterator<Item = &'a str>, ctx: &eframe::egui::Context) {
+        let shown: BTreeSet<String> = shown.map(|n| n.to_ascii_lowercase()).collect();
+        self.take();
+        for n in &shown {
+            if !matches!(self.found.get(n), Some(Found::Nothing | Found::Model(_, Some(_)))) {
+                self.ask(n.clone());
+            }
+        }
+        let held = self.found.values().filter(|f| matches!(f, Found::Model(_, Some(_)))).count();
+        if held > KEEP.max(shown.len()) {
+            for (n, f) in &mut self.found {
+                if let (Found::Model(_, m), false) = (f, shown.contains(n)) {
+                    *m = None;
+                }
+            }
+        }
+        if self.job.is_none() && !self.asked.is_empty() {
+            // What the view shows goes first.
+            let mut names: Vec<String> = self.asked.iter().filter(|n| shown.contains(*n)).take(BATCH).cloned().collect();
+            let rest = BATCH - names.len();
+            names.extend(self.asked.iter().filter(|n| !shown.contains(*n)).take(rest).cloned());
+            self.asked.retain(|n| !names.contains(n));
+            self.start(names, ctx);
+        }
+    }
+
+    fn start(&mut self, names: Vec<String>, ctx: &eframe::egui::Context) {
+        let folder = match &self.from {
+            Source::Nowhere => return,
+            Source::Game => None,
+            Source::Folder(d) => Some(d.clone()),
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (ctx, list) = (ctx.clone(), names.clone());
+        let cache = folder.is_none();
+        std::thread::spawn(move || {
+            let dir = match folder {
+                Some(d) => Ok(d),
+                None => gamedetect::ensure_models(&list),
+            };
+            let _ = tx.send(dir.map(|d| list.into_iter().map(|n| (read(&d, &n, cache), n)).map(|(f, n)| (n, f)).collect()));
+            ctx.request_repaint();
+        });
+        self.job = Some((names, rx));
+    }
+
+    fn take(&mut self) {
+        let Some((_, rx)) = &self.job else { return };
+        let batch = match rx.try_recv() {
+            Ok(b) => b,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("loading the props' models stopped unexpectedly".into()),
+        };
+        self.job = None;
+        match batch {
+            Ok(found) => {
+                for (name, mut f) in found {
+                    if let Found::Model(_, Some(m)) = &mut f {
+                        for p in Arc::get_mut(m).into_iter().flat_map(|m| &mut m.parts) {
+                            p.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    self.found.insert(name, f);
+                }
+            }
+            Err(e) => {
+                self.asked.clear();
+                self.error = Some(e);
+            }
+        }
+    }
+}
+
+/// One model out of a folder. A file of our own cache that cannot be read is
+/// removed, so that it is written anew the next time.
+fn read(dir: &Path, name: &str, cache: bool) -> Found {
+    let path = dir.join(format!("{name}.mmscene"));
+    let scene = match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| crate::worldscene::load_mmscene(&b)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{}: {e}", path.display());
+            if cache {
+                let _ = std::fs::remove_file(&path);
+            }
+            return Found::Nothing;
+        }
+    };
+    let Some((lo, hi)) = scene.bounds.filter(|_| !scene.instances.is_empty()) else { return Found::Nothing };
+    let center = Vec3::from(scene.center);
+    let parts = scene.instances.into_iter().map(|i| MeshInstance { offset: (Vec3::from(i.offset) + center).to_array(), ..i }).collect();
+    let k = [0, 1, 2];
+    let shape = Shape { size: k.map(|k| hi[k] - lo[k]), middle: k.map(|k| (lo[k] + hi[k]) * 0.5) };
+    Found::Model(shape, Some(Arc::new(PropModel { parts })))
+}
+
+/// A `.mmscene` with one box, for tests and the check of the interface.
+pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4]) -> Vec<u8> {
+    let mut out = b"MMSCENE2".to_vec();
+    let mut u = |v: u32| out.extend(v.to_le_bytes());
+    u(0); // textures
+    u(1); // models
+    u(1); // its name, 8 bytes
+    u(0);
+    u(1); // parts
+    u(24);
+    let (mut indices, mut n) = (Vec::new(), 0);
+    for axis in 0..3 {
+        for side in [0, 1] {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            for (i, j) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+                let mut p = [0.0f32; 3];
+                p[axis] = [lo, hi][side][axis];
+                p[a] = [lo, hi][i][a];
+                p[b] = [lo, hi][j][b];
+                let mut normal = [0.0f32; 3];
+                normal[axis] = side as f32 * 2.0 - 1.0;
+                for v in p.into_iter().chain(normal).chain([0.0, 0.0]) {
+                    u(v.to_bits());
+                }
+            }
+            let turn = if side == 1 { [0, 1, 2, 0, 2, 3] } else { [0, 2, 1, 0, 3, 2] };
+            indices.extend(turn.map(|k| k + n));
+            n += 4;
+        }
+    }
+    u(indices.len() as u32);
+    for i in indices {
+        u(i);
+    }
+    u(u32::MAX); // no texture
+    u(0); // solid
+    u(u32::from_le_bytes(rgba));
+    u(1); // placements
+    u(0);
+    for v in [1.0f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+        u(v.to_bits());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn from(dir: &Path) -> PropModels {
+        PropModels { from: Source::Folder(dir.to_owned()), ..Default::default() }
+    }
+
+    fn settle(m: &mut PropModels, shown: &[&str]) {
+        let ctx = eframe::egui::Context::default();
+        for _ in 0..500 {
+            m.update(shown.iter().copied(), &ctx);
+            if !m.busy() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never finished");
+    }
+
+    #[test]
+    fn a_model_stands_on_its_origin_and_turns_about_it() {
+        let dir = tempfile::tempdir().unwrap();
+        // 1 m wide, reaching from 0.8 m behind its origin to 0.2 m before it.
+        std::fs::write(dir.path().join("sofa.mmscene"), box_scene([-0.5, -0.8, 0.0], [0.5, 0.2, 0.6], [255; 4])).unwrap();
+        let mut m = from(dir.path());
+        settle(&mut m, &["Sofa", "no_such_thing", "not/a name"]);
+        assert!(m.unknown("no_such_thing") && !m.unknown("sofa") && !m.unknown("not/a name"));
+        let (model, shape) = (m.get("SOFA").unwrap(), m.shape("SOFA").unwrap());
+        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(close(shape.size, [1.0, 1.0, 0.6]) && close(shape.middle, [0.0, -0.3, 0.3]), "{shape:?}");
+        // Facing west, its back is in the east.
+        assert!(close(shape.shift(90.0), [0.3, 0.0, 0.3]));
+        let at = [10.0, 20.0, 1.0];
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for part in model.placed(at, 90.0) {
+            for p in &part.data.positions {
+                let w = part.model().transform_point(Vec3::from(*p)).to_array();
+                for k in 0..3 {
+                    lo[k] = lo[k].min(w[k]);
+                    hi[k] = hi[k].max(w[k]);
+                }
+            }
+        }
+        assert!(close(lo, [9.8, 19.5, 1.0]) && close(hi, [10.8, 20.5, 1.6]), "{lo:?} {hi:?}");
+        // Two of the same share their meshes; another model has its own.
+        let id = |m: &PropModel| m.placed(at, 0.0).next().unwrap().id;
+        assert_eq!(id(model), model.placed([0.0; 3], 10.0).next().unwrap().id);
+        std::fs::write(dir.path().join("bed.mmscene"), box_scene([0.0; 3], [1.0; 3], [255; 4])).unwrap();
+        let first = id(model);
+        settle(&mut m, &["bed"]);
+        assert_ne!(id(m.get("bed").unwrap()), first);
+    }
+
+    #[test]
+    fn models_out_of_view_are_let_go_but_their_sizes_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let names: Vec<String> = (0..KEEP + 10).map(|i| format!("thing_{i}")).collect();
+        for n in &names {
+            std::fs::write(dir.path().join(format!("{n}.mmscene")), box_scene([0.0; 3], [2.0; 3], [255; 4])).unwrap();
+        }
+        let mut m = from(dir.path());
+        for n in &names {
+            m.want_shape(n);
+        }
+        settle(&mut m, &["thing_0"]);
+        assert!(m.get("thing_0").is_some() && m.get("thing_5").is_none());
+        assert_eq!(m.shape("thing_5").unwrap().size, [2.0; 3]);
+        // Asked for again, it comes again.
+        settle(&mut m, &["thing_5"]);
+        assert!(m.get("thing_5").is_some());
+    }
+
+    #[test]
+    fn nothing_is_asked_of_the_game_unless_allowed_and_a_failure_is_not_repeated() {
+        let mut m = PropModels::default();
+        settle(&mut m, &["sofa"]);
+        assert!(m.get("sofa").is_none() && m.shape("sofa").is_none() && m.error().is_none());
+        let (tx, rx) = std::sync::mpsc::channel::<Batch>();
+        let mut m = PropModels { from: Source::Folder("nowhere".into()), job: Some((vec!["sofa".into()], rx)), ..Default::default() };
+        tx.send(Err("no reader".into())).unwrap();
+        settle(&mut m, &["sofa"]);
+        assert_eq!(m.error(), Some("no reader"));
+        assert!(m.job.is_none());
+    }
+}

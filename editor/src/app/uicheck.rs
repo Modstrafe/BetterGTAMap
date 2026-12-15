@@ -228,6 +228,9 @@ fn world() -> World {
     World::new(scene, "synthetic house".into(), None)
 }
 
+/// The made-up model of the library's workbench: all of it behind its origin.
+const BENCH: [[f32; 3]; 2] = [[-1.0, -1.4, 0.0], [1.0, -0.4, 0.8]];
+
 fn ensure(ok: bool, what: &str) -> Result<(), String> {
     if ok {
         Ok(())
@@ -307,6 +310,17 @@ pub fn run(out: Option<&Path>) -> i32 {
     // No file there: the game's geometry is not loaded, the house takes its place.
     std::env::set_var(WORLD_SCENE_ENV, "none.mmscene");
     std::env::remove_var(mapscan::MAP_DIR_ENV);
+    let models = match tempfile::tempdir().and_then(|d| {
+        let model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255]);
+        std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model).map(|_| d)
+    }) {
+        Ok(d) => d,
+        Err(e) => {
+            println!("no folder for models: {e}");
+            return 1;
+        }
+    };
+    std::env::set_var(crate::propmodels::MODELS_ENV, models.path());
     with_editor(PLACE, 0.0, |app| app.world = Some(world()), out, steps)
 }
 
@@ -433,6 +447,35 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
         }
         s.app.look = Default::default();
 
+        // The library's things on the ground in front of the place.
+        let names: Vec<String> = s.app.lib.builtin.iter().map(|p| p.model.clone()).collect();
+        for (i, n) in names.iter().enumerate() {
+            let at = [(i % 6) as f32 * 2.5 - 6.0, (i / 6) as f32 * 3.0 + 3.0];
+            let down = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(at[0], at[1], 3.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+            let z = s.app.stand(&down, place).map_or(0.0, |p| p[2]);
+            let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+            doc.data.props.push(Prop::new(n, "", [at[0] as f64, at[1] as f64, z as f64 - 1.0]));
+        }
+        let t = Instant::now();
+        s.frame(Vec::new());
+        while s.app.models.busy() {
+            ensure(t.elapsed() < Duration::from_secs(120), "the models did not load in 2 minutes")?;
+            s.frame(Vec::new());
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        if let Some(e) = s.app.models.error() {
+            return Err(e.to_owned());
+        }
+        let missing: Vec<&str> = names.iter().filter(|n| s.app.models.get(n).is_none()).map(|n| n.as_str()).collect();
+        ensure(missing.is_empty(), &format!("not in the game: {}", missing.join(", ")))?;
+        println!("ok  the {} models of the library came in {:.1} s", names.len(), t.elapsed().as_secs_f64());
+        s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -4.0, 3.5), 0.0);
+        s.app.view3d.camera.pitch = -18.0;
+        s.settle();
+        s.save(out, "world-props.png")?;
+        let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+        doc.data.props.clear();
+
         let rooms = s.app.world.as_ref().map_or(0, |w| w.scene.interiors.len());
         println!("ok  {} doors that are objects of their own and {rooms} interiors of the game around the place", s.app.around.doors.len());
         if !s.app.around.doors.is_empty() {
@@ -553,6 +596,45 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.view3d.camera = before;
     s.settle();
     println!("ok  a thing added while looking at a shelf in the house stands on the shelf");
+
+    // The workbench is drawn as its model: where that is, not where its origin is.
+    ensure(s.sees("2.00 x 1.00 x 0.80 m"), "the library does not give the model's size")?;
+    ensure(s.sees("model not found"), "the library does not say that the other models are not there")?;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -12.0, 2.5), 0.0);
+    s.app.view3d.camera.pitch = -12.0;
+    let plain = { s.settle(); s.pixels() };
+    let mut prop = Prop::new("prop_am_workbench_metal_01a", "Bench", [0.0, -4.0, -1.0]);
+    prop.heading = 180.0;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.push(prop);
+    let i = doc.data.props.len() - 1;
+    s.app.sel = Sel::None;
+    s.settle();
+    // Facing south, it stands north of its origin: y -3.6 to -2.6.
+    let pink = |s: &Stage, p: [f32; 3]| -> Result<bool, String> {
+        let at = s.in_view(p)?;
+        let c = s.pixels()[(at.x as usize, at.y as usize)];
+        Ok(c.r() > 90 && c.b() > 80 && c.g() < c.r() / 2)
+    };
+    ensure(pink(s, [0.9, -3.6, 0.4])? && pink(s, [-0.9, -3.6, 0.75])?, "the model is not where it should stand")?;
+    ensure(!pink(s, [0.0, -4.9, 0.0])?, "the model stands where its origin is")?;
+    ensure(s.changed_in_view(&plain) > 500, "the model is not in the view")?;
+    s.save(out, "5-model.png")?;
+    let front = s.in_view([0.5, -3.6, 0.4])?;
+    s.click_at(front);
+    ensure(s.app.sel == Sel::Prop(i), "a click on the model did not select the prop")?;
+    s.settle();
+    s.save(out, "5-model-selected.png")?;
+    s.app.settings.plan_view = true;
+    s.settle();
+    s.save(out, "5-model-plan.png")?;
+    s.app.settings.plan_view = false;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.remove(i);
+    s.app.sel = Sel::None;
+    s.app.view3d.camera = before;
+    s.settle();
+    println!("ok  a prop is drawn as its own model, at its size and place, and can be clicked");
 
     // What there is to go into, from the list.
     s.app.look = Default::default();

@@ -89,6 +89,8 @@ This needs the world's own geometry, which loads around the open place by itself
 
 Things added, dropped or clicked into place stand on the game's own floors, shelves and roofs. With "One storey only" the roof is looked through, so a room can be furnished from above.
 
+Props are drawn as the game's own models, at their true sizes, once the reader has got them from the installed game (a few seconds the first time). Until then, and for a model it does not find, you see a box of an approximate size; the library says which it is.
+
 ## A home needs a bed and a kitchen
 
 For the kinds `house` and `apartment` the editor warns until the place has at least one prop of the category "bed" and one of the category "kitchen".

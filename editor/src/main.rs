@@ -17,6 +17,7 @@ mod overview;
 mod package;
 mod photo;
 mod preview;
+mod propmodels;
 mod scene3d;
 mod sceneraster;
 mod selfcheck;
