@@ -154,7 +154,9 @@ const requirements = [
      'reader bridge: gamedetect::ensure_region locates the git-ignored reader (locate_reader) and runs region-scene into the build cache (editor runs it as an external process, does not depend on the reader crate, CI still builds without it); VodkaEdit --build-region drives it',
      'END-TO-END VERIFIED on the real machine: --build-region (no env var) detected scarlett-120181760, ran the reader over levels.rpf, extracted an authentic region (9 instances / 3 drawables / 67,918 triangles, real world AABB) to region.mmscene (2.08 MB); --detect then reports region will auto-load; --scene-info loads all 9 into the live renderer types, all valid',
      'open (last mile): trigger ensure_region automatically from the GUI open path with on-screen loading progress; region is authentic geometry but still 0 textured (main-world albedo store undecoded)']),
-  R('PROD-03', 'product', 'Multi-build compatibility profiles + capability manifests', 'medium', 'not_started', 'none'),
+  R('PROD-03', 'product', 'Multi-build compatibility profiles + capability manifests', 'medium', 'partial', 'unit_tested',
+    ['gamedetect::profile_for(&BuildId) -> BuildProfile{supported, note, caps{world_read, textures}}: a known-builds table keyed by program byte length gates capabilities per build; an unrecognised build runs in a safe degraded mode (all caps off, world reading gated) so a game update never makes the tool misread an archive. 2 unit tests (known->supported, unknown->safe).',
+     'VodkaEdit --detect reports the profile line (supported / SAFE MODE + per-cap flags); VERIFIED on the real machine: scarlett-120181760 -> supported, world_read=true, textures=false (honest - main-world textures still in progress). Extend KNOWN_BUILDS as new builds are validated.']),
   // --- Infra ---
   R('INFRA-01', 'infra', 'Machine-readable requirements registry + auto dashboard', 'medium', 'implemented', 'unit_tested',
     ['this generator: docs/*.json + dashboard/index.html, reproducible',

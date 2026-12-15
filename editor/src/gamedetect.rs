@@ -214,6 +214,60 @@ pub fn ensure_region(min_resolved: usize, idx_dir: Option<&Path>) -> Result<Path
     Ok(out)
 }
 
+// --- Build compatibility profiles (PROD-03) ---------------------------------
+
+/// Capability flags gated per build, so a game update never makes the tool
+/// silently misread an archive it was not validated against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Caps {
+    /// The world archive layout (RPF9 + CMapData/type-2) is validated here.
+    pub world_read: bool,
+    /// The texture index / decode path is validated here.
+    pub textures: bool,
+}
+
+/// What a build is known to support. An unrecognised build runs in a safe,
+/// degraded mode (all caps off) rather than assuming a single hard-coded build.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildProfile {
+    pub label: String,
+    /// A known, validated build (true) or an unrecognised one in safe mode.
+    pub supported: bool,
+    /// Human-readable status for the UI / `--detect`.
+    pub note: String,
+    pub caps: Caps,
+}
+
+/// Builds this product has been validated against (keyed by program byte length,
+/// the same discriminator [`BuildId`] uses). Extend as new builds are verified.
+const KNOWN_BUILDS: &[(u64, Caps, &str)] = &[(
+    120181760,
+    Caps { world_read: true, textures: false },
+    "GTA VI (Scarlett master) — world read validated; main-world textures in progress",
+)];
+
+/// The compatibility profile for a build: a validated profile when the build is
+/// recognised, else a safe degraded profile (detection and caching still work,
+/// but world reading is gated off until the build is validated).
+pub fn profile_for(build: &BuildId) -> BuildProfile {
+    for (len, caps, note) in KNOWN_BUILDS {
+        if *len == build.exe_len {
+            return BuildProfile {
+                label: build.label.clone(),
+                supported: true,
+                note: (*note).into(),
+                caps: *caps,
+            };
+        }
+    }
+    BuildProfile {
+        label: build.label.clone(),
+        supported: false,
+        note: "unrecognised build — safe mode (world reading gated until this build is validated)".into(),
+        caps: Caps::default(),
+    }
+}
+
 // --- Asset cache ------------------------------------------------------------
 
 /// The asset cache for one build: where the per-build texture indices and
@@ -440,6 +494,21 @@ mod tests {
         std::env::remove_var(CACHE_DIR_ENV);
         std::env::remove_var(READER_ENV);
         assert_eq!(got, Ok(scene));
+    }
+
+    #[test]
+    fn a_known_build_is_supported_and_an_unknown_one_is_safe() {
+        // The validated reference build.
+        let known = BuildId { exe_len: 120181760, label: "scarlett-120181760".into() };
+        let p = profile_for(&known);
+        assert!(p.supported);
+        assert!(p.caps.world_read);
+        // Any other length is unrecognised -> safe mode, no capabilities on.
+        let unknown = BuildId { exe_len: 999, label: "scarlett-999".into() };
+        let q = profile_for(&unknown);
+        assert!(!q.supported);
+        assert_eq!(q.caps, Caps::default());
+        assert!(!q.caps.world_read && !q.caps.textures);
     }
 
     #[test]

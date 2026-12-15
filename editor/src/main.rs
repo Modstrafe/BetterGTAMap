@@ -474,6 +474,14 @@ fn detect_command() -> i32 {
             println!("  program {}", g.exe.display());
             println!("  world   {}", g.levels.display());
             println!("  build   {} ({} bytes)", g.build.label, g.build.exe_len);
+            let prof = gamedetect::profile_for(&g.build);
+            println!(
+                "  profile {} — {} [world_read={} textures={}]",
+                if prof.supported { "supported" } else { "SAFE MODE" },
+                prof.note,
+                prof.caps.world_read,
+                prof.caps.textures
+            );
             let dir = gamedetect::cache_dir_for(&g.build);
             let fresh = gamedetect::AssetCache::is_fresh_for(&dir, &g.build);
             println!(

@@ -15,7 +15,7 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **61.2%**, verified completion **39.4%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
+**Progress (2026-12-14):** implementation **61.8%**, verified completion **39.6%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -64,7 +64,7 @@ backed up to unauthorized locations.
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | available | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | PROD-01 — MapMaster GTA product identity (naming, independent product layer) | product | beginner | medium | no | in progress | [#24](https://github.com/SamoM225/map_masterGTA/issues/24) |
-| PROD-03 — Multi-build compatibility profiles + capability manifests | product | beginner | medium | no | available | [#26](https://github.com/SamoM225/map_masterGTA/issues/26) |
+| PROD-03 — Multi-build compatibility profiles + capability manifests | product | beginner | medium | no | in progress | [#26](https://github.com/SamoM225/map_masterGTA/issues/26) |
 | VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | available | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
 | VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | available | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
 | COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | available | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |

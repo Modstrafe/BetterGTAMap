@@ -2,6 +2,29 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 29c — 15 December 2026 — per-build compatibility profiles + safe handling of unknown builds (PROD-03)
+
+EVIDENCE: UNIT TESTED (2 profile tests; 139 editor tests pass) + VERIFIED on the
+real machine (`--detect`).
+
+- **`gamedetect::profile_for(&BuildId) -> BuildProfile`.** A `KNOWN_BUILDS` table
+  keyed by program byte length maps a detected build to its capabilities
+  (`Caps{world_read, textures}`). An unrecognised build returns a **safe,
+  degraded** profile (all caps off, world reading gated) so a game update never
+  makes the tool silently misread an archive it was not validated against —
+  directive §6 "per-build compatibility adapters" + "safe handling of
+  unsupported builds".
+- **`VodkaEdit --detect`** now prints the profile line (supported / SAFE MODE +
+  per-cap flags). VERIFIED: `scarlett-120181760 → supported, world_read=true,
+  textures=false` (honest — main-world textures still in progress).
+
+**World RE note:** the type-74 (CMapTypesData) archetype layout is pointer-chased
+(a hash-map of index pairs behind the +0x08 array, scattered def objects behind
+the other header pointers) — byte-guessing it is the discouraged path; the
+entity→archetype link needs Ghidra-level class identification (deferred as a
+dedicated RE task, not repeated here). The render path and all product modules
+continue independently per blocker-recovery.
+
 ## Cycle 29b — 15 December 2026 — offscreen Photography Studio (PHOTO-01) on the headless renderer; direct-ref region density exhausted
 
 EVIDENCE: VISUALLY VERIFIED (4 studio photos through the production renderer,
