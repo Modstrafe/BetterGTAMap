@@ -17,6 +17,10 @@ pub type MeshId = u64;
 pub struct Scene {
     /// Scene-space plane. Mesh fragments on the positive side are hidden.
     pub mesh_clip: Option<[f32; 4]>,
+    /// How the meshes are looked at: see-through, as wires, without walls.
+    pub mesh_view: MeshView,
+    /// Lines the host wants drawn: measurements, outlines, overlays.
+    pub lines: Vec<Line>,
     pub boxes: Vec<BoxItem>,
     pub markers: Vec<Marker>,
     pub meshes: Vec<MeshInstance>,
@@ -25,6 +29,60 @@ pub struct Scene {
     /// The height of the ground under a scene point, when the host knows it.
     /// With it a dragged box follows the ground (see [`crate::pick::DragState`]).
     pub ground: Option<Ground>,
+}
+
+/// A straight line in the scene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub color: Color32,
+    /// Drawn over everything instead of hidden behind solids.
+    pub on_top: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wires {
+    #[default]
+    Off,
+    /// Triangle edges over the surfaces.
+    Over,
+    /// Triangle edges instead of the surfaces.
+    Only,
+}
+
+/// How meshes are drawn. For looking only: it changes nothing in the meshes,
+/// and nothing of it is ever exported.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeshView {
+    /// 1: solid. Less: see-through (X-ray), boxes and lines behind show.
+    pub opacity: f32,
+    pub wires: Wires,
+    /// Leave out what stands upright (within 45 degrees).
+    pub hide_walls: bool,
+    /// Leave out what faces up: floors, ground, and roofs seen from outside.
+    pub hide_floors: bool,
+    /// Leave out what faces down: ceilings.
+    pub hide_ceilings: bool,
+    /// Hide everything outside this box (lowest and highest corner): one
+    /// storey, one building.
+    pub only_box: Option<([f32; 3], [f32; 3])>,
+    /// Colour what a person can walk on: up to this slope, degrees.
+    pub walkable: Option<f32>,
+}
+
+impl Default for MeshView {
+    fn default() -> Self {
+        MeshView {
+            opacity: 1.0,
+            wires: Wires::Off,
+            hide_walls: false,
+            hide_floors: false,
+            hide_ceilings: false,
+            only_box: None,
+            walkable: None,
+        }
+    }
 }
 
 /// The ground's height (scene z) under a scene point `(x, y)`, or `None`

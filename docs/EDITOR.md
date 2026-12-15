@@ -55,6 +55,8 @@ VodkaEdit.exe --template "Workshop yard" <mod folder> > out.txt
 
 `--check` loads everything the window would load, runs the checks, prints a summary and ends with code 0 when there are no errors. `--template` writes one of the templates as a new premises file. Both print only into a file or a pipe, because the program has no console of its own.
 
+`--ui-check [picture folder]` uses the real interface on a made-up house without showing a window: it presses the buttons, looks at the result and ends with code 0 when everything did what it should. `--inspect-door` measures one door of a scene file (or of the made-up house, with `synthetic`).
+
 Packages and capabilities, also without a window:
 
 ```
@@ -70,6 +72,18 @@ VodkaEdit.exe --capabilities [mod folder]
 `--export` writes the properties with their pictures and door plans as one package; `--package info` says what a package holds and whether the mod of this version would take it, and why not. `--import` unpacks a package into a project so that it can be edited: all of its properties or none. In the window the same is under "Property packages" on the left; "Capabilities" in the top bar shows what the mod can do. The format is described in [MODDING.md](MODDING.md).
 
 Only models marked as tried can be exported. A door plan is exported and the mod ignores it for now; the export says so.
+
+## Doors and what is behind them
+
+This needs the world's own geometry ("Map", "Go to the loaded world region"); the height map has no walls to measure.
+
+1. Press "Inspect door" above the 3D view and click a door or a wall. Esc puts the tool away.
+2. The result says what was clicked (a door of its own, a door that is part of the building, an open doorway, a window, a plain wall), its size, and what is behind it: a furnished or an empty room, only a shell, something in the way, or no data.
+3. "Add to this property" stores the door and its measurements. Under "Doors" on the right you choose what you would like to do with it.
+
+"No data" means the geometry there was not read. It does not mean that nothing is there. The plans are only stored for now: the mod has no proven way to open a door of the game.
+
+"View" changes how the world is drawn: see-through, with wires, without walls, floors or ceilings, one storey only, or with the ground one can walk on in green. It changes nothing in the property.
 
 ## A home needs a bed and a kitchen
 

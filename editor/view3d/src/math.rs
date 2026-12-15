@@ -224,6 +224,22 @@ impl Mat4 {
     }
 
     /// Transforms a point (w = 1) without a perspective divide.
+    /// For a model-view-projection matrix: true when the box from `lo` to `hi`
+    /// is certainly outside the view. It may say no for a box that is just
+    /// outside a corner of it.
+    pub fn misses_view(&self, lo: [f32; 3], hi: [f32; 3]) -> bool {
+        // For each of the six planes: are all eight corners on its outer side?
+        let mut outside = [true; 6];
+        for n in 0..8 {
+            let pick = |k: usize| if n >> k & 1 == 0 { lo[k] } else { hi[k] };
+            let [x, y, z, w] = self.mul_vec4([pick(0), pick(1), pick(2), 1.0]);
+            for (o, inside) in outside.iter_mut().zip([x >= -w, x <= w, y >= -w, y <= w, z >= -w, z <= w]) {
+                *o &= !inside;
+            }
+        }
+        outside.contains(&true)
+    }
+
     pub fn transform_point(&self, p: Vec3) -> Vec3 {
         let r = self.mul_vec4([p.x, p.y, p.z, 1.0]);
         Vec3::new(r[0], r[1], r[2])
@@ -366,5 +382,16 @@ mod tests {
         assert!(close(top_right.x, 1.0, 1e-5) && close(top_right.y, 1.0, 1e-5));
         // Points behind the camera get w < 0.
         assert!(p.mul_vec4([0.0, 0.0, 1.0, 1.0])[3] < 0.0);
+    }
+
+    #[test]
+    fn boxes_outside_the_view_are_told_from_those_in_it() {
+        let cam = crate::camera::Camera { position: Vec3::new(0.0, 0.0, 2.0), heading: 0.0, pitch: 0.0, ..Default::default() };
+        let m = cam.view_proj(1.5);
+        assert!(!m.misses_view([-1.0, 10.0, 0.0], [1.0, 12.0, 3.0]), "in front");
+        assert!(m.misses_view([-1.0, -12.0, 0.0], [1.0, -10.0, 3.0]), "behind");
+        assert!(m.misses_view([200.0, 10.0, 0.0], [210.0, 12.0, 3.0]), "far to the side");
+        assert!(!m.misses_view([-500.0, -500.0, -1.0], [500.0, 500.0, 0.0]), "the ground around the camera");
+        assert!(!m.misses_view([-1.0, -1.0, 0.0], [1.0, 1.0, 4.0]), "the camera is inside");
     }
 }

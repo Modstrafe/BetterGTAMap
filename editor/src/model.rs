@@ -93,15 +93,34 @@ pub struct Door {
     pub label: String,
     pub offset: [f64; 3],
     pub locked: bool,
+    /// Direction out of the door, degrees as a place's heading; written only
+    /// when it is known.
+    pub heading: Option<f64>,
+    /// What is to be done with it; written only when something is.
+    pub plan: crate::doors::Plan,
     pub extra: Map<String, Value>,
 }
 
 impl Door {
+    /// What was measured here ("survey" in the file), for a door of a place at
+    /// `place`. `None` when nothing was, when this version cannot read it, and
+    /// when the door or the place was moved since.
+    pub fn survey(&self, place: [f64; 3]) -> Option<crate::doors::Record> {
+        let at = [0, 1, 2].map(|k| place[k] + self.offset[k]);
+        crate::doors::Record::from_json(self.extra.get("survey")?).filter(|r| r.is_of(at))
+    }
+
+    pub fn set_survey(&mut self, r: &crate::doors::Record) {
+        self.extra.insert("survey".into(), r.to_json());
+    }
+
     pub fn new(label: &str, offset: [f64; 3]) -> Self {
         Door {
             label: label.to_string(),
             offset,
             locked: false,
+            heading: None,
+            plan: Default::default(),
             extra: Map::new(),
         }
     }
@@ -251,7 +270,18 @@ impl Prop {
 impl Door {
     pub fn from_json(v: Value) -> Result<Self, String> {
         let mut m = object_of(v, "a door")?;
+        // A plan this version does not know stays in `extra`, as it was.
+        let plan = m.get("plan").and_then(Value::as_str).and_then(crate::doors::Plan::parse);
+        if plan.is_some() {
+            m.shift_remove("plan");
+        }
+        let heading = m.get("heading").and_then(Value::as_f64);
+        if heading.is_some() {
+            m.shift_remove("heading");
+        }
         Ok(Door {
+            heading,
+            plan: plan.unwrap_or_default(),
             label: take_str(&mut m, "label"),
             offset: vec3_of(m.shift_remove("offset")),
             locked: take_bool(&mut m, "locked", false),
@@ -372,6 +402,12 @@ impl Door {
         m.insert("label".into(), Value::String(self.label.clone()));
         m.insert("offset".into(), vec3(self.offset));
         m.insert("locked".into(), Value::Bool(self.locked));
+        if let Some(h) = self.heading {
+            m.insert("heading".into(), Value::from(h));
+        }
+        if self.plan != crate::doors::Plan::Leave {
+            m.insert("plan".into(), self.plan.word().into());
+        }
         append_extra(&mut m, &self.extra);
         Value::Object(m)
     }

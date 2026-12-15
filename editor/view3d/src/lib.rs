@@ -14,8 +14,10 @@
 //! The host must ask eframe for a depth buffer (`NativeOptions::depth_buffer
 //! = 24`) and call [`View3d::destroy`] from `App::on_exit`.
 
+pub mod bvh;
 pub mod cache;
 pub mod camera;
+pub mod doorway;
 mod frame;
 mod gl;
 pub mod headless;
@@ -25,19 +27,21 @@ pub mod mesh;
 pub mod pick;
 pub mod scene;
 mod style;
+pub mod synthetic;
 mod view;
 pub mod world;
 
+pub use bvh::{Bvh, SurfaceHit};
 pub use camera::{fly_from_keys, Camera, Fly, Keys, Ray};
 pub use headless::render_offscreen;
 pub use inspect::{
     analyze_instances, box_overlaps_geometry, classify_space, cross_section_z, enclosed_volume,
-    headroom_above, merge_instances, merge_instances_near, occupancy, point_in_mesh, triangles,
+    headroom_above, merge_instances, merge_instances_near, occupancy, occupancy_in, point_in_mesh, triangles,
     vertical_hits, walkable_surface, ClassifyParams, OccupancyGrid, SceneAnalysis, SpaceClass,
     WalkableReport,
 };
 pub use math::Vec3;
-pub use scene::{BoxId, BoxItem, BoxState, Ground, Marker, MarkerKind, MeshData, MeshId, MeshInstance, Scene};
+pub use scene::{BoxId, BoxItem, BoxState, Ground, Line, Marker, MarkerKind, MeshData, MeshId, MeshInstance, MeshView, Scene, Wires};
 pub use style::Style;
 pub use view::{scene_bounds, Click, Drag, DragPhase, Events, View3d};
 pub use world::{bounds as world_bounds, parse_world_tiles, tiles_to_boxes, WorldTile};

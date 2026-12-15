@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-14 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">66.5%</div><div class="bar"><span class="impl" style="width:66.5%"></span><em>66.5%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">42.2%</div><div class="bar"><span class="ver" style="width:42.2%"></span><em>42.2%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">19 implemented · 1 not_implemented · 10 not_started · 15 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">5</div><div class="v">204 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">68.8%</div><div class="bar"><span class="impl" style="width:68.8%"></span><em>68.8%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">43.9%</div><div class="bar"><span class="ver" style="width:43.9%"></span><em>43.9%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">20 implemented · 1 not_implemented · 9 not_started · 15 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">5</div><div class="v">286 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -43,9 +43,9 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>world</td><td>4</td>
   <td><div class="bar"><span class="impl" style="width:72.2%"></span><em>72.2%</em></div></td><td><div class="bar"><span class="ver" style="width:54.2%"></span><em>54.2%</em></div></td></tr>
 <tr><td>inspector</td><td>3</td>
-  <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:33.5%"></span><em>33.5%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:70%"></span><em>70%</em></div></td><td><div class="bar"><span class="ver" style="width:50.5%"></span><em>50.5%</em></div></td></tr>
 <tr><td>doors</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:0%"></span><em>0%</em></div></td><td><div class="bar"><span class="ver" style="width:0%"></span><em>0%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:25%"></span><em>25%</em></div></td><td><div class="bar"><span class="ver" style="width:13.8%"></span><em>13.8%</em></div></td></tr>
 <tr><td>interiors</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:16.7%"></span><em>16.7%</em></div></td><td><div class="bar"><span class="ver" style="width:9.2%"></span><em>9.2%</em></div></td></tr>
 <tr><td>vehicles</td><td>2</td>
@@ -184,7 +184,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">INSP-01</td><td>inspector</td><td>Free camera, X-ray/wireframe/clipping/isolation/cross-section</td>
-  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
   <td><span class="v">verified_in_editor</span></td>
   <td></td></tr>
 <tr>
@@ -199,8 +199,8 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">DOOR-01</td><td>doors</td><td>Door discovery + capability classification</td>
-  <td>high</td><td><span class="s s-not_started">not_started</span></td>
-  <td><span class="v">none</span></td>
+  <td>high</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">DOOR-02</td><td>doors</td><td>Functional door unlocking (real player accessibility)</td>

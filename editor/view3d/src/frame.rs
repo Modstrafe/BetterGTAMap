@@ -4,7 +4,7 @@
 use crate::camera::Camera;
 use crate::math::{Mat4, Vec3};
 use crate::mesh::{self, rgba, with_alpha, LineVertex};
-use crate::scene::{BoxId, BoxState, MeshData, MeshId, Scene};
+use crate::scene::{BoxId, BoxState, MeshData, MeshId, Scene, Wires};
 use crate::style::Style;
 use std::ops::Range;
 use std::sync::Arc;
@@ -57,6 +57,13 @@ pub struct LineDraw {
 #[derive(Clone, Debug)]
 pub struct FrameData {
     pub mesh_clip: [f32; 4],
+    /// Lowest and highest corner of what is shown of the meshes.
+    pub mesh_box: [[f32; 3]; 2],
+    /// 1 for what is left out: walls, what faces up, what faces down.
+    pub mesh_hide: [f32; 3],
+    /// Surfaces whose normal's z is above this are coloured as walkable; above 1: none.
+    pub walkable_cos: f32,
+    pub wires: Wires,
     pub view_proj: Mat4,
     pub camera_pos: Vec3,
     /// View direction, and right / up scaled to the edges of the view.
@@ -90,6 +97,10 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
     let tan_y = (camera.fov_y.to_radians() * 0.5).tan();
     let mut f = FrameData {
         mesh_clip: scene.mesh_clip.unwrap_or([0.0; 4]),
+        mesh_box: scene.mesh_view.only_box.map_or([[-1e9; 3], [1e9; 3]], |(lo, hi)| [lo, hi]),
+        mesh_hide: [scene.mesh_view.hide_walls, scene.mesh_view.hide_floors, scene.mesh_view.hide_ceilings].map(|h| h as u8 as f32),
+        walkable_cos: scene.mesh_view.walkable.map_or(2.0, |deg| deg.clamp(0.0, 89.0).to_radians().cos()),
+        wires: scene.mesh_view.wires,
         view_proj: camera.view_proj(aspect),
         camera_pos: camera.position,
         sky_basis: [camera.forward(), camera.right() * (tan_y * aspect), camera.up() * tan_y],
@@ -138,10 +149,10 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
             data: m.data.clone(),
             model,
             normal_mat: Mat4::rotation_z(m.heading),
-            // Meshes are always opaque.
+            // A mesh's own alpha does not count; only the view makes it see-through.
             color: {
                 let c = rgba(m.color);
-                [c[0], c[1], c[2], 1.0]
+                [c[0], c[1], c[2], scene.mesh_view.opacity.clamp(0.02, 1.0)]
             },
             texture: m.texture.clone(),
         });
@@ -214,6 +225,12 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
     for m in &scene.markers {
         mesh::marker_lines(m, &mut f.lines);
     }
+    for l in &scene.lines {
+        let c = rgba(l.color);
+        let to = if l.on_top { &mut overlay } else { &mut f.lines };
+        to.push(LineVertex::new(l.from.into(), c));
+        to.push(LineVertex::new(l.to.into(), c));
+    }
     if f.lines.len() > tested_start {
         f.line_draws.push(LineDraw { range: tested_start..f.lines.len(), depth: LineDepth::Tested, fade: None });
     }
@@ -244,6 +261,8 @@ mod tests {
         Scene {
             boxes: vec![a, b, c, d],
             mesh_clip: None,
+            mesh_view: Default::default(),
+            lines: Vec::new(),
             markers: vec![Marker::origin()],
             meshes: vec![MeshInstance {
                 id: 10,
@@ -275,6 +294,34 @@ mod tests {
         }
         // The selected box also has an overlay outline.
         assert!(f.line_draws.iter().any(|d| d.depth == LineDepth::Overlay && d.range.len() == 24));
+    }
+
+    #[test]
+    fn the_mesh_view_and_host_lines_reach_the_frame() {
+        use crate::scene::{Line, MeshView};
+        let cam = Camera::default();
+        let f = build(&scene(), &cam, 1.0, &Style::default(), None, None);
+        assert_eq!((f.mesh_hide, f.meshes[0].color[3]), ([0.0; 3], 1.0));
+        assert!(f.walkable_cos > 1.0, "nothing is coloured unless asked");
+        let before: usize = f.lines.len();
+
+        let mut s = scene();
+        s.mesh_view = MeshView { opacity: 0.3, hide_walls: true, walkable: Some(60.0), only_box: Some(([0.0; 3], [1.0; 3])), ..Default::default() };
+        s.lines = vec![
+            Line { from: [0.0; 3], to: [1.0; 3], color: egui::Color32::RED, on_top: false },
+            Line { from: [0.0; 3], to: [2.0; 3], color: egui::Color32::RED, on_top: true },
+        ];
+        let f = build(&s, &cam, 1.0, &Style::default(), None, None);
+        assert_eq!(f.mesh_hide, [1.0, 0.0, 0.0]);
+        assert!((f.meshes[0].color[3] - 0.3).abs() < 1e-6 && (f.walkable_cos - 0.5).abs() < 1e-5);
+        assert_eq!(f.mesh_box, [[0.0; 3], [1.0; 3]]);
+        assert_eq!(f.lines.len(), before + 4);
+        for d in &f.line_draws {
+            assert!(d.range.end <= f.lines.len() && d.range.len() % 2 == 0);
+        }
+        // The line on top is in the overlay, the other one is hidden behind solids.
+        let on_top = f.line_draws.iter().find(|d| d.depth == LineDepth::Overlay).unwrap();
+        assert!(f.lines[on_top.range.clone()].iter().any(|v| v.pos == [2.0; 3]));
     }
 
     #[test]

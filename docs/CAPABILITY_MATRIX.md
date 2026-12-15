@@ -50,7 +50,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Finding the doors the game already has (`door.discover`) | UNKNOWN | none | Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called. |
+| Finding the doors the game already has (`door.discover`) | UNKNOWN | none | Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called. The editor can measure a door that is clicked in loaded geometry; so far only made-up houses were measured. |
 | Reading whether a door of the game is open, closed or locked (`door.state`) | UNKNOWN | none | IS_DOOR_CLOSED has a public name only. |
 | Unlocking, locking or opening a door of the game (`door.access`) | UNKNOWN | none | No door setter has a public name in this build. Packages may carry door plans; the mod does nothing with them and says so. |
 | Replacing a door that is an object of its own (`door.replace`) | UNKNOWN | none | Needs world.entity_override. |
@@ -59,7 +59,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Telling what is behind a door or wall (`interior.detect`) | UNKNOWN | F-0040 | The height map cannot answer it. Needs asset.archives or probing through the running game. |
+| Telling what is behind a door or wall (`interior.detect`) | UNKNOWN | F-0040 | The height map cannot answer it. The editor can tell from loaded geometry, tested on made-up houses only. Needs decoded buildings (asset.archives) or probing through the running game. |
 | Using an interior the game already has (`interior.existing`) | UNKNOWN | none | Interior natives have public names only. No list of interiors exists. |
 | A new interior built from objects of the game (`interior.custom`) | UNSUPPORTED | none | Not implemented. Objects can be placed (world.props), but walls, floors, collision and a way in are not solved. |
 | An entrance that moves the player to an interior elsewhere (`interior.transition`) | UNSUPPORTED | F-0033 | Not implemented. Moving the player works; a trigger at a door and a way back do not exist. A fallback, not the goal. |
@@ -85,7 +85,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Pictures rendered by the editor (`photo.editor`) | UNSUPPORTED | none | Not implemented. The editor has no real models or textures to render. |
+| Pictures rendered by the editor (`photo.editor`) | UNSUPPORTED | none | The editor photographs a scene file off screen (VodkaEdit --photo). Not offered in the window, and not yet for a property. |
 | Pictures taken in the game with a camera the editor controls (`photo.game`) | UNKNOWN | F-0037 | The game's window can be captured by a developer tool. No camera control and no way to hide the game's interface is known. |
 
 ## Packages

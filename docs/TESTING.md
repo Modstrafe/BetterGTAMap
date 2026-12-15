@@ -10,6 +10,13 @@ cargo test -p vodka-view3d      # renderer/world types: scene, world tiles, LOD,
 cargo fmt --all -- --check
 ```
 
+On a computer with a GPU, also the tests that draw. They open no window:
+
+```sh
+cargo test -p vodka-editor -- --include-ignored
+VodkaEdit --ui-check pictures   # the real interface, clicked off screen; saves a picture of each step
+```
+
 C++ mods: see [BUILDING.md](BUILDING.md) and `tools/test.ps1` /
 `tools/test-property.ps1`.
 

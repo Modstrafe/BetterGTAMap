@@ -53,7 +53,7 @@
   "supported_vehicles_verified": 0,
   "tests": {
     "gamefiles_lib": 28,
-    "view3d": 60,
-    "editor": 116
+    "view3d": 95,
+    "editor": 163
   }
 }

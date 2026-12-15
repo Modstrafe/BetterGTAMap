@@ -3,6 +3,7 @@
 mod app;
 mod capability;
 mod checks;
+mod doors;
 mod folder;
 mod gamedetect;
 mod geom;
@@ -308,6 +309,8 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
     let textured = ws.textured;
     let scene = vodka_view3d::Scene {
         mesh_clip: None,
+        mesh_view: Default::default(),
+        lines: Vec::new(),
         boxes: Vec::new(),
         markers: Vec::new(),
         meshes: ws.instances,
@@ -350,6 +353,69 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
     }
 }
 
+/// `--inspect-door <in.mmscene | synthetic> <x y z> <heading> [out.png]`: what
+/// "Inspect door" in the 3D view says about the door at a place in the world,
+/// and a picture of it through the production renderer. `heading` points out of
+/// the door (0 north, 90 west). `synthetic` is a made-up house with its door at
+/// 0 0 1, facing 180, for trying it without the game.
+fn inspect_door_command(args: &[String]) -> i32 {
+    let usage = "usage: VodkaEdit --inspect-door <in.mmscene | synthetic> <x> <y> <z> <heading> [out.png]";
+    let numbers: Option<Vec<f64>> = args.get(1..5).map(|a| a.iter().filter_map(|n| n.parse().ok()).collect());
+    let (Some(inp), Some([x, y, z, heading])) = (args.first(), numbers.as_deref()) else {
+        println!("{usage}");
+        return 1;
+    };
+    // The scene of a place one metre above z 0 is the world itself.
+    let place = [0.0, 0.0, 1.0];
+    let (world, source) = if inp == "synthetic" {
+        let house = vodka_view3d::synthetic::House { leaf: vodka_view3d::synthetic::Leaf::Object, furniture: 3, ..Default::default() };
+        (house.instances(), "synthetic house, not the game's".to_string())
+    } else {
+        match std::fs::read(inp).map_err(|e| e.to_string()).and_then(|b| worldscene::load_mmscene(&b)) {
+            Ok(w) => (w.placed(place), inp.clone()),
+            Err(e) => {
+                println!("{inp}: {e}");
+                return 1;
+            }
+        }
+    };
+    let at = [*x as f32, *y as f32, *z as f32];
+    let survey = vodka_view3d::doorway::survey_instances(&world, at, *heading as f32, Default::default());
+    let record = doors::Record::of(&survey, &source, doors::position(place, &survey, at));
+    println!("{} · {}", doors::form_label(record.form), doors::space_label(record.space));
+    for f in record.facts() {
+        println!("  {f}");
+    }
+    let caps = capability::Table::built_in();
+    for plan in doors::Plan::ALL {
+        let o = doors::offer(plan, Some(&record), &caps);
+        println!("{}: {}", plan.label(), match o.verdict {
+            doors::Verdict::Ready => "possible",
+            doors::Verdict::PlanOnly => "plan only",
+            doors::Verdict::No => "no",
+        });
+        for why in o.reasons {
+            println!("    {why}");
+        }
+    }
+    let Some(out) = args.get(5) else { return 0 };
+    let (scene, camera) = doors::picture(&world, &survey, at);
+    let size = 1000;
+    let saved = headless::render_scene_to_rgba(&scene, &camera, &vodka_view3d::Style::default(), size, size)
+        .and_then(|px| image::RgbaImage::from_raw(size, size, px).ok_or("wrong picture size".to_string()))
+        .and_then(|img| img.save(out).map_err(|e| e.to_string()));
+    match saved {
+        Ok(()) => {
+            println!("Wrote {out}.");
+            0
+        }
+        Err(e) => {
+            println!("{out}: {e}");
+            1
+        }
+    }
+}
+
 /// `--photo <in.mmscene> <out_prefix> [size]`: render a studio set of the scene
 /// through the production renderer, offscreen, and save one PNG per angle
 /// (`<prefix>_front.png`, `_three-quarter.png`, `_side.png`, `_top.png`). No
@@ -376,6 +442,8 @@ fn photo_command(args: &[String]) -> i32 {
     };
     let scene = vodka_view3d::Scene {
         mesh_clip: None,
+        mesh_view: Default::default(),
+        lines: Vec::new(),
         boxes: Vec::new(),
         markers: Vec::new(),
         meshes: ws.instances,
@@ -815,6 +883,14 @@ fn main() {
             attach_parent_console();
             std::process::exit(render_scene_gl_command(&args[1..]));
         }
+        Some("--inspect-door") => {
+            attach_parent_console();
+            std::process::exit(inspect_door_command(&args[1..]));
+        }
+        Some("--ui-check") => {
+            attach_parent_console();
+            std::process::exit(app::ui_check(args.get(1).map(std::path::Path::new)));
+        }
         Some("--photo") => {
             attach_parent_console();
             std::process::exit(photo_command(&args[1..]));
@@ -850,6 +926,10 @@ fn main() {
             println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
             println!("                                          render a world scene through the ACTUAL glow renderer");
             println!("                                          (production shaders) offscreen to a PNG, no window");
+            println!("VodkaEdit --inspect-door <in.mmscene | synthetic> <x> <y> <z> <heading> [out.png]");
+            println!("                                          what a door is, how big, and what is behind it, no window");
+            println!("VodkaEdit --ui-check [picture folder]      click through the real interface on a made-up house,");
+            println!("                                          off screen, and say whether it did what it should");
             println!("VodkaEdit --photo <in.mmscene> <out_prefix> [size]");
             println!("                                          photograph a scene from studio angles (front/3-4/side/top)");
             println!("                                          through the production renderer, offscreen, no window");

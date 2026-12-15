@@ -23,11 +23,22 @@ pub fn render_scene_to_rgba(
     imp::render(scene, camera, style, width, height)
 }
 
+/// Run `work` with a windowless GL context current on this thread. The context
+/// is gone when this returns, and so must be everything made with it.
+pub fn with_gl<T>(
+    width: u32,
+    height: u32,
+    work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>,
+) -> Result<T, String> {
+    imp::with_gl(width, height, work)
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
     use std::ffi::CString;
     use std::num::{NonZeroIsize, NonZeroU32};
+    use std::sync::Arc;
 
     use glutin::config::{ConfigTemplateBuilder, GlConfig};
     use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, Version};
@@ -44,6 +55,18 @@ mod imp {
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, String> {
+        with_gl(width, height, |gl| {
+            vodka_view3d::render_offscreen(gl, scene, camera, style, width, height)
+        })
+    }
+
+    // glow's context is neither Send nor Sync; egui_glow takes it in an Arc all the same.
+    #[allow(clippy::arc_with_non_send_sync)]
+    pub fn with_gl<T>(
+        width: u32,
+        height: u32,
+        work: impl FnOnce(&Arc<glow::Context>) -> Result<T, String>,
+    ) -> Result<T, String> {
         let w = NonZeroU32::new(width).ok_or("zero width")?;
         let h = NonZeroU32::new(height).ok_or("zero height")?;
 
@@ -96,7 +119,7 @@ mod imp {
                 .make_current(&surface)
                 .map_err(|e| format!("make current: {e}"))?;
 
-            let gl = glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s));
+            let gl = Arc::new(glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)));
             {
                 use glow::HasContext as _;
                 let ver = gl.get_parameter_string(glow::VERSION);
@@ -110,12 +133,12 @@ mod imp {
                 );
             }
 
-            let pixels = vodka_view3d::render_offscreen(&gl, scene, camera, style, width, height);
+            let done = work(&gl);
 
             // Release the context before the window/display drop.
             let _ = context;
             let _ = surface;
-            pixels
+            done
         }
     }
 
@@ -195,6 +218,14 @@ mod imp {
     ) -> Result<Vec<u8>, String> {
         Err("headless GPU rendering is implemented on Windows (WGL) only".into())
     }
+
+    pub fn with_gl<T>(
+        _width: u32,
+        _height: u32,
+        _work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        Err("headless GPU rendering is implemented on Windows (WGL) only".into())
+    }
 }
 
 #[cfg(test)]
@@ -206,6 +237,8 @@ mod tests {
     fn empty_scene() -> Scene {
         Scene {
             mesh_clip: None,
+            mesh_view: Default::default(),
+            lines: Vec::new(),
             boxes: Vec::new(),
             markers: Vec::new(),
             meshes: Vec::new(),
@@ -271,6 +304,72 @@ mod tests {
             texture: None,
         });
         scene
+    }
+
+    /// The view modes through the production renderer, on a SYNTHETIC house: each
+    /// one must really change the picture, in the way its name says.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_view_modes_show_what_they_say() {
+        use vodka_view3d::synthetic::{House, Leaf, DOOR};
+        use vodka_view3d::{Line, MeshView, Vec3, Wires};
+        let house = House { leaf: Leaf::Object, furniture: 3, ..House::default() };
+        let size = 200u32;
+        let mut cam = Camera::default();
+        // Level, straight at the front wall from 9 m to the south, beside the door.
+        cam.look_from(Vec3::new(2.2, -9.0, 1.0), 0.0);
+        cam.pitch = 0.0;
+        let shoot = |view: MeshView, drop_door: bool| {
+            let mut s = empty_scene();
+            s.hide_grid = true;
+            s.meshes = house.instances();
+            s.meshes.retain(|m| !drop_door || m.id != DOOR);
+            s.mesh_view = view;
+            render_scene_to_rgba(&s, &cam, &Style::default(), size, size).expect("render")
+        };
+        let at = |px: &[u8], x: u32, y: u32| -> [i32; 3] {
+            let i = ((y * size + x) * 4) as usize;
+            [px[i] as i32, px[i + 1] as i32, px[i + 2] as i32]
+        };
+        let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
+        let plain = shoot(MeshView::default(), false);
+        let mid = size / 2;
+
+        // Solid: the wall hides what is inside. See-through: the furniture shows.
+        let no_furniture = |view: MeshView| {
+            let mut s = empty_scene();
+            s.hide_grid = true;
+            s.meshes = House { furniture: 0, ..house }.instances();
+            s.mesh_view = view;
+            render_scene_to_rgba(&s, &cam, &Style::default(), size, size).expect("render")
+        };
+        assert_eq!(differ(&plain, &no_furniture(MeshView::default())), 0, "a solid wall hides the room");
+        let xray = MeshView { opacity: 0.3, ..Default::default() };
+        assert!(differ(&shoot(xray, false), &no_furniture(xray)) > 100, "X-ray must show the furniture");
+
+        // Without walls the centre of the picture is no longer wall-coloured.
+        let open = shoot(MeshView { hide_walls: true, ..Default::default() }, false);
+        assert_ne!(at(&plain, mid, mid), at(&open, mid, mid));
+        // Only the part above 2.5 m: the wall in the centre (1 m high) is gone.
+        let upper = shoot(MeshView { only_box: Some(([-100.0, -100.0, 2.5], [100.0; 3])), ..Default::default() }, false);
+        assert_ne!(at(&plain, mid, mid), at(&upper, mid, mid));
+        // Wires over the surface leave most of it, wires alone leave little.
+        let over = differ(&plain, &shoot(MeshView { wires: Wires::Over, ..Default::default() }, false));
+        let only = differ(&plain, &shoot(MeshView { wires: Wires::Only, ..Default::default() }, false));
+        assert!(over > 50 && only > over * 3, "over {over}, only {only}");
+        // Walkable ground turns green, the wall does not change.
+        let walk = shoot(MeshView { walkable: Some(35.0), ..Default::default() }, false);
+        assert_eq!(at(&plain, mid, mid), at(&walk, mid, mid));
+        let ground = at(&walk, mid, size - 10);
+        assert!(ground[1] > ground[0] + 30 && ground[1] > ground[2] + 30, "{ground:?}");
+
+        // A host line on top is drawn through the wall.
+        let mut s = empty_scene();
+        s.hide_grid = true;
+        s.meshes = house.instances();
+        s.lines = vec![Line { from: [2.2, 3.0, -50.0], to: [2.2, 3.0, 50.0], color: eframe::egui::Color32::RED, on_top: true }];
+        let lined = render_scene_to_rgba(&s, &cam, &Style::default(), size, size).expect("render");
+        assert!(differ(&plain, &lined) >= size as usize / 2, "the line must cross the picture");
     }
 
     /// GPU visual-regression test through the PRODUCTION renderer (not the

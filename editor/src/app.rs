@@ -45,7 +45,7 @@ const GAME_NOT_RUNNING: &str = "Start the game with the mod: live.json must be f
 pub fn run(folder_arg: Option<PathBuf>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("VodkaEdit")
+            .with_title("MapMaster Studio")
             .with_inner_size([1300.0, 740.0])
             .with_min_inner_size([960.0, 600.0]),
         // The 3D view needs a depth buffer.
@@ -212,9 +212,43 @@ pub struct EditorApp {
     scan: Option<mapscan::ScanRequest>,
     /// The last readable scan-state.json.
     scan_state: Option<mapscan::ScanState>,
-    /// An authentic world region loaded from a `.mmscene` (env `VODKA_WORLD_SCENE`),
-    /// drawn in the live glow viewport alongside the map. Empty when unset.
-    world_overlay: Vec<vodka_view3d::MeshInstance>,
+    /// A region of the world's own geometry (see [`load_world`]), drawn at its
+    /// place in the world. The only meshes with walls and doors: the map scan
+    /// has none.
+    world: Option<World>,
+    /// X-ray, wires, storeys: how the meshes are looked at.
+    look: scene3d::Look,
+    /// What the next click in the 3D view does.
+    tool: Tool,
+    /// The door inspected last in the 3D view.
+    door: Option<DoorLook>,
+}
+
+mod uicheck;
+pub use uicheck::run as ui_check;
+
+/// What a click in the 3D view means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tool {
+    Select,
+    /// Measure the door or wall that is clicked.
+    Door,
+    /// Put the probe of "Geometry inspection" above the surface clicked.
+    Probe,
+}
+
+/// A door measured with the "Inspect door" tool.
+struct DoorLook {
+    survey: vodka_view3d::doorway::Survey,
+    record: crate::doors::Record,
+    /// The place its coordinates are relative to.
+    place: [f64; 3],
+}
+
+struct World {
+    scene: crate::worldscene::WorldScene,
+    /// Names the geometry in what is measured on it.
+    source: String,
 }
 
 /// Load an authentic world region for the viewport. The source is chosen
@@ -222,26 +256,23 @@ pub struct EditorApp {
 ///   1. `VODKA_WORLD_SCENE` — an explicit path (engineering / testing override);
 ///   2. otherwise the extracted region in the detected build's asset cache
 ///      ([`gamedetect::auto_scene_path`]), when one has been built.
-/// Returns empty (and logs) when neither source yields a readable scene.
-fn load_world_overlay() -> Vec<vodka_view3d::MeshInstance> {
+/// `None` (and a line on stderr) when neither source yields a readable scene.
+fn load_world() -> Option<World> {
     let path = std::env::var_os("VODKA_WORLD_SCENE")
         .map(std::path::PathBuf::from)
         .or_else(|| crate::gamedetect::auto_scene_path());
-    let Some(path) = path else {
-        return Vec::new();
-    };
-    load_world_scene_at(&path)
+    load_world_scene_at(&path?)
 }
 
 /// Read, parse and id-shift one `.mmscene` file into viewport instances. The
 /// instance ids are lifted into a high range so they never collide with
-/// map-tile ids. Returns empty (and logs) on an unreadable or corrupt file.
-fn load_world_scene_at(path: &std::path::Path) -> Vec<vodka_view3d::MeshInstance> {
+/// map-tile ids. `None` (and a line on stderr) for an unreadable or corrupt file.
+fn load_world_scene_at(path: &std::path::Path) -> Option<World> {
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("world scene: {}: {e}", path.display());
-            return Vec::new();
+            return None;
         }
     };
     match crate::worldscene::load_mmscene(&bytes) {
@@ -256,11 +287,13 @@ fn load_world_scene_at(path: &std::path::Path) -> Vec<vodka_view3d::MeshInstance
                 s.textured,
                 path.display()
             );
-            s.instances
+            // The cache folder is named after the build of the game.
+            let source = path.parent().and_then(|p| p.file_name()).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            Some(World { scene: s, source })
         }
         Err(e) => {
             eprintln!("world scene: {}: {e}", path.display());
-            Vec::new()
+            None
         }
     }
 }
@@ -303,7 +336,10 @@ impl EditorApp {
             ground: None,
             scan: None,
             scan_state: None,
-            world_overlay: load_world_overlay(),
+            world: load_world(),
+            look: Default::default(),
+            tool: Tool::Select,
+            door: None,
             settings,
             lib,
             store: None,
@@ -1072,6 +1108,22 @@ fn offset_of(p: &mut Premises, sel: Sel) -> Option<&mut [f64; 3]> {
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.frame_ui(ui);
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.preview_finish();
+        self.scan_stop();
+        if let Some(gl) = gl {
+            self.view3d.destroy(gl);
+        }
+    }
+}
+
+impl EditorApp {
+    /// One frame of the whole editor. Needs no window: `uicheck` runs the same
+    /// code off screen.
+    fn frame_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         #[cfg(debug_assertions)]
         if let Some(path) = std::env::var_os("VODKAEDIT_QA_SCREENSHOT") {
@@ -1164,19 +1216,9 @@ impl eframe::App for EditorApp {
         self.preview_tick(&ctx);
     }
 
-    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
-        self.preview_finish();
-        self.scan_stop();
-        if let Some(gl) = gl {
-            self.view3d.destroy(gl);
-        }
-    }
-}
-
-impl EditorApp {
     fn update_title(&mut self, ctx: &egui::Context) {
         let dirty = self.store.as_ref().map(|s| s.dirty_count()).unwrap_or(0);
-        let mut t = String::from("VodkaEdit");
+        let mut t = String::from("MapMaster Studio");
         if let Some(s) = &self.store {
             t.push_str(" - ");
             t.push_str(&s.folder.display().to_string());
@@ -1193,7 +1235,7 @@ impl EditorApp {
     fn top_bar(&mut self, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("VodkaEdit").strong().size(16.0).color(ACCENT));
+            ui.label(egui::RichText::new("MapMaster Studio").strong().size(16.0).color(ACCENT));
             ui.separator();
             let folder = self
                 .store
@@ -1892,11 +1934,13 @@ impl EditorApp {
         let place = &mut store.premises[i].data;
         let position = place.position;
         let n = place.doors.len();
+        let caps = &self.caps;
+        let mut measure = None;
         egui::CollapsingHeader::new(format!("Doors ({n}) - planned: not used by the mod yet"))
             .id_salt("doors")
             .default_open(matches!(sel, Sel::Door(_)))
             .show(ui, |ui| {
-                ui.label(egui::RichText::new("Doors are stored in the file for later. The mod ignores them for now; whether doors can be opened is still being researched.").color(WEAK).small());
+                ui.label(egui::RichText::new("Plans are stored in the file. The mod does not carry them out yet: no way to open a door of this game is proven. \"Inspect door\" in the 3D view measures a real one.").color(WEAK).small());
                 let mut remove = None;
                 for (di, d) in place.doors.iter_mut().enumerate() {
                     let selected = sel == Sel::Door(di);
@@ -1918,6 +1962,9 @@ impl EditorApp {
                                 ui.add(egui::DragValue::new(&mut d.offset[1]).speed(0.05).fixed_decimals(2).prefix("y "));
                                 ui.add(egui::DragValue::new(&mut d.offset[2]).speed(0.05).fixed_decimals(2).prefix("dz "));
                             });
+                            if door_details(ui, di, d, position, caps) {
+                                measure = Some(di);
+                            }
                         });
                 }
                 if let Some(r) = remove {
@@ -1944,6 +1991,24 @@ impl EditorApp {
             });
         if let Some(s) = new_sel {
             self.sel = s;
+        }
+        if let Some(di) = measure {
+            self.measure_door(i, di);
+        }
+    }
+
+    /// Measures the world's geometry where the property's door `di` is.
+    fn measure_door(&mut self, ci: usize, di: usize) {
+        let Some(world) = &self.world else {
+            self.say_error("No world geometry is loaded: there is nothing to measure. The height map has no walls.");
+            return;
+        };
+        let Some(doc) = self.store.as_mut().and_then(|s| s.premises.get_mut(ci)) else { return };
+        let place = doc.data.position;
+        let Some(d) = doc.data.doors.get_mut(di) else { return };
+        let survey = crate::doors::measure(&world.scene.placed(place), d, place, &world.source);
+        if let (Some(record), Some(survey)) = (d.survey(place), survey) {
+            self.door = Some(DoorLook { survey, record, place });
         }
     }
 
@@ -2104,6 +2169,8 @@ impl EditorApp {
     /// itself happens after the scene meshes are built (see `centre`), because
     /// it needs the merged world/map geometry, not just the prop boxes.
     fn geom_inspect_ui(&mut self, ui: &mut Ui) {
+        let picking = self.tool == Tool::Probe;
+        let mut pick = false;
         let g = &mut self.geom;
         egui::CollapsingHeader::new("Geometry inspection")
             .id_salt("geom_inspect")
@@ -2123,6 +2190,9 @@ impl EditorApp {
                     if ui.button("Analyze").clicked() {
                         g.run = true;
                     }
+                    if ui.selectable_label(picking, "Pick in the view").on_hover_text("Then click a floor: the probe goes 1.2 m above it").clicked() {
+                        pick = true;
+                    }
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Slider::new(&mut g.clearance, 0.1..=2.0).text("clearance"))
@@ -2137,6 +2207,9 @@ impl EditorApp {
                          establish this, so leave it off unless you know.",
                     );
                     ui.checkbox(&mut g.marker, "Show probe");
+                    ui.checkbox(&mut g.section, "Show cut").on_hover_text("The walls cut at the probe's height, as on a floor plan");
+                    ui.checkbox(&mut g.occupied, "Show occupied cells");
+                    ui.add(egui::DragValue::new(&mut g.cell).range(0.25..=5.0).speed(0.05).prefix("cell ").suffix(" m"));
                 });
                 match g.result {
                     Some(r) => {
@@ -2159,12 +2232,17 @@ impl EditorApp {
                     }
                 }
             });
+        if pick {
+            self.tool = if picking { Tool::Select } else { Tool::Probe };
+        }
     }
 
     // -----------------------------------------------------------------------
     // Centre: "3D | Plan" and the 3D view
 
     fn centre(&mut self, ui: &mut Ui) {
+        // The panel has no frame, so that the view reaches its edges; the bars above it need a background.
+        ui.painter().rect_filled(ui.max_rect(), CornerRadius::ZERO, ui.visuals().panel_fill);
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(AMBER, format!("{}  ·  Interiors unknown", self.map_source))
                 .on_hover_text("Height scans and prop boxes cannot establish what is behind a door.");
@@ -2192,6 +2270,7 @@ impl EditorApp {
         }
         if !self.settings.plan_view {
             self.geom_inspect_ui(ui);
+            self.door_look_ui(ui);
         }
         let mut plan = self.settings.plan_view;
         let player = self.live.player().cloned();
@@ -2229,6 +2308,15 @@ impl EditorApp {
                 ui.separator();
                 if ui.button("Go to place").on_hover_text("Fly back to the place and show all of it (F)").clicked() {
                     frame_all = true;
+                }
+                self.look_menu(ui);
+                let door_on = self.tool == Tool::Door;
+                if ui
+                    .selectable_label(door_on, "Inspect door")
+                    .on_hover_text("Then click a door or a wall of the world's geometry: what it is, how big, and what is behind it")
+                    .clicked()
+                {
+                    self.tool = if door_on { Tool::Select } else { Tool::Door };
                 }
                 if ui.selectable_label(top_on, "Top view").on_hover_text("Look straight down from high up; click the ground to go there (T)").clicked() {
                     top_click = true;
@@ -2291,6 +2379,19 @@ impl EditorApp {
                     }
                     if ui.add_enabled(scanning, egui::Button::new("Stop the scan")).clicked() {
                         stop_click = true;
+                        ui.close();
+                    }
+                    let region = self.world.as_ref().and_then(|w| Some((w.scene.middle()?, w.scene.instances.len(), w.scene.textured)));
+                    let b = ui.add_enabled(region.is_some() && place_pos.is_some(), egui::Button::new("Go to the loaded world region"));
+                    let b = match region {
+                        Some((_, n, t)) => b.on_hover_text(format!("{n} objects of the game's own geometry are loaded, {t} of them with textures")),
+                        None => b.on_disabled_hover_text("No world geometry is loaded: run VodkaEdit --build-region"),
+                    };
+                    if b.clicked() {
+                        if let Some(([x, y, z], _, _)) = region {
+                            self.goto_text = format!("{x:.1}, {y:.1}, {z:.1}");
+                            goto_click = true;
+                        }
                         ui.close();
                     }
                     ui.separator();
@@ -2499,19 +2600,32 @@ impl EditorApp {
         let detail = self.map.detail_keys();
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
-        // An authentic world region (VODKA_WORLD_SCENE), drawn by the same glow
-        // renderer as the map tiles.
-        meshes.extend(self.world_overlay.iter().cloned());
+        // The world's own geometry, at its place in the world.
+        let world = self.world.as_ref().map(|w| w.scene.placed(pos)).unwrap_or_default();
+        meshes.extend(world.iter().cloned());
         scene3d::add_map(&mut scene, meshes);
         self.inspection.apply(&mut scene);
-        // Geometry inspection runs over the merged map/world meshes on demand,
-        // and marks the probe point once a result exists.
+        scene.mesh_view = self.look.view(self.geom.slope_deg);
+        // Geometry inspection and door surveys look at the world's geometry
+        // only: the map scan has blocks without rooms, and would be taken for
+        // hollow buildings.
         if self.geom.run {
-            self.geom.analyze(&scene.meshes);
+            self.geom.analyze(&world);
+            self.geom.place = pos;
             self.geom.run = false;
+        }
+        if self.geom.place != pos {
+            self.geom.result = None;
         }
         if self.geom.marker && self.geom.result.is_some() {
             scene.markers.push(scene3d::probe_marker(self.geom.probe));
+        }
+        scene.lines.extend(self.geom.lines());
+        if self.door.as_ref().is_some_and(|d| d.place != pos) {
+            self.door = None;
+        }
+        if let Some(d) = &self.door {
+            scene.lines.extend(crate::doors::overlay(&d.survey));
         }
         let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
         if let Some(e) = errors.into_iter().next() {
@@ -2545,7 +2659,7 @@ impl EditorApp {
                 .find(|b| b.selected)
                 .map_or([0.0, 0.0, 1.0], |b| b.center),
         );
-        self.view3d.navigation = self.top_view.is_none() && !self.move_place;
+        self.view3d.navigation = self.top_view.is_none() && !self.move_place && self.tool == Tool::Select;
 
         let ev = self.view3d.show(ui, &scene);
         let rect = self.view3d.rect();
@@ -2580,6 +2694,9 @@ impl EditorApp {
             if t && !mods {
                 self.toggle_top_view();
             }
+            if esc && self.tool != Tool::Select {
+                self.tool = Tool::Select;
+            }
             if esc && self.move_place {
                 self.move_place = false;
                 self.say("Move place: cancelled");
@@ -2591,7 +2708,7 @@ impl EditorApp {
         // "Move place here" and the top view use the click on the ground.
         let is_prop = |id: u64| id != scene3d::GHOST_ID;
         let alt = ctx.input(|i| i.modifiers.alt);
-        if primary_pressed && in_view && !self.move_place && !(alt && self.view3d.navigation) {
+        if primary_pressed && in_view && !self.move_place && self.tool == Tool::Select && !(alt && self.view3d.navigation) {
             if let Some(id) = ev.hovered.filter(|id| is_prop(*id)) {
                 self.sel = Sel::Prop(id as usize);
             }
@@ -2602,6 +2719,10 @@ impl EditorApp {
                 match hit {
                     Some(h) => self.move_place_to(ci, h),
                     None => self.say_error("Click on the ground to move the place there"),
+                }
+            } else if self.tool != Tool::Select {
+                if let Some(at) = pointer {
+                    self.use_tool(&world, self.view3d.ray(at), pos);
                 }
             } else if self.top_view.is_some() && c == Click::Empty && hit.is_some() {
                 let (p, heading, pitch) = scene3d::arrive_at(hit.unwrap_or_default());
@@ -2685,11 +2806,15 @@ impl EditorApp {
         }
         if self.drag3d.is_some() || (payload.is_some() && in_view) {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if (self.move_place || self.top_view.is_some()) && in_view {
+        } else if (self.move_place || self.top_view.is_some() || self.tool != Tool::Select) && in_view {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
         let banner = if self.move_place {
             Some("Click the ground where the place should be   (Esc: cancel)")
+        } else if self.tool == Tool::Door {
+            Some("Click a door or a wall to see what it is and what is behind it   (Esc: done)")
+        } else if self.tool == Tool::Probe {
+            Some("Click a floor or the ground: the probe goes 1.2 m above it   (Esc: cancel)")
         } else if self.top_view.is_some() {
             Some("Top view: click the ground to go there   W/S: lower/higher   T: back")
         } else {
@@ -2701,6 +2826,126 @@ impl EditorApp {
             painter.rect_filled(Rect::from_min_size(at, galley.size()).expand(6.0), CornerRadius::same(5), Color32::from_rgba_premultiplied(15, 17, 20, 210));
             painter.galley(at, galley, Color32::WHITE);
         }
+    }
+
+    /// A click in the 3D view with a tool in hand. `world` is the world's
+    /// geometry in the scene of the place at `place`.
+    fn use_tool(&mut self, world: &[vodka_view3d::MeshInstance], ray: vodka_view3d::Ray, place: [f64; 3]) {
+        match self.tool {
+            Tool::Select => {}
+            Tool::Door => match crate::doors::inspect(world, &ray) {
+                Ok((survey, at)) => {
+                    let source = self.world.as_ref().map_or("", |w| w.source.as_str());
+                    let record = crate::doors::Record::of(&survey, source, crate::doors::position(place, &survey, at));
+                    self.door = Some(DoorLook { survey, record, place });
+                }
+                Err(e) => self.say_error(e),
+            },
+            Tool::Probe => {
+                let hit = vodka_view3d::Bvh::build(world).cast(&ray, 0.0, 5000.0).map(|h| h.point.to_array());
+                match hit.or_else(|| scene3d::ground_hit(&ray, self.ground.as_ref())) {
+                    Some(p) => {
+                        self.geom.probe = [p[0], p[1], p[2] + 1.2];
+                        self.geom.run = true;
+                        self.tool = Tool::Select;
+                    }
+                    None => self.say_error("Nothing there to put the probe above"),
+                }
+            }
+        }
+    }
+
+    /// "View": how the meshes in the 3D view are looked at.
+    fn look_menu(&mut self, ui: &mut Ui) {
+        let l = &mut self.look;
+        let title = if l.is_plain() { "View" } else { "View *" };
+        let button = egui::containers::menu::MenuButton::new(title)
+            .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+        button.ui(ui, |ui| {
+            use vodka_view3d::Wires;
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut l.xray, "X-ray");
+                ui.add_enabled(l.xray, egui::Slider::new(&mut l.opacity, 0.05..=0.9).show_value(false));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Wires");
+                for (w, name) in [(Wires::Off, "off"), (Wires::Over, "over"), (Wires::Only, "only")] {
+                    ui.selectable_value(&mut l.wires, w, name);
+                }
+            });
+            ui.separator();
+            ui.checkbox(&mut l.hide_walls, "Hide walls");
+            ui.checkbox(&mut l.hide_floors, "Hide floors and roofs").on_hover_text("Everything that faces up, the ground too");
+            ui.checkbox(&mut l.hide_ceilings, "Hide ceilings").on_hover_text("Everything that faces down");
+            ui.checkbox(&mut l.walkable, "Show where one can walk").on_hover_text("Green: not steeper than the walk slope in \"Geometry inspection\"");
+            ui.separator();
+            ui.checkbox(&mut l.one_storey, "One storey only");
+            ui.add_enabled_ui(l.one_storey, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut l.floor).speed(0.05).fixed_decimals(1).prefix("floor at ").suffix(" m"));
+                    ui.add(egui::DragValue::new(&mut l.storey_height).speed(0.05).range(0.5..=50.0).fixed_decimals(1).prefix("height ").suffix(" m"));
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Storey up").clicked() {
+                        l.floor += l.storey_height;
+                    }
+                    if ui.button("Storey down").clicked() {
+                        l.floor -= l.storey_height;
+                    }
+                });
+            });
+            ui.separator();
+            if ui.button("Back to normal").clicked() {
+                *l = Default::default();
+            }
+            ui.label(egui::RichText::new("For looking only: nothing here is exported").color(WEAK).small());
+        });
+    }
+
+    /// What was found at the door clicked with "Inspect door".
+    fn door_look_ui(&mut self, ui: &mut Ui) {
+        let Some(d) = &self.door else { return };
+        let mut add = false;
+        let mut close = false;
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(crate::doors::form_label(d.record.form));
+                ui.label("·");
+                ui.colored_label(crate::doors::space_color(d.record.space), crate::doors::space_label(d.record.space));
+                let known = d.record.form != vodka_view3d::doorway::Form::NoData;
+                if ui.add_enabled(self.cur.is_some() && known, egui::Button::new("Add to this property")).clicked() {
+                    add = true;
+                }
+                if ui.small_button("Close").clicked() {
+                    close = true;
+                }
+            });
+            ui.small(d.record.facts().join("  ·  "));
+            ui.horizontal_wrapped(|ui| {
+                for plan in crate::doors::Plan::ALL.into_iter().skip(1) {
+                    offer_label(ui, plan, &crate::doors::offer(plan, Some(&d.record), &self.caps));
+                }
+            });
+        });
+        if close {
+            self.door = None;
+        } else if add {
+            self.add_inspected_door();
+        }
+    }
+
+    /// The inspected door becomes a door of the property, with its measurements.
+    fn add_inspected_door(&mut self) {
+        let (Some(i), Some(look)) = (self.cur, &self.door) else { return };
+        let Some(doc) = self.store.as_mut().and_then(|s| s.premises.get_mut(i)) else { return };
+        doc.commit();
+        let place = doc.data.position;
+        let door = crate::doors::door_of(&look.record, look.survey.heading, place, &format!("Door {}", doc.data.doors.len() + 1));
+        doc.data.doors.push(door);
+        doc.commit();
+        self.sel = Sel::Door(doc.data.doors.len() - 1);
+        self.tool = Tool::Select;
+        self.say("Added the door to the property; choose what to do with it under \"Doors\" on the right");
     }
 
     // -----------------------------------------------------------------------
@@ -3585,4 +3830,70 @@ fn issues_list(ui: &mut Ui, issues: &[Issue]) -> Option<Target> {
         }
     });
     clicked
+}
+
+/// Facing, measurements and plan of one door of a property. True when it is to
+/// be measured.
+fn door_details(ui: &mut Ui, di: usize, d: &mut Door, place: [f64; 3], caps: &crate::capability::Table) -> bool {
+    use crate::doors::{self, Checked, Plan, Verdict};
+    let mut measure = false;
+    ui.horizontal(|ui| {
+        let mut h = d.heading.unwrap_or(0.0);
+        let r = ui.add(egui::DragValue::new(&mut h).speed(1.0).range(-180.0..=180.0).fixed_decimals(0).prefix("faces ").suffix("°"));
+        if r.on_hover_text("Direction out of the door: 0 north, 90 west").changed() {
+            d.heading = Some(h);
+        }
+        measure = ui
+            .add_enabled(d.heading.is_some(), egui::Button::new("Measure").small())
+            .on_hover_text("Measure the world's geometry at this position")
+            .on_disabled_hover_text("Say first which way the door faces")
+            .clicked();
+    });
+    let record = d.survey(place);
+    let checked = match &record {
+        Some(r) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(doors::form_label(r.form));
+                ui.colored_label(doors::space_color(r.space), doors::space_label(r.space));
+            });
+            for f in r.facts() {
+                ui.add(egui::Label::new(egui::RichText::new(f).color(WEAK).small()).wrap());
+            }
+            Checked::Measured
+        }
+        None => Checked::Nothing,
+    };
+    ui.label(egui::RichText::new(checked.label()).color(AMBER).small());
+    egui::ComboBox::from_id_salt(("door plan", di)).width(220.0).selected_text(d.plan.label()).show_ui(ui, |ui| {
+        for plan in Plan::ALL {
+            let o = doors::offer(plan, record.as_ref(), caps);
+            let why = o.reasons.join("\n");
+            ui.add_enabled_ui(o.verdict != Verdict::No, |ui| {
+                let r = ui.selectable_value(&mut d.plan, plan, plan.label());
+                if !why.is_empty() {
+                    r.on_hover_text(&why).on_disabled_hover_text(&why);
+                }
+            });
+        }
+    });
+    let o = doors::offer(d.plan, record.as_ref(), caps);
+    for why in &o.reasons {
+        let c = if o.verdict == Verdict::No { RED } else { AMBER };
+        ui.add(egui::Label::new(egui::RichText::new(why).color(c).small()).wrap());
+    }
+    measure
+}
+
+/// One plan and whether it can be carried out, with the reasons on hover.
+fn offer_label(ui: &mut Ui, plan: crate::doors::Plan, o: &crate::doors::Offer) {
+    use crate::doors::Verdict;
+    let (mark, color) = match o.verdict {
+        Verdict::Ready => ("possible", GREEN),
+        Verdict::PlanOnly => ("plan only", AMBER),
+        Verdict::No => ("no", RED),
+    };
+    let r = ui.colored_label(color, format!("{}: {mark}", plan.label()));
+    if !o.reasons.is_empty() {
+        r.on_hover_text(o.reasons.join("\n"));
+    }
 }

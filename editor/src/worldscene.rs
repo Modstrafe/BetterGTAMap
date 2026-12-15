@@ -42,6 +42,21 @@ pub struct WorldScene {
     pub textures: usize,
 }
 
+impl WorldScene {
+    /// The instances where they are in the world, for the view of a place at
+    /// `place` (`scene = world - place + [0, 0, 1]`, see `scene3d`).
+    pub fn placed(&self, place: [f64; 3]) -> Vec<MeshInstance> {
+        let offset = crate::scene3d::world_to_scene(place, [0.0; 3]);
+        self.instances.iter().map(|i| MeshInstance { offset, ..i.clone() }).collect()
+    }
+
+    /// The middle of it in the world, at the height of its lowest point.
+    pub fn middle(&self) -> Option<[f64; 3]> {
+        let (lo, hi) = self.bounds?;
+        Some([(lo[0] + hi[0]) as f64 * 0.5, (lo[1] + hi[1]) as f64 * 0.5, lo[2] as f64])
+    }
+}
+
 struct Cursor<'a> {
     b: &'a [u8],
     p: usize,
@@ -287,6 +302,18 @@ mod tests {
         assert_eq!(hi, [2.0, 2.0, 0.0]);
         // Recentred: offset is minus the bbox centre.
         assert_eq!(t.offset, [-1.0, -1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_region_is_shown_where_it_is_in_the_world() {
+        let verts = vec![[-1500.0, 800.0, 3.0, 0.0, 0.0], [-1498.0, 800.0, 3.0, 0.0, 0.0], [-1500.0, 802.0, 3.0, 0.0, 0.0]];
+        let w = load_mmscene(&build(&[], &[(verts, vec![0, 1, 2], -1)])).unwrap();
+        assert_eq!(w.middle(), Some([-1499.0, 801.0, 3.0]));
+        // Seen from a place 10 m south of it whose ground is at z 2 (position 1 m above).
+        let p = w.placed([-1500.0, 790.0, 3.0]);
+        let at = |i: usize| [0, 1, 2].map(|k| p[0].data.positions[i][k] + p[0].offset[k]);
+        assert_eq!(at(0), [0.0, 10.0, 1.0]);
+        assert_eq!(at(2), [0.0, 12.0, 1.0]);
     }
 
     #[test]

@@ -15,6 +15,7 @@ use crate::cache::MeshCache;
 use crate::frame::{FrameData, LineDepth, GRID_HALF, GRID_MAJOR, MAJOR_FADE, MINOR_FADE};
 use crate::math::Mat4;
 use crate::mesh::{self, f32_bytes, line_floats, u32_bytes};
+use crate::scene::Wires;
 use egui::Color32;
 use egui_glow::ShaderVersion;
 use glow::HasContext as _;
@@ -53,17 +54,28 @@ uniform float u_ambient;
 uniform vec2 u_fog;
 uniform vec3 u_fog_color;
 uniform vec4 u_clip;
+uniform vec3 u_box_lo;
+uniform vec3 u_box_hi;
+uniform vec3 u_hide;
+uniform float u_walk;
 uniform sampler2D u_tex;
 uniform float u_textured;
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
+    if (any(lessThan(v_world, u_box_lo)) || any(greaterThan(v_world, u_box_hi))) discard;
     vec3 n = normalize(v_normal);
+    // What to leave out, by the way it faces: upright, up, down.
+    float up = n.z;
+    if (up > 0.7071) { if (u_hide.y > 0.5) discard; }
+    else if (up < -0.7071) { if (u_hide.z > 0.5) discard; }
+    else if (u_hide.x > 0.5) discard;
     // Light the side that faces the camera, whatever the winding.
     if (dot(n, u_camera - v_world) < 0.0) { n = -n; }
     float diffuse = max(dot(n, u_light), 0.0);
     // Diffuse texture (sRGB) modulates the colour when one is bound.
     vec3 albedo = u_color.rgb * v_tint;
     if (u_textured > 0.5) { albedo *= TEX(u_tex, v_uv).rgb; }
+    if (up >= u_walk) { albedo = mix(albedo, vec3(0.25, 0.85, 0.40), 0.65); }
     vec3 lin = pow(albedo, vec3(2.2));
     vec3 c = pow(lin * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
     // Far away, fade into the horizon.
@@ -224,6 +236,8 @@ pub struct GpuMesh {
     ibo: glow::Buffer,
     count: i32,
     tex: Option<glow::Texture>,
+    /// In the mesh's own frame, for leaving out what is not in view.
+    bounds: ([f32; 3], [f32; 3]),
 }
 
 impl GpuMesh {
@@ -244,7 +258,14 @@ impl GpuMesh {
             );
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            // Smaller copies for far away, where this context can make them of any
+            // size; without them distant textures shimmer.
+            let mips = gl.version().major >= 3;
+            if mips {
+                gl.generate_mipmap(glow::TEXTURE_2D);
+            }
+            let min = if mips { glow::LINEAR_MIPMAP_LINEAR } else { glow::LINEAR };
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, min as i32);
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
             gl.bind_texture(glow::TEXTURE_2D, None);
             GpuMesh::upload(gl, floats, indices, mesh::TEXTURED_FLOATS, Some(t))
@@ -274,7 +295,14 @@ impl GpuMesh {
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &u32_bytes(indices), glow::STATIC_DRAW);
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
-            Ok(GpuMesh { vao, vbo, ibo, count: indices.len() as i32, tex })
+            let mut bounds = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+            for v in floats.chunks_exact(layout) {
+                for k in 0..3 {
+                    bounds.0[k] = bounds.0[k].min(v[k]);
+                    bounds.1[k] = bounds.1[k].max(v[k]);
+                }
+            }
+            Ok(GpuMesh { vao, vbo, ibo, count: indices.len() as i32, tex, bounds })
         }
     }
 
@@ -348,6 +376,19 @@ pub struct Renderer {
     grid_major: Range<usize>,
     grid_color: Option<Color32>,
     lines: LineBuffer,
+    /// Wires need glPolygonMode, which OpenGL ES does not have.
+    can_wire: bool,
+    /// Of the last frame.
+    pub stats: Stats,
+}
+
+/// How much of the meshes a frame drew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub meshes_drawn: usize,
+    /// Left out because they are outside the view.
+    pub meshes_skipped: usize,
+    pub triangles: usize,
 }
 
 impl Renderer {
@@ -360,7 +401,7 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint", "a_uv"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_tex", "u_textured"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_textured"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -400,6 +441,8 @@ impl Renderer {
                 grid_major: 0..0,
                 grid_color: None,
                 lines,
+                can_wire: !version.is_embedded(),
+                stats: Stats::default(),
             })
         }
     }
@@ -500,15 +543,26 @@ impl Renderer {
             gl.uniform_1_f32(self.solid.loc("u_ambient"), frame.ambient);
             gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
-            gl.uniform_4_f32_slice(self.solid.loc("u_clip"), &frame.mesh_clip);
             // The diffuse sampler reads from texture unit 0 for the whole pass.
             gl.uniform_1_i32(self.solid.loc("u_tex"), 0);
+            // Only the meshes that reach into the view.
+            self.stats = Stats::default();
+            let mut seen = Vec::with_capacity(frame.meshes.len());
             for m in &frame.meshes {
-                if let Some(Some(gpu)) = cache.get(m.id) {
-                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color);
+                let Some(Some(gpu)) = cache.get(m.id) else { continue };
+                if (frame.view_proj * m.model).misses_view(gpu.bounds.0, gpu.bounds.1) {
+                    self.stats.meshes_skipped += 1;
+                } else {
+                    self.stats.meshes_drawn += 1;
+                    self.stats.triangles += gpu.count as usize / 3;
+                    seen.push((m, gpu));
                 }
             }
-            gl.uniform_4_f32(self.solid.loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
+            let see_through = seen.first().is_some_and(|(m, _)| m.color[3] < 0.999);
+            if !see_through {
+                self.draw_meshes(gl, frame, &seen);
+            }
+            self.no_mesh_view(gl);
             for b in &frame.opaque {
                 self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color);
             }
@@ -549,6 +603,19 @@ impl Renderer {
                 }
             }
 
+            // See-through meshes over the solid boxes, so what is inside shows.
+            if see_through {
+                let middle = |(m, gpu): &(&crate::frame::MeshDraw, &GpuMesh)| {
+                    let (lo, hi) = gpu.bounds;
+                    let c = m.model.transform_point(crate::math::Vec3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5)) - frame.camera_pos;
+                    c.dot(c)
+                };
+                seen.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
+                gl.use_program(Some(self.solid.program));
+                self.draw_meshes(gl, frame, &seen);
+                self.no_mesh_view(gl);
+            }
+
             // See-through boxes, back to front, not writing depth.
             if !frame.translucent.is_empty() {
                 gl.use_program(Some(self.solid.program));
@@ -579,6 +646,47 @@ impl Renderer {
             gl.depth_func(glow::LESS);
             gl.depth_mask(true);
             gl.enable(glow::BLEND);
+        }
+    }
+
+    /// The meshes, with the view's cuts and as surfaces, wires or both. The
+    /// solid program must be in use.
+    unsafe fn draw_meshes(&self, gl: &glow::Context, frame: &FrameData, seen: &[(&crate::frame::MeshDraw, &GpuMesh)]) {
+        unsafe {
+            gl.uniform_4_f32_slice(self.solid.loc("u_clip"), &frame.mesh_clip);
+            self.solid.vec3(gl, "u_box_lo", frame.mesh_box[0]);
+            self.solid.vec3(gl, "u_box_hi", frame.mesh_box[1]);
+            self.solid.vec3(gl, "u_hide", frame.mesh_hide);
+            gl.uniform_1_f32(self.solid.loc("u_walk"), frame.walkable_cos);
+            let wires = if self.can_wire { frame.wires } else { Wires::Off };
+            if wires != Wires::Only {
+                for (m, gpu) in seen {
+                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color);
+                }
+            }
+            if wires != Wires::Off {
+                gl.polygon_mode(glow::FRONT_AND_BACK, glow::LINE);
+                // Edges lie on the surfaces: without the offset they win.
+                gl.disable(glow::POLYGON_OFFSET_FILL);
+                for (m, gpu) in seen {
+                    let c = m.color;
+                    let edge = if wires == Wires::Over { [0.05, 0.07, 0.10, 1.0] } else { [c[0], c[1], c[2], 1.0] };
+                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge);
+                }
+                gl.enable(glow::POLYGON_OFFSET_FILL);
+                gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
+            }
+        }
+    }
+
+    /// Boxes are never cut, hidden or coloured by the mesh view.
+    unsafe fn no_mesh_view(&self, gl: &glow::Context) {
+        unsafe {
+            gl.uniform_4_f32(self.solid.loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
+            self.solid.vec3(gl, "u_box_lo", [-1e9; 3]);
+            self.solid.vec3(gl, "u_box_hi", [1e9; 3]);
+            self.solid.vec3(gl, "u_hide", [0.0; 3]);
+            gl.uniform_1_f32(self.solid.loc("u_walk"), 2.0);
         }
     }
 

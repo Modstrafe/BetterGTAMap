@@ -298,6 +298,63 @@ pub fn framing_scene(scene: &Scene) -> Scene {
     s
 }
 
+/// How the world's meshes are looked at in the 3D view. Only for looking:
+/// nothing of it is saved with a place or exported.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub xray: bool,
+    /// What is left of the surfaces in X-ray, 0 to 1.
+    pub opacity: f32,
+    pub wires: vodka_view3d::Wires,
+    pub hide_walls: bool,
+    pub hide_floors: bool,
+    pub hide_ceilings: bool,
+    pub walkable: bool,
+    /// Show one storey only: from `floor` to `floor + storey_height`.
+    pub one_storey: bool,
+    pub floor: f32,
+    pub storey_height: f32,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            xray: false,
+            opacity: 0.25,
+            wires: vodka_view3d::Wires::Off,
+            hide_walls: false,
+            hide_floors: false,
+            hide_ceilings: false,
+            walkable: false,
+            one_storey: false,
+            floor: 0.0,
+            storey_height: 3.0,
+        }
+    }
+}
+
+impl Look {
+    pub fn view(&self, slope_deg: f32) -> vodka_view3d::MeshView {
+        const FAR: f32 = 1e6;
+        vodka_view3d::MeshView {
+            opacity: if self.xray { self.opacity } else { 1.0 },
+            wires: self.wires,
+            hide_walls: self.hide_walls,
+            hide_floors: self.hide_floors,
+            hide_ceilings: self.hide_ceilings,
+            only_box: self.one_storey.then(|| {
+                // A little below the floor, so that the floor itself shows.
+                ([-FAR, -FAR, self.floor - 0.1], [FAR, FAR, self.floor + self.storey_height.max(0.5) - 0.1])
+            }),
+            walkable: self.walkable.then_some(slope_deg),
+        }
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.view(45.0) == vodka_view3d::MeshView::default()
+    }
+}
+
 pub struct Inspection {
     pub labels: bool,
     pub solo: bool,
@@ -361,6 +418,15 @@ pub struct GeomInspect {
     pub run: bool,
     /// Draw a marker at the probe point.
     pub marker: bool,
+    /// Draw the cut through the walls at the probe's height.
+    pub section: bool,
+    /// Draw which cells at the probe's height have something in them.
+    pub occupied: bool,
+    /// What the two above look like for `result`.
+    pub section_lines: Vec<vodka_view3d::Line>,
+    pub occupied_lines: Vec<vodka_view3d::Line>,
+    /// The place the result is for: its coordinates are relative to it.
+    pub place: [f64; 3],
 }
 
 impl Default for GeomInspect {
@@ -376,6 +442,11 @@ impl Default for GeomInspect {
             result: None,
             run: false,
             marker: true,
+            section: true,
+            occupied: false,
+            section_lines: Vec::new(),
+            occupied_lines: Vec::new(),
+            place: [0.0; 3],
         }
     }
 }
@@ -396,6 +467,33 @@ impl GeomInspect {
             self.slope_deg,
             self.region_radius.max(0.0),
         ));
+        let z = self.probe[2];
+        let r = self.region_radius.max(1.0);
+        let near = vodka_view3d::merge_instances_near(meshes, self.probe, r);
+        let line = |from, to, color| vodka_view3d::Line { from, to, color, on_top: true };
+        let cut = egui::Color32::from_rgb(255, 120, 90);
+        self.section_lines = vodka_view3d::cross_section_z(&near, z)
+            .into_iter()
+            .map(|[a, b]| line([a[0], a[1], z], [b[0], b[1], z], cut))
+            .collect();
+        // One layer of cells, crossed out where something is in them.
+        let full = egui::Color32::from_rgb(240, 200, 90);
+        let cell = self.cell.max(0.25);
+        let (lo, hi) = ([self.probe[0] - r, self.probe[1] - r, z - cell * 0.5], [self.probe[0] + r, self.probe[1] + r, z]);
+        let grid = vodka_view3d::occupancy_in(&near, cell, lo, hi);
+        let h = grid.cell * 0.45;
+        self.occupied_lines = grid
+            .occupied_centers()
+            .take(20_000)
+            .flat_map(|[x, y, _]| [line([x - h, y - h, z], [x + h, y + h, z], full), line([x - h, y + h, z], [x + h, y - h, z], full)])
+            .collect();
+    }
+
+    /// The lines to draw, when there is a result for this place.
+    pub fn lines(&self) -> impl Iterator<Item = vodka_view3d::Line> + '_ {
+        let shown = self.result.is_some();
+        let section = self.section_lines.iter().filter(move |_| shown && self.section);
+        section.chain(self.occupied_lines.iter().filter(move |_| shown && self.occupied)).copied()
     }
 }
 
@@ -462,6 +560,37 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-5
+    }
+
+    #[test]
+    fn looking_changes_the_view_only() {
+        let mut l = Look::default();
+        assert!(l.is_plain());
+        l.xray = true;
+        l.one_storey = true;
+        l.floor = 3.0;
+        l.walkable = true;
+        let v = l.view(35.0);
+        assert_eq!((v.opacity, v.walkable), (0.25, Some(35.0)));
+        let (lo, hi) = v.only_box.unwrap();
+        assert!(lo[2] < 3.0 && hi[2] > 5.5 && hi[2] < 6.0 && lo[0] < -1e5);
+        assert!(!l.is_plain());
+    }
+
+    #[test]
+    fn geometry_inspection_draws_the_cut_and_the_occupied_cells() {
+        let house = vodka_view3d::synthetic::House::default().instances();
+        let mut g = GeomInspect { probe: [0.0, 3.0, 1.2], region_radius: 10.0, cell: 0.5, ..Default::default() };
+        assert_eq!(g.lines().count(), 0);
+        g.analyze(&house);
+        assert!(!g.section_lines.is_empty() && !g.occupied_lines.is_empty());
+        assert!(g.lines().all(|l| l.from[2] == 1.2 && l.on_top));
+        let with_cut = g.lines().count();
+        g.occupied = true;
+        assert!(g.lines().count() > with_cut);
+        g.section = false;
+        g.occupied = false;
+        assert_eq!(g.lines().count(), 0);
     }
 
     #[test]

@@ -15,7 +15,7 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **66.5%**, verified completion **42.2%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
+**Progress (2026-12-14):** implementation **68.8%**, verified completion **43.9%**, across 45 requirements, 5 open blockers. 286 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -29,7 +29,7 @@ backed up to unauthorized locations.
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**26** open tasks · **17** contributor-ready without GTA VI. Jump in:
+**25** open tasks · **16** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -47,9 +47,8 @@ backed up to unauthorized locations.
 | ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | blocked | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
 | COMM-01 — Native Real Estate integration (listings, purchase, ownership) | commerce | intermediate | high | no | in progress | [#20](https://github.com/SamoM225/map_masterGTA/issues/20) |
 | COMM-02 — Purchase persistence / ownership after restart | commerce | intermediate | high | no | blocked | [#21](https://github.com/SamoM225/map_masterGTA/issues/21) |
-| DOOR-01 — Door discovery + capability classification | doors | advanced | high | no | available | [#13](https://github.com/SamoM225/map_masterGTA/issues/13) |
+| DOOR-01 — Door discovery + capability classification | doors | advanced | high | no | in progress | [#13](https://github.com/SamoM225/map_masterGTA/issues/13) |
 | DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
-| INSP-01 — Free camera, X-ray/wireframe/clipping/isolation/cross-section | inspector | intermediate | high | no | in progress | [#10](https://github.com/SamoM225/map_masterGTA/issues/10) |
 | INSP-02 — Hidden interior discovery + space classification | inspector | intermediate | high | no | in progress | [#11](https://github.com/SamoM225/map_masterGTA/issues/11) |
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-03 — Shader->material association, multiple materials per model | material | advanced | high | yes | blocked | [#4](https://github.com/SamoM225/map_masterGTA/issues/4) |

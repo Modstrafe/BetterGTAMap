@@ -168,7 +168,7 @@
       "title": "Finding the doors the game already has",
       "status": "unknown",
       "evidence": "",
-      "note": "Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called."
+      "note": "Needs either asset.archives (door placements) or the shape-test natives in the running game. The shape tests are in the lab module and were never called. The editor can measure a door that is clicked in loaded geometry; so far only made-up houses were measured."
     },
     {
       "id": "door.state",
@@ -200,7 +200,7 @@
       "title": "Telling what is behind a door or wall",
       "status": "unknown",
       "evidence": "F-0040",
-      "note": "The height map cannot answer it. Needs asset.archives or probing through the running game."
+      "note": "The height map cannot answer it. The editor can tell from loaded geometry, tested on made-up houses only. Needs decoded buildings (asset.archives) or probing through the running game."
     },
     {
       "id": "interior.existing",
@@ -288,7 +288,7 @@
       "title": "Pictures rendered by the editor",
       "status": "unsupported",
       "evidence": "",
-      "note": "Not implemented. The editor has no real models or textures to render."
+      "note": "The editor photographs a scene file off screen (VodkaEdit --photo). Not offered in the window, and not yet for a property."
     },
     {
       "id": "photo.game",

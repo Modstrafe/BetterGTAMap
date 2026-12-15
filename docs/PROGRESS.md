@@ -2,6 +2,39 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 31 — 15 December 2026 — doors measured in the 3D view; view modes; the interface clicked off screen (DOOR-01, INSP-01, INSP-02)
+
+EVIDENCE: INTEGRATION TESTED on SYNTHETIC houses, through the real interface and the
+production renderer, off screen (RTX 5060 Ti). view3d 95 passed (2 asset-dependent
+ones ignored), editor 163 passed with the GPU tests. Nothing here was seen in the
+game, and no door of an authentic building was measured.
+
+- **"Inspect door"** (`view3d::doorway`, `editor::doors`): click a door or a wall. The
+  editor says what it is, how big, which way it faces and what is behind it, and
+  "Add to this property" stores it with its measurements. Missing geometry is
+  reported as missing, never as an empty room. Every plan for the door (unlock,
+  change, build, replace) is "plan only": the capability table knows no proven way
+  to open a door of the game.
+- **"View" menu**: X-ray, wires, hidden walls/floors/ceilings, walkable ground, one
+  storey. Done in the production shaders.
+- **`VodkaEdit --ui-check [folder]`**: the real editor without a window. It clicks
+  the buttons a person would click on a made-up house, checks the outcome and the
+  picture, and can save the pictures. Settings, map and mod folder are temporary.
+- **Defects fixed**: the loaded world region was drawn centred on the property
+  instead of at its place in the world; the crop around a probe dropped walls whose
+  corners lie outside it; occupancy grids could grow without limit; geometry
+  inspection also ran on the height scan, whose blocks look like closed rooms;
+  textures had no mipmaps and nothing outside the view was skipped; the bars above
+  the 3D view had no background.
+- The window is now called MapMaster Studio. The program, its settings folder and
+  its commands keep the name VodkaEdit for now.
+
+**The 192-placement region, looked at again.** Cycle 30f says that building shells are
+"present", judging by vertex counts. Rendered at its place, it shows small scattered
+objects and no recognisable building. It is good for regression tests of the
+renderer, and no evidence of a reconstructed building. The automatically loaded
+cache can also be older than the reader: its stamp covers the game's build only.
+
 ## Cycle 30l — 15 December 2026 — PKG-01 delta pipeline: merge, transactional install, rollback
 
 EVIDENCE: INTEGRATION TESTED — the `.mmgta` delta pipeline is complete and wired into

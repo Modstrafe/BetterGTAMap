@@ -243,6 +243,16 @@ impl OccupancyGrid {
         }
         self.occ[self.index(i, j, k)]
     }
+    /// The middle of a voxel.
+    pub fn center(&self, i: usize, j: usize, k: usize) -> [f32; 3] {
+        let at = |n: usize, k: usize| self.origin[k] + (n as f32 + 0.5) * self.cell;
+        [at(i, 0), at(j, 1), at(k, 2)]
+    }
+    /// The middles of the occupied voxels, lowest layer first.
+    pub fn occupied_centers(&self) -> impl Iterator<Item = [f32; 3]> + '_ {
+        let [x, y, _] = self.dims;
+        self.occ.iter().enumerate().filter(|(_, o)| **o).map(move |(n, _)| self.center(n % x, n / x % y, n / (x * y)))
+    }
     /// Number of occupied voxels.
     pub fn occupied(&self) -> usize {
         self.occ.iter().filter(|&&b| b).count()
@@ -261,37 +271,51 @@ impl OccupancyGrid {
     }
 }
 
+/// No grid gets more voxels than this; the cells grow instead.
+const MAX_VOXELS: usize = 2_000_000;
+
 /// Build an [`OccupancyGrid`] of `cell`-metre voxels over the mesh's bounds.
-/// Each triangle is sampled on a barycentric lattice fine enough (relative to
-/// `cell`) that no voxel it passes through is missed. `cell` is clamped to be
-/// positive; an empty mesh yields a zero-dimension grid.
+/// An empty mesh yields a zero-dimension grid.
 pub fn occupancy(mesh: &MeshData, cell: f32) -> OccupancyGrid {
-    let cell = cell.max(1e-3);
-    let Some((lo, hi)) = mesh.bounds() else {
-        return OccupancyGrid { origin: [0.0; 3], cell, dims: [0, 0, 0], occ: Vec::new() };
-    };
-    let dims = [
-        (((hi[0] - lo[0]) / cell).floor() as usize) + 1,
-        (((hi[1] - lo[1]) / cell).floor() as usize) + 1,
-        (((hi[2] - lo[2]) / cell).floor() as usize) + 1,
-    ];
+    match mesh.bounds() {
+        Some((lo, hi)) => occupancy_in(mesh, cell, lo, hi),
+        None => OccupancyGrid { origin: [0.0; 3], cell: cell.max(1e-3), dims: [0, 0, 0], occ: Vec::new() },
+    }
+}
+
+/// As [`occupancy`], over the box from `lo` to `hi` only: what reaches out of it
+/// neither counts nor makes the grid bigger. A voxel is occupied when a triangle
+/// really passes through it (an exact test, not samples). The cells are made
+/// larger than `cell` when the box would need more than two million of them.
+pub fn occupancy_in(mesh: &MeshData, cell: f32, lo: [f32; 3], hi: [f32; 3]) -> OccupancyGrid {
+    let mut cell = cell.max(1e-3);
+    let size = |k: usize| (hi[k] - lo[k]).max(0.0);
+    let dims_for = |cell: f32| [0, 1, 2].map(|k| ((size(k) / cell) as usize).saturating_add(1));
+    while dims_for(cell).iter().fold(1usize, |n, d| n.saturating_mul(*d)) > MAX_VOXELS {
+        cell *= 1.25;
+    }
+    let dims = dims_for(cell);
     let mut grid = OccupancyGrid { origin: lo, cell, dims, occ: vec![false; dims[0] * dims[1] * dims[2]] };
-    let mark = |grid: &mut OccupancyGrid, p: Vec3| {
-        let vox = |x: f32, o: f32, n: usize| (((x - o) / grid.cell).floor() as isize).clamp(0, n as isize - 1) as usize;
-        let (i, j, k) = (vox(p.x, lo[0], dims[0]), vox(p.y, lo[1], dims[1]), vox(p.z, lo[2], dims[2]));
-        let idx = grid.index(i, j, k);
-        grid.occ[idx] = true;
-    };
+    let half = [cell * 0.5; 3];
     for tri in triangles(mesh) {
-        // Sample density from the longest edge so steps are <= half a cell.
-        let longest = (tri[1] - tri[0]).length().max((tri[2] - tri[1]).length()).max((tri[0] - tri[2]).length());
-        let steps = ((longest / (cell * 0.5)).ceil() as usize).clamp(1, 512);
-        for a in 0..=steps {
-            for b in 0..=(steps - a) {
-                let (u, v) = (a as f32 / steps as f32, b as f32 / steps as f32);
-                let w = 1.0 - u - v;
-                let p = tri[0] * w + tri[1] * u + tri[2] * v;
-                mark(&mut grid, p);
+        let (tlo, thi) = (tri[0].min(tri[1]).min(tri[2]), tri[0].max(tri[1]).max(tri[2]));
+        if (0..3).any(|k| comp(thi, k) < lo[k] || comp(tlo, k) > hi[k]) {
+            continue;
+        }
+        let range = |k: usize| {
+            let at = |v: f32| (((v - lo[k]) / cell).floor().max(0.0) as usize).min(dims[k] - 1);
+            at(comp(tlo, k))..=at(comp(thi, k))
+        };
+        for k in range(2) {
+            for j in range(1) {
+                for i in range(0) {
+                    let at = grid.index(i, j, k);
+                    if grid.occ[at] {
+                        continue;
+                    }
+                    let c = Vec3::from(grid.center(i, j, k));
+                    grid.occ[at] = tri_aabb_overlap(&[tri[0] - c, tri[1] - c, tri[2] - c], &half);
+                }
             }
         }
     }
@@ -446,8 +470,8 @@ pub fn merge_instances(instances: &[MeshInstance]) -> MeshData {
     out
 }
 
-/// Bake instances into world space but keep only triangles with a vertex within
-/// `radius` (Chebyshev) of `center` — a local neighbourhood around the probe, so
+/// Bake instances into world space but keep only triangles that reach within
+/// `radius` (Chebyshev) of `center`, also when all their corners are outside it — a local neighbourhood around the probe, so
 /// occupancy grids and analyses stay bounded over a large streamed world. The
 /// result is de-indexed (three vertices per triangle). A `radius` that comfortably
 /// exceeds the enclosing room keeps enclosure tests correct.
@@ -463,11 +487,12 @@ pub fn merge_instances_near(instances: &[MeshInstance], center: [f32; 3], radius
             if idx.iter().any(|&i| i >= wv.len()) {
                 continue;
             }
-            let near = idx.iter().any(|&i| {
-                let d = wv[i] - c;
-                d.x.abs() <= r && d.y.abs() <= r && d.z.abs() <= r
-            });
-            if !near {
+            // By its bounds, not its corners: a big wall or floor passes through
+            // the neighbourhood with all its corners outside, and a room without
+            // it would look open.
+            let t = idx.map(|i| wv[i] - c);
+            let (lo, hi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
+            if (0..3).any(|k| comp(hi, k) < -r || comp(lo, k) > r) {
                 continue;
             }
             let base = out.positions.len() as u32;
@@ -519,11 +544,20 @@ pub fn analyze_instances(
     } else {
         merge_instances(instances)
     };
+    let grid = match mesh.bounds() {
+        // The part of the neighbourhood that has something in it: triangles may
+        // reach far out of it.
+        Some((lo, hi)) if region_radius > 0.0 => {
+            let cut = |k: usize, v: f32| v.clamp(probe[k] - region_radius, probe[k] + region_radius);
+            occupancy_in(&mesh, cell, [0, 1, 2].map(|k| cut(k, lo[k])), [0, 1, 2].map(|k| cut(k, hi[k])))
+        }
+        _ => occupancy(&mesh, cell),
+    };
     SceneAnalysis {
         class: classify_space(&mesh, probe, params),
         triangles: mesh.indices.len() / 3,
         walkable_floor_area: walkable_surface(&mesh, walk_slope_deg).floor_area,
-        occupancy_fill: occupancy(&mesh, cell).fill_fraction(),
+        occupancy_fill: grid.fill_fraction(),
         enclosed_volume: enclosed_volume(&mesh),
         headroom: headroom_above(&mesh, probe[0], probe[1], probe[2]),
     }
@@ -634,6 +668,32 @@ mod tests {
         // Corners are on the shell.
         assert!(g.is_occupied(0, 0, 0));
         assert!(g.fill_fraction() > 0.0 && g.fill_fraction() < 1.0);
+    }
+
+    #[test]
+    fn a_big_triangle_is_kept_and_does_not_blow_up_the_grid() {
+        // A wall 2 km long, 3 m in front of the probe; all its corners are far away.
+        let wall = MeshData::flat_from_triangles(&[[-1000.0, 3.0, -900.0], [1000.0, 3.0, -900.0], [0.0, 3.0, 900.0]], &[0, 1, 2]);
+        let scene = [instance(wall, [0.0; 3], 0.0)];
+        let near = merge_instances_near(&scene, [0.0; 3], 5.0);
+        assert_eq!(near.indices.len(), 3);
+        let a = analyze_instances(&scene, [0.0; 3], ClassifyParams::default(), 0.5, 35.0, 5.0);
+        assert_eq!(a.triangles, 1);
+        assert!(a.occupancy_fill > 0.9, "the flat wall fills its one-voxel-thick slab ({})", a.occupancy_fill);
+        // Even asked for tiny cells over a huge box, the grid stays bounded.
+        let g = occupancy_in(&near, 0.01, [-1000.0; 3], [1000.0; 3]);
+        assert!(g.total() <= MAX_VOXELS && g.cell > 0.01 && g.occupied() > 0);
+    }
+
+    #[test]
+    fn occupied_centers_are_the_occupied_voxels() {
+        let g = occupancy(&unit_box(), 0.25);
+        let all: Vec<_> = g.occupied_centers().collect();
+        assert_eq!(all.len(), g.occupied());
+        for c in all {
+            let at = [0, 1, 2].map(|k| ((c[k] - g.origin[k]) / g.cell) as usize);
+            assert!(g.is_occupied(at[0], at[1], at[2]));
+        }
     }
 
     #[test]

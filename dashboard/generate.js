@@ -112,20 +112,26 @@ const requirements = [
     ['editor::worldregion::TileGrid - a uniform spatial grid over the ~40k placed tiles; near-query cost scales with the view radius, not the tile count. grid.near matches brute-force at every tested radius (unit tested)',
      'WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)',
      'VERIFIED IN EDITOR: headless --world-region at the city centre (1500 m radius) streams 9967 tiles via the grid (7097 cells), LOD trims to 8543; editor::worldobj writes a wireframe OBJ for offscreen verification; 15 MB peak',
-     'Open: instancing and GPU culling; wiring the grid-driven streaming set into the live viewport (window-gated)']),
+     'Cycle 31: meshes outside the view are skipped by their bounds (unit tested); textures have mipmaps. A loaded region is drawn at its true world position, not centred on the property',
+     'Open: instancing (each instance still uploads its own copy of mesh and texture); wiring the grid-driven streaming set into the live viewport (window-gated)']),
   R('WORLD-04', 'world', 'Map scan (ground-height probe) overview', 'medium', 'implemented', 'verified_in_game',
     ['Whole map scanned 2026-12-14: 9762 tiles, 12.5x17.7 km (shape only, no textures)']),
   // --- Inspector ---
-  R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'partial', 'verified_in_editor',
-    ['view3d has cut plane, solo, label controls']),
+  R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'implemented', 'verified_in_editor',
+    ['view3d has cut plane, solo, label controls',
+     'Cycle 31: "View" menu with X-ray (adjustable), wires over/only, hide walls / floors / ceilings, walkable tint, one storey only, all done in the production shaders. A GPU test compares the pictures of each mode on a SYNTHETIC house; --ui-check switches X-ray and "Hide walls" by clicking the real menu off screen and checks that the view changes. Cross-section lines and occupied cells of "Geometry inspection" are drawn in the view']),
   R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'partial', 'integration_tested',
     ['Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test, point-in-mesh enclosure), 17 tests on synthetic fixtures',
      'INTEGRATED into MapMaster Studio (scene3d::GeomInspect + app.rs geom_inspect_ui): a "Geometry inspection" panel with a probe point, clearance/walk-slope/region controls, a "Known interior" flag and a colour-coded 5-state readout (confirmed interior / empty enclosed / obstructed / missing geometry / unknown) + measurements (triangles, walkable floor, occupancy %, enclosed volume, headroom). Analysis runs on demand over the live merged map/world meshes, region-bounded around the probe; a probe marker is drawn. Cross-module editor->view3d analyze path UNIT + INTEGRATION TESTED (3 editor tests). Missing data is classified MissingGeometry, never auto-interpreted as an empty interior',
-     'Interior DISCOVERY from the actual world still blocked on type-6 collision geometry decode (WORLD-03). Interactive VERIFIED IN EDITOR (seeing the overlay in the live GUI) pending window authorization']),
+     'Cycle 31: view3d::doorway says what is behind a door: depth grid over the opening, flood fill of the free space, then 384 rays from behind the door. Furnished / empty / hollow shell / obstructed / not enclosed / no data; missing geometry is never called empty. 10 tests on SYNTHETIC houses. Occupancy grids are now exact and bounded, the crop around a probe no longer drops big walls, and the analysis no longer runs on height-scan blocks',
+     'Not yet run on an authentic building: the region decoded so far has no recognisable buildings in it. Interior DISCOVERY from the actual world still blocked on type-6 collision geometry decode (WORLD-03). Interactive VERIFIED IN EDITOR (seeing the overlay in the live GUI) pending window authorization']),
   R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'integration_tested',
-    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. A visual collision overlay (cross-section lines / occupancy voxels drawn in the viewport) is not yet rendered. Collision is NOT the visual world geometry']),
+    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh) and reachable from the editor Geometry-inspection panel (measurements readout); awaiting type-6 phBound collision-geometry decode to feed real collision geometry. Cross-section lines and occupied cells are drawn in the viewport since cycle 31. Collision is NOT the visual world geometry']),
   // --- Doors ---
-  R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'not_started', 'none'),
+  R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'partial', 'integration_tested',
+    ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
+     'What can be done with a door (leave / unlock / unlock and change / build an interior / replace) is derived from the measurement AND the capability table. No way to open a door of the game is proven, so every plan is "plan only" today',
+     'The whole path - click the button, click the door, read the result, add it, save, read it back - passes through the real interface off screen (VodkaEdit --ui-check, tests/ui.rs) on a SYNTHETIC house. Open: an authentic building, and finding doors without a click']),
   R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
   // --- Interiors ---
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
@@ -233,7 +239,7 @@ const metrics = {
   verified_world_regions: 1,
   discovered_doors: 0,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 28, view3d: 60, editor: 116 },
+  tests: { gamefiles_lib: 28, view3d: 95, editor: 163 },
 };
 
 const milestones = {
@@ -265,6 +271,10 @@ const compatibility = {
 
 // --- Emit JSON --------------------------------------------------------------
 const prog = progress(requirements);
+for (const id of ['INSP-01', 'INSP-02', 'INSP-03', 'DOOR-01', 'WORLD-03']) {
+  requirements.find((r) => r.id === id).updated = '2026-12-15';
+}
+
 const registry = { product: 'MapMaster GTA', updated: TODAY, methodology: {
   implementation: 'sum(impl_weight*priority_weight)/sum(priority_weight)',
   verified: 'sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)',
