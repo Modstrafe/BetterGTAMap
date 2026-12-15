@@ -15,7 +15,7 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **61.8%**, verified completion **39.6%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
+**Progress (2026-12-14):** implementation **63.5%**, verified completion **40.4%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -50,7 +50,7 @@ backed up to unauthorized locations.
 | DOOR-01 — Door discovery + capability classification | doors | advanced | high | no | available | [#13](https://github.com/SamoM225/map_masterGTA/issues/13) |
 | DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
 | INSP-01 — Free camera, X-ray/wireframe/clipping/isolation/cross-section | inspector | intermediate | high | no | in progress | [#10](https://github.com/SamoM225/map_masterGTA/issues/10) |
-| INSP-02 — Hidden interior discovery + space classification | inspector | intermediate | high | no | available | [#11](https://github.com/SamoM225/map_masterGTA/issues/11) |
+| INSP-02 — Hidden interior discovery + space classification | inspector | intermediate | high | no | in progress | [#11](https://github.com/SamoM225/map_masterGTA/issues/11) |
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-03 — Shader->material association, multiple materials per model | material | advanced | high | yes | blocked | [#4](https://github.com/SamoM225/map_masterGTA/issues/4) |
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | available | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
@@ -60,7 +60,7 @@ backed up to unauthorized locations.
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
 | GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | available | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | blocked | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
-| INSP-03 — Collision visualization | inspector | intermediate | medium | no | available | [#12](https://github.com/SamoM225/map_masterGTA/issues/12) |
+| INSP-03 — Collision visualization | inspector | intermediate | medium | no | in progress | [#12](https://github.com/SamoM225/map_masterGTA/issues/12) |
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | available | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | PROD-01 — MapMaster GTA product identity (naming, independent product layer) | product | beginner | medium | no | in progress | [#24](https://github.com/SamoM225/map_masterGTA/issues/24) |

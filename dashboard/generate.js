@@ -118,8 +118,10 @@ const requirements = [
   // --- Inspector ---
   R('INSP-01', 'inspector', 'Free camera, X-ray/wireframe/clipping/isolation/cross-section', 'high', 'partial', 'verified_in_editor',
     ['view3d has cut plane, solo, label controls']),
-  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'not_started', 'none'),
-  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'not_started', 'none'),
+  R('INSP-02', 'inspector', 'Hidden interior discovery + space classification', 'high', 'partial', 'unit_tested',
+    ['Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test), 9 tests on synthetic fixtures. Interior DISCOVERY from the world still blocked on type-6 collision geometry decode (WORLD-03)']),
+  R('INSP-03', 'inspector', 'Collision visualization', 'medium', 'partial', 'unit_tested',
+    ['Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh); awaiting type-6 phBound collision-geometry decode to feed it. Collision is NOT the visual world geometry']),
   // --- Doors ---
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'not_started', 'none'),
   R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),

@@ -2,6 +2,27 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30i — 15 December 2026 — geometry-inspection primitives for the editor (INSP-02 / INSP-03)
+
+EVIDENCE: UNIT TESTED — new `view3d::inspect` module, **9 tests pass** on clearly
+synthetic fixtures; full view3d suite 69 pass (2 ignored), editor 141 pass. No game
+data, no change to the 192-instance scene path or the renderer.
+
+- Parallel-workstream functionality per the directive (don't spend every iteration
+  on geometry/texture RE). A format-agnostic inspection module the editor runs over
+  any `MeshData`, written to serve the tooling the world's **collision** geometry
+  (type-6 phBound) enables once decoded — but exercised now on synthetic meshes:
+  - `cross_section_z` — horizontal slice → XY segments (building cross-sections).
+  - `walkable_surface` — up-facing triangles within a slope limit → floor area.
+  - `vertical_hits` / `headroom_above` — doorway clearance & headroom.
+  - `box_overlaps_geometry` — exact tri/AABB (Möller) object-placement validation.
+  - `occupancy` — coarse 3-D voxel occupancy grid (spatial occupancy analysis).
+- Explicitly **does not** treat collision geometry as the visible production map;
+  these measure occupancy/clearance/walkability of whatever mesh they are handed.
+- Registry: INSP-02 → partial/unit_tested (space-classification primitives done;
+  interior *discovery* still blocked on WORLD-03), INSP-03 → partial/unit_tested
+  (analysis layer ready, awaiting type-6 decode). Dashboard regenerated.
+
 ## Cycle 30h — 15 December 2026 — type-6 base-geometry (roads/terrain) is a quantized-BVH format, not an embedded drawable (WORLD-03)
 
 EVIDENCE: VERIFIED IN READER on `levels.rpf` (`res-hex`, `tile-drawable`,

@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 61.8,
-    "verified_pct": 39.6,
+    "implementation_pct": 63.5,
+    "verified_pct": 40.4,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -376,9 +376,11 @@
       "module": "inspector",
       "desc": "Hidden interior discovery + space classification",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "unit_tested",
+      "evidence": [
+        "Space-classification primitives IMPLEMENTED + UNIT TESTED in view3d::inspect (walkable-surface, 3D occupancy grid, vertical clearance/headroom, horizontal cross-section, box-vs-geometry placement test), 9 tests on synthetic fixtures. Interior DISCOVERY from the world still blocked on type-6 collision geometry decode (WORLD-03)"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },
@@ -387,9 +389,11 @@
       "module": "inspector",
       "desc": "Collision visualization",
       "priority": "medium",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "unit_tested",
+      "evidence": [
+        "Analysis layer ready (view3d::inspect cross-section + occupancy over any mesh); awaiting type-6 phBound collision-geometry decode to feed it. Collision is NOT the visual world geometry"
+      ],
       "blockers": [],
       "updated": "2026-12-14"
     },
