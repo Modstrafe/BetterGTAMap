@@ -410,22 +410,52 @@ resolvable (+0x78) subset:
   drawable shows **solid, coherent, correctly-shaded low-poly rock geometry**,
   confirming the archive→decode→scene→render chain reproduces authentic 3D world
   geometry at authentic world coordinates. Peak memory ≈ 20–30 MB.
+- **Editor `worldscene` / `--scene-info` + `VODKA_WORLD_SCENE`** (tracked,
+  unit-tested) loads an `.mmscene` into the **renderer's own scene types**
+  (`MeshInstance`/`MeshData`/`TextureData` — flat per-face normals generated, UVs
+  kept, region recentred on its middle) so the **interactive glow viewport** draws
+  an authentic region alongside the map tiles (the path the software rasteriser
+  does not exercise). `--scene-info` validates every built mesh headlessly.
 
-**What is NOT yet done (so WORLD-02 is not satisfied):** (a) *textures* — the
-drawable carries **no embedded texture** (an in-resource texture-header probe
-returns 0 across resolved drawables) and its material textures live in a
-**separate shared texture package**. That package is **large**: only ~270 type-5
-dicts are reachable under the default 64 MB descend limit and ~1,009 under
-256 MB–1 GB, and none hold the region's referenced texture hashes, so the shared
-texture dict is in a multi-GB package. Resolving it needs a **bounded large-
-package texture index** (an I/O-heavy, deliberately-run step) keyed by the
-drawable's referenced texture hashes — not a guess. The resolver already carries
-each drawable's referenced-hash candidates and an archive-wide type-5 resolve
-with early-stop; it just needs the big texture package in scope. (b)
-*Representative content* — the +0x78 subset is ~18 % (terrain detail / props);
-**building shells arrive via the archetype route**, still open. (c) *Orientation
-/ scale* — a packed rotation sits near record +0x60..+0x78 (e.g. +0x74 ≈ 0.996)
-but its exact representation is undecoded; baked identity for now.
+### Texture storage — located (the standing WORLD-02 blocker)
+
+A **persistent, resumable texture index** (reader `tex-index` → `.mmtexidx`:
+numeric hashes + absolute resource offset + chunk framing + dictionary slot, **no
+names/keys/pixels**) with **random-access decode-by-hash** (`tex-decode`, needs no
+keys — only the TOC is encrypted) is **VERIFIED IN READER**: it decoded an
+authentic 2560×1440 BC7 image from `textures.rpf` straight by hash.
+
+**Texture storage is split by archive family** (established by `dict-probe`,
+`tex-scan`, `cipher-probe`, `drawable-probe`, and per-archive `tex-index`):
+
+- Drawables carry a shader group but **0 embedded texture dictionaries**; levels.rpf
+  is **not** encryption-gated (≈ 0 ciphered resources). So textures are external.
+- **type-5 dictionaries (decodable today)** live in the game's `pack/` directory:
+  `pack/core_restofworld/core_restofworld.rpf` holds **145 type-5 dicts / 217
+  textures / 99 albedo-sized BCn** (indexed + VERIFIED). `textures.rpf` type-5 is
+  **UI / loading art** (1,972 hashes; a decoded one is a loading screen).
+- **The main-world albedo store is NOT type-5.** `levels.rpf` has only **9
+  distinct** type-5 hashes (system textures); `pack/story000/story000.rpf` (20 GB)
+  and top-level `packs.rpf` have **no type-5 at all** — instead large **type-4 /
+  type-67 / type-78** resources (story000: type-67 ≈ 1.5 GB, type-78 ≈ 0.6 GB)
+  that `parse_dictionary` does not decode (garbage dims) and that `tex-scan` reads
+  as mostly noise. The resolved placement regions (one levels.rpf package of
+  billboards/props) reference **this** store, so index resolution of them yields
+  only small generic textures (a 4×4 engine default, filtered out at ≥64 px; a
+  64×64) — **not** the authentic materials.
+
+**Next RE target (the standing texture blocker):** decode the **type-4 / type-67**
+streaming-texture resource header (the main-world store), and parse the **drawable
+shader-group texture-slot** to obtain the exact per-material diffuse hash instead
+of all-u32 candidates. The index + decode-by-hash + association plumbing is ready
+and will resolve immediately once that store decodes; cross-archive type-5 already
+resolves (core_restofworld).
+
+**Still not done (so WORLD-02 is not satisfied):** (a) *textures* — the type-4/67
+store above. (b) *Representative content* — the +0x78 subset is ~18 % (terrain
+detail / props); **building shells arrive via the archetype route**, still open.
+(c) *Orientation / scale* — a packed rotation sits near record +0x60..+0x78 (e.g.
++0x74 ≈ 0.996) but its exact representation is undecoded; baked identity for now.
 
 ## Open items
 

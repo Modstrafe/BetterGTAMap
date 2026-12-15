@@ -22,6 +22,7 @@ mod terrain;
 mod worldmap;
 mod worldobj;
 mod worldregion;
+mod worldscene;
 
 /// Where `--fake-map` puts its tiles when no place is given: the README's
 /// example yard.
@@ -273,6 +274,60 @@ fn render_scene_command(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// `--scene-info <in.mmscene>`: load a neutral world scene through the live
+/// renderer's own scene types (the same [`vodka_view3d::MeshInstance`] the glow
+/// viewport draws) and report its stats, validating every built mesh. This
+/// proves the authentic `.mmscene` is ready for the interactive viewport — the
+/// data path the software rasteriser does not exercise. No GL, no window.
+fn scene_info_command(args: &[String]) -> i32 {
+    let Some(inp) = args.first() else {
+        println!("usage: VodkaEdit --scene-info <in.mmscene>");
+        return 1;
+    };
+    let bytes = match std::fs::read(inp) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let scene = match worldscene::load_mmscene(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("{inp}: {e}");
+            return 1;
+        }
+    };
+    let verts: usize = scene.instances.iter().map(|i| i.data.positions.len()).sum();
+    let tris: usize = scene.instances.iter().map(|i| i.data.indices.len() / 3).sum();
+    println!(
+        "Loaded into renderer types: {} instances ({} textured), {} distinct textures, {verts} vertices, {tris} triangles.",
+        scene.instances.len(),
+        scene.textured,
+        scene.textures
+    );
+    if let Some((lo, hi)) = scene.bounds {
+        println!(
+            "World AABB X[{:.1}..{:.1}] Y[{:.1}..{:.1}] Z[{:.1}..{:.1}] (recentred on its middle for the view).",
+            lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]
+        );
+    }
+    // Validate every instance's mesh (the viewport uploads only valid meshes).
+    let mut bad = 0usize;
+    for (i, inst) in scene.instances.iter().enumerate() {
+        if let Err(e) = inst.data.validate() {
+            println!("instance {i} invalid: {e}");
+            bad += 1;
+        }
+    }
+    if bad > 0 {
+        println!("{bad} instance(s) failed validation.");
+        return 1;
+    }
+    println!("All instances valid and renderer-ready.");
+    0
 }
 
 /// The most memory this process has used so far (its peak working set), MB.
@@ -535,6 +590,10 @@ fn main() {
             attach_parent_console();
             std::process::exit(render_scene_command(&args[1..]));
         }
+        Some("--scene-info") => {
+            attach_parent_console();
+            std::process::exit(scene_info_command(&args[1..]));
+        }
         Some("--help") | Some("-h") => {
             attach_parent_console();
             println!("VodkaEdit [mod folder]                    open the editor");
@@ -553,6 +612,8 @@ fn main() {
             println!("VodkaEdit --render-scene <in.mmscene> <out.png> [size]");
             println!("                                          render a neutral world scene (geometry + textures) to a");
             println!("                                          PNG with the offscreen rasteriser, no window");
+            println!("VodkaEdit --scene-info <in.mmscene>        load a world scene into the live renderer types and");
+            println!("                                          report its stats, validating every mesh, no window");
         }
         first => {
             let folder = first.map(PathBuf::from);

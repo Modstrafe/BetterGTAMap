@@ -2,6 +2,57 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 27 — 15 December 2026 — persistent texture index (decode-by-hash verified) + authentic scene into the live renderer types; world-albedo store located as the blocker
+
+EVIDENCE: VERIFIED IN READER (texture index + decode-by-hash) + UNIT TESTED
+(the `.mmscene` → live-renderer loader) + IMPLEMENTED (interactive viewport hook).
+Heavy local I/O was authorised this session, which unblocked the texture work.
+
+- **Persistent, resumable texture index (`tex-index`, reader).** A random-access
+  on-disk index (`.mmtexidx`: numeric hashes + structural offsets + chunk framing
+  only — no names, keys or pixels) mapping each texture `name_hash` → the exact
+  resource (absolute offset + chunk table + its slot in the dictionary). Idempotent
+  and resumable at dictionary granularity (a resource already indexed is skipped
+  without decompressing); flushes periodically. `tex-decode <archive> <index>
+  <hash> <out.png>` decodes any texture by hash with **no re-walk and no keys**
+  (only the TOC is encrypted; resource payloads are not). **VERIFIED IN READER:**
+  decoded an authentic 2560×1440 BC7 image straight from `textures.rpf` by hash
+  through the index.
+- **Texture storage mapped — split by archive family.** type-5 dictionaries
+  (decodable today) live in the game's **`pack/` directory**:
+  `pack/core_restofworld/core_restofworld.rpf` = **145 type-5 dicts / 217 textures
+  / 99 albedo-sized BCn** (indexed, matches prior MAT-02). `textures.rpf` type-5 =
+  **UI / loading art** (1,972 hashes). But the **main-world albedo store is NOT
+  type-5**: `levels.rpf` has only **9 distinct** type-5 hashes; `pack/story000`
+  (20 GB) and top-level `packs.rpf` have **no type-5 at all** — large **type-4 /
+  type-67 / type-78** resources instead (story000 type-67 ≈ 1.5 GB) that
+  `parse_dictionary` does not decode. Drawables carry a shader group but **0
+  embedded dicts** (`drawable-probe`); levels.rpf is **not** encryption-gated
+  (`cipher-probe` ≈ 0). The resolved billboard/prop regions reference this
+  non-type-5 store, so they resolve only small generic textures (a 4×4 default,
+  filtered at ≥64 px; a 64×64) — **not** authentic materials. **Next RE target:
+  decode the type-4/67 header + the shader-group texture slot.**
+- **Index-based association (`region-scene … <tex_index_dir>`).** Resolution now
+  consults the prebuilt indices and attaches, per drawable, the **largest colour
+  texture whose hash the drawable actually references**, filtered to ≥64 px so a
+  4×4 engine-default placeholder is **never** presented as the authentic material.
+  On the test region the only index match was that 4×4 default → honest **0
+  textured** (no fake textures baked).
+- **Authentic scene → the live renderer types (tracked, UNIT TESTED).** New
+  `editor/src/worldscene.rs` loads a `.mmscene` into the renderer's own
+  `MeshInstance`/`MeshData`/`TextureData` (flat per-face normals generated, UVs
+  kept, region recentred), with 3 unit tests. `VodkaEdit --scene-info` validates a
+  scene through those types headlessly (authentic region: 5 instances, all
+  valid, renderer-ready). `VODKA_WORLD_SCENE` makes the editor draw the region in
+  the **same glow viewport** as the map tiles — the interactive path the software
+  rasteriser does not exercise. 127 editor tests pass.
+
+NOT satisfied (WORLD-02 stays partial, no promise): the **textured** acceptance
+still needs the world-albedo store decoded (type-4 RE, above); on-screen
+**VERIFIED IN EDITOR** of the live viewport needs the maintainer to run it (no
+windows are opened here). Reader code stays git-ignored; `worldscene.rs`,
+`--scene-info`, the viewport hook and docs are tracked.
+
 ## Cycle 26 — 15 December 2026 — end-to-end authentic-geometry render: region resolver → neutral .mmscene → offscreen rasteriser
 
 EVIDENCE: VERIFIED IN READER (resolver) + VERIFIED IN EDITOR (offscreen render).

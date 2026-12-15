@@ -211,6 +211,44 @@ pub struct EditorApp {
     scan: Option<mapscan::ScanRequest>,
     /// The last readable scan-state.json.
     scan_state: Option<mapscan::ScanState>,
+    /// An authentic world region loaded from a `.mmscene` (env `VODKA_WORLD_SCENE`),
+    /// drawn in the live glow viewport alongside the map. Empty when unset.
+    world_overlay: Vec<vodka_view3d::MeshInstance>,
+}
+
+/// Load an authentic world region for the viewport from the path in the
+/// `VODKA_WORLD_SCENE` environment variable, if set and readable. Its instance
+/// ids are lifted into a high range so they never collide with map-tile ids.
+fn load_world_overlay() -> Vec<vodka_view3d::MeshInstance> {
+    let Some(path) = std::env::var_os("VODKA_WORLD_SCENE") else {
+        return Vec::new();
+    };
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("VODKA_WORLD_SCENE: {}: {e}", std::path::Path::new(&path).display());
+            return Vec::new();
+        }
+    };
+    match crate::worldscene::load_mmscene(&bytes) {
+        Ok(mut s) => {
+            const BASE: u64 = 0xF000_0000_0000_0000;
+            for inst in &mut s.instances {
+                inst.id = BASE.wrapping_add(inst.id);
+            }
+            eprintln!(
+                "loaded world scene: {} instances ({} textured) from {}",
+                s.instances.len(),
+                s.textured,
+                std::path::Path::new(&path).display()
+            );
+            s.instances
+        }
+        Err(e) => {
+            eprintln!("VODKA_WORLD_SCENE: {}: {e}", std::path::Path::new(&path).display());
+            Vec::new()
+        }
+    }
 }
 
 impl EditorApp {
@@ -250,6 +288,7 @@ impl EditorApp {
             ground: None,
             scan: None,
             scan_state: None,
+            world_overlay: load_world_overlay(),
             settings,
             lib,
             store: None,
@@ -2378,6 +2417,9 @@ impl EditorApp {
         let detail = self.map.detail_keys();
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
+        // An authentic world region (VODKA_WORLD_SCENE), drawn by the same glow
+        // renderer as the map tiles.
+        meshes.extend(self.world_overlay.iter().cloned());
         scene3d::add_map(&mut scene, meshes);
         self.inspection.apply(&mut scene);
         let errors: Vec<String> = self.map.take_errors().into_iter().chain(self.overview.take_errors()).collect();
