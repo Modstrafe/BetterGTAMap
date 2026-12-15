@@ -105,6 +105,8 @@ pub struct Collision {
     version: u64,
     /// What stops people, around `origin`, to find what is clicked.
     people: Option<Bvh>,
+    /// The same of the map alone; `None` where nothing else stops people.
+    map: Option<Bvh>,
 }
 
 /// Steeper than this one does not stand on it.
@@ -218,19 +220,34 @@ impl Collision {
     pub fn new(solids: Vec<Solid>, origin: [f32; 3]) -> Collision {
         // Two worlds must not be taken for the same on the GPU.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let mut c = Collision { solids, made: None, map_only: false, origin, version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), people: None };
+        let mut c = Collision { solids, made: None, map_only: false, origin, version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), people: None, map: None };
         if c.triangles(Stops::People) > 0 {
             let around_origin = [origin[0] as f64, origin[1] as f64, origin[2] as f64];
             let m: Vec<_> = c.instances(Stops::People, Show::Only, around_origin).into_iter().map(|i| MeshInstance { offset: [0.0; 3], ..i }).collect();
             c.people = Some(Bvh::build(&m));
+            if c.has_things() {
+                c.map_only = true;
+                let m: Vec<_> = c.instances(Stops::People, Show::Only, around_origin).into_iter().map(|i| MeshInstance { offset: [0.0; 3], ..i }).collect();
+                c.map = Some(Bvh::build(&m));
+                c.map_only = false;
+            }
         }
         c
     }
 
     /// What that stops people the ray meets, in the scene of the place at `place`.
     pub fn cast(&self, ray: &Ray, place: [f64; 3]) -> Option<Met> {
+        self.cast_at(self.people.as_ref(), ray, place)
+    }
+
+    /// The same without objects: walls and ground, but no door leaf.
+    pub fn cast_map(&self, ray: &Ray, place: [f64; 3]) -> Option<Met> {
+        self.cast_at(self.map.as_ref().or(self.people.as_ref()), ray, place)
+    }
+
+    fn cast_at(&self, what: Option<&Bvh>, ray: &Ray, place: [f64; 3]) -> Option<Met> {
         let shift = Vec3::from(crate::scene3d::world_to_scene(place, self.origin.map(|v| v as f64)));
-        let hit = self.people.as_ref()?.cast(&Ray { origin: ray.origin - shift, dir: ray.dir }, 0.0, REACH)?;
+        let hit = what?.cast(&Ray { origin: ray.origin - shift, dir: ray.dir }, 0.0, REACH)?;
         Some((hit.point + shift, hit.normal))
     }
 
@@ -415,6 +432,9 @@ mod tests {
         let mut e = Collision::new(vec![group(0x3e, 5.0), Solid { thing: true, ..group(0x3c, 6.0) }], [0.0; 3]);
         let all = v(&mut e, Stops::People);
         assert!(e.has_things() && !c.has_things());
+        let down = Ray { origin: Vec3::new(10.2, 20.2, 50.0), dir: Vec3::new(0.0, 0.0, -1.0) };
+        let z = |m: Option<Met>| m.map(|m| m.0.z);
+        assert!(z(e.cast(&down, [0.0; 3])) > z(e.cast_map(&down, [0.0; 3])) && z(e.cast_map(&down, [0.0; 3])).is_some());
         assert_eq!((e.triangles(Stops::People), e.has(Stops::People, 1)), (2, true));
         e.map_only = true;
         assert_eq!((e.triangles(Stops::People), e.has(Stops::People, 1)), (1, false));

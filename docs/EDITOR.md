@@ -100,7 +100,11 @@ The library's category **rooms** has whole rooms of the game in one piece: floor
 3. **Find a clear spot** moves and turns it to the nearest place, up to 45 m away, where nothing is in it and one can walk in.
 4. **Look inside** puts you in the doorway. Things added from there stand on the room's floor.
 
-A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, rooms cannot be joined yet, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
+5. **Join to…** moves and turns it so that its doorway leads into another room of the property, or is behind a door you added with "Inspect door". Most rooms have one doorway; for more than two in a row take one with several. **Joined to** names the other side, and "Way in" warns when no doorway is left to come in by.
+
+Behind a door of a building the properties also say whether the room sticks out of the building and whether the wall has an opening there. Many doors of the game are stuck on a closed wall. The mod cannot open a door or a wall yet.
+
+A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
 
 ## A home needs a bed and a kitchen
 

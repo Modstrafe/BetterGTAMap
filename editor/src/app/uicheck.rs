@@ -7,6 +7,7 @@
 //! neither read nor written.
 
 use super::*;
+use crate::rooms::Room;
 use eframe::egui_glow;
 use eframe::glow::{self, HasContext as _};
 use vodka_view3d::synthetic::{House, Leaf};
@@ -400,6 +401,92 @@ fn things_against_what_is_seen(s: &mut Stage, place: [f64; 3], shift: f32) -> Op
     (n > 0).then(|| (n, near as f64 / n as f64))
 }
 
+/// Rooms of the game joined to each other, and one behind a door of a building.
+fn real_joints(s: &mut Stage, place: [f64; 3], out: Option<&Path>) -> Result<(), String> {
+    let list = s.app.rooms.of.list.as_ref().ok_or("there is no list of rooms")?;
+    let doorways = |r: &Room| r.openings.iter().filter(|o| o.is_doorway()).count();
+    let bed = list.all.iter().filter(|r| r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs())).ok_or("no room with a doorway")?.clone();
+    let hall = list.all.iter().filter(|r| doorways(r) > 1 && r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| a.area.total_cmp(&b.area)).ok_or("no room with two doorways")?.clone();
+    let put = |s: &mut Stage, rooms: &[&Room]| -> Result<(), String> {
+        let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+        doc.data.props = rooms.iter().enumerate().map(|(n, r)| Prop::new(&r.name(), &r.label(), [0.0, -12.0 * n as f64, -0.97])).collect();
+        s.app.sel = Sel::Prop(0);
+        models_are_ready(s, 120)
+    };
+    put(s, &[&hall, &bed])?;
+    s.app.clear_the_room(0, &hall);
+    s.app.sel = Sel::Prop(1);
+    s.settle();
+    let offer = s.app.joints(1).offers.into_iter().filter(|o| matches!(o.to, roombook::To::Room(0))).min_by(|a, b| a.width().total_cmp(&b.width())).ok_or("the hall is not offered to join to")?;
+    s.app.join_room(1, &bed, &offer);
+    s.settle();
+    for (n, r) in [(0, &hall), (1, &bed)] {
+        s.app.sel = Sel::Prop(n);
+        let (_, fit) = s.app.room_fit().ok_or("the room is not selected")?;
+        let said = roombook::describe(fit, &s.app.joints(n));
+        println!("    {} of {:.1} m2, joined to {:?}: {}; way in: {}", r.name(), r.area, s.app.joints(n).with, said[0].1, said[1].1);
+        ensure(!s.app.joints(n).with.is_empty() && !s.app.joints(n).shut, "the rooms are not joined, or have no way in")?;
+    }
+    // From the hall through both doorways.
+    s.app.sel = Sel::None;
+    let through = offer.seen_from(3.0);
+    s.app.view3d.camera.look_from(through.0, through.1);
+    s.settle();
+    s.save(out, "rooms-joined.png")?;
+    s.app.view3d.camera.look_from(through.0 + vodka_view3d::Vec3::new(-9.0, -9.0, 9.0), -45.0);
+    s.app.view3d.camera.pitch = -38.0;
+    s.settle();
+    s.save(out, "rooms-joined-outside.png")?;
+    println!("ok  two rooms of the game are joined, with a way in from outside");
+
+    // Behind the doors around, the nearest first.
+
+    let mut doors = s.app.around.doors.clone();
+    let near = |d: &crate::surroundings::DoorHere| (d.at[0] - place[0]).hypot(d.at[1] - place[1]);
+    doors.sort_by(|a, b| near(a).total_cmp(&near(b)));
+    let (mut tried, mut open, mut clear, mut inside) = (0, 0, 0, 0);
+    for d in doors.iter().take(40) {
+        put(s, &[&bed])?;
+        let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+        doc.data.doors = vec![crate::doors::door_of(&d.record, d.heading, place, "Door")];
+        let Some(offer) = s.app.joints(0).offers.into_iter().next() else { return Err("the door is not offered to join to".into()) };
+        s.app.join_room(0, &bed, &offer);
+        s.settle();
+        let walled = match s.app.joints(0).with.first() {
+            Some((_, roombook::Of::Building { walled })) => *walled,
+            _ => return Err("the room is not behind the door".into()),
+        };
+        open += usize::from(!walled);
+        let (_, fit) = s.app.room_fit().ok_or("the room is not selected")?;
+        tried += 1;
+        let fits = fit.is_some_and(|f| f.is_clear());
+        clear += fits as usize;
+        if fits || !walled {
+            let said = roombook::describe(fit, &s.app.joints(0));
+            println!("    behind a door ({}): {}; way in: {}", crate::doors::space_label(d.record.space), said[0].1, said[1].1);
+        }
+        if fits && !walled && fit.is_some_and(|f| f.roofed >= 0.95) {
+            inside += 1;
+            if inside > 1 {
+                continue;
+            }
+            let from = offer.seen_from(5.0);
+            s.app.view3d.camera.look_from(from.0, from.1);
+            s.settle();
+            s.save(out, "room-behind-door.png")?;
+            s.app.look_into_room(0, &bed);
+            s.settle();
+            s.save(out, "room-behind-door-inside.png")?;
+        }
+    }
+    println!("ok  a room put behind {tried} doors of buildings; {open} of them have an opening in the wall, behind {clear} nothing is in its way, and {inside} have both and hide it in the building");
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    (doc.data.props, doc.data.doors) = (Vec::new(), Vec::new());
+    s.app.sel = Sel::None;
+    s.settle();
+    Ok(())
+}
+
 /// `--ui-world <x> <y> <z> [heading] [picture folder]`: open a property at a
 /// place of the real world and see that its surroundings load by themselves.
 /// Needs the game and the reader; the pictures show the game's assets and stay
@@ -553,6 +640,7 @@ pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
             s.save(out, "world-interior.png")?;
         }
         real_rooms(s, out)?;
+        real_joints(s, place, out)?;
         real_garage(s, out)
     })
 }
@@ -816,12 +904,39 @@ fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.clear_the_room(i, &room);
     s.settle();
     ensure(!s.sees("The world reaches into it"), "no clear spot was found for the room")?;
+    println!("ok  a room of the library is put on the ground, checked against the world, gone into and furnished");
+
+    // Another one, joined to it: doorway to doorway, and then no way in is left.
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.truncate(i + 1);
+    doc.data.props.push(Prop::new(&room.name(), "Second", [60.0, -60.0, -0.97]));
+    s.app.sel = Sel::Prop(i + 1);
+    s.settle();
+    let offers = s.app.joints(i + 1).offers;
+    let of = |what: fn(&roombook::To) -> bool| offers.iter().find(|o| what(&o.to)).cloned();
+    let first = of(|t| matches!(t, roombook::To::Room(_))).ok_or("the first room is not offered to join to")?;
+    s.app.join_room(i + 1, &room, &first);
+    s.settle();
+    let p = props(s)?;
+    let ways = [&p[i], &p[i + 1]].map(|p| room.ways(scene3d::prop_origin(p.offset), p.heading as f32)[0]);
+    ensure(ways[0].meets(&ways[1]) && (ways[0].at - ways[1].at).length() < 0.03, &format!("the doorways are at {:?} and {:?}", ways[0].at, ways[1].at))?;
+    ensure(s.sees("Joined to") && s.sees("None: neither this room"), "two rooms without a way in are not pointed out")?;
+    s.save(out, "5-rooms-joined.png")?;
+    // Behind the door of the house: the doorway at the door, the room beyond.
+    let behind = of(|t| matches!(t, roombook::To::Door(_))).ok_or("the door is not offered to join to")?;
+    s.app.join_room(i + 1, &room, &behind);
+    s.settle();
+    let p = props(s)?;
+    let (way, door) = (room.ways(scene3d::prop_origin(p[i + 1].offset), p[i + 1].heading as f32)[0], s.app.store.as_ref().and_then(|st| st.premises.first()?.data.doors.first()).map(|d| d.offset).ok_or("the door is gone")?);
+    let (x, y) = (way.at.x - door[0] as f32, way.at.y - door[1] as f32);
+    ensure(x.abs() < 0.05 && (0.0..=crate::rooms::BEHIND + 0.05).contains(&y) && way.out.y < -0.99 && way.at.z.abs() < 0.3, &format!("the doorway is at {way:?}, the door at {door:?}"))?;
+    ensure(s.sees("which the mod cannot open yet") && s.sees("Through the door, once something can open it"), "it is not said that the room is behind the door")?;
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
     doc.data.props.truncate(i);
     s.app.sel = Sel::None;
     s.app.view3d.camera = before;
     s.settle();
-    println!("ok  a room of the library is put on the ground, checked against the world, gone into and furnished");
+    println!("ok  a room is joined to another one, and put behind the door of a building");
     Ok(())
 }
 
@@ -959,7 +1074,7 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.add_in_view(&bed.name());
     models_are_ready(s, 60)?;
     let (_, fit) = s.app.room_fit().ok_or("the room is not selected")?;
-    println!("    {} of {:.1} m2 before the place: {}; way in: {}", bed.name(), bed.area, roombook::describe(fit)[0].1, roombook::describe(fit)[1].1);
+    println!("    {} of {:.1} m2 before the place: {}; way in: {}", bed.name(), bed.area, roombook::describe(fit, &Default::default())[0].1, roombook::describe(fit, &Default::default())[1].1);
     let t = Instant::now();
     s.app.clear_the_room(0, bed);
     let took = t.elapsed().as_secs_f64();
@@ -973,7 +1088,7 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
         fit = s.app.room_fit().ok_or("the room is not selected")?.1;
         *t = start.elapsed().as_secs_f64() * 1000.0;
     }
-    println!("    a clear spot looked for in {took:.2} s: at {at:?}: {}; way in: {}", roombook::describe(fit)[0].1, roombook::describe(fit)[1].1);
+    println!("    a clear spot looked for in {took:.2} s: at {at:?}: {}; way in: {}", roombook::describe(fit, &Default::default())[0].1, roombook::describe(fit, &Default::default())[1].1);
     println!("    a room is checked in {:.2} ms, and in {:.3} ms while nothing moves", asked[0], asked[1]);
     ensure(asked[1] < 1.0, "a room is checked anew in every frame")?;
     ensure(fit.is_some_and(|f| f.is_clear()), "no clear spot was found")?;

@@ -308,7 +308,7 @@ pub fn ensure_vehicle_list() -> Result<PathBuf, String> {
 /// The list of the rooms there are ([`crate::rooms::List`]) in the cache. Takes
 /// some twenty seconds the first time.
 pub fn ensure_room_list() -> Result<PathBuf, String> {
-    ensure_list("rooms", "rooms_v1.list")
+    ensure_list("rooms", "rooms_v2.list")
 }
 
 fn ensure_list(command: &str, file: &str) -> Result<PathBuf, String> {

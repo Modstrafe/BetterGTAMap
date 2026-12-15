@@ -2,6 +2,34 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 40 — 16 December 2026 — rooms joined, and what is behind the doors (INT-02, DOOR-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.
+Nothing was tried in the running game.
+
+- **Rooms are joined doorway to doorway** with "Join to…": the room is moved and turned, its
+  floor is level with the other's, and one sees from one into the other. The properties say
+  what a room is joined to, count rooms as being in each other's way, and warn when no
+  doorway is left to come in by.
+- **A room can be put behind a door of a building** in the same way. The editor then says
+  three things: whether anything of the building is in the room, how much of it sticks out
+  of the building, and whether the wall has an opening behind the door at all.
+- **None of 37 door-like objects at three places is ready for a room of one's own.** 27
+  have an opening, but a room of 15 m² there has something of the world in it or stands in
+  the open. The other 10 are on a closed wall. A new interior behind an existing door therefore needs
+  more than opening the door: the wall, or what is behind it, would have to go too. Nothing
+  is known about doing that in the running game.
+
+**Corrected:** 44 rooms have a way in, not 47 as cycle 39 said. What leads from one half of a
+model to the other had been counted.
+
+**Defects found by looking at the pictures:** among the "doors" are an electricity panel and
+a metal flower. The first count, 3 of 12 doors with space behind them, rested on these two and one more on
+a closed wall.
+
+**Open:** door leaves in the doorways of rooms, telling doors from other things of their
+size, everything in the running game.
+
 ## Cycle 39 — 16 December 2026 — rooms to build interiors from (INT-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places. The
@@ -9,7 +37,7 @@ mod's part is UNIT TESTED. Nothing was tried in the running game.
 
 - **Single walls and floors are hardly there.** Among the game's solid models, upright
   pieces are nearly all door leaves and door frames. But 59 models are a whole room in one
-  piece, solid and with something to see from inside; 47 have a way in, mostly a doorway of
+  piece, solid and with something to see from inside; 47 (corrected in cycle 40: 44) have a way in, mostly a doorway of
   1.2 by 2.3 m. The reader finds them by looking around inside every model with level rays.
 - **They are in the library**, in pictures cut open from above. A room goes down with its
   floor just over the ground, and its properties say whether the world reaches into it and

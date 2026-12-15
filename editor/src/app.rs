@@ -232,8 +232,9 @@ pub struct EditorApp {
     rooms: crate::rooms::Rooms,
     /// What one sees of the world, while a room is chosen.
     sight: Option<crate::rooms::Sight>,
-    /// The last answer of it: for which model, where and how turned.
-    fit_of: Option<(String, [f32; 3], f32, crate::rooms::Fit)>,
+    /// The last answer of it, and for which rooms, where and how turned, and
+    /// how many of its openings.
+    fit_of: Option<((Vec<(String, [f64; 3], f64)>, usize), crate::rooms::Fit)>,
     /// X-ray, wires, storeys: how the meshes are looked at.
     look: scene3d::Look,
     /// What the next click in the 3D view does.
@@ -1857,6 +1858,11 @@ impl EditorApp {
         let room = self.room_fit();
         let mut look_in = false;
         let mut clear = false;
+        let mut join = None;
+        let joints = match sel {
+            Sel::Prop(pi) if room.is_some() => self.joints(pi),
+            _ => Default::default(),
+        };
         let Sel::Prop(pi) = sel else {
             self.shown_prop = None;
             if matches!(sel, Sel::None) {
@@ -1909,13 +1915,19 @@ impl EditorApp {
                 ui.label("Room");
                 ui.label(format!("{:.0} m² of floor, {:.2} m high", r.area, r.height));
                 ui.end_row();
-                let [inside, way] = roombook::describe(*fit);
+                let [inside, way] = roombook::describe(*fit, &joints);
                 ui.label("Stands").on_hover_text("Whether walls, trees or ground of the world are in the room: in the game one would see and bump into them. Looked at from the middle and from each doorway.");
                 ui.add(egui::Label::new(egui::RichText::new(inside.1).color(inside.0)).wrap());
                 ui.end_row();
                 ui.label("Way in").on_hover_text("The best of its doorways: whether one can walk through it, and how high the floor is over the ground before it");
                 ui.add(egui::Label::new(egui::RichText::new(way.1).color(way.0)).wrap());
                 ui.end_row();
+                for (name, of) in &joints.with {
+                    ui.label("Joined to");
+                    let (color, text) = if *of != roombook::Of::Room { (AMBER, format!("{name}, which the mod cannot open yet")) } else { (GREEN, name.clone()) };
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(color)).wrap());
+                    ui.end_row();
+                }
             }
             ui.label("Label");
             ui.add(egui::TextEdit::singleline(&mut prop.label).desired_width(f32::INFINITY));
@@ -1973,6 +1985,21 @@ impl EditorApp {
             if room.is_some() && ui.add_enabled(loaded, egui::Button::new("Find a clear spot")).on_hover_text("Moves and turns the room to the nearest place where nothing of the world is in it and its doorway leads out onto the ground").clicked() {
                 clear = true;
             }
+            if room.is_some() {
+                ui.add_enabled_ui(loaded && !joints.offers.is_empty(), |ui| {
+                    ui.menu_button("Join to…", |ui| {
+                        for o in &joints.offers {
+                            if ui.button(&o.label).clicked() {
+                                join = Some(o.clone());
+                                ui.close();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text("Moves and turns the room so that its doorway leads into another room, or is behind a door of a building")
+                    .on_disabled_hover_text("Nothing to join it to: add another room with a doorway, or a door with \"Inspect door\" and \"Add to this property\"");
+                });
+            }
             if ui.button("Put down").on_hover_text("Lets it down on the floor, table or ground under it (End key)").clicked() {
                 down = true;
             }
@@ -1991,6 +2018,9 @@ impl EditorApp {
         }
         if let (true, Some((r, _))) = (clear, &room) {
             self.clear_the_room(pi, r);
+        }
+        if let (Some(o), Some((r, _))) = (join, &room) {
+            self.join_room(pi, r, &o);
         }
         if let (true, Some((r, _))) = (look_in, &room) {
             self.look_into_room(pi, r);

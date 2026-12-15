@@ -62,7 +62,78 @@ impl Room {
 
     /// The opening most like a doorway: of those one fits through the narrowest.
     pub fn doorway(&self) -> Option<&Opening> {
-        self.openings.iter().filter(|o| o.height >= 1.9).min_by(|a, b| a.width.total_cmp(&b.width))
+        self.openings.iter().filter(|o| o.is_doorway()).min_by(|a, b| a.width.total_cmp(&b.width))
+    }
+
+    /// The middle of an opening on the floor, at the outer face of the wall.
+    fn threshold(&self, o: &Opening) -> Vec3 {
+        let k = if o.out[0].abs() > o.out[1].abs() { 0 } else { 1 };
+        let edge = if o.out[k] > 0.0 { self.lo[k] + self.size[k] - o.at[k] } else { o.at[k] - self.lo[k] };
+        // Further in than a wall is thick, something else stands before it.
+        let wall = if (0.0..0.5).contains(&edge) { edge } else { 0.0 };
+        Vec3::new(o.at[0] + o.out[0] * wall, o.at[1] + o.out[1] * wall, self.floor)
+    }
+
+    /// Its openings in the scene, with its origin at `at`, turned by `heading`.
+    pub fn ways(&self, at: [f32; 3], heading: f32) -> Vec<Passage> {
+        self.openings.iter().map(|o| {
+            let out = Vec3::new(o.out[0], o.out[1], 0.0).rotated_z(heading);
+            Passage { at: self.threshold(o).rotated_z(heading) + Vec3::from(at), out, width: o.width }
+        }).collect()
+    }
+
+    /// Where its origin goes and how it is turned for its opening `o` to lead
+    /// back through `to`, `behind` metres further on.
+    pub fn against(&self, o: &Opening, to: &Passage, behind: f32) -> ([f32; 3], f32) {
+        let turn = (-to.out.y).atan2(-to.out.x) - o.out[1].atan2(o.out[0]);
+        // As the place's file will say it.
+        let round = |v: f32, n: f32| (v * n).round() / n;
+        let heading = round(turn.to_degrees().rem_euclid(360.0), 10.0) % 360.0;
+        let origin = to.at + to.out * behind - self.threshold(o).rotated_z(heading);
+        (origin.to_array().map(|v| round(v, 100.0)), heading)
+    }
+}
+
+impl Opening {
+    /// Whether one walks through it upright.
+    pub fn is_doorway(&self) -> bool {
+        self.height >= 1.9
+    }
+}
+
+/// A way through a wall in the scene: of a room, or a door of a building.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Passage {
+    /// The middle of it on the floor.
+    pub at: Vec3,
+    /// Level, the way one goes through it: out of a room, into a building.
+    pub out: Vec3,
+    pub width: f32,
+}
+
+/// How far behind the face of a building's door a room may begin.
+pub const BEHIND: f32 = 0.7;
+
+impl Passage {
+    /// Whether a wall is across the way from before this door into the room
+    /// whose doorway is `room`. `wall`: what a ray meets of the walls, the door
+    /// left out.
+    pub fn is_walled(&self, room: &Passage, wall: impl Fn(&Ray) -> Option<Met>) -> bool {
+        let aside = Vec3::new(-self.out.y, self.out.x, 0.0);
+        let before = 0.6;
+        let length = before + (room.at - self.at).dot(self.out).max(0.0) + 0.3;
+        let met = [-0.2, 0.0, 0.2].iter().flat_map(|a| [0.5, 1.0, 1.6].map(|z| (*a, z))).filter(|(a, z)| {
+            let ray = Ray { origin: self.at - self.out * before + aside * *a + Vec3::new(0.0, 0.0, *z), dir: self.out };
+            wall(&ray).is_some_and(|m| (m.0 - ray.origin).length() < length)
+        }).count();
+        met > 2
+    }
+
+    /// Whether `b` leads back through this one.
+    pub fn meets(&self, b: &Passage) -> bool {
+        let d = b.at - self.at;
+        let (on, aside) = (d.dot(self.out), d.x * self.out.y - d.y * self.out.x);
+        self.out.dot(b.out) < -0.95 && (-0.2..BEHIND + 0.1).contains(&on) && aside.abs() < 0.3 && d.z.abs() < 0.3
     }
 }
 
@@ -134,7 +205,7 @@ impl Rooms {
             let pictures: Pictures = Box::new(move || {
                 let names: Vec<String> = rooms.iter().map(Room::name).collect();
                 let style = Style { sky: BACKDROP, horizon: BACKDROP, ground: BACKDROP, ..Default::default() };
-                let studio = Studio { cell: CELL, angle: &INTO_IT, style, kept: folder.is_none().then(|| at.with_file_name("rooms_v1.png")) };
+                let studio = Studio { cell: CELL, angle: &INTO_IT, style, kept: folder.is_none().then(|| at.with_file_name("rooms_v2.png")) };
                 studio.sheet(&names, folder.as_deref(), gamedetect::models_into, |i, s| {
                     // The scene is around its middle.
                     let cut = rooms[i].floor + CUT - s.center[2];
@@ -160,6 +231,9 @@ pub struct Fit {
     /// How many triangles of what one sees of the world reach into the room:
     /// plants and the like stop nobody but are there. Counted up to [`MANY`].
     pub seen: usize,
+    /// The share of it that has something of the world overhead, 0 to 1: all of
+    /// a room that is in a building, nothing of one in a yard.
+    pub roofed: f32,
     pub way: Way,
 }
 
@@ -325,7 +399,11 @@ pub fn fit(room: &Room, at: [f32; 3], heading: f32, own: impl Fn(&Ray) -> Option
         look(Ray { origin: s + up(1.0), dir: up(-1.0) });
     }
     // A kerb or a bump that comes up through the floor.
+    let (mut spots, mut roofed) = (0, 0);
     for p in over_the_floor(room) {
+        let above = Ray { origin: place(p) + up(room.height + 0.1), dir: up(1.0) };
+        spots += 1;
+        roofed += world(&above).is_some() as usize;
         let down = Ray { origin: place(p) + up(0.5), dir: up(-1.0) };
         let floor = far(&down, own(&down));
         if floor < 0.6 {
@@ -333,7 +411,8 @@ pub fn fit(room: &Room, at: [f32; 3], heading: f32, own: impl Fn(&Ray) -> Option
             fit.blocked += (far(&down, world(&down)) < floor - 0.01) as usize;
         }
     }
-    for o in room.openings.iter().filter(|o| o.height >= 1.9) {
+    fit.roofed = roofed as f32 / spots as f32;
+    for o in room.openings.iter().filter(|o| o.is_doorway()) {
         let (door, out) = (place(o.at), Vec3::new(o.out[0], o.out[1], 0.0).rotated_z(heading));
         let free = [0.4, 1.0, 1.7].iter().all(|z| {
             let ray = Ray { origin: door - out * 0.3 + up(*z), dir: out };
@@ -480,6 +559,42 @@ mod tests {
     }
 
     #[test]
+    fn a_room_is_set_against_a_doorway() {
+        let (room, plates) = made_up(1);
+        let own = solid(&plates);
+        for (at, heading) in [([0.0; 3], 0.0), ([3.0, -7.0, 2.0], 35.0), ([-4.0, 1.0, 0.5], 270.0)] {
+            let way = room.ways(at, heading)[0];
+            let (to, turned) = room.against(&room.openings[0], &way, 0.0);
+            let back = room.ways(to, turned)[0];
+            assert!((back.at - way.at).length() < 0.02 && way.meets(&back) && back.meets(&way), "{way:?} {back:?}");
+            assert!(((turned - heading).rem_euclid(360.0) - 180.0).abs() < 0.1);
+            // One sees from one into the other and through neither wall.
+            let cast = |r: &Ray| crate::collision::nearer(r, own.cast(r, at, heading), own.cast(r, to, turned));
+            let eye = way.at - way.out * 3.0 + Vec3::new(0.0, 0.0, 1.0);
+            let far = cast(&Ray { origin: eye, dir: way.out }).map(|m| (m.0 - eye).length()).unwrap();
+            assert!((far - 9.0).abs() < 0.03, "{far}");
+            // Neither is in the other.
+            assert_eq!(fit(&room, to, turned, |r| own.cast(r, to, turned), |r| own.cast(r, at, heading)).blocked, 0);
+            // Set back, as behind a door, it is still the way on; beside it not.
+            let (deep, h) = room.against(&room.openings[0], &way, 0.5);
+            assert!(way.meets(&room.ways(deep, h)[0]));
+            let aside = Passage { at: back.at + Vec3::new(way.out.y, -way.out.x, 0.0) * 0.5, ..back };
+            assert!(!way.meets(&aside) && !way.meets(&way));
+            // A wall across it, and one a step behind the room's doorway.
+            let across = |on: f32| move |r: &Ray| {
+                let t = (way.at + way.out * on - r.origin).dot(way.out) / r.dir.dot(way.out);
+                (t > 0.0).then(|| (r.origin + r.dir * t, -way.out))
+            };
+            assert!(way.is_walled(&back, across(0.05)) && !way.is_walled(&back, across(1.0)) && !way.is_walled(&back, |_| None));
+        }
+        // An opening in a wall 10 cm thick leads out at its outer face.
+        let mut thick = room.clone();
+        thick.lo[1] = -0.1;
+        thick.size[1] += 0.1;
+        assert!((thick.ways([0.0; 3], 0.0)[0].at.y + 0.1).abs() < 1e-6);
+    }
+
+    #[test]
     fn a_room_is_checked_against_the_world_where_it_stands_and_as_it_is_turned() {
         let (room, plates) = made_up(1);
         let own = solid(&plates);
@@ -503,6 +618,10 @@ mod tests {
         let f = check(&[ground(0.0), before], [10.0, 5.0, 0.1], 0.0);
         assert_eq!((f.blocked, f.way), (0, Way::Blocked));
         assert!(matches!(check(&[ground(0.0), before], [14.0, 11.0, 0.1], 180.0).way, Way::Out { .. }));
+        // Under a roof that covers the half of it.
+        let roof = [[0.0, 0.0, 4.0], [12.0, 0.0, 4.0], [12.0, 30.0, 4.0], [0.0, 30.0, 4.0]];
+        let under = |x: f32| check(&[ground(0.0), roof], [x, 5.0, 0.1], 0.0).roofed;
+        assert!(under(2.0) == 1.0 && under(20.0) == 0.0 && (0.3..0.7).contains(&under(10.0)));
         // A kerb along one wall, 5 cm over the floor: out of every line of sight.
         let kerb = [[13.5, 5.0, 0.15], [14.5, 5.0, 0.15], [14.5, 11.0, 0.15], [13.5, 11.0, 0.15]];
         let f = check(&[ground(0.0), kerb], [10.0, 5.0, 0.1], 0.0);

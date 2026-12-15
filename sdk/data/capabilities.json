@@ -223,8 +223,8 @@
       "area": "interiors",
       "title": "A whole room of the game placed as one object and furnished",
       "status": "unverified",
-      "evidence": "VodkaEdit --ui-world at three places, docs/PROGRESS.md cycle 39 (16 Dec 2026)",
-      "note": "In the editor 59 rooms, 47 with a way in, each solid; placed, checked against the world and furnished there. The mod takes their numbers in place of names. None was put up in the running game: whether it loads them, lights them and hides the rain in them is unknown."
+      "evidence": "VodkaEdit --ui-world at three places, docs/PROGRESS.md cycles 39 and 40 (16 Dec 2026)",
+      "note": "In the editor 59 rooms, 44 with a way in, each solid; placed, joined, checked against the world and furnished there. The mod takes their numbers in place of names. None was put up in the running game: whether it loads them, lights them and hides the rain in them is unknown."
     },
     {
       "id": "interior.transition",
