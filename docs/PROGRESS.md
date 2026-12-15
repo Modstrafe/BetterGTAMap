@@ -2,6 +2,39 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 37 — 15 December 2026 — the ground with all its textures; paint on vehicles (MAT-02, MAT-04, VEH-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.
+
+- **The ground is right.** Grass, soil, sand, paving and much of the roads are made of
+  four textures each, mixed corner by corner. Until now only the first was drawn, once over
+  a whole piece of land: a brown blur. The shares, the textures and how often they repeat
+  are all in the model ([world-format.md](world-format.md), "Ground"). Some 46,500 models
+  use this. Where one of the four textures cannot be had, the others take its share.
+- The renderer mixes them on the GPU; a test with four plain colours checks every share.
+  Median frame in the whole editor at the market 5.8 ms, as before; in a park 2.9 ms.
+- **Which part of a vehicle is which** is written in every corner of its model, with the
+  same numbers in all 328: bonnet, doors, wings, tyres, seats. With that the editor paints
+  the body and leaves tyres, trim and cabin alone. The colour is chosen in the vehicle's
+  form, is saved in its file and is on its picture.
+- A third way of storing textures (64 KiB tiles, 4 bytes a pixel) is read, and the
+  databases in `pack/` are opened: 4,650 textures more, none of which the main map lacked.
+- What has a picture that cannot be had is grey now, not white.
+
+**Defects found:** the reader stopped with an error in a region that has a model of
+nothing but decals without a picture (near -3900, 700). The number of a vehicle's part
+was first taken for a row of a palette; a picture in test colours showed otherwise.
+
+**Looked at again:** the palettes of tinted walls (MAT-04). 94,899 different names for
+94,903 uses, so nearly every model has its own; but the reference is like any other, and
+no pixels are stored with the model. Still blocked.
+
+**Open:** the relief of the ground (its normal maps are known now), the tint of the grass,
+grass itself. How the game uses `TintTexture` and the colour in slot 24 is not proven, so
+neither is drawn.
+
+Editor 188 tests with the GPU ones, view3d 109 (2 asset-dependent ones ignored), reader 46.
+
 ## Cycle 36 — 15 December 2026 — all vehicles of the game in the editor (VEH-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer.

@@ -394,6 +394,7 @@ mod tests {
             uvs: vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
             colors: vec![],
             indices: vec![0, 1, 2, 0, 2, 3],
+            layers: None,
         });
         let shoot = |surface: Surface| {
             let mut s = empty_scene();
@@ -433,6 +434,59 @@ mod tests {
             let mixed = shoot(s);
             assert!(red_at(&mixed, 57, 86) && mixed[i..i + 3] == px[i..i + 3], "{s:?}");
         }
+    }
+
+    /// Ground shows each of its four textures where its vertices say so, in front
+    /// of or behind things with one texture.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_ground_mixes_its_four_textures() {
+        use vodka_view3d::scene::{Layers, TextureData};
+        use vodka_view3d::{MeshData, MeshInstance, Surface, Vec3};
+        let plain = |c: [u8; 3]| Arc::new(TextureData::rgba8(1, 1, vec![c[0], c[1], c[2], 255]));
+        let colours = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
+        let [first, rest @ ..] = colours.map(plain);
+        // Four squares of 1 m in a row facing south, one for each texture, and one
+        // of half the first and half the second.
+        let shares: [[u8; 3]; 5] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [0, 0, 0], [128, 127, 0]];
+        let mut m = MeshData::default();
+        let mut weights = Vec::new();
+        for (i, w) in shares.iter().enumerate() {
+            let x = i as f32 - 2.5;
+            let k = m.positions.len() as u32;
+            m.positions.extend([[x, 0.0, -0.5], [x + 1.0, 0.0, -0.5], [x + 1.0, 0.0, 0.5], [x, 0.0, 0.5]]);
+            m.normals.extend([[0.0, -1.0, 0.0]; 4]);
+            m.uvs.extend([[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
+            m.indices.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
+            weights.extend([*w; 4]);
+        }
+        let single = m.clone();
+        m.layers = Some(Layers { textures: rest, weights });
+        let item = |id: u64, data: &MeshData, up: f32| MeshInstance {
+            id,
+            version: 1,
+            data: Arc::new(data.clone()),
+            offset: [0.0, 0.0, up],
+            heading: 0.0,
+            basis: None,
+            surface: Surface::Solid,
+            color: eframe::egui::Color32::WHITE,
+            texture: Some(first.clone()),
+        };
+        let mut s = empty_scene();
+        s.hide_grid = true;
+        s.meshes = vec![item(1, &single, 1.2), item(2, &m, 0.0), item(3, &single, -1.2)];
+        let mut cam = Camera::default();
+        cam.look_from(Vec3::new(0.0, -6.0, 0.0), 0.0);
+        cam.pitch = 0.0;
+        let px = render_scene_to_rgba(&s, &cam, &Style::default(), 200, 200).expect("render");
+        // Which channels are lit: 1 m is about 29 pixels.
+        let lit = |x: i32, y: i32| { let i = ((100 - y) * 200 + 100 + x) as usize * 4; [0, 1, 2].map(|k| px[i + k] > 60) };
+        let row = |y: i32| [-57, -29, 0, 29, 57].map(|x| lit(x, y));
+        let (r, g, b, w, rg) = ([true, false, false], [false, true, false], [false, false, true], [true; 3], [true, true, false]);
+        assert_eq!(row(0), [r, g, b, w, rg]);
+        assert_eq!(row(34), [r; 5], "above: one texture");
+        assert_eq!(row(-34), [r; 5], "below: one texture");
     }
 
     /// The map scan has a hole where the world's own geometry stands; nothing

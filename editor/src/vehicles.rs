@@ -13,6 +13,7 @@ use image::RgbaImage;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
+use vodka_view3d::MeshInstance;
 
 /// A folder to take the vehicles from instead of the game: [`LIST_FILE`] and a
 /// `<0x…>.mmscene` for each.
@@ -24,6 +25,36 @@ pub const CELL: [u32; 2] = [176, 110];
 const COLUMNS: u32 = 16;
 /// Behind the vehicles: they are white or black, most of them.
 const BACKDROP: Color32 = Color32::from_rgb(66, 74, 86);
+
+/// What a vehicle is painted when nobody chose a paint.
+pub const WHITE: [u8; 3] = [255; 3];
+
+/// Whether a part wears the paint of the body: the shell, bonnet, bumpers, roof
+/// and boot, the doors and the wings. The numbers are the same for all vehicles;
+/// what they are is known from the bones that carry them.
+pub fn is_body(piece: u8) -> bool {
+    matches!(piece, 0..=5 | 59..=64)
+}
+
+/// The colour of a part. The game keeps what its vehicles are made of outside
+/// their models: but for the paint, these are our own greys by what a part is.
+fn tone(piece: u8, paint: [u8; 3]) -> Color32 {
+    match piece {
+        p if is_body(p) => Color32::from_rgb(paint[0], paint[1], paint[2]),
+        35 => Color32::from_gray(52),        // tyres
+        42..=57 => Color32::from_gray(96),   // seats, panels and the like inside
+        _ => Color32::from_gray(150),
+    }
+}
+
+/// Colour the parts of a vehicle.
+pub fn paint(parts: &mut [MeshInstance], pieces: &[(usize, u8)], paint: [u8; 3]) {
+    for (i, piece) in pieces {
+        if let Some(p) = parts.get_mut(*i) {
+            p.color = tone(*piece, paint);
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listed {
@@ -236,7 +267,7 @@ fn read_list(folder: Option<&Path>) -> Result<(List, PathBuf), String> {
 /// The pictures of all vehicles in one, from the cache beside the list or taken
 /// now of their coarse models.
 fn pictures(names: &[String], folder: Option<&Path>, list: &Path) -> Result<RgbaImage, String> {
-    let kept = folder.is_none().then(|| list.with_extension("png"));
+    let kept = folder.is_none().then(|| list.with_file_name("vehicles_v2.png"));
     let size = (COLUMNS * CELL[0], (names.len() as u32).div_ceil(COLUMNS) * CELL[1]);
     if let Some(img) = kept.as_ref().filter(|p| p.is_file()).and_then(|p| image::open(p).ok()) {
         if (img.width(), img.height()) == size {
@@ -254,7 +285,7 @@ fn pictures(names: &[String], folder: Option<&Path>, list: &Path) -> Result<Rgba
     };
     let scenes = names.iter().map(|n| {
         let scene = std::fs::read(dir.join(format!("{n}.mmscene"))).map_err(|e| e.to_string()).and_then(|b| crate::worldscene::load_mmscene(&b));
-        let meshes = scene.map(|s| s.instances).unwrap_or_else(|e| {
+        let meshes = scene.map(|s| painted(s, WHITE)).unwrap_or_else(|e| {
             eprintln!("{n}: {e}");
             Vec::new()
         });
@@ -263,12 +294,20 @@ fn pictures(names: &[String], folder: Option<&Path>, list: &Path) -> Result<Rgba
     let style = vodka_view3d::Style { sky: BACKDROP, horizon: BACKDROP, ground: BACKDROP, ..Default::default() };
     let sheet = photo::sheet(&photo::portraits(scenes, &photo::FRONT_QUARTER, &style, CELL)?, CELL, COLUMNS);
     if let Some(p) = kept {
+        gamedetect::drop_older(&p);
         // Without it they are taken again the next time.
         if let Err(e) = sheet.save(&p) {
             eprintln!("{}: {e}", p.display());
         }
     }
     Ok(sheet)
+}
+
+/// The parts of a vehicle's scene in its colours.
+pub fn painted(scene: crate::worldscene::WorldScene, color: [u8; 3]) -> Vec<MeshInstance> {
+    let mut parts = scene.instances;
+    paint(&mut parts, &scene.pieces, color);
+    parts
 }
 
 fn to_texture(img: RgbaImage, ctx: &egui::Context) -> egui::TextureHandle {
@@ -312,6 +351,16 @@ mod tests {
         // Not a number of 16 digits: a name like any other.
         assert_ne!(model_key("0x12"), 0x12);
         assert_ne!(model_key("0x69a90ee1885248zz"), 0);
+    }
+
+    #[test]
+    fn paint_goes_on_the_body_only() {
+        let scene = |piece| crate::worldscene::load_mmscene(&crate::propmodels::box_scene([0.0; 3], [1.0; 3], [9, 8, 7, 255], piece)).unwrap();
+        let color = |piece| painted(scene(piece), [200, 30, 10])[0].color;
+        assert_eq!((color(Some(0)), color(Some(59))), (Color32::from_rgb(200, 30, 10), Color32::from_rgb(200, 30, 10)));
+        assert_ne!(color(Some(35)), color(Some(0)), "a tyre");
+        assert_eq!(color(None), Color32::from_rgb(9, 8, 7), "what is no part of a vehicle keeps its colour");
+        assert_eq!(scene(Some(255)).pieces, [(0, 255)]);
     }
 
     #[test]

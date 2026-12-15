@@ -178,6 +178,8 @@ pub struct Vehicle {
     pub price: i64,
     pub picture: String,
     pub description: String,
+    /// The paint of its body, "#rrggbb" in the file. `None`: the game's choice.
+    pub paint: Option<[u8; 3]>,
     pub extra: Map<String, Value>,
 }
 
@@ -193,6 +195,7 @@ impl Default for Vehicle {
             price: 0,
             picture: String::new(),
             description: String::new(),
+            paint: None,
             extra: Map::new(),
         }
     }
@@ -335,10 +338,21 @@ impl Premises {
     }
 }
 
+fn hex_color(text: &str) -> Option<[u8; 3]> {
+    let n = text.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok())?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+
 impl Vehicle {
     pub fn from_json(v: Value) -> Result<Self, String> {
         let mut m = object_of(v, "the file")?;
+        // What is not a colour stays in the file as it is.
+        let paint = m.get("paint").and_then(Value::as_str).and_then(hex_color);
+        if paint.is_some() {
+            m.shift_remove("paint");
+        }
         Ok(Vehicle {
+            paint,
             format: take_i64(&mut m, "format", FORMAT),
             id: take_str(&mut m, "id"),
             name: take_str(&mut m, "name"),
@@ -457,6 +471,9 @@ impl Vehicle {
         m.insert("price".into(), Value::from(self.price));
         m.insert("picture".into(), Value::String(self.picture.clone()));
         m.insert("description".into(), Value::String(self.description.clone()));
+        if let Some([r, g, b]) = self.paint {
+            m.insert("paint".into(), Value::String(format!("#{r:02x}{g:02x}{b:02x}")));
+        }
         append_extra(&mut m, &self.extra);
         Value::Object(m)
     }
@@ -718,7 +735,10 @@ mod tests {
         assert_eq!(v.model, "blista");
         let again = Vehicle::from_str(&v.to_pretty()).unwrap();
         assert_eq!(v, again);
-        assert!(again.extra.contains_key("paint"));
+        assert!(again.extra.contains_key("paint"), "not a colour: kept as it is");
+        let v = Vehicle { paint: Some([0, 18, 255]), ..Vehicle::from_str("{}").unwrap() };
+        assert!(v.to_pretty().contains("\"paint\": \"#0012ff\""));
+        assert_eq!(Vehicle::from_str(&v.to_pretty()).unwrap(), v);
     }
 
     #[test]

@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 80.3,
-    "verified_pct": 56.3,
+    "implementation_pct": 80.9,
+    "verified_pct": 56.8,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -198,9 +198,10 @@
       "impl": "implemented",
       "verify": "verified_in_editor",
       "evidence": [
-        "Cycle 32: the textures of the main world are in data/ttdb/*.ttpf, a paged database keyed by the 64-bit hash of the name (352,461 textures). This corrects cycle 27, which looked for them in type 4 and 67. Colour textures of a city region: 97 % of 58.7 M triangles, market: 95 % of 12.1 M, seen in the production renderer off screen; signs are readable",
+        "Cycle 32: the textures of the main world are in data/ttdb/*.ttpf, a paged database keyed by the 64-bit hash of the name (352,417 textures). This corrects cycle 27, which looked for them in type 4 and 67. Colour textures of a city region: 97 % of 58.7 M triangles, market: 95 % of 12.1 M, seen in the production renderer off screen; signs are readable",
         "Textures of drawables in the streaming packs (type 5, pack/*.rpf) are decoded too (MAT-05)",
-        "Open: formats 54, 61, 65 and a few more (about 1,100 textures); the databases in pack/*/data/ttdb are not opened by the region command"
+        "Cycle 37: ground has all its textures: four per material, mixed by the shares in each vertex and repeated as the material says (46,458 models). The shares were checked against the land's own weight maps over 697 pieces. The databases of the packs are opened too. GPU test of the mix; seen off screen at three real places",
+        "Open: formats 54, 61, 65 and a few more (about 1,100 textures). 858 of 42,528 colour textures that models name are in no database; what uses them is shown grey"
       ],
       "blockers": [],
       "updated": "2026-12-15"
@@ -240,10 +241,11 @@
       "verify": "verified_in_editor",
       "evidence": [
         "Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material's draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones",
-        "Open: normal maps, roughness and the layered terrain materials"
+        "Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them",
+        "Open: normal maps (their slots are known now), roughness, the tint and the heights of ground"
       ],
       "blockers": [
-        "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer."
+        "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer."
       ],
       "updated": "2026-12-15"
     },
@@ -474,7 +476,8 @@
       "evidence": [
         "Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty",
         "The Vehicles tab shows the vehicle of the file in 3D and all of them in pictures to choose from (editor/src/vehicles.rs, editor/src/app/garage.rs); a typed name is hashed and recognised; \"Take picture\" makes the 512 x 512 picture for the shop. `--ui-check` covers it with made-up vehicles, `--ui-world` with one of each kind of the real ones. Off screen, production renderer",
-        "Open: paint is white (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window"
+        "Cycle 37: every vertex says which part of the vehicle it belongs to, with the same numbers in all vehicles; body, tyres, trim and cabin are told apart by it",
+        "Open: the game's own paints and materials (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window"
       ],
       "blockers": [],
       "updated": "2026-12-15"
@@ -484,11 +487,14 @@
       "module": "vehicles",
       "desc": "Supported vehicle customization (verified in game)",
       "priority": "medium",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 37: a paint is chosen in the vehicle's form, shown on the model and its picture, and saved with it (\"paint\": \"#rrggbb\"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen",
+        "Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels"
+      ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "PHOTO-01",

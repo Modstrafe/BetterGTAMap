@@ -66,17 +66,19 @@ const requirements = [
   R('MAT-01', 'material', 'Cross-archive texture name-hash linkage (mechanism)', 'critical', 'implemented', 'visually_verified',
     ['Demonstrated end-to-end. World drawables reference shared textures in textures.rpf by global name-hash: core_restofworld 55/60 and story000 drawables resolve against textures.rpf (1972 distinct hashes). textured-export pre-indexes textures.rpf, resolves a drawable\'s referenced diffuse hash, decodes it, and writes OBJ+MTL+PNG. Verified: a 21244-vertex story000 main-world drawable paired with its 2048x1024 BC7 diffuse (clean decode).']),
   R('MAT-02', 'material', 'World material texture resolution (locate + decode)', 'critical', 'implemented', 'verified_in_editor',
-    ['Cycle 32: the textures of the main world are in data/ttdb/*.ttpf, a paged database keyed by the 64-bit hash of the name (352,461 textures). This corrects cycle 27, which looked for them in type 4 and 67. Colour textures of a city region: 97 % of 58.7 M triangles, market: 95 % of 12.1 M, seen in the production renderer off screen; signs are readable',
+    ['Cycle 32: the textures of the main world are in data/ttdb/*.ttpf, a paged database keyed by the 64-bit hash of the name (352,417 textures). This corrects cycle 27, which looked for them in type 4 and 67. Colour textures of a city region: 97 % of 58.7 M triangles, market: 95 % of 12.1 M, seen in the production renderer off screen; signs are readable',
      'Textures of drawables in the streaming packs (type 5, pack/*.rpf) are decoded too (MAT-05)',
-     'Open: formats 54, 61, 65 and a few more (about 1,100 textures); the databases in pack/*/data/ttdb are not opened by the region command']),
+     'Cycle 37: ground has all its textures: four per material, mixed by the shares in each vertex and repeated as the material says (46,458 models). The shares were checked against the land\'s own weight maps over 697 pieces. The databases of the packs are opened too. GPU test of the mix; seen off screen at three real places',
+     'Open: formats 54, 61, 65 and a few more (about 1,100 textures). 858 of 42,528 colour textures that models name are in no database; what uses them is shown grey']),
   R('MAT-05', 'material', 'Decode streaming-pack world textures', 'critical', 'implemented', 'visually_verified',
     ['Two fixes: (1) the exact mip-layout gate (layout_matches, 0/217 on pack textures) was too strict - streaming textures pad each mip to a tile boundary so stored elements exceed the exact mip sum; added TextureHeader::decodable() = stored block >= mip chain, level 0 stored last; (2) fixed a usize::MAX overflow in ResourceMap::slice_to_end that wrongly reported 0 available pixel bytes. Default texture-png path now decodes pack textures (BC1/BC3/BC7) without any override. 2 regression unit tests added; 28 passing.']),
   R('MAT-03', 'material', 'Shader->material association, multiple materials per model', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 32: every geometry has its material by number (model +0x20), and every material its textures by the hash of the slot (shader +0x10 and +0x20). No guessing by size any more. A model is split into parts by texture and kind of surface']),
   R('MAT-04', 'material', 'Normal maps, transparency, material properties', 'high', 'partial', 'verified_in_editor',
     ['Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material\'s draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones',
-     'Open: normal maps, roughness and the layered terrain materials'],
-    ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.']),
+     'Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them',
+     'Open: normal maps (their slots are known now), roughness, the tint and the heights of ground'],
+    ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs\' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.']),
   R('REND-01', 'rendering', 'Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)', 'high', 'implemented', 'visually_verified',
     ['textured-export emits a complete OBJ (positions+normals+UVs) + MTL (map_Kd) + decoded diffuse PNG, with the diffuse resolved from the drawable\'s own referenced name-hash (authored, not guessed). Verified on a real story000 main-world drawable: 21244 verts / 21244 UVs / 23035 faces, diffuse = 2048x1024 BC7 from textures.rpf, clean decode. Single-shader drawables give a true 1:1 material; multi-shader models take the largest referenced colour texture whole-mesh (per-geometry split is MAT-03). Correct per-texture pixel bounding (tex_pixels: span runs to the next texture pointer) fixed an overshoot that noised multi-texture-dictionary decodes.']),
   R('REND-02', 'rendering', 'GPU rendering in MapMaster Studio viewport', 'critical', 'implemented', 'verified_in_editor',
@@ -150,8 +152,11 @@ const requirements = [
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'partial', 'verified_in_editor',
     ['Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty',
      'The Vehicles tab shows the vehicle of the file in 3D and all of them in pictures to choose from (editor/src/vehicles.rs, editor/src/app/garage.rs); a typed name is hashed and recognised; "Take picture" makes the 512 x 512 picture for the shop. `--ui-check` covers it with made-up vehicles, `--ui-world` with one of each kind of the real ones. Off screen, production renderer',
-     'Open: paint is white (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window']),
-  R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'not_started', 'none'),
+     'Cycle 37: every vertex says which part of the vehicle it belongs to, with the same numbers in all vehicles; body, tyres, trim and cabin are told apart by it',
+     'Open: the game\'s own paints and materials (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window']),
+  R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'partial', 'verified_in_editor',
+    ['Cycle 37: a paint is chosen in the vehicle\'s form, shown on the model and its picture, and saved with it ("paint": "#rrggbb"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen',
+     'Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels']),
   // --- Photography ---
   R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'visually_verified',
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',
@@ -258,7 +263,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 45, view3d: 108, editor: 183 },
+  tests: { gamefiles_lib: 46, view3d: 109, editor: 188 },
 };
 
 const milestones = {
@@ -512,6 +517,7 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-15', 'The ground has all its textures: grass, soil, sand and paving, mixed as the game\'s own models say'],
   ['2026-12-15', 'All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph'],
   ['2026-12-15', 'The game\'s own collision is read and shown, and matches the heights measured in the running game at up to 99 % of the points'],
   ['2026-12-15', 'The game\'s own interiors stand in the world with their furniture, rooms and ways in; the doors around a place are found and measured'],

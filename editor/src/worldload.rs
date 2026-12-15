@@ -150,7 +150,7 @@ mod tests {
     use super::*;
 
     fn empty() -> WorldScene {
-        WorldScene { instances: Vec::new(), center: [0.0; 3], bounds: None, textured: 0, textures: 0, interiors: Vec::new(), solids: Vec::new() }
+        WorldScene { instances: Vec::new(), center: [0.0; 3], bounds: None, textured: 0, textures: 0, interiors: Vec::new(), solids: Vec::new(), pieces: Vec::new() }
     }
 
     fn wait(l: &mut Loader) -> Option<World> {

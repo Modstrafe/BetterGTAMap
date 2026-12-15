@@ -144,7 +144,7 @@ pub fn locate_reader() -> Option<PathBuf> {
 
 /// Version of what the reader writes for a region. Raising it makes every cached
 /// region of an older reader be extracted again.
-pub const REGION_VERSION: u32 = 5;
+pub const REGION_VERSION: u32 = 7;
 /// How large a region may be, metres.
 pub const REGION_RADIUS: std::ops::RangeInclusive<u32> = 20..=250;
 /// What the cache keeps of regions: at most this many, and this many bytes.
@@ -285,7 +285,7 @@ fn reader_for(game: &GameInstall, dir: &Path) -> Result<PathBuf, String> {
 
 /// Where single models are cached; a new name when the reader writes them
 /// another way.
-const MODELS_FOLDER: &str = "models_v1";
+const MODELS_FOLDER: &str = "models_v2";
 const KEEP_MODEL_BYTES: u64 = 2 << 30;
 
 /// Make sure the cache has these models, each as `<name>.mmscene` standing at
@@ -297,7 +297,7 @@ pub fn ensure_models(names: &[String]) -> Result<PathBuf, String> {
 
 /// The same for whole vehicles: in full detail and with their wheels.
 pub fn ensure_vehicle_models(names: &[String]) -> Result<PathBuf, String> {
-    ensure_scenes(names, "vehicle-models", "vehicles_v1", 1 << 30)
+    ensure_scenes(names, "vehicle-models", "vehicles_v2", 1 << 30)
 }
 
 /// The list of the game's vehicles ([`crate::vehicles::List`]) in the cache.
@@ -325,6 +325,26 @@ fn installed_game() -> Result<GameInstall, String> {
     detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))
 }
 
+/// Remove what an earlier version of the editor cached as `<name>_v<number>`
+/// beside `keep`, which has a number too, and the same ending.
+pub fn drop_older(keep: &Path) {
+    fn parts(path: &Path) -> Option<(String, u32, String)> {
+        let (stem, end) = (path.file_stem()?.to_str()?, path.extension().unwrap_or_default().to_str()?);
+        let (name, version) = stem.rsplit_once("_v")?;
+        Some((name.to_owned(), version.parse().ok()?, end.to_owned()))
+    }
+    let Some(((name, version, end), dir)) = parts(keep).zip(keep.parent()) else { return };
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = e.path();
+        if parts(&path).is_some_and(|(n, v, x)| n == name && v < version && x == end) {
+            let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+            if let Err(e) = gone {
+                eprintln!("cache: {}: {e}", path.display());
+            }
+        }
+    }
+}
+
 /// Have the reader's `command` write those of `names` that `folder` of the
 /// cache lacks, and keep no more than `bytes` there.
 fn ensure_scenes(names: &[String], command: &str, folder: &str, bytes: u64) -> Result<PathBuf, String> {
@@ -341,6 +361,7 @@ fn ensure_scenes(names: &[String], command: &str, folder: &str, bytes: u64) -> R
         return Ok(dir);
     }
     let reader = reader_for(&game, &cache)?;
+    drop_older(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut cmd = std::process::Command::new(&reader);
     cmd.arg(command).arg(&game.exe).arg(&game.levels).arg(&dir).args(missing);
@@ -708,6 +729,22 @@ mod tests {
         }
         assert!(r.serves(-2830.0, 750.0));
         assert!(!r.serves(-2815.0, 750.0));
+    }
+
+    #[test]
+    fn only_older_versions_of_the_same_thing_are_dropped() {
+        let s = Scratch::new("older");
+        let at = |n: &str| s.0.join(n);
+        for d in ["cars_v1", "cars_v2", "cars_v3", "boats_v1", "cars_vx"] {
+            std::fs::create_dir(at(d)).unwrap();
+            std::fs::write(at(d).join("x"), "x").unwrap();
+        }
+        std::fs::write(at("cars_v1.list"), "x").unwrap();
+        drop_older(&at("cars_v2"));
+        let there = |n: &str| at(n).exists();
+        assert!(!there("cars_v1"));
+        assert!(["cars_v2", "cars_v3", "boats_v1", "cars_vx", "cars_v1.list"].iter().all(|n| there(n)));
+        drop_older(&at("no version"));
     }
 
     #[test]

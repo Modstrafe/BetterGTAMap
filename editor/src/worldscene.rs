@@ -29,7 +29,12 @@
 //!   per model: u64 name, u32 part_count
 //!     per part: u32 vcount, vcount * (f32 x, y, z, nx, ny, nz, u, v),
 //!               u32 icount, icount * u32 index, i32 texture_index,
-//!               u32 surface (0 solid, 1 cut out, 2 decal, 3 glass), RGBA8 colour
+//!               u32 surface (low byte: 0 solid, 1 cut out, 2 decal, 3 glass; the
+//!               two bytes above: 0, or 1 + the number of the vehicle's part it is;
+//!               highest byte: 1 for ground of four textures), RGBA8 colour;
+//!               ground only: 3 * i32 further texture_index, then
+//!               vcount * u8[4]: shares of the first three textures in 255ths, 0;
+//!               the rest is the fourth
 //! u32 placement_count
 //!   per placement: u32 model, 3 rows of 4 f32: model to world
 //! then, when the reader knows interiors:
@@ -69,6 +74,9 @@ pub struct WorldScene {
     pub textures: usize,
     pub interiors: Vec<Interior>,
     pub solids: Vec<crate::collision::Solid>,
+    /// Of vehicles: the instances that say which part they are, and its number.
+    /// The same part has the same number in all vehicles.
+    pub pieces: Vec<(usize, u8)>,
 }
 
 /// An interior of the game where its map puts it. World coordinates.
@@ -327,7 +335,7 @@ pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
         });
     }
 
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors: Vec::new(), solids: Vec::new() })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors: Vec::new(), solids: Vec::new(), pieces: Vec::new() })
 }
 
 /// What follows the textures in version 2.
@@ -341,6 +349,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         data: Arc<MeshData>,
         texture: Option<Arc<TextureData>>,
         surface: Surface,
+        piece: Option<u8>,
         color: egui::Color32,
         corners: ([f32; 3], [f32; 3]),
     }
@@ -378,13 +387,25 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 data.uvs.clear();
             }
             let surface = c.u32()?;
-            let surface = *Surface::ALL.get(surface as usize).ok_or_else(|| format!("model {m}: unknown surface {surface}"))?;
+            let layered = match surface >> 24 {
+                0 => false,
+                1 => true,
+                _ => return Err(format!("model {m}: unknown surface {surface}")),
+            };
+            let piece = (surface >> 8 & 0xffff).checked_sub(1).map(u8::try_from).transpose().map_err(|_| format!("model {m}: unknown part in {surface}"))?;
+            let surface = *Surface::ALL.get(surface as usize & 0xff).ok_or_else(|| format!("model {m}: unknown surface {surface}"))?;
             let k = c.take(4)?;
             let color = egui::Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3]);
+            if layered {
+                let mut more = || -> Result<_, String> { let t = c.i32()?; Ok(textures.get(t as usize).ok_or_else(|| format!("model {m}: texture index {t} out of range ({})", textures.len()))?.clone()) };
+                let further = [more()?, more()?, more()?];
+                let weights = c.take(vcount as usize * 4)?.chunks_exact(4).map(|w| [w[0], w[1], w[2]]).collect();
+                data.layers = Some(vodka_view3d::scene::Layers { textures: further, weights });
+            }
             data.validate().map_err(|e| format!("model {m}: {e}"))?;
             next_id += 1;
             if let (Some(corners), false) = (data.bounds(), data.indices.is_empty()) {
-                model.push(Part { id: next_id - 1, data: Arc::new(data), texture, surface, color, corners });
+                model.push(Part { id: next_id - 1, data: Arc::new(data), texture, surface, piece, color, corners });
             }
         }
         models.push(model);
@@ -395,6 +416,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         return Err(format!("implausible placement count {count}"));
     }
     let mut instances = Vec::new();
+    let mut pieces = Vec::new();
     // First instance of every placement, and the end of the last.
     let mut first = vec![0usize];
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -421,6 +443,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 lo[k] = lo[k].min(l);
                 hi[k] = hi[k].max(h);
             }
+            pieces.extend(part.piece.map(|p| (instances.len(), p)));
             instances.push(MeshInstance {
                 id: part.id,
                 version: 1,
@@ -446,7 +469,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         i.offset = [0, 1, 2].map(|k| i.offset[k] - center[k]);
     }
     let textured = instances.iter().filter(|i| i.texture.is_some()).count();
-    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors, solids })
+    Ok(WorldScene { instances, center, bounds, textured, textures: textures.len(), interiors, solids, pieces })
 }
 
 /// The interiors, when the file goes on after the placements.
@@ -644,6 +667,31 @@ mod tests {
         for n in 0..whole.len() {
             assert!(load_mmscene(&whole[..n]).is_err(), "{n}");
         }
+    }
+
+    #[test]
+    fn ground_brings_its_four_textures_and_their_shares() {
+        let here = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+        let mut b = build2(&[(0, here)]);
+        // The first part: after the texture table and the model's head.
+        let blob = u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize;
+        let surface = 16 + blob + 4 + 12 + 4 + 3 * 32 + 4 + 12 + 4;
+        assert_eq!(b[surface..surface + 8], [1, 0, 0, 0, 255, 255, 255, 255]);
+        b[surface] = 0;
+        b[surface + 3] = 1;
+        let more: Vec<u8> = [0i32; 3].iter().flat_map(|t| t.to_le_bytes()).chain([255, 0, 0, 0, 0, 255, 0, 0, 10, 20, 30, 0]).collect();
+        b.splice(surface + 8..surface + 8, more);
+        let w = load_mmscene(&b).unwrap();
+        assert_eq!(w.instances.len(), 2);
+        let l = w.instances[0].data.layers.as_ref().unwrap();
+        assert_eq!(l.weights, [[255, 0, 0], [0, 255, 0], [10, 20, 30]]);
+        assert!(Arc::ptr_eq(&l.textures[2], w.instances[0].texture.as_ref().unwrap()));
+        assert!(w.instances[1].data.layers.is_none() && w.pieces.is_empty());
+        for n in 0..b.len() {
+            assert!(load_mmscene(&b[..n]).is_err(), "{n}");
+        }
+        b[surface + 8] = 9;
+        assert!(load_mmscene(&b).is_err(), "a texture that is not there");
     }
 
     #[test]

@@ -103,14 +103,43 @@ A material:
 | +0x38, bits 8–14 | when it is drawn: 0 solid, 1 see-through, 2 decal, 3 cut out, 6 water |
 
 A model's +0x20 points to the material number of each geometry. The colour is the slot
-`DiffuseTex`, else `DiffuseTexture_layer0`, else the first texture in an sRGB format.
+`DiffuseTex`, else the first texture in an sRGB format; ground has four (below).
 The record of a texture has its 64-bit name at +8 and its 32-bit (`joaat`) name 8 bytes
 **before** the record.
+
+The numbers of a material are behind +0x08. In the table at +0x20 the second word of an
+entry says what it is: a multiple of 4 below 0x400 is a texture's slot; with the low three
+bits 3 a sampler; with the low three bits 7 a number: its offset is bits 8–21, how many
+floats, bits 22 and up.
+
+**Ground.** 46,458 models have materials with four textures, `DiffuseTexture_layer0` to
+`_layer3` (and `BumpTexture_layer0` to `_layer3`):
+
+- Vertex slot 25 (4 bytes) has the shares: the first three bytes are those of layers 0, 1
+  and 2 in 255ths; layer 3 gets the rest.
+- The coordinate is slot 28, which runs from 0 to 1 over a whole piece of land, times the
+  first two floats of `0xa411dd0c`: 128 × 128 in 39,341 of the models.
+
+The shares were checked against a second source. For each of 697 pieces of land a table
+(type 11) names its 8 to 146 layers, a map of 1024² with four layer numbers per pixel and
+`LookupTexture`, 2048², with their weights. Map channels 0 to 3 take weights r, g, b and
+the rest: with that order the mix is continuous where the numbers change. The weights of the
+corners differ from it by 17 of 255 on average, those of a neighbouring corner by 31.
+
+Not known: how the game uses `TintTexture` (a greenish picture of the piece from above)
+and the colour in vertex slot 24 (close to the finished colour of the ground), and how
+heights change the mix. None of these is drawn.
+
+**Parts of a vehicle.** In models of vehicles the last byte of vertex slot 24 is the number
+of the part, the same in all 328: 0 shell, 1 bonnet, 2 and 3 bumpers, 4 roof, 5 boot or
+spoiler, 35 tyres, 42–57 cabin, 59 and 60 front doors, 61 and 62 front wings, 63 and 64
+rear doors, 69 and 71 mirrors, 94 grille. Which row of the shared palette a part takes its
+colour from is not in the model.
 
 ## Textures: `data/ttdb/*.ttpf`
 
 The textures of the world are not in the RPF archives. They are in databases next to
-them: 352,461 in the main ones, a few thousand more in `pack/*/data/ttdb`. Each file
+them: 352,417 in the main ones, 4,650 more in `pack/*/data/ttdb`. Each file
 has pages of 4 KiB, most of them compressed with zlib, a sorted list of names, and a
 record per texture:
 
@@ -120,7 +149,7 @@ record per texture:
 | 0 | 28–31 | **small**: levels stored together at the start |
 | 1 | 0–2 | **large**: further levels, each with pages of its own |
 | 1 | 3–9 | DXGI format |
-| 1 | 20–25 | 2: tiles of 64 KiB, else 4 KiB |
+| 1 | 20–25 | 2 or 10: tiles of 64 KiB, else 4 KiB |
 | 2 | 0–20 | first page |
 
 Levels lie from the smallest to the largest. Those that fit in half a tile share the
@@ -191,17 +220,17 @@ model with the coarse one's wheels.
 Every one of the 328 was built and looked at in pictures (15 December 2026); none is empty.
 
 Not found: the detailed wheels, in no archive looked into, nor which vehicle has which.
-Paint is applied by a layered shader from values that are not read, so bodies are white,
-and black where a vehicle has a dark texture under the paint. No file says what a vehicle is
+Paint is applied by a layered shader from values that are not in the model; the editor
+paints the body in a colour one chooses, white if none is. No file says what a vehicle is
 called: only a name somebody knows can be hashed and compared.
 
 ## What is not known
 
-- **Tint palettes.** Walls, furniture and lamps are often stored in white; the game
+- **Tint palettes.** 94,899 different ones, nearly one per model. Walls, furniture and lamps are often stored in white; the game
   colours them from a palette texture (`TintPaletteTex`). The content of no palette was
   found: not in any database under its name, not in a texture dictionary, not as a
   resource. 1,557 different palettes were looked for in every type of resource of all
-  archives; there are only references to them. What remains is data with a per-file
+  archives; there are only references to them, and no pixels beside those. What remains is data with a per-file
   cipher, which this project does not open (ARCH-03). Such surfaces are shown white.
 - **Names of collision materials.** There are 398; only their numbers are known.
 - **The other bits** of what a piece of collision is (below).

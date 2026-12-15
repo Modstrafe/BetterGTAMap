@@ -106,7 +106,8 @@ The **Vehicles** tab has the vehicle of the open file in the middle, as the game
 - Click a picture to look at that vehicle: right mouse turns the view, W A S D moves, Alt and the left button go around it. **Use this vehicle** puts it into the file, or into a new one.
 - The list can be narrowed to a kind. A whole model name that you know finds its vehicle; the game's files hold no names, so a chosen vehicle is written as `0x` and 16 digits.
 - **Take picture** photographs the vehicle from the side you see, 512 x 512, and puts the picture into the file. It is made of the game's model: keep it for yourself, do not share it.
-- The paint is white and the wheels are plain discs: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
+- **Paint** in the form gives the body a colour; the view and the picture show it, the file keeps it. The mod does not use it yet.
+- The wheels are plain discs, trim and cabin have plain greys: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
 
 The first time takes a few seconds; the list and the pictures then come from the editor's cache. Without the game the tab works as before, with the fields only.
 

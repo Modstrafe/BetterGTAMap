@@ -29,6 +29,7 @@ IN vec3 a_pos;
 IN vec3 a_normal;
 IN vec3 a_tint;
 IN vec2 a_uv;
+IN vec3 a_layers;
 uniform mat4 u_mvp;
 uniform mat4 u_model;
 uniform mat4 u_normal_mat;
@@ -36,7 +37,9 @@ OUT vec3 v_world;
 OUT vec3 v_normal;
 OUT vec3 v_tint;
 OUT vec2 v_uv;
+OUT vec3 v_layers;
 void main() {
+    v_layers = a_layers;
     v_world = (u_model * vec4(a_pos, 1.0)).xyz;
     v_normal = (u_normal_mat * vec4(a_normal, 0.0)).xyz;
     v_tint = a_tint;
@@ -50,6 +53,7 @@ IN vec3 v_world;
 IN vec3 v_normal;
 IN vec3 v_tint;
 IN vec2 v_uv;
+IN vec3 v_layers;
 uniform vec4 u_color;
 uniform vec3 u_camera;
 uniform vec3 u_light;
@@ -63,6 +67,9 @@ uniform vec3 u_box_hi;
 uniform vec3 u_hide;
 uniform float u_walk;
 uniform sampler2D u_tex;
+uniform sampler2D u_tex1;
+uniform sampler2D u_tex2;
+uniform sampler2D u_tex3;
 uniform float u_textured;
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
@@ -78,12 +85,17 @@ void main() {
     if (dot(n, u_camera - v_world) < 0.0) { n = -n; }
     float diffuse = max(dot(n, u_light), 0.0);
     // Diffuse texture (sRGB) modulates the colour when one is bound. 1: its
-    // alpha is not looked at; 2: it cuts holes; 3: it is how solid this is.
+    // alpha is not looked at; 2: it cuts holes; 3: it is how solid this is;
+    // 4: ground, of four textures by their share.
     vec3 albedo = u_color.rgb * v_tint;
     float solid = u_color.a;
     if (u_textured > 0.5) {
         vec4 t = TEX(u_tex, v_uv);
-        if (u_textured > 2.5) { solid *= t.a; }
+        if (u_textured > 3.5) {
+            vec3 w = v_layers;
+            t = t * w.x + TEX(u_tex1, v_uv) * w.y + TEX(u_tex2, v_uv) * w.z + TEX(u_tex3, v_uv) * max(0.0, 1.0 - w.x - w.y - w.z);
+        }
+        else if (u_textured > 2.5) { solid *= t.a; }
         else if (u_textured > 1.5) {
             // Smaller levels average leaves with the holes between them: without
             // this a tree loses its leaves with distance.
@@ -365,6 +377,8 @@ pub struct GpuMesh {
     verts: Range<usize>,
     indices: Range<usize>,
     tex: Option<Arc<GpuTexture>>,
+    /// The second, third and fourth texture of ground.
+    more: Option<[Arc<GpuTexture>; 3]>,
     /// In the mesh's own frame, for leaving out what is not in view.
     bounds: ([f32; 3], [f32; 3]),
 }
@@ -372,7 +386,7 @@ pub struct GpuMesh {
 impl GpuMesh {
     /// `gl` must be the context that made it. A page goes with its last mesh.
     unsafe fn destroy(self, gl: &glow::Context) {
-        let GpuMesh { page, verts, indices, tex, .. } = self;
+        let GpuMesh { page, verts, indices, tex, more, .. } = self;
         let empty = {
             let mut room = page.room.lock().unwrap_or_else(PoisonError::into_inner);
             room.verts.give(verts);
@@ -386,8 +400,10 @@ impl GpuMesh {
                 gl.delete_buffer(page.ibo);
             }
             // With the last mesh that uses it.
-            if let Some(t) = tex.as_ref().filter(|t| Arc::strong_count(t) == 1) {
-                gl.delete_texture(t.texture);
+            for t in tex.into_iter().chain(more.into_iter().flatten()) {
+                if let Some(t) = Arc::into_inner(t) {
+                    gl.delete_texture(t.texture);
+                }
             }
         }
     }
@@ -471,7 +487,7 @@ impl Pages {
                 bounds.1[k] = bounds.1[k].max(v[k]);
             }
         }
-        Ok(GpuMesh { page, verts, indices: places, tex, bounds })
+        Ok(GpuMesh { page, verts, indices: places, tex, more: None, bounds })
     }
 }
 
@@ -494,6 +510,10 @@ impl Page {
             if layout >= mesh::TEXTURED_FLOATS {
                 gl.enable_vertex_attrib_array(3);
                 gl.vertex_attrib_pointer_f32(3, 2, glow::FLOAT, false, stride, 36);
+            }
+            if layout >= mesh::LAYERED_FLOATS {
+                gl.enable_vertex_attrib_array(4);
+                gl.vertex_attrib_pointer_f32(4, 3, glow::UNSIGNED_BYTE, true, stride, 44);
             }
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ibo));
             gl.buffer_data_size(glow::ELEMENT_ARRAY_BUFFER, i32::try_from(room.indices.size * 4).map_err(|_| "mesh too large")?, glow::STATIC_DRAW);
@@ -629,8 +649,8 @@ impl Renderer {
                 version,
                 SOLID_VS,
                 SOLID_FS,
-                &["a_pos", "a_normal", "a_tint", "a_uv"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_textured"],
+                &["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -738,7 +758,12 @@ impl Renderer {
                         let floats = mesh::textured_floats(
                             (0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])),
                         );
-                        unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok()
+                        // Ground shows its first texture alone when one of the others cannot be shown.
+                        let more = d.layers.as_ref().and_then(|l| Some((l, [self.textures.get(gl, &l.textures[0])?, self.textures.get(gl, &l.textures[1])?, self.textures.get(gl, &l.textures[2])?])));
+                        match more {
+                            Some((l, more)) => unsafe { self.pages.upload(gl, &mesh::layered_floats(&floats, &l.weights), &d.indices, mesh::LAYERED_FLOATS, Some(t)) }.map(|g| GpuMesh { more: Some(more), ..g }).ok(),
+                            None => unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok(),
+                        }
                     }
                     None => {
                         let floats = mesh::solid_floats(
@@ -801,6 +826,10 @@ impl Renderer {
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
             // The diffuse sampler reads from texture unit 0 for the whole pass.
             gl.uniform_1_i32(self.solid.loc("u_tex"), 0);
+            // The others of ground from the three after it.
+            for (unit, name) in [(1, "u_tex1"), (2, "u_tex2"), (3, "u_tex3")] {
+                gl.uniform_1_i32(self.solid.loc(name), unit);
+            }
             // Only the meshes that reach into the view.
             self.stats = Stats { textures: self.textures.by_data.len(), ..Stats::default() };
             let mut seen = Vec::with_capacity(frame.meshes.len());
@@ -916,6 +945,12 @@ impl Renderer {
                 }
             }
 
+            for unit in 1..4 {
+                gl.active_texture(glow::TEXTURE0 + unit);
+                gl.bind_texture(glow::TEXTURE_2D, None);
+            }
+            gl.active_texture(glow::TEXTURE0);
+
             // Leave what egui_glow does not reset itself as it was.
             gl.bind_vertex_array(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
@@ -993,11 +1028,13 @@ impl Renderer {
         let now = Drawn {
             vao: mesh.page.vao,
             texture: mesh.tex.as_ref().map(|t| t.texture),
+            more: mesh.more.as_ref().map(|m| [m[0].texture, m[1].texture, m[2].texture]),
             depth: !(color[3] < 0.999 || surface.blends()),
             color,
             // Whether and how the shader samples the diffuse texture.
             textured: match (&mesh.tex, surface) {
                 (None, _) => 0.0,
+                (_, Surface::Solid | Surface::StandIn) if mesh.more.is_some() => 4.0,
                 (_, Surface::Solid | Surface::StandIn) => 1.0,
                 (_, Surface::Cutout) => 2.0,
                 (_, Surface::Decal | Surface::Glass) => 3.0,
@@ -1024,6 +1061,14 @@ impl Renderer {
                 gl.active_texture(glow::TEXTURE0);
                 gl.bind_texture(glow::TEXTURE_2D, now.texture);
             }
+            // What others leave there is not looked at by those without.
+            if let Some(more) = now.more.filter(|_| !same(|a, b| a.more == b.more)) {
+                for (unit, t) in (1..).zip(more) {
+                    gl.active_texture(glow::TEXTURE0 + unit);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(t));
+                }
+                gl.active_texture(glow::TEXTURE0);
+            }
             if !same(|a, b| a.vao == b.vao) {
                 gl.bind_vertex_array(Some(mesh.page.vao));
             }
@@ -1037,6 +1082,7 @@ impl Renderer {
 struct Drawn {
     vao: glow::VertexArray,
     texture: Option<glow::Texture>,
+    more: Option<[glow::Texture; 3]>,
     depth: bool,
     color: [f32; 4],
     textured: f32,

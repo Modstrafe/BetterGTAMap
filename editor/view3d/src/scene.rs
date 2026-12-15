@@ -226,6 +226,18 @@ pub struct MeshData {
     /// Empty, or one texture coordinate per vertex (u, v). Present when the mesh
     /// carries a diffuse texture (e.g. an authentic drawable exported with UVs).
     pub uvs: Vec<[f32; 2]>,
+    /// Ground made of four textures: the instance's own and these three.
+    pub layers: Option<Layers>,
+}
+
+/// What lies on ground beside its first texture, and how much of it where.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layers {
+    /// The second, third and fourth texture.
+    pub textures: [Arc<TextureData>; 3],
+    /// Per vertex, how much there is of the first, second and third texture, in
+    /// 255ths; the rest is the fourth.
+    pub weights: Vec<[u8; 3]>,
 }
 
 impl MeshData {
@@ -259,6 +271,9 @@ impl MeshData {
         }
         if !self.uvs.is_empty() && self.uvs.len() != self.positions.len() {
             return Err(format!("{} positions but {} texture coords", self.positions.len(), self.uvs.len()));
+        }
+        if let Some(l) = self.layers.as_ref().filter(|l| l.weights.len() != self.positions.len()) {
+            return Err(format!("{} positions but {} weights", self.positions.len(), l.weights.len()));
         }
         if self.indices.len() % 3 != 0 {
             return Err(format!("{} indices is not a whole number of triangles", self.indices.len()));
@@ -894,6 +909,7 @@ mod tests {
             indices: vec![0, 1, 2],
             colors: vec![],
             uvs: vec![],
+            layers: None,
         };
         assert!(m.validate().is_ok());
         assert_eq!(m.bounds(), Some(([0.0, 0.0, -1.0], [1.0, 2.0, 0.0])));
@@ -915,6 +931,7 @@ mod tests {
             indices: vec![0, 1, 2],
             colors: vec![],
             uvs: vec![],
+            layers: None,
         };
         assert!(m.validate().is_ok(), "no colours: the instance colour alone");
         m.colors = vec![[0.5, 0.6, 0.7]; 3];

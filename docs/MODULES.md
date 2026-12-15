@@ -15,7 +15,7 @@ requirements/milestones they map to. Status is authoritative in
 | inspector | `editor/src/` | INSP-01/02/03 | M03 | Camera/clipping partial; hidden-interior discovery (INSP-02), collision view (INSP-03) open. |
 | doors | `mods/`, editor | DOOR-01/02 | M04 | Not started: discovery + classification, then functional unlocking. |
 | interiors | `mods/`, editor | INT-01/02 | M05 | Not started: unlock existing, then custom construction. |
-| vehicles | `mods/`, editor | VEH-01/02 | M06 | Not started: authentic rendering/browser, then customization. |
+| vehicles | `mods/`, editor | VEH-01/02 | M06 | All vehicles of the game as whole models, with a paint that is chosen and saved; nothing of it in the running game yet. |
 | photography | editor | PHOTO-01 | M07 | Not started: offscreen + in-game photo studio. |
 | commerce | `mods/shop/`, editor | COMM-01/02/03 | M08/M09 | Property listings/purchase partial; persistence partial; tuning marketplace open. |
 | packages | `editor/src/` | PKG-01/02 | M10 | `.vodka` schema works; `.mmgta` format (PKG-01) open. |

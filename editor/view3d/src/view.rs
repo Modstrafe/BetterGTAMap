@@ -476,7 +476,7 @@ mod tests {
         s.meshes.push(MeshInstance {
             id: 1,
             version: 1,
-            data: Arc::new(MeshData { positions: vec![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], normals: vec![[0.0, 0.0, 1.0]; 2], indices: vec![], colors: vec![], uvs: vec![] }),
+            data: Arc::new(MeshData { positions: vec![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], normals: vec![[0.0, 0.0, 1.0]; 2], indices: vec![], colors: vec![], uvs: vec![], layers: None }),
             offset: [0.0, -20.0, 0.0],
             heading: 0.0,
             basis: None,

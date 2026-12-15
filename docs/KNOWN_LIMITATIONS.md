@@ -7,6 +7,7 @@ What the product does not do, or does in a way a user should know about. The per
 - The game's own buildings, roads, terrain and objects are shown around the open place: 60 m by default, 250 m at most. Beyond that the 3D view shows the height field measured through the running game: roofs, not walls.
 - It needs the archive reader, which is not part of this repository, and a build of the game that was validated. Without them the height field is all there is, and the editor says why.
 - Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. The palettes were not found ([world-format.md](world-format.md), "What is not known").
+- The ground has its textures but not its relief, nor the tint the game gives its grass. Something grey that should not be is a surface whose texture is in no readable file.
 - There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
 - Collision is that of the map. What stands in it as an object of its own (furniture, cars, doors) has its own, which is not read. Round pieces are shown with eight sides.
 - Placing goes by the game's collision where the world is loaded, elsewhere by the height field. On water, things go to the bottom.
@@ -20,7 +21,7 @@ What the product does not do, or does in a way a user should know about. The per
 - The interiors of the game are shown as the game describes them, without the furniture it switches on only at times. Garages, halls and shops that are part of a building are not in the list of interiors; their doors are in the list of doors.
 - Nothing is known yet about opening the game's doors, about using its interiors while it runs, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
 - A vehicle in the editor is a draft and is never delivered.
-- The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is white (the game mixes it from values that are not read), the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
+- The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
 - The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.
 
 ## Commerce

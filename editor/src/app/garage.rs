@@ -25,10 +25,12 @@ impl Showroom {
 }
 
 /// The parts of a model so that its middle is above the origin and it stands
-/// on the ground.
-fn on_the_floor(model: &crate::propmodels::PropModel, shape: crate::propmodels::Shape) -> Vec<MeshInstance> {
+/// on the ground, its body in `paint`.
+fn on_the_floor(model: &crate::propmodels::PropModel, shape: crate::propmodels::Shape, paint: [u8; 3]) -> Vec<MeshInstance> {
     let [x, y, z] = shape.middle;
-    model.placed([-x, -y, shape.size[2] * 0.5 - z], 0.0).collect()
+    let mut parts: Vec<MeshInstance> = model.placed([-x, -y, shape.size[2] * 0.5 - z], 0.0).collect();
+    vehicles::paint(&mut parts, &model.pieces, paint);
+    parts
 }
 
 impl EditorApp {
@@ -48,6 +50,9 @@ impl EditorApp {
 
     /// The vehicle in three dimensions, with what is known of it.
     fn vehicle_view(&mut self, ui: &mut Ui, shown: Option<&str>, file: Option<&str>) {
+        let own = |a: &str, b: &str| vehicles::model_key(a) == vehicles::model_key(b);
+        let same = shown.zip(file).is_some_and(|(a, b)| own(a, b));
+        let paint = self.cur_vehicle.filter(|_| same).and_then(|i| self.store.as_ref()?.vehicles.get(i)?.data.paint).unwrap_or(vehicles::WHITE);
         let room = &mut self.showroom;
         let model = shown.and_then(|n| Some((room.garage.models.get(n)?.clone(), room.garage.models.shape(n)?)));
         let listed = shown.and_then(|n| room.garage.list.as_ref().and_then(|l| l.find(n).map(|i| (l.kinds[l.all[i].kind].clone(), l.all[i].size))));
@@ -78,10 +83,9 @@ impl EditorApp {
                     ui.label(egui::RichText::new(text).color(c)).on_hover_text(tip);
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let same = file.is_some_and(|f| vehicles::model_key(f) == vehicles::model_key(n));
                     if ui
                         .add_enabled(same && model.is_some(), egui::Button::new("Take picture"))
-                        .on_hover_text("Photographs the vehicle from this side for the shop, 512 x 512. The paint is white: the game keeps its colours elsewhere and they cannot be read yet. Made of the game's own model: keep it for yourself.")
+                        .on_hover_text("Photographs the vehicle from this side for the shop, 512 x 512, in the paint chosen on the right. Tyres and trim are in our own greys: the game does not keep their colours in the model. Made of the game's own model: keep it for yourself.")
                         .on_disabled_hover_text("Only of the vehicle in the file, once its model is here")
                         .clicked()
                     {
@@ -98,7 +102,7 @@ impl EditorApp {
         });
         let mut scene = Scene::default();
         if let Some((m, shape)) = &model {
-            scene.meshes = on_the_floor(m, *shape);
+            scene.meshes = on_the_floor(m, *shape, paint);
             let aspect = ui.available_width().max(1.0) / ui.available_height().max(1.0);
             if fit || room.framed.as_deref() != shown {
                 let c = &mut room.view.camera;
@@ -110,7 +114,7 @@ impl EditorApp {
         }
         room.view.show(ui, &scene);
         if let (true, Some((m, shape))) = (take, &model) {
-            self.photograph_vehicle(on_the_floor(m, *shape));
+            self.photograph_vehicle(on_the_floor(m, *shape, paint));
         }
         if adopt {
             if let Some(n) = shown {
@@ -283,6 +287,25 @@ impl EditorApp {
                 ui.end_row();
                 ui.label("Category");
                 ui.add(egui::TextEdit::singleline(&mut v2.category).desired_width(wide).hint_text("e.g. compact, sports, van"));
+                ui.end_row();
+                ui.label("Paint").on_hover_text("Of the bodywork, here and in the picture. The mod will use it once it delivers vehicles.");
+                ui.horizontal(|ui| {
+                    let mut c = v2.paint.unwrap_or(vehicles::WHITE);
+                    if ui.color_edit_button_srgb(&mut c).changed() {
+                        v2.paint = Some(c);
+                    }
+                    match v2.paint {
+                        Some([r, g, b]) => {
+                            ui.label(egui::RichText::new(format!("#{r:02x}{g:02x}{b:02x}")).monospace());
+                            if ui.small_button("Reset").on_hover_text("Leave the paint to the game").clicked() {
+                                v2.paint = None;
+                            }
+                        }
+                        None => {
+                            ui.label(egui::RichText::new("The game's choice").color(WEAK));
+                        }
+                    }
+                });
                 ui.end_row();
                 ui.label("For sale");
                 toggle(ui, &mut v2.for_sale);

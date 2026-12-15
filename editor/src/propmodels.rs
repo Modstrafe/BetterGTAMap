@@ -52,6 +52,8 @@ impl Shape {
 pub struct PropModel {
     /// Standing at the origin.
     parts: Vec<MeshInstance>,
+    /// Which of them say what part of a vehicle they are.
+    pub pieces: Vec<(usize, u8)>,
 }
 
 impl PropModel {
@@ -254,15 +256,16 @@ fn read(dir: &Path, name: &str, cache: bool) -> Found {
         }
     };
     let Some((lo, hi)) = scene.bounds.filter(|_| !scene.instances.is_empty()) else { return Found::Nothing };
-    let center = Vec3::from(scene.center);
+    let (center, pieces) = (Vec3::from(scene.center), scene.pieces);
     let parts = scene.instances.into_iter().map(|i| MeshInstance { offset: (Vec3::from(i.offset) + center).to_array(), ..i }).collect();
     let k = [0, 1, 2];
     let shape = Shape { size: k.map(|k| hi[k] - lo[k]), middle: k.map(|k| (lo[k] + hi[k]) * 0.5) };
-    Found::Model(shape, Some(Arc::new(PropModel { parts })))
+    Found::Model(shape, Some(Arc::new(PropModel { parts, pieces })))
 }
 
-/// A `.mmscene` with one box, for tests and the check of the interface.
-pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4]) -> Vec<u8> {
+/// A `.mmscene` with one box, for tests and the check of the interface; a part
+/// of a vehicle if `piece` says which.
+pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4], piece: Option<u8>) -> Vec<u8> {
     let mut out = b"MMSCENE2".to_vec();
     let mut u = |v: u32| out.extend(v.to_le_bytes());
     u(0); // textures
@@ -296,7 +299,7 @@ pub fn box_scene(lo: [f32; 3], hi: [f32; 3], rgba: [u8; 4]) -> Vec<u8> {
         u(i);
     }
     u(u32::MAX); // no texture
-    u(0); // solid
+    u(piece.map_or(0, |p| (p as u32 + 1) << 8)); // solid
     u(u32::from_le_bytes(rgba));
     u(1); // placements
     u(0);
@@ -330,7 +333,7 @@ mod tests {
     fn a_model_stands_on_its_origin_and_turns_about_it() {
         let dir = tempfile::tempdir().unwrap();
         // 1 m wide, reaching from 0.8 m behind its origin to 0.2 m before it.
-        std::fs::write(dir.path().join("sofa.mmscene"), box_scene([-0.5, -0.8, 0.0], [0.5, 0.2, 0.6], [255; 4])).unwrap();
+        std::fs::write(dir.path().join("sofa.mmscene"), box_scene([-0.5, -0.8, 0.0], [0.5, 0.2, 0.6], [255; 4], None)).unwrap();
         let mut m = from(dir.path());
         settle(&mut m, &["Sofa", "no_such_thing", "not/a name"]);
         assert!(m.unknown("no_such_thing") && !m.unknown("sofa") && !m.unknown("not/a name"));
@@ -354,7 +357,7 @@ mod tests {
         // Two of the same share their meshes; another model has its own.
         let id = |m: &PropModel| m.placed(at, 0.0).next().unwrap().id;
         assert_eq!(id(model), model.placed([0.0; 3], 10.0).next().unwrap().id);
-        std::fs::write(dir.path().join("bed.mmscene"), box_scene([0.0; 3], [1.0; 3], [255; 4])).unwrap();
+        std::fs::write(dir.path().join("bed.mmscene"), box_scene([0.0; 3], [1.0; 3], [255; 4], None)).unwrap();
         let first = id(model);
         settle(&mut m, &["bed"]);
         assert_ne!(id(m.get("bed").unwrap()), first);
@@ -365,7 +368,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let names: Vec<String> = (0..KEEP + 10).map(|i| format!("thing_{i}")).collect();
         for n in &names {
-            std::fs::write(dir.path().join(format!("{n}.mmscene")), box_scene([0.0; 3], [2.0; 3], [255; 4])).unwrap();
+            std::fs::write(dir.path().join(format!("{n}.mmscene")), box_scene([0.0; 3], [2.0; 3], [255; 4], None)).unwrap();
         }
         let mut m = from(dir.path());
         for n in &names {

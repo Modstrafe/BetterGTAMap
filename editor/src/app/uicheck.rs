@@ -224,7 +224,7 @@ fn world() -> World {
         }
         m.data = Arc::new(data);
     }
-    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()], solids: solids() };
+    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()], solids: solids(), pieces: Vec::new() };
     World::new(scene, "synthetic house".into(), None)
 }
 
@@ -312,7 +312,7 @@ pub fn run(out: Option<&Path>) -> i32 {
     std::env::set_var(WORLD_SCENE_ENV, "none.mmscene");
     std::env::remove_var(mapscan::MAP_DIR_ENV);
     let models = match tempfile::tempdir().and_then(|d| {
-        let model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255]);
+        let model = crate::propmodels::box_scene(BENCH[0], BENCH[1], [230, 20, 200, 255], None);
         std::fs::write(d.path().join("prop_am_workbench_metal_01a.mmscene"), model)?;
         make_vehicles(d.path()).map(|_| d)
     }) {
@@ -672,7 +672,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
 fn make_vehicles(dir: &Path) -> std::io::Result<()> {
     let boxes = [(crate::vehicles::model_key(VAN), 1, [-1.0, -2.0, -0.4], [1.0, 3.0, 1.6], [230, 20, 200, 255]), (BOAT, 0, [-1.5, -5.0, -1.0], [1.5, 5.0, 1.0], [20, 60, 230, 255])];
     for (key, _, lo, hi, color) in boxes {
-        let scene = crate::propmodels::box_scene(lo, hi, color);
+        let scene = crate::propmodels::box_scene(lo, hi, color, (color[0] == 230).then_some(0));
         std::fs::write(dir.join(format!("0x{key:016x}.mmscene")), &scene)?;
         if key != BOAT {
             std::fs::write(dir.join(format!("{VAN}.mmscene")), &scene)?;
@@ -734,8 +734,14 @@ fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     doc.data.model = VAN.into();
     garage_is_ready(s, 20)?;
     let c = middle(s);
-    ensure(c.r() > 90 && c.g() < 80, &format!("the van is not in the view: {c:?}"))?;
+    ensure(c.r() > 90 && c.g() > 90 && c.b() > 90, &format!("the van is not in the view, or not white: {c:?}"))?;
     ensure(s.sees("5.00 x 2.00 x 2.00 m") && !s.sees("Not a vehicle of the game"), "the van was not recognised by its name")?;
+    ensure(s.sees("The game's choice"), "the paint is not offered")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    doc.data.paint = Some([230, 20, 200]);
+    s.settle();
+    let c = middle(s);
+    ensure(c.r() > 90 && c.g() < 80 && s.sees("#e614c8"), &format!("the van is not painted: {c:?}"))?;
     s.save(out, "8-vehicles.png")?;
     s.click("Take picture")?;
     let (v, dir) = (file(s)?, s.app.store.as_ref().map(|st| st.vehicles_dir()).unwrap_or_default());
@@ -750,7 +756,7 @@ fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     doc.data.model = "no_such_car".into();
     garage_is_ready(s, 20)?;
     ensure(s.sees("Not a vehicle of the game"), "a wrong name is not pointed out")?;
-    println!("ok  a vehicle of the game is looked at, taken into the file, found by its name and photographed");
+    println!("ok  a vehicle of the game is looked at, taken into the file, found by its name and photographed in its paint");
     Ok(())
 }
 

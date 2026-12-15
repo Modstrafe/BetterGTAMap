@@ -543,6 +543,7 @@ impl Chunk {
             normals: self.full.normals.clone(),
             colors: self.full.colors.clone(),
             uvs: self.full.uvs.clone(),
+            layers: None,
             indices,
         })
     }

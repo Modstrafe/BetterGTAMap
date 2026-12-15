@@ -90,7 +90,7 @@ Needs Milestone 4 and `interior.existing`. Furniture in an existing interior is 
 |---|---|---|
 | Spawn a vehicle | UNKNOWN | D1+D2 |
 | Looks, handling, persistence | UNKNOWN | D1+D2 |
-| Vehicle model in the editor | VERIFIED IN EDITOR, off screen (15 December 2026) | paint colours and detailed wheels |
+| Vehicle model in the editor | VERIFIED IN EDITOR, off screen (15 December 2026), with a chosen paint | the game's own paints and detailed wheels |
 | An app in the game's phone to sell from | EXPERIMENTAL (inert tile, lab only) | D1 |
 
 ## Milestone 8 — Sharing, removal, recovery (Journeys H, I, J)

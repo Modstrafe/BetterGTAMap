@@ -227,6 +227,17 @@ pub fn textured_floats<'a>(v: impl IntoIterator<Item = (&'a [f32; 3], &'a [f32; 
         .collect()
 }
 
+/// Floats per vertex of ground with four textures: `TEXTURED_FLOATS`, then three
+/// bytes with the share of the first, second and third texture and one that is 0.
+pub const LAYERED_FLOATS: usize = 12;
+
+/// Adds the shares of the textures to what [`textured_floats`] made.
+pub fn layered_floats(textured: &[f32], weights: &[[u8; 3]]) -> Vec<f32> {
+    // the byte that is 0 is the one with the exponent: never a NaN
+    let packed = |w: &[u8; 3]| f32::from_bits(u32::from_le_bytes([w[0], w[1], w[2], 0]));
+    textured.chunks_exact(TEXTURED_FLOATS).zip(weights).flat_map(|(v, w)| v.iter().copied().chain([packed(w)])).collect()
+}
+
 /// Interleaves line vertices as `px py pz r g b a`.
 pub fn line_floats(v: &[LineVertex]) -> Vec<f32> {
     v.iter()
@@ -337,6 +348,18 @@ mod tests {
         assert_eq!(&t[6..9], &[0.5, 0.6, 0.7]);
         assert_eq!(&t[9..11], &uv, "the texture coordinate follows the colour");
         assert!(TEXTURED_FLOATS > SOLID_FLOATS, "textured adds the uv past the solid layout");
+    }
+
+    #[test]
+    fn layered_floats_keep_the_shares_as_bytes() {
+        let uv = [0.25, 0.75];
+        let t = textured_floats([(&[1.0; 3], &[0.0; 3], [1.0; 3], &uv), (&[2.0; 3], &[0.0; 3], [1.0; 3], &uv)]);
+        let l = layered_floats(&t, &[[10, 20, 30], [255, 255, 255]]);
+        assert_eq!(l.len(), 2 * LAYERED_FLOATS);
+        assert_eq!((&l[..11], &l[12..23]), (&t[..11], &t[11..]));
+        let bytes = f32_bytes(&l);
+        assert_eq!(&bytes[44..48], &[10, 20, 30, 0]);
+        assert_eq!(&bytes[92..96], &[255, 255, 255, 0]);
     }
 
     #[test]

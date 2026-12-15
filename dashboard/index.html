@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-15 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">80.3%</div><div class="bar"><span class="impl" style="width:80.3%"></span><em>80.3%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">56.3%</div><div class="bar"><span class="ver" style="width:56.3%"></span><em>56.3%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">27 implemented · 1 not_implemented · 5 not_started · 12 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">336 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">80.9%</div><div class="bar"><span class="impl" style="width:80.9%"></span><em>80.9%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">56.8%</div><div class="bar"><span class="ver" style="width:56.8%"></span><em>56.8%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">27 implemented · 1 not_implemented · 4 not_started · 13 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">343 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -49,7 +49,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr><td>interiors</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:16.7%"></span><em>16.7%</em></div></td><td><div class="bar"><span class="ver" style="width:9.2%"></span><em>9.2%</em></div></td></tr>
 <tr><td>vehicles</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:25%"></span><em>25%</em></div></td><td><div class="bar"><span class="ver" style="width:21.3%"></span><em>21.3%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
 <tr><td>photography</td><td>1</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr>
 <tr><td>commerce</td><td>3</td>
@@ -62,7 +62,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:87.5%"></span><em>87.5%</em></div></td><td><div class="bar"><span class="ver" style="width:41.9%"></span><em>41.9%</em></div></td></tr></table>
 <h2>Blockers</h2>
 <div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
-<div class="blk"><b>MAT-04</b> — Normal maps, transparency, material properties<br><span class="v">Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.</span></div>
+<div class="blk"><b>MAT-04</b> — Normal maps, transparency, material properties<br><span class="v">Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.</span></div>
 <div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">In-game verification pending</span></div>
 <h2>Requirements</h2>
 <table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr><tr>
@@ -222,8 +222,8 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td></td></tr>
 <tr>
   <td class="mono">VEH-02</td><td>vehicles</td><td>Supported vehicle customization (verified in game)</td>
-  <td>medium</td><td><span class="s s-not_started">not_started</span></td>
-  <td><span class="v">none</span></td>
+  <td>medium</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">verified_in_editor</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">PHOTO-01</td><td>photography</td><td>Integrated photography studio (offscreen + game renderer)</td>
