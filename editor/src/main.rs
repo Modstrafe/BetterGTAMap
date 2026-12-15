@@ -603,7 +603,11 @@ VodkaEdit --export <folder> <id[,id...]> <file.vodka> <creator>
                                           write properties of a project as one package, no window
 VodkaEdit --import <folder> <file.vodka>  unpack a package into a project for editing, no window
 VodkaEdit --package info <file.vodka>     what a package holds and what the mod would do with it
-VodkaEdit --package install <mod folder> <file.vodka>
+VodkaEdit --package install <mod folder> <file.mmgta>
+VodkaEdit --package install-delta <mod folder> <file.mmgta>
+                                          apply a delta onto the base it patches (atomic, with rollback)
+VodkaEdit --package rollback <mod folder> <package id>
+                                          undo the last delta applied to a package
 VodkaEdit --package list <mod folder>
 VodkaEdit --package disable|enable|remove <mod folder> <package id>
                                           the mod reads its packages folder when the game starts
@@ -700,6 +704,18 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
             ));
             out.extend(seen.notes.iter().map(|n| format!("Note: {n}")));
         }
+        ["--package", "install-delta", folder, file] if Path::new(folder).is_dir() => {
+            let seen = v2::install_delta(Path::new(folder), Path::new(file), &capability::Table::built_in())?;
+            out.push(format!(
+                "Applied the delta: {} is now {}. The previous version is kept for rollback.",
+                seen.manifest.id, seen.manifest.version
+            ));
+            out.extend(seen.notes.iter().map(|n| format!("Note: {n}")));
+        }
+        ["--package", "rollback", folder, id] => {
+            let file = v2::rollback_delta(Path::new(folder), id)?;
+            out.push(format!("Rolled {id} back to the version before the last delta ({file})."));
+        }
         ["--package", "list", folder] => {
             let all = v2::installed(Path::new(folder));
             if all.is_empty() {
@@ -707,7 +723,8 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
             }
             for p in all {
                 out.push(if p.problem.is_empty() {
-                    format!("{:<9} {} {} by {} ({}) - {}", if p.disabled { "disabled" } else { "on" }, p.id, p.version, p.creator, p.name, p.file)
+                    let rb = if v2::has_rollback(Path::new(folder), &p.id) { "  [rollback available]" } else { "" };
+                    format!("{:<9} {} {} by {} ({}) - {}{rb}", if p.disabled { "disabled" } else { "on" }, p.id, p.version, p.creator, p.name, p.file, rb = rb)
                 } else {
                     format!("{:<9} {} - {}", "unusable", p.file, p.problem)
                 });

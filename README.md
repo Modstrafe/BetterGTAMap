@@ -15,7 +15,7 @@ dashboard — never hand-set percentages:
 - Dashboard: [dashboard/index.html](dashboard/index.html) — run `node dashboard/generate.js` to regenerate
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-**Progress (2026-12-14):** implementation **65.3%**, verified completion **41.4%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
+**Progress (2026-12-14):** implementation **66.5%**, verified completion **42.2%**, across 45 requirements, 5 open blockers. 204 automated tests passing.
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -29,7 +29,7 @@ backed up to unauthorized locations.
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**27** open tasks · **17** contributor-ready without GTA VI. Jump in:
+**26** open tasks · **17** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -54,7 +54,6 @@ backed up to unauthorized locations.
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-03 — Shader->material association, multiple materials per model | material | advanced | high | yes | blocked | [#4](https://github.com/SamoM225/map_masterGTA/issues/4) |
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | available | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
-| PKG-01 — .mmgta package format (manifest, 3-layer, export/import/validate) | packages | intermediate | high | no | blocked | [#23](https://github.com/SamoM225/map_masterGTA/issues/23) |
 | PROD-02 — Independence from game install path + build (auto-discovery, adapters) | product | beginner | high | no | in progress | [#25](https://github.com/SamoM225/map_masterGTA/issues/25) |
 | REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |

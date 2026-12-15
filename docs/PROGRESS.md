@@ -2,6 +2,35 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30l — 15 December 2026 — PKG-01 delta pipeline: merge, transactional install, rollback
+
+EVIDENCE: INTEGRATION TESTED — the `.mmgta` delta pipeline is complete and wired into
+the CLI. **151 editor tests pass** (+3 delta-engine tests, 7 package tests total touch
+merge/install/rollback). Release builds clean. No game data.
+
+- `editor/src/package/v2.rs`:
+  - **`apply_delta(base, delta)`** merges a delta onto the base it patches (same id,
+    exact from-version). Delta properties override the base's by id, new ones are
+    added, a `removes` list is dropped, pictures and per-property door plans are
+    merged, and the result is a **full** package carrying no `base`. Missing data is
+    never invented: removing a property the base lacks, or a base/version mismatch, is
+    an error, not a silent no-op.
+  - **`install_delta`** resolves the installed base by id, checks it is enabled,
+    readable and at the exact version the delta patches (base dependency resolution +
+    version compatibility + conflict detection), merges, and re-checks the result the
+    way the mod would. It is **transactional**: it snapshots the base, then replaces it
+    with an atomic rename; a failed replace leaves the base untouched and drops the
+    snapshot. **`rollback_delta`** restores the pre-patch bytes; `remove` cleans the
+    snapshot; `has_rollback` reports one is waiting.
+  - The patch model: a delta names its own package as base at an older version
+    (enforced in `from_json` and `export`); the earlier add-on guard was replaced.
+- Wired into the editor binary (not left disconnected): `VodkaEdit --package
+  install-delta <folder> <file>`, `--package rollback <folder> <id>`, and `--package
+  list` now shows `[rollback available]`.
+- Registry: PKG-01 → implemented / integration_tested. Remaining for in-game use: the
+  mod-side C++ reader accepting `.mmgta` and merged packages, then VERIFIED IN GAME.
+  Dashboard: impl 66.5% / verified 42.2%.
+
 ## Cycle 30k — 15 December 2026 — `.mmgta` package format, the MapMaster superset of `.vodka` (PKG-01)
 
 EVIDENCE: UNIT TESTED — `.mmgta` is now the MapMaster package extension, a superset

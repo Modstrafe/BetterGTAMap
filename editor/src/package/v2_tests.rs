@@ -428,12 +428,14 @@ fn from_json_tolerates_a_legacy_manifest_without_format_or_base() {
 #[test]
 fn a_delta_round_trips_and_is_refused_not_taken_as_a_full_package() {
     let caps = Table::built_in();
-    let m = Manifest { base: Some(("someone.base".into(), "1.0.0".into())), format: FORMAT.into(), ..plain_manifest() };
+    // A delta patches its own package forward: same id, a newer version.
+    let m = Manifest { version: "2.0.0".into(), base: Some(("someone.thing".into(), "1.0.0".into())), format: FORMAT.into(), ..plain_manifest() };
     // The base survives a JSON round-trip and marks the package a delta.
     let back = Manifest::from_json(&m.to_json().to_string().into_bytes()).unwrap();
-    assert_eq!(back.base, Some(("someone.base".into(), "1.0.0".into())));
+    assert_eq!(back.base, Some(("someone.thing".into(), "1.0.0".into())));
     assert!(back.is_delta());
-    // A built delta is recognized and refused, never silently read as full.
+    // A built delta is recognized and refused by the full-package install path,
+    // never silently read as full.
     let bytes = packed(m, json!({"properties": []}));
     let seen = inspect(&bytes, &caps).unwrap();
     assert!(seen.refused.as_deref().unwrap_or("").contains("delta"), "{:?}", seen.refused);
@@ -447,6 +449,10 @@ fn a_delta_round_trips_and_is_refused_not_taken_as_a_full_package() {
     let mut bad = plain_manifest().to_json();
     bad.as_object_mut().unwrap().insert("base".into(), json!({"id": "bad id", "version": "1"}));
     assert!(Manifest::from_json(&bad.to_string().into_bytes()).unwrap_err().contains("base"));
+    // So is a delta whose base is not an older version of itself.
+    let mut sideways = plain_manifest().to_json();
+    sideways.as_object_mut().unwrap().insert("base".into(), json!({"id": "another.pack", "version": "1"}));
+    assert!(Manifest::from_json(&sideways.to_string().into_bytes()).unwrap_err().contains("patches its own"));
 }
 
 #[test]
@@ -454,11 +460,127 @@ fn export_writes_a_delta_when_meta_names_a_base() {
     let root = tempfile::tempdir().unwrap();
     let store = project(root.path(), vec![workshop()]);
     let file = root.path().join("delta.mmgta");
-    let m = Meta { base: Some(("test.base".into(), "1.0.0".into())), ..meta("test.pack") };
+    // meta("test.pack") is version 1.2.0; the delta patches an earlier 1.0.0.
+    let m = Meta { base: Some(("test.pack".into(), "1.0.0".into())), ..meta("test.pack") };
     export(&store, &[0], &file, &m, &lib(), &Table::built_in()).unwrap();
     let pkg = open(&fs::read(&file).unwrap()).unwrap();
-    assert_eq!(pkg.manifest.base, Some(("test.base".into(), "1.0.0".into())));
-    // A delta cannot name itself as its base.
-    let bad = Meta { base: Some(("test.pack".into(), "1.0.0".into())), ..meta("test.pack") };
-    assert!(export(&store, &[0], &file, &bad, &lib(), &Table::built_in()).unwrap_err().contains("itself"));
+    assert_eq!(pkg.manifest.base, Some(("test.pack".into(), "1.0.0".into())));
+    // A delta must patch its own package: a different base id is refused.
+    let bad = Meta { base: Some(("other.pack".into(), "1.0.0".into())), ..meta("test.pack") };
+    assert!(export(&store, &[0], &file, &bad, &lib(), &Table::built_in()).unwrap_err().contains("base ID"));
+    // And its version must move forward from the base.
+    let stale = Meta { version: "1.0.0".into(), base: Some(("test.pack".into(), "1.0.0".into())), ..meta("test.pack") };
+    assert!(export(&store, &[0], &file, &stale, &lib(), &Table::built_in()).unwrap_err().contains("newer"));
+}
+
+// ---- PKG-01: delta merge, transactional install, rollback ------------------------------
+
+/// A clearly SYNTHETIC format-1 property value with the given id and name.
+fn prop(id: &str, name: &str) -> Value {
+    let mut p = workshop();
+    p.id = id.into();
+    p.name = name.into();
+    p.to_json()
+}
+
+/// A full base package of `someone.thing` at version 1.0.0 holding the props.
+fn base_package(props: Value) -> Vec<u8> {
+    packed(plain_manifest(), json!({ "properties": props }))
+}
+
+/// A delta of `someone.thing` from 1.0.0 to `version`, overriding/adding `props`
+/// and removing `removes`.
+fn delta_package(version: &str, props: Value, removes: Value) -> Vec<u8> {
+    let m = Manifest { version: version.into(), base: Some(("someone.thing".into(), "1.0.0".into())), format: FORMAT.into(), ..plain_manifest() };
+    build(m, &[Entry { path: "commerce/properties.json".into(), data: json!({ "properties": props, "removes": removes }).to_string().into_bytes() }])
+}
+
+fn merged_prop_ids(bytes: &[u8]) -> Vec<String> {
+    let pkg = open(bytes).unwrap();
+    json_of(&pkg, "commerce/properties.json")["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn apply_delta_overrides_adds_and_removes_properties() {
+    let base = open(&base_package(json!([prop("someone.a", "A"), prop("someone.b", "B")]))).unwrap();
+    // Override A, add C, remove B.
+    let delta = open(&delta_package("2.0.0", json!([prop("someone.a", "A2"), prop("someone.c", "C")]), json!(["someone.b"]))).unwrap();
+    let merged = apply_delta(&base, &delta).unwrap();
+
+    let mut ids = merged_prop_ids(&merged);
+    ids.sort();
+    assert_eq!(ids, vec!["someone.a", "someone.c"], "B removed, C added, A kept");
+    // A carries the delta's content, and the result is a full package at 2.0.0.
+    let pkg = open(&merged).unwrap();
+    let a = json_of(&pkg, "commerce/properties.json")["properties"].as_array().unwrap().iter().find(|p| p["id"] == "someone.a").unwrap().clone();
+    assert_eq!(a["name"], "A2");
+    assert_eq!(pkg.manifest.version, "2.0.0");
+    assert!(!pkg.manifest.is_delta(), "the merge result is full, not a delta");
+    assert_eq!(pkg.manifest.format, FORMAT);
+}
+
+#[test]
+fn apply_delta_refuses_a_mismatched_or_removing_what_is_absent() {
+    // A delta built for version 1.0.0 cannot apply to a base at 1.5.0.
+    let newer_base = open(&packed(Manifest { version: "1.5.0".into(), ..plain_manifest() }, json!({ "properties": [prop("someone.a", "A")] }))).unwrap();
+    let delta = open(&delta_package("2.0.0", json!([prop("someone.a", "A2")]), json!([]))).unwrap();
+    assert!(apply_delta(&newer_base, &delta).unwrap_err().contains("version"));
+    // Removing a property the base does not have is an error, not a silent no-op.
+    let base = open(&base_package(json!([prop("someone.a", "A")]))).unwrap();
+    let bad = open(&delta_package("2.0.0", json!([]), json!(["someone.ghost"]))).unwrap();
+    assert!(apply_delta(&base, &bad).unwrap_err().contains("ghost"));
+}
+
+#[test]
+fn install_delta_is_transactional_and_can_be_rolled_back() {
+    let caps = Table::built_in();
+    let work = tempfile::tempdir().unwrap();
+    let mod_folder = work.path().join("VodkaShop");
+    fs::create_dir(&mod_folder).unwrap();
+
+    // Install the base, then a delta onto it.
+    let base_file = work.path().join("base.mmgta");
+    fs::write(&base_file, base_package(json!([prop("someone.a", "A"), prop("someone.b", "B")]))).unwrap();
+    install(&mod_folder, &base_file, &caps).unwrap();
+
+    let delta_file = work.path().join("patch.mmgta");
+    fs::write(&delta_file, delta_package("2.0.0", json!([prop("someone.a", "A2"), prop("someone.c", "C")]), json!(["someone.b"]))).unwrap();
+
+    let seen = install_delta(&mod_folder, &delta_file, &caps).unwrap();
+    assert_eq!(seen.manifest.version, "2.0.0");
+    // The installed package is now the merged one, and a rollback is waiting.
+    let list = installed(&mod_folder);
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].id.as_str(), list[0].version.as_str()), ("someone.thing", "2.0.0"));
+    assert!(has_rollback(&mod_folder, "someone.thing"));
+    let path = packages_dir(&mod_folder).join("someone.thing.mmgta");
+    let mut ids = merged_prop_ids(&fs::read(&path).unwrap());
+    ids.sort();
+    assert_eq!(ids, vec!["someone.a", "someone.c"]);
+
+    // Rolling back restores the exact base, and forgets the snapshot.
+    rollback_delta(&mod_folder, "someone.thing").unwrap();
+    assert!(!has_rollback(&mod_folder, "someone.thing"));
+    let list = installed(&mod_folder);
+    assert_eq!((list[0].id.as_str(), list[0].version.as_str()), ("someone.thing", "1.0.0"));
+    let mut ids = merged_prop_ids(&fs::read(&path).unwrap());
+    ids.sort();
+    assert_eq!(ids, vec!["someone.a", "someone.b"], "the base is back, untouched");
+    assert!(rollback_delta(&mod_folder, "someone.thing").unwrap_err().contains("No rollback"));
+
+    // A delta with no base installed is refused.
+    let empty = work.path().join("VodkaShopEmpty");
+    fs::create_dir(&empty).unwrap();
+    assert!(install_delta(&empty, &delta_file, &caps).is_err());
+    // A delta whose base is at another version is refused.
+    remove(&mod_folder, "someone.thing").unwrap();
+    fs::write(&base_file, packed(Manifest { version: "1.9.0".into(), ..plain_manifest() }, json!({ "properties": [prop("someone.a", "A")] }))).unwrap();
+    install(&mod_folder, &base_file, &caps).unwrap();
+    assert!(install_delta(&mod_folder, &delta_file, &caps).unwrap_err().contains("version"));
+    assert!(!has_rollback(&mod_folder, "someone.thing"), "a refused delta leaves no snapshot");
 }

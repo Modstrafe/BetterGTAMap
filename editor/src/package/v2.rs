@@ -369,6 +369,19 @@ impl Manifest {
         if m.dependencies.iter().any(|(id, _)| !package_id_is_valid(id)) {
             return fail("a dependency without a usable \"id\"");
         }
+        // A delta patches its own package forward: its base names the same id, at
+        // an older version than the delta's own.
+        if let Some((bid, bver)) = &m.base {
+            if !bid.eq_ignore_ascii_case(&m.id) {
+                return fail("a delta's \"base.id\" must equal its own \"id\": a delta patches its own package");
+            }
+            if bver.is_empty() {
+                return fail("a delta has no \"base.version\"");
+            }
+            if compare_versions(&m.version, bver) != std::cmp::Ordering::Greater {
+                return fail("a delta's \"version\" must be newer than its \"base.version\"");
+            }
+        }
         let Some(files) = doc.get("files").and_then(Value::as_array) else { return fail("no \"files\" list") };
         let mut m = m;
         for f in files {
@@ -437,6 +450,183 @@ pub fn open(bytes: &[u8]) -> Result<Opened, String> {
 /// told from a schema 1 one (a JSON text).
 pub fn looks_like_v2(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK")
+}
+
+// ---- delta merge (PKG-01) --------------------------------------------------------------
+
+/// The case-insensitive id of a property value in `commerce/properties.json`.
+fn property_id(v: &Value) -> String {
+    v.get("id").and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+/// The property list and the ids a package removes, from its
+/// `commerce/properties.json` (`{"properties": [...], "removes": ["id", ...]}`).
+/// A full package has no `removes`.
+fn read_properties(pkg: &Opened) -> Result<(Vec<Value>, Vec<String>), String> {
+    let Some(entry) = pkg.find("commerce/properties.json") else { return Ok((Vec::new(), Vec::new())) };
+    let doc: Value = serde_json::from_slice(&entry.data).map_err(|e| format!("commerce/properties.json: {e}"))?;
+    let props = doc.get("properties").and_then(Value::as_array).cloned().unwrap_or_default();
+    let removes = doc
+        .get("removes")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    Ok((props, removes))
+}
+
+/// The door plans a package carries (`doors/definitions.json`), each tagged with
+/// its `"property"` so they can be merged per property.
+fn read_doors(pkg: &Opened) -> Vec<Value> {
+    pkg.find("doors/definitions.json")
+        .and_then(|e| serde_json::from_slice::<Value>(&e.data).ok())
+        .and_then(|v| v.get("doors").and_then(Value::as_array).cloned())
+        .unwrap_or_default()
+}
+
+/// Appends items of `extra` to `base` that are not already present.
+fn union_strings(mut base: Vec<String>, extra: &[String]) -> Vec<String> {
+    for s in extra {
+        if !base.iter().any(|b| b == s) {
+            base.push(s.clone());
+        }
+    }
+    base
+}
+
+/// Merges a **delta** package onto its base, producing the bytes of a full,
+/// self-contained package at the delta's version. The base must be the delta's
+/// own package (same id) at exactly the version the delta was built from. The
+/// delta's properties override the base's by id, its new properties are added,
+/// the ids in its `removes` list are dropped, and the result carries no `base`.
+///
+/// Missing data is never invented: a `removes` id that is not in the base, or a
+/// delta that does not match the base, is an error rather than a silent no-op.
+pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
+    let Some((bid, bver)) = delta.manifest.base.clone() else {
+        return Err("this is not a delta package".into());
+    };
+    if !bid.eq_ignore_ascii_case(&delta.manifest.id) {
+        return Err("the delta's base id does not match its own id".into());
+    }
+    if !bid.eq_ignore_ascii_case(&base.manifest.id) {
+        return Err(format!("this delta patches \"{bid}\", but the base package is \"{}\"", base.manifest.id));
+    }
+    if base.manifest.version != bver {
+        return Err(format!(
+            "this delta patches version {bver}, but the base package is version {}",
+            base.manifest.version
+        ));
+    }
+
+    // Properties: base, then delta overrides by id, new ones appended, removes dropped.
+    let (base_props, _) = read_properties(base)?;
+    let (delta_props, removes) = read_properties(delta)?;
+    let mut order: Vec<String> = Vec::new();
+    let mut by_id: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    for p in base_props {
+        let id = property_id(&p).to_lowercase();
+        if !by_id.contains_key(&id) {
+            order.push(id.clone());
+        }
+        by_id.insert(id, p);
+    }
+    for id in &removes {
+        let key = id.to_lowercase();
+        if by_id.remove(&key).is_none() {
+            return Err(format!("the delta removes \"{id}\", which the base does not have"));
+        }
+        order.retain(|o| o != &key);
+    }
+    for p in delta_props {
+        let id = property_id(&p).to_lowercase();
+        if id.is_empty() {
+            return Err("a delta property has no id".into());
+        }
+        if !by_id.contains_key(&id) {
+            order.push(id.clone());
+        }
+        by_id.insert(id, p);
+    }
+    if by_id.len() > MAX_PROPERTIES {
+        return Err(format!("the merged package would hold more than {MAX_PROPERTIES} properties"));
+    }
+    let merged_ids: std::collections::BTreeSet<String> = by_id.keys().cloned().collect();
+    let properties: Vec<Value> = order.iter().filter_map(|id| by_id.get(id).cloned()).collect();
+
+    // Entries: carry base entries over, let the delta's overlay by path, then keep
+    // only pictures whose property still exists in the merged set.
+    let mut entries: std::collections::BTreeMap<String, Vec<u8>> = std::collections::BTreeMap::new();
+    for e in base.entries.iter().chain(delta.entries.iter()) {
+        if e.path == "commerce/properties.json" || e.path == "doors/definitions.json" {
+            continue;
+        }
+        entries.insert(e.path.clone(), e.data.clone());
+    }
+    entries.retain(|path, _| {
+        path.strip_prefix("photography/").and_then(|p| p.strip_suffix(".png")).map_or(true, |id| merged_ids.contains(&id.to_lowercase()))
+    });
+
+    // Doors: per property — the delta's plans replace the base's for the same
+    // property, and removed properties lose theirs.
+    let mut doors: Vec<Value> = Vec::new();
+    let delta_door_props: std::collections::BTreeSet<String> =
+        read_doors(delta).iter().filter_map(|d| d.get("property").and_then(Value::as_str).map(|s| s.to_lowercase())).collect();
+    for d in read_doors(base) {
+        let prop = d.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        if merged_ids.contains(&prop) && !delta_door_props.contains(&prop) {
+            doors.push(d);
+        }
+    }
+    for d in read_doors(delta) {
+        let prop = d.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        if merged_ids.contains(&prop) {
+            doors.push(d);
+        }
+    }
+
+    // Assemble the full, self-contained package.
+    let mut out: Vec<Entry> = vec![Entry {
+        path: "commerce/properties.json".into(),
+        data: model::pretty(&json!({ "properties": properties })).into_bytes(),
+    }];
+    if !doors.is_empty() {
+        out.push(Entry { path: "doors/definitions.json".into(), data: model::pretty(&json!({ "format": 1, "doors": doors })).into_bytes() });
+    }
+    for (path, data) in entries {
+        out.push(Entry { path, data });
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    if out.iter().any(|e| e.data.len() > MAX_ENTRY) {
+        return Err(format!("a part of the merged package exceeds {} MiB", MAX_ENTRY >> 20));
+    }
+
+    let bm = &base.manifest;
+    let dm = &delta.manifest;
+    let runtime = if compare_versions(&dm.runtime, &bm.runtime) == std::cmp::Ordering::Greater { dm.runtime.clone() } else { bm.runtime.clone() };
+    let merged = Manifest {
+        id: dm.id.clone(),
+        name: if dm.name.is_empty() { bm.name.clone() } else { dm.name.clone() },
+        version: dm.version.clone(),
+        creator: if dm.creator.is_empty() { bm.creator.clone() } else { dm.creator.clone() },
+        description: if dm.description.is_empty() { bm.description.clone() } else { dm.description.clone() },
+        runtime,
+        game_builds: union_strings(bm.game_builds.clone(), &dm.game_builds),
+        requires: union_strings(bm.requires.clone(), &dm.requires),
+        optional: union_strings(bm.optional.clone(), &dm.optional),
+        dependencies: Vec::new(),
+        conflicts: union_strings(bm.conflicts.clone(), &dm.conflicts),
+        files: Vec::new(),
+        format: FORMAT.to_string(),
+        // The result is full, not a delta.
+        base: None,
+    };
+    let bytes = build(merged, &out);
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(format!("the merged package exceeds {} MiB", MAX_FILE >> 20));
+    }
+    // What was written must read back as a valid package.
+    open(&bytes)?;
+    Ok(bytes)
 }
 
 // ---- export ---------------------------------------------------------------------------
@@ -535,12 +725,15 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     if indices.is_empty() {
         return Err("Select a property".into());
     }
-    if let Some((base_id, _)) = &meta.base {
+    if let Some((base_id, base_version)) = &meta.base {
         if !package_id_is_valid(base_id) {
             return Err("The base package ID of a delta must be 1 to 96 letters, digits, '.', '_' or '-'".into());
         }
-        if base_id.eq_ignore_ascii_case(&meta.id) {
-            return Err("A delta package cannot have itself as its base".into());
+        if !base_id.eq_ignore_ascii_case(&meta.id) {
+            return Err("A delta patches its own package: its base ID must equal the package ID".into());
+        }
+        if compare_versions(&meta.version, base_version) != std::cmp::Ordering::Greater {
+            return Err("A delta's version must be newer than its base version".into());
         }
     }
     if indices.len() > MAX_PROPERTIES {
@@ -908,6 +1101,82 @@ pub fn install(mod_folder: &Path, file: &Path, caps: &Table) -> Result<Inspectio
     Ok(seen)
 }
 
+/// Where pre-patch snapshots are kept so a delta can be rolled back. A dot-folder
+/// so the package scan (which lists files, not folders) never treats it as one.
+fn rollback_dir(mod_folder: &Path) -> std::path::PathBuf {
+    packages_dir(mod_folder).join(".rollback")
+}
+
+/// Applies a **delta** to the base it patches, already installed and switched on,
+/// replacing the base atomically and keeping the previous bytes as a rollback
+/// snapshot. Resolves the base by id, checks the exact version it patches, merges
+/// (see [`apply_delta`]), and refuses what the mod itself would refuse. It is
+/// transactional: nothing is changed unless the whole operation can be done, and
+/// a failed replace leaves the base as it was.
+pub fn install_delta(mod_folder: &Path, file: &Path, caps: &Table) -> Result<Inspection, String> {
+    let delta_bytes = read(file, MAX_FILE)?;
+    let delta = open(&delta_bytes)?;
+    let Some((bid, bver)) = delta.manifest.base.clone() else {
+        return Err("This is not a delta package; use the ordinary install for a full package".into());
+    };
+    // Resolve the installed base. A delta patches an enabled, readable base at the
+    // exact version it was built from — anything else is a conflict, said plainly.
+    let (base_path, base_found) = file_of(mod_folder, &bid)?;
+    if base_found.disabled {
+        return Err(format!("The base package {bid} is switched off; switch it on before applying a delta"));
+    }
+    if !base_found.problem.is_empty() {
+        return Err(format!("The base package {bid} could not be read: {}", base_found.problem));
+    }
+    if base_found.version != bver {
+        return Err(format!(
+            "This delta patches {bid} version {bver}, but the installed one is version {}",
+            base_found.version
+        ));
+    }
+    let base_bytes = read(&base_path, MAX_FILE)?;
+    let base = open(&base_bytes)?;
+    let merged = apply_delta(&base, &delta)?;
+    let seen = inspect(&merged, caps)?;
+    if let Some(why) = &seen.refused {
+        return Err(format!("The merged package would be refused: {why}"));
+    }
+    // Save the base for rollback first; only then replace it. A failed replace is
+    // an atomic rename that did not happen, so the base is untouched.
+    let snaps = rollback_dir(mod_folder);
+    fs::create_dir_all(&snaps).map_err(|e| e.to_string())?;
+    let snap = snaps.join(format!("{bid}.{EXT}"));
+    stage(&snap, &base_bytes)?.persist(&snap).map_err(|e| e.to_string())?;
+    match stage(&base_path, &merged).and_then(|t| t.persist(&base_path).map_err(|e| e.to_string())) {
+        Ok(_) => Ok(seen),
+        Err(e) => {
+            let _ = fs::remove_file(&snap);
+            Err(format!("Applying the delta failed; nothing was changed: {e}"))
+        }
+    }
+}
+
+/// Puts a package back to the bytes saved before the last delta was applied, and
+/// forgets the snapshot. Fails when there is nothing to roll back to.
+pub fn rollback_delta(mod_folder: &Path, id: &str) -> Result<String, String> {
+    let snap = rollback_dir(mod_folder).join(format!("{id}.{EXT}"));
+    if !snap.is_file() {
+        return Err(format!("No rollback is kept for {id}"));
+    }
+    let bytes = read(&snap, MAX_FILE)?;
+    open(&bytes)?; // the snapshot must still be a valid package
+    let (base_path, _) = file_of(mod_folder, id)?;
+    stage(&base_path, &bytes)?.persist(&base_path).map_err(|e| e.to_string())?;
+    fs::remove_file(&snap).map_err(|e| e.to_string())?;
+    Ok(base_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+}
+
+/// True when a package has a rollback snapshot waiting (a delta was applied to it
+/// and not yet rolled back or removed).
+pub fn has_rollback(mod_folder: &Path, id: &str) -> bool {
+    rollback_dir(mod_folder).join(format!("{id}.{EXT}")).is_file()
+}
+
 /// One package file in the mod's folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Installed {
@@ -981,6 +1250,8 @@ fn file_of(mod_folder: &Path, id: &str) -> Result<(std::path::PathBuf, Installed
 pub fn remove(mod_folder: &Path, id: &str) -> Result<String, String> {
     let (path, found) = file_of(mod_folder, id)?;
     fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // A package that is gone has nothing to roll back to.
+    let _ = fs::remove_file(rollback_dir(mod_folder).join(format!("{id}.{EXT}")));
     Ok(found.file)
 }
 
