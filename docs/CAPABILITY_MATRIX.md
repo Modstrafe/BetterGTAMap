@@ -8,8 +8,8 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 |---|---|---|
 | VERIFIED IN GAME | Seen working in the game at least twice, once after a restart of the game. | 3 |
 | EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 11 |
-| IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 3 |
-| UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 10 |
+| IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 4 |
+| UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 9 |
 | BLOCKED | Cannot be done until a named decision or permission is given. | 1 |
 | UNKNOWN | Nobody has tried it in this build of the game. | 11 |
 
@@ -86,7 +86,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Pictures rendered by the editor (`photo.editor`) | UNSUPPORTED | none | The editor photographs a scene file off screen (VodkaEdit --photo). Not offered in the window, and not yet for a property. |
+| Pictures rendered by the editor (`photo.editor`) | IMPLEMENTED, NOT VERIFIED IN GAME | VodkaEdit --ui-check and --ui-world, docs/PROGRESS.md cycle 41 (16 Dec 2026) | A property is photographed from its 3D view, a vehicle from its own, 512 x 512. Such a picture was not seen in the game's phone yet. It shows the game's own models and is left out of packages. |
 | Pictures taken in the game with a camera the editor controls (`photo.game`) | UNKNOWN | F-0037 | The game's window can be captured by a developer tool. No camera control and no way to hide the game's interface is known. |
 
 ## Packages

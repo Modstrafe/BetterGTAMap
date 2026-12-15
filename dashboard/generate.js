@@ -166,6 +166,7 @@ const requirements = [
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',
      'VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window',
      'Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture',
+     'Cycle 41: a property is photographed from its 3D view with one button, for its listing; such pictures show the game\'s models and are left out of packages (tested)',
      'Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety']),
   // --- Commerce ---
   R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
@@ -267,7 +268,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 109, editor: 193 },
+  tests: { gamefiles_lib: 50, view3d: 109, editor: 195 },
 };
 
 const milestones = {

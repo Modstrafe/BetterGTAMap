@@ -830,7 +830,50 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.app.dialog.is_none(), "the view reaches under the panel beside it")?;
     s.save(out, "7-inside.png")?;
     println!("ok  \"Doors and rooms\" leads to the door and into the room");
+    let like = picture_of_the_place(s, out, "7-picture.png")?;
+    ensure(like < 12.0, &format!("the picture is not what the view shows: {like:.1}"))?;
+    s.click("Undo")?;
+    ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
+    println!("ok  the property is photographed as the view shows it");
     garage(s, out)
+}
+
+/// "Take" in the property's form. Returns how far the picture is from the
+/// middle of the view, in steps of brightness, on average over its parts.
+fn picture_of_the_place(s: &mut Stage, out: Option<&Path>, name: &str) -> Result<f64, String> {
+    let before = s.pixels();
+    s.click("Take")?;
+    s.settle();
+    let (p, dir) = s.app.store.as_ref().and_then(|st| Some((st.premises.first()?.data.clone(), st.premises_dir()))).ok_or("no property is open")?;
+    ensure(snapshot::is_taken(&p), "the property does not know its picture was taken here")?;
+    let img = image::open(dir.join(&p.picture)).map_err(|e| format!("the picture \"{}\": {e}", p.picture))?.to_rgb8();
+    ensure(img.dimensions() == (snapshot::SIDE, snapshot::SIDE), "the picture has the wrong size")?;
+    if let Some(dir) = out {
+        img.save(dir.join(name)).map_err(|e| e.to_string())?;
+    }
+    // By parts: labels and outlines are in the view alone.
+    const PARTS: usize = 8;
+    let frame = snapshot::frame(s.app.view3d.rect());
+    let mean = |at: &dyn Fn(f32, f32) -> [u8; 3], i: usize, j: usize| {
+        let n = 24;
+        let mut sum = [0.0; 3];
+        for (a, b) in (0..n).flat_map(|a| (0..n).map(move |b| (a, b))) {
+            let c = at((i as f32 + (a as f32 + 0.5) / n as f32) / PARTS as f32, (j as f32 + (b as f32 + 0.5) / n as f32) / PARTS as f32);
+            (0..3).for_each(|k| sum[k] += c[k] as f64);
+        }
+        sum.map(|v| v / (n * n) as f64)
+    };
+    let view = |x: f32, y: f32| {
+        let p = frame.lerp_inside(Vec2::new(x, y));
+        let c = before.pixels()[p.y as usize * SIZE[0] as usize + p.x as usize];
+        [c.r(), c.g(), c.b()]
+    };
+    let taken = |x: f32, y: f32| img.get_pixel((x * 512.0) as u32, (y * 512.0) as u32).0;
+    let off: f64 = (0..PARTS * PARTS).map(|n| {
+        let (a, b) = (mean(&view, n % PARTS, n / PARTS), mean(&taken, n % PARTS, n / PARTS));
+        (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0
+    }).sum();
+    Ok(off / (PARTS * PARTS) as f64)
 }
 
 /// A made-up room as the reader gives it.
@@ -1097,6 +1140,16 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.view3d.camera.pitch = -28.0;
     s.settle();
     s.save(out, "room-outside.png")?;
+    let t = Instant::now();
+    s.app.sel = Sel::None;
+    s.settle();
+    s.app.take_picture = true;
+    s.settle();
+    let taken = s.app.store.as_ref().and_then(|st| Some(st.premises_dir().join(&st.premises.first()?.data.picture))).filter(|p| p.is_file()).ok_or("no picture was taken")?;
+    if let Some(dir) = out {
+        std::fs::copy(&taken, dir.join("room-picture.png")).map_err(|e| e.to_string())?;
+    }
+    println!("ok  the place is photographed for its listing in {:.2} s", t.elapsed().as_secs_f64());
     s.app.look_into_room(0, bed);
     for m in ["prop_am_sofa_01a_3s", "prop_am_table_coffee_01a"] {
         s.app.view3d.camera.pitch = -22.0;

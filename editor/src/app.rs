@@ -232,6 +232,10 @@ pub struct EditorApp {
     rooms: crate::rooms::Rooms,
     /// What one sees of the world, while a room is chosen.
     sight: Option<crate::rooms::Sight>,
+    /// The property is to be photographed with the next picture of the view.
+    take_picture: bool,
+    /// What would be on the picture is to be framed in the view.
+    frame_picture: bool,
     /// The last answer of it, and for which rooms, where and how turned, and
     /// how many of its openings.
     fit_of: Option<((Vec<(String, [f64; 3], f64)>, usize), crate::rooms::Fit)>,
@@ -249,6 +253,7 @@ pub struct EditorApp {
 
 mod garage;
 mod roombook;
+pub mod snapshot;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
 
@@ -334,6 +339,8 @@ impl EditorApp {
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             sight: None,
+            take_picture: false,
+            frame_picture: false,
             fit_of: None,
             rooms: crate::rooms::Rooms::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             look: Default::default(),
@@ -1746,11 +1753,17 @@ impl EditorApp {
             ui.label("Picture");
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut p2.picture).desired_width(150.0).hint_text("file beside the json"));
+                    let r = ui.add(egui::TextEdit::singleline(&mut p2.picture).desired_width(92.0).hint_text("file beside the json"));
                     self.focus("picture", &r);
                     if ui.button("Choose...").on_hover_text("Pick a PNG or JPG; it is copied beside the json").clicked() {
                         pick_picture = true;
                     }
+                    let shown = !self.settings.plan_view;
+                    let b = ui.add_enabled(shown, egui::Button::new("Take"))
+                        .on_hover_text("Photographs what the 3D view shows in the frame, 512 x 512, without labels and outlines. It shows the game's own models: it is for your game and is left out of packages.")
+                        .on_disabled_hover_text("Only of the 3D view");
+                    self.frame_picture |= shown && b.hovered();
+                    self.take_picture |= b.clicked();
                 });
                 picture_preview(ui, tex.as_ref(), pic_state, &p2.picture);
             });
@@ -2974,6 +2987,12 @@ impl EditorApp {
         let seen = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         let ev = ui.scope_builder(egui::UiBuilder::new().max_rect(seen), |ui| self.view3d.show(ui, &scene)).inner;
         let rect = self.view3d.rect();
+        if std::mem::take(&mut self.frame_picture) {
+            ui.painter().rect_stroke(snapshot::frame(rect), CornerRadius::ZERO, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Inside);
+        }
+        if std::mem::take(&mut self.take_picture) {
+            self.photograph_property(&scene);
+        }
         if self.frame3d_pending {
             self.top_view = None;
             self.view3d.frame_scene(&scene3d::framing_scene(&scene));

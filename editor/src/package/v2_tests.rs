@@ -167,6 +167,30 @@ fn an_export_holds_the_property_its_picture_and_its_doors() {
 }
 
 #[test]
+fn a_picture_taken_of_the_games_models_stays_here() {
+    let root = tempfile::tempdir().unwrap();
+    let mut p = workshop();
+    p.picture = "taken.png".into();
+    p.extra.insert(crate::app::snapshot::TAKEN.into(), json!("taken.png"));
+    // One chosen later than the taken one is the creator's own.
+    let mut own = Premises { id: "prop.own".into(), picture: "own.png".into(), ..p.clone() };
+    own.position[0] += 50.0;
+    let store = project(root.path(), vec![p, own]);
+    fs::create_dir_all(store.premises_dir()).unwrap();
+    for name in ["taken.png", "own.png"] {
+        image::RgbImage::new(8, 8).save(store.premises_dir().join(name)).unwrap();
+    }
+    let file = root.path().join("out.vodka");
+    let summary = exported(&store, &[0, 1], &file);
+    assert_eq!((summary.properties, summary.pictures), (2, 1));
+    assert!(summary.notes.iter().any(|n| n.contains("game's own models")) && !summary.notes.iter().any(|n| n.contains("does not know")), "{:?}", summary.notes);
+    let pkg = open(&fs::read(&file).unwrap()).unwrap();
+    let v = json_of(&pkg, "commerce/properties.json");
+    assert!(v["properties"][0].get("picture").is_none_or(|p| p == "") && v["properties"][1]["picture"] == "photography/prop.own.png", "{v}");
+    assert!(!v.to_string().contains(crate::app::snapshot::TAKEN));
+}
+
+#[test]
 fn an_export_refuses_what_could_not_work() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("out.vodka");

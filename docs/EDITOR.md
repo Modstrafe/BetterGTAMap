@@ -106,6 +106,12 @@ Behind a door of a building the properties also say whether the room sticks out 
 
 A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
 
+## A picture for the listing
+
+Without a picture the phone app shows an empty tile. Look at the place in the 3D view and press **Take** beside "Picture": what is in the white frame (shown while you point at the button) becomes the picture, 512 x 512, without labels and outlines. "Choose..." takes a file of your own instead.
+
+A taken picture shows the game's own models. It is for your own game, and an exported package leaves it out and says so; choose another picture for a package you share.
+
 ## A home needs a bed and a kitchen
 
 For the kinds `house` and `apartment` the editor warns until the place has at least one prop of the category "bed" and one of the category "kitchen".

@@ -765,6 +765,11 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         if store.other_premises_ids(index).iter().any(|id| id.eq_ignore_ascii_case(&p.id)) {
             return Err(format!("{}: another property of this project has the same ID", p.id));
         }
+        if crate::app::snapshot::is_taken(&p) {
+            summary.notes.push(format!("{}: its picture was taken in the editor and shows the game's own models, so it was left out. Choose another one for the package.", p.name));
+            p.picture.clear();
+        }
+        p.extra.remove(crate::app::snapshot::TAKEN);
         if !p.picture.is_empty() {
             if p.picture.contains(['/', '\\', ':']) || p.picture.ends_with(['.', ' ']) {
                 return Err(format!("{}: choose a picture that lies beside the property file", p.name));

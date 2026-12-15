@@ -2,6 +2,23 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 41 — 16 December 2026 — a property photographed in the editor (PHOTO-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at two real places. Not seen
+in the game's phone.
+
+- **"Take" beside "Picture"** photographs what the 3D view shows: the square in its middle,
+  512 x 512, smoothed, without labels, outlines or X-ray. It takes 0.3 to 0.6 s with the
+  world loaded, and "Undo" takes it back.
+- **It stays here.** Such a picture shows the game's own models, so the property remembers
+  that it was taken and an export leaves it out, with a note. A picture chosen from a file
+  travels as before.
+- `--ui-check` compares the picture with the middle of the view, part by part.
+
+**Open:** light and time of day, pictures by the running game.
+
+Editor 195 tests with the GPU ones, view3d 109 (2 asset-dependent ones ignored), reader 50.
+
 ## Cycle 40 — 16 December 2026 — rooms joined, and what is behind the doors (INT-02, DOOR-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at three real places.
