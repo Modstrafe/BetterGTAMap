@@ -52,8 +52,8 @@
   "discovered_doors": 0,
   "supported_vehicles_verified": 0,
   "tests": {
-    "gamefiles_lib": 28,
-    "view3d": 95,
-    "editor": 163
+    "gamefiles_lib": 32,
+    "view3d": 97,
+    "editor": 171
   }
 }

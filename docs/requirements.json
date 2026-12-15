@@ -30,8 +30,8 @@
     }
   },
   "progress": {
-    "implementation_pct": 70.6,
-    "verified_pct": 45.5,
+    "implementation_pct": 76.8,
+    "verified_pct": 52.4,
     "priority_weight_total": 85,
     "requirements_total": 45
   },
@@ -169,11 +169,13 @@
       "module": "texture",
       "desc": "Smaller mip levels + volume/array textures",
       "priority": "low",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
+      "impl": "partial",
+      "verify": "visually_verified",
+      "evidence": [
+        "Every level of the world textures is read, with the shared tile of the small levels (RDNA2 mip tail): the expected number of pages is right for 349,838 of 352,417 textures. Volume and array textures are open"
+      ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "MAT-01",
@@ -194,14 +196,14 @@
       "desc": "World material texture resolution (locate + decode)",
       "priority": "critical",
       "impl": "implemented",
-      "verify": "visually_verified",
+      "verify": "verified_in_editor",
       "evidence": [
-        "LOCATED + DECODED. World material textures live in the streaming pack archives pack/*.rpf. core_restofworld.rpf: 145 texture dicts, 217 textures, 99 albedo-sized colour BCn (146 BC1 up to 2048x2048, 31 BC3, 26 BC7), all tile-mode 5. Real 2048x2048 BC1 and 1024x1024 BC7 character/material atlases de-tiled + decoded + viewed (sharp coherent detail). See MAT-05 for the two fixes that unblocked decode.",
-        "Persistent texture index (Cycle 27, VERIFIED IN READER): reader tex-index builds a resumable, idempotent on-disk .mmtexidx (numeric hashes + absolute resource offset + chunk framing + dict slot; no names/keys/pixels) and tex-decode decodes ANY texture by hash with random access and no keys (only the TOC is encrypted). Decoded an authentic 2560x1440 BC7 image from textures.rpf straight by hash. region-scene now consults the prebuilt indices and attaches each drawable's largest referenced colour texture, filtered to >=64px so a 4x4 engine-default placeholder is never shown as authentic.",
-        "Texture storage mapped by archive (Cycle 27): type-5 dicts live in pack/ (core_restofworld = 145 dicts, decodable). BUT the MAIN-WORLD albedo store is NOT type-5 - levels.rpf has only 9 distinct type-5 hashes; pack/story000 (20GB) and packs.rpf have NO type-5, only large type-4/type-67/type-78 resources (story000 type-67 ~1.5GB) that parse_dictionary does not decode. The resolved billboard/prop placement regions reference this non-type-5 store, so index resolution of them yields only small generic textures. OPEN RE: decode the type-4/67 header + parse the drawable shader-group texture slot for the exact diffuse hash."
+        "Cycle 32: the textures of the main world are in data/ttdb/*.ttpf, a paged database keyed by the 64-bit hash of the name (352,461 textures). This corrects cycle 27, which looked for them in type 4 and 67. Colour textures of a city region: 97 % of 58.7 M triangles, market: 95 % of 12.1 M, seen in the production renderer off screen; signs are readable",
+        "Textures of drawables in the streaming packs (type 5, pack/*.rpf) are decoded too (MAT-05)",
+        "Open: formats 54, 61, 65 and a few more (about 1,100 textures); the databases in pack/*/data/ttdb are not opened by the region command"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "MAT-05",
@@ -221,24 +223,29 @@
       "module": "material",
       "desc": "Shader->material association, multiple materials per model",
       "priority": "high",
-      "impl": "partial",
-      "verify": "verified_in_reader",
-      "evidence": [],
-      "blockers": [
-        "Binding is by GLOBAL texture name-hash resolved at load, cross-archive. Shader-group structure (shader-dump): shader-pointer array at sg+0x08 and/or sg+0x10, shader count packed at sg+0x18 (u16+u16). Shaders hold NO resolvable texture pointers (scanned 0x100 bytes of each shader, 0 texture-header hits) because textures are separate type-5 resources with independent memory maps - a direct pointer could not resolve. levels.rpf drawables carry the referenced textures' name-hashes inline near the shader group and 36/60 match textures.rpf (MAT-01, 449 matches). core_restofworld drawables match 0 of this pack's own 113 dictionary hashes, i.e. they reference shared/global textures from other archives, not region-local ones. End-to-end whole-mesh pairing now works (textured-export resolves a drawable's largest referenced colour texture and applies it to the mesh). Remaining for full per-geometry materials: (1) locate the shader texture-parameter name-hash slot inside the shader object; (2) build a global hash->texture index across all archives; (3) map geometry->shader index for per-geometry pairing. Added shader-dump + tex-dump diagnostics."
+      "impl": "implemented",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 32: every geometry has its material by number (model +0x20), and every material its textures by the hash of the slot (shader +0x10 and +0x20). No guessing by size any more. A model is split into parts by texture and kind of surface"
       ],
-      "updated": "2026-12-14"
+      "blockers": [],
+      "updated": "2026-12-15"
     },
     {
       "id": "MAT-04",
       "module": "material",
       "desc": "Normal maps, transparency, material properties",
       "priority": "high",
-      "impl": "not_started",
-      "verify": "none",
-      "evidence": [],
-      "blockers": [],
-      "updated": "2026-12-14"
+      "impl": "partial",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material's draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones",
+        "Open: normal maps, roughness and the layered terrain materials"
+      ],
+      "blockers": [
+        "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer."
+      ],
+      "updated": "2026-12-15"
     },
     {
       "id": "REND-01",
@@ -258,9 +265,10 @@
       "module": "rendering",
       "desc": "GPU rendering in MapMaster Studio viewport",
       "priority": "critical",
-      "impl": "partial",
+      "impl": "implemented",
       "verify": "verified_in_editor",
       "evidence": [
+        "Cycle 32: the viewport draws authentic regions with compressed textures, mip levels and shared meshes. Frame time in the whole editor at 1500x900, off screen, RTX 5060 Ti: 1.8 to 3.7 ms in three regions, 13.8 ms in the densest one (13,695 objects)",
         "view3d eframe/egui+glow viewport exists; consumes OBJ via MeshData::from_obj",
         "MeshData carries per-vertex texture coordinates (from_obj parses vt and a/t/n, dedupes by (pos,uv,normal), flips OBJ v to top-left). Plus mesh::textured_floats/TEXTURED_FLOATS (CPU vertex packing), a dependency-free TextureData (RGBA8 + validate) with a first-party .mmtx container (to_mmtx/from_mmtx), an mtl map_Kd parser, and TexturedModel::load that assembles OBJ+MTL+.mmtx into mesh+texture. Unit tested (view3d 54).",
         "INTEGRATION TESTED on authentic data: textured-export now also writes a .mmtx sidecar; a real GTA VI drawable (model.obj+model.mtl+tex_00e60030.mmtx, 1024x512) loaded through TexturedModel::load -> 2037 verts / 3246 tris / 2037 UVs + a 1024x512 texture (exact 2097152 bytes), no window.",
@@ -268,7 +276,7 @@
         "Authentic .mmscene INTO the live viewport (Cycle 27, UNIT TESTED): editor::worldscene loads a neutral .mmscene into the renderer's OWN scene types (MeshInstance/MeshData/TextureData - flat per-face normals generated, UVs kept, region recentred), 3 unit tests. VODKA_WORLD_SCENE makes the editor draw an authentic region through the SAME glow renderer as the map tiles (the interactive path the software rasteriser does not exercise). `VodkaEdit --scene-info <in.mmscene>` loads + validates a scene through those types headlessly: the authentic billboard/prop region = 5 instances, all valid and renderer-ready. On-screen VERIFIED IN EDITOR is window-gated (maintainer runs it)."
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "REND-03",
@@ -282,52 +290,42 @@
         "VERIFIED IN EDITOR + VISUALLY VERIFIED: the 94,475-entity world rendered to a 1600x1600 PNG shows coherent clusters, linear street/building rows and empty voids (not noise) - offscreen visual verification corroborating the WORLD-02 4-angle position validation",
         "True 3D perspective offscreen raster (Cycle 26, VERIFIED IN EDITOR, 6 unit tests): editor::sceneraster is a software, perspective, z-buffered, textured/shaded triangle rasteriser (no GL, no window; image crate) consuming a neutral .mmscene (world-space geometry + UVs + indices + decoded RGBA, no asset names/keys). `VodkaEdit --render-scene <in.mmscene> <out.png> [size] [solo=N]`. Kept as a supplementary diagnostic tool. Cycle 30 adds a visual-regression guard over a clearly SYNTHETIC cube fixture (docs/TESTING.md): byte-for-byte render determinism + a coarse 8x8 occupancy silhouette (centred solid, clear frame corners) + a solo out-of-range guard - catches any projection/framing/cull/z-buffer regression in the diagnostic path",
         "HEADLESS GPU PATH (Cycle 29, OFFSCREEN VISUALLY VERIFIED): genuine windowless OpenGL render through the PRODUCTION glow renderer (same shaders/materials/scene pipeline as the live viewport), NOT the software rasteriser. view3d::render_offscreen (colour-tex + depth FBO, reuses Renderer/frame::build/MeshCache, reads pixels back) + editor::headless (glutin WGL 3.3, hardware-accelerated config, a hidden never-shown helper window for WGL init + a window surface; renders to the off-screen FBO). `VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]`. VERIFIED on the real machine: hardware context \"3.3.0 NVIDIA / RTX 5060 Ti\", 1024x1024 PNG of the authentic cached region through the real renderer (sky + grid + lit geometry), no window; GPU-gated integration test passes (marked #ignore so CI without a GPU stays green). Cycle 30c adds a GPU visual-regression test through the PRODUCTION renderer (not only the software rasteriser) over a clearly SYNTHETIC cube: asserts byte-for-byte render determinism across two passes and that the cube occludes the sky in the frame centre (differs from a geometry-free render through the same renderer/camera) - VERIFIED on the RTX 5060 Ti, windowless",
-        "Open: the authentic region currently shown is the sparse +0x78 prop/rock subset (not representative buildings - see WORLD-02) and untextured (type-4/67 store - MAT-02); both are content blockers, not render-path blockers"
+        "Cycle 32: city and market regions rendered through the production renderer, with their textures; `--render-scene-gl … eye=x,y,z,heading,pitch` puts the camera anywhere in the world. `--ui-world` draws the whole editor at a real place"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "WORLD-01",
       "module": "world",
-      "desc": "Original world placement data (world-positioned BVH-drawable tiles: coords + AABB)",
+      "desc": "Original world placement data (entities and batches of every map)",
       "priority": "critical",
       "impl": "implemented",
-      "verify": "verified_in_reader",
+      "verify": "verified_in_editor",
       "evidence": [
-        "PROVEN from the game code (Cycle 15): levels.rpf type 6 is registered by BvhDrawableStore/BvhFragmentStore = embedded BVH bounds over drawables = spatial/physics/visibility structure",
-        "PROVEN from the bytes (Cycle 16): each type-6 resource header carries a world-space bounding sphere + AABB (radius @ +0x14; world x,y @ +0x20/+0x30/+0x40). The set of type-6 resources tiles the whole map, so type 6 is also the placement anchor",
-        "Type 73 = MapDataStore/CMapData = the ENTITY PLACEMENT (Cycle 21 reliable parse, corrects Cycle 16): header read from bytes - 0DRP tag @ +0x10, streaming-extents AABB @ +0xf0, entities-extents AABB @ +0x110 (nested). mapdata-xform gates records on the entities-extents AABB and stride-locks the array: position @ record+0, 94,475 records / 3,882 resources, span X[-11900..4674] Y[-8448..10201]; stride 0x90 world-coords-validated. Correction: the Cycle-20 quaternion count (46,735) is ~99.7% false (only 142 inside the AABB). Type 74 = MapTypesStore archetype defs (same 0DRP shell). Type 6 = world bounds/BVH only (bvh-inner full-block scan decodes 0% geometry)",
-        "Geometry layer (Cycle 17, VERIFIED IN READER): type 2 = plain drawables, 100% decodable with GEOM-01 (600 sampled -> 6.1M verts/8.7M tris), with ACTUAL vertex coords within +-32 m = LOCAL 64x64 m cells (placed archetype geometry, not pre-positioned). Type 6 decodes 0% as a plain drawable = a BvhDrawable header; its world AABB is the placement layer",
-        "Store architecture (Cycle 19, Ghidra): the BvhDrawableStore vtable (40 fwAssetStore slots) is slot-pool management + GetSlotByHash (name-hash -> packed (module<<22)|slot). Stores are keyed by NAME HASH; the resource parser is NOT in the store vtable but in each resource datResource constructor (paging registry) = the next RE entry point for CMapData entity layout and the BvhDrawable header",
-        "Open: resource-constructor layout for CMapData (positions/rotations/scales/archetype-hash) and BvhDrawable (geometry). See docs/world-format.md"
+        "Cycle 32: type 73 is read by the game's own schemas: 113,506 maps, 1,672,716 entities, 699,037 batches with 23,333,484 places; position, rotation, scale and the 64-bit name of the model. This replaces all earlier counts (46,735 / 94,475 / 13,819), which came from searching for patterns of numbers",
+        "Checked against the running game: heights of the loaded geometry and heights the mod measured in the game differ by a median of 0.00 m at four places (7 to 9 thousand points in all)",
+        "Type 6 has the bounds of the collision in the world (41,678 of 41,701 read)"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "WORLD-02",
       "module": "world",
       "desc": "Authentic world region reconstruction",
       "priority": "critical",
-      "impl": "partial",
+      "impl": "implemented",
       "verify": "verified_in_editor",
       "evidence": [
-        "Reader resolves a world AABB for 41678 of 41701 type-6 tiles (99.9%); placed world extent 19.4 x 20.6 km (X -10240..9126, Y -8704..11863, Z -7346..7761 m)",
-        "Committed: view3d::world (parse_world_tiles/bounds/tiles_to_boxes, 6 unit tests) and editor::worldregion (WorldRegion load/focus/near/scene, 4 unit tests) build a view3d::Scene in scene space from a neutral cx,cy,cz,sx,sy,sz CSV (no asset names/keys)",
-        "VERIFIED IN EDITOR: headless `VodkaEdit --world-region <tiles.csv> [x y r]` loads 41678 tiles, reports the extent, and a 3 km camera at the city centre streams 21410 tiles; peak memory 13 MB",
-        "Entity placement parsed reliably (Cycle 21): type 73 (CMapData) header read from bytes - 0DRP tag @ +0x10, streaming-extents AABB @ +0xf0, entities-extents AABB @ +0x110. mapdata-xform gates each record on the entities-extents AABB and stride-locks the array: position @ record+0, 94,475 records in 3,882 resources, span X[-11900..4674] Y[-8448..10201]; stride 0x90 cross-validated by world-coords. The 94,475-record CSV streams through --world-region (grid 1,812 cells, 89,989 @ 4 km, LOD 88,000, 81 MB) and renders offscreen",
-        "Correction: the Cycle-20 quaternion heuristic (46,735) is ~99.7% false positives - only 142 lie inside the engine entities-extents AABB. mapdata-xform supersedes it",
-        "Archetype->drawable CONFIRMED (Cycle 23, VISUALLY VERIFIED): a type-74 archetype def is keyed by a name_hash64 at def+0x00 and carries a 64-bit drawable reference (both 32-bit halves are type-2 drawable-store keys) around def+0x40, duplicated across LOD slots; def stride ~0x114-0x2a0 B. Read directly from def bytes. The contiguous local-table model is refuted (2.0%)",
-        "Entity->archetype PARTIAL + correction: Cycle 22 overstated this (95-100% was inflated by structural constants like 0x00010001/0xffff0000 that pass as hashes). After rejecting any value with a zero byte, clean small families still resolve ~100% (0x24->+0x20, 0x40->+0x04, 0x60->+0x1c) but the dominant 0x20 family (82k records) is diffuse and 0x90 exposes none. Per-entity archetype field located for several families, open for the two largest",
-        "Real entity record layout (Cycle 24, VERIFIED IN READER): mapdata-hdr dumps a real stride-0x90 placement resource (AABB X[-696..-693] Y[6642..6645] Z[1.7..3.7]): position Vec3 @ record+0x00, a 64-bit archetype/drawable reference @ +0x3c (constant per resource; arch-link 52% into type-74), per-entity id @ +0x48, and a ROTATION QUATERNION @ ~+0x70 (rotation was previously UNKNOWN; scale likely 1.0,1.0 @ +0x1c). The stride-0x20 arch-link family is a red herring (degenerate unit AABB = normalized/interior data, not placements)",
-        "Direct drawable reference confirmed + archetype route corrected (Cycle 26, VERIFIED IN READER): entity-ref2 tests full 64-bit name_hash64 membership per record offset. record+0x78 = a genuine full type-2 drawable name_hash64 (18.0%); type-74 archetype name_hash64 ~0% at every offset, which REFUTES the earlier \"entity carries a type-74 def key at a fixed offset\" model (+0x3c is not a def key). The entity->archetype link is a joaat/index into the CMapData header archetype table - the primary open RE problem and the route to building shells",
-        "End-to-end authentic-geometry render (Cycle 26, VERIFIED IN READER + VERIFIED IN EDITOR): reader region-scene picks the densest real-placement CMapData region, resolves +0x78 -> type-2 drawable, decodes authentic geometry (positions/UVs/indices), bakes world position, and emits a neutral .mmscene; editor --render-scene rasterises it offscreen to a PNG showing solid authentic rock geometry at authentic world coordinates. First working archive->decode->scene->render chain",
-        "NOT complete (WORLD-02 stays partial): (a) textures - world material textures live in a SEPARATE shared texture package, needs the authored shader->external-texture-hash link; (b) representative content - +0x78 is ~18% (terrain detail/props), building shells need the archetype route; (c) orientation/scale - packed rotation near record +0x60..+0x78 undecoded, baked identity. See docs/world-format.md",
-        "Authentic scene into the live renderer + texture-store mapped (Cycle 27): editor::worldscene loads a region .mmscene into the renderer's own MeshInstance/MeshData/TextureData (3 unit tests); VODKA_WORLD_SCENE draws it in the same glow viewport as the map tiles; `VodkaEdit --scene-info` validates it headlessly (authentic region = 5 instances, all renderer-ready). Texture index (tex-index/tex-decode, VERIFIED IN READER by decode-by-hash) + index-based association are ready; the remaining textured-region blocker is decoding the main-world type-4/67 streaming-texture store (see MAT-02). On-screen VERIFIED IN EDITOR of the viewport is window-gated."
+        "Cycle 32: the editor loads the game's buildings, roads, terrain and objects around the open place by itself: reader (own process, low priority) -> cache -> viewport. City, 100 m around -100,-1000: 18,273 of 18,279 objects, 58.7 M triangles, 97 % with their texture. Market, 60 m around -2850,750: 7,283 of 7,285 objects, 95 %",
+        "Time: about 35 s once to index the world, then 3 to 9 s for a new region and under 3 s for one in the cache. The window stays usable meanwhile (the longest frame, with the upload to the GPU, 0.1 to 0.7 s)",
+        "Transforms checked against heights measured in the game: median difference 0.00 m, 71 to 92 % of the points within 0.25 m; moved 10 m aside only 23 to 54 %. `VodkaEdit --ui-world` repeats it",
+        "Stand-ins for the distance (flag 0x1000, child LOD distance, plant cards) are recognised and left out; the height scan makes room where the real geometry stands",
+        "Not part of it: tint palettes (MAT-04), collision (INSP-03), grass, the maps in pack/. Not looked at by a person in an open window"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "WORLD-03",
@@ -341,7 +339,8 @@
         "WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)",
         "VERIFIED IN EDITOR: headless --world-region at the city centre (1500 m radius) streams 9967 tiles via the grid (7097 cells), LOD trims to 8543; editor::worldobj writes a wireframe OBJ for offscreen verification; 15 MB peak",
         "Cycle 31: meshes outside the view are skipped by their bounds (unit tested); textures have mipmaps. A loaded region is drawn at its true world position, not centred on the property",
-        "Open: instancing (each instance still uploads its own copy of mesh and texture); wiring the grid-driven streaming set into the live viewport (window-gated)"
+        "Cycle 32: an index of all maps and models with their bounds (6 MB) finds what is near a place in 0.1 s. Placements of one model share its mesh and textures on the GPU. Cached regions are kept to 12 or 8 GB, the one unused longest goes first; an older reader's regions are removed",
+        "Open: one region is loaded at a time, around the place or the camera on request; nothing follows the camera. Distance is filled by the height scan, not by the game's own far models"
       ],
       "blockers": [],
       "updated": "2026-12-15"
@@ -585,10 +584,11 @@
         "automatic world loading wired: load_world_overlay() prefers VODKA_WORLD_SCENE (engineering override) then gamedetect::auto_scene_path() (the extracted region in the fresh cache of the detected build), so normal viewport usage needs no path/env/manual file",
         "reader bridge: gamedetect::ensure_region locates the git-ignored reader (locate_reader) and runs region-scene into the build cache (editor runs it as an external process, does not depend on the reader crate, CI still builds without it); VodkaEdit --build-region drives it",
         "END-TO-END VERIFIED on the real machine: --build-region (no env var) detected scarlett-120181760, ran the reader over levels.rpf, extracted an authentic region (9 instances / 3 drawables / 67,918 triangles, real world AABB) to region.mmscene (2.08 MB); --detect then reports region will auto-load; --scene-info loads all 9 into the live renderer types, all valid",
-        "open (last mile): trigger ensure_region automatically from the GUI open path with on-screen loading progress; region is authentic geometry but still 0 textured (main-world albedo store undecoded)"
+        "Cycle 32: the world around the open place loads by itself, with its state shown above the view; a build that was not validated is refused with the reason",
+        "open: the reader is found only next to the repository or by VODKA_READER; no installer"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "PROD-03",
@@ -599,10 +599,10 @@
       "verify": "unit_tested",
       "evidence": [
         "gamedetect::profile_for(&BuildId) -> BuildProfile{supported, note, caps{world_read, textures}}: a known-builds table keyed by program byte length gates capabilities per build; an unrecognised build runs in a safe degraded mode (all caps off, world reading gated) so a game update never makes the tool misread an archive. 2 unit tests (known->supported, unknown->safe).",
-        "VodkaEdit --detect reports the profile line (supported / SAFE MODE + per-cap flags); VERIFIED on the real machine: scarlett-120181760 -> supported, world_read=true, textures=false (honest - main-world textures still in progress). Extend KNOWN_BUILDS as new builds are validated."
+        "VodkaEdit --detect reports the profile line (supported / SAFE MODE + per-cap flags); VERIFIED on the real machine: scarlett-120181760 -> supported, world_read=true, textures=true. Extend KNOWN_BUILDS as new builds are validated."
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "updated": "2026-12-15"
     },
     {
       "id": "INFRA-01",

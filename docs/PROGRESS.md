@@ -2,6 +2,48 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 32 — 15 December 2026 — the game's world in the editor, with its textures (WORLD-01, WORLD-02, MAT-02, MAT-03, MAT-04, REND-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen — the whole editor with the production renderer
+(RTX 5060 Ti), on the installed game. No window was opened and the game was not started.
+Nobody has used it in an open window yet. Editor 171 tests with the GPU ones, view3d 97
+(2 asset-dependent ones ignored), reader 32.
+
+- **A real place loads by itself.** Opening a place in the 3D view loads the game's
+  buildings, roads, terrain and objects around it, in the background, and the line above
+  the view says so. About 35 s once for an index of the world, then 3 to 9 s for a new
+  region, under 3 s for one in the cache. `Map` has "Load the world at the camera".
+- **The whole placement data**: 113,506 maps, 1.67 million entities, 23.3 million batched
+  places, read by the game's own schemas instead of searching for patterns.
+- **The textures of the world**: 352,461 in paged databases next to the archives.
+  City region: 97 % of 58.7 M triangles have their texture; market: 95 % of 12.1 M.
+- **Checked against the running game**: the heights of the loaded geometry and those the
+  mod once measured in the game differ by a median of 0.00 m at four places; 71 to 92 %
+  of the points are within 0.25 m, and 23 to 54 % when the world is moved 10 m aside.
+- **Renderer**: compressed textures with mip levels, one copy of a mesh for all its
+  places, and surfaces that are cut out, laid on, or see-through. The height scan has a
+  round hole where the real geometry stands. 1.8 to 13.8 ms a frame.
+- **`VodkaEdit --ui-world <x> <y> <z>`** repeats the check at any place.
+  `--build-region` now takes a position and a radius.
+
+**Wrong before, and corrected.** The counts of placements of cycles 20 to 26, the "direct
+drawable at +0x78", the way through type-74 archetypes, and textures in type 4 or 67:
+[world-format.md](world-format.md) was rewritten. `--build-region` took its arguments one
+place too far, so its first one was never used.
+
+**Defects found by looking at the pictures**: levels of small textures read from the wrong
+place (black patches); textures with a single level read 2 KiB too far (black furniture);
+stand-ins for the distance drawn over what they stand for (white boxes); cards of plants
+(white slabs in flower beds); leaves that vanished at a distance.
+
+**Blocker: tint palettes (MAT-04).** Surfaces stored in white and coloured by a palette
+stay white. No palette's content was found in any readable file; details and what was
+tried are in the registry and in world-format.md. Work that does not depend on it:
+collision, doors and interiors on real buildings.
+
+**Next**: the door survey on a real building; collision (type 6); frame time in dense
+regions; the maps and textures in `pack/`.
+
 ## Cycle 31 — 15 December 2026 — doors measured in the 3D view; view modes; the interface clicked off screen (DOOR-01, INSP-01, INSP-02)
 
 EVIDENCE: INTEGRATION TESTED on SYNTHETIC houses, through the real interface and the

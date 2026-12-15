@@ -34,6 +34,7 @@ pub struct MeshDraw {
     pub model: Mat4,
     pub normal_mat: Mat4,
     pub color: [f32; 4],
+    pub surface: crate::scene::Surface,
     /// Optional diffuse texture, carried through from the instance.
     pub texture: Option<Arc<crate::scene::TextureData>>,
 }
@@ -57,6 +58,8 @@ pub struct LineDraw {
 #[derive(Clone, Debug)]
 pub struct FrameData {
     pub mesh_clip: [f32; 4],
+    /// x, y and radius of the hole in meshes that stand in for others; radius 0: none.
+    pub stand_in_hole: [f32; 3],
     /// Lowest and highest corner of what is shown of the meshes.
     pub mesh_box: [[f32; 3]; 2],
     /// 1 for what is left out: walls, what faces up, what faces down.
@@ -79,6 +82,8 @@ pub struct FrameData {
     /// Back to front.
     pub translucent: Vec<BoxDraw>,
     pub meshes: Vec<MeshDraw>,
+    /// Of the whole view; 1: as they are.
+    pub mesh_opacity: f32,
     pub lines: Vec<LineVertex>,
     pub line_draws: Vec<LineDraw>,
     /// Where to put the grid (x, y), or `None` when hidden.
@@ -97,6 +102,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
     let tan_y = (camera.fov_y.to_radians() * 0.5).tan();
     let mut f = FrameData {
         mesh_clip: scene.mesh_clip.unwrap_or([0.0; 4]),
+        stand_in_hole: scene.stand_in_hole.unwrap_or([0.0; 3]),
         mesh_box: scene.mesh_view.only_box.map_or([[-1e9; 3], [1e9; 3]], |(lo, hi)| [lo, hi]),
         mesh_hide: [scene.mesh_view.hide_walls, scene.mesh_view.hide_floors, scene.mesh_view.hide_ceilings].map(|h| h as u8 as f32),
         walkable_cos: scene.mesh_view.walkable.map_or(2.0, |deg| deg.clamp(0.0, 89.0).to_radians().cos()),
@@ -116,6 +122,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
         opaque: Vec::new(),
         translucent: Vec::new(),
         meshes: Vec::new(),
+        mesh_opacity: scene.mesh_view.opacity.clamp(0.02, 1.0),
         lines: Vec::new(),
         line_draws: Vec::new(),
         grid_offset: None,
@@ -142,18 +149,20 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
     }
 
     for m in &scene.meshes {
-        let model = Mat4::translation(m.offset.into()) * Mat4::rotation_z(m.heading);
         f.meshes.push(MeshDraw {
             id: m.id,
             version: m.version,
             data: m.data.clone(),
-            model,
-            normal_mat: Mat4::rotation_z(m.heading),
-            // A mesh's own alpha does not count; only the view makes it see-through.
+            model: m.model(),
+            normal_mat: m.normal_model(),
+            // A mesh's own alpha counts only for glass; the view makes the
+            // others see-through.
             color: {
                 let c = rgba(m.color);
-                [c[0], c[1], c[2], scene.mesh_view.opacity.clamp(0.02, 1.0)]
+                let own = if m.surface == crate::scene::Surface::Glass { c[3] } else { 1.0 };
+                [c[0], c[1], c[2], own * scene.mesh_view.opacity.clamp(0.02, 1.0)]
             },
+            surface: m.surface,
             texture: m.texture.clone(),
         });
     }
@@ -261,6 +270,7 @@ mod tests {
         Scene {
             boxes: vec![a, b, c, d],
             mesh_clip: None,
+            stand_in_hole: None,
             mesh_view: Default::default(),
             lines: Vec::new(),
             markers: vec![Marker::origin()],
@@ -270,6 +280,8 @@ mod tests {
                 data: Arc::new(MeshData::default()),
                 offset: [1.0, 2.0, 3.0],
                 heading: 0.0,
+                basis: None,
+                surface: Default::default(),
                 color: egui::Color32::GRAY,
                 texture: None,
             }],

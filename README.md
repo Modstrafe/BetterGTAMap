@@ -7,38 +7,38 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **70.6%** | **45.5%** | 45 | 3 | 286 (Rust) |
+| **76.8%** | **52.4%** | 45 | 3 | 300 (Rust) |
 
 State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 70.6%, verified completion 45.5%](dashboard/history.svg)
+![Progress over time: implementation 76.8%, verified completion 52.4%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
 ### Milestone
 
-**Next:** Authentic world region reconstructed at real coordinates · A discovered door unlocked with real player accessibility. Most important open work: REND-02 (partial) · WORLD-02 (partial) · ARCH-03 (not implemented) · MAT-03 (partial) · MAT-04 (not started) · REND-03 (partial).
+**Next:** A discovered door unlocked with real player accessibility. Most important open work: ARCH-03 (not implemented) · MAT-04 (partial) · REND-03 (partial) · WORLD-03 (partial) · INSP-02 (partial) · DOOR-01 (partial).
 
 ### Breakthroughs
 
+- **2026-12-15** A real city block loads around the open place with its own textures, and its heights match those measured in the running game
 - **2026-12-15** A door clicked in the 3D view is measured, and so is what is behind it (synthetic buildings so far)
 - **2026-12-15** The whole editor interface can be used and checked without a window
-- **2026-12-15** Authentic world objects drawn at their real positions by the production renderer, off screen
-- **2026-12-15** Link from a placed entity to its archetype identified
+- **2026-12-15** World placements read by the game's own schemas: 113,506 maps, 23 million batched objects
 - **2026-12-14** BC7 and BC6H textures of the game decoded
 - **2026-12-14** The whole map measured in the running game: 9,762 tiles of ground and building height
 
 ### Blockers
 
 - **ARCH-03** Per-file AES resource decryption: Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11)
-- **MAT-03** Shader->material association, multiple materials per model: Binding is by GLOBAL texture name-hash resolved at load, cross-archive
+- **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
 - **PKG-01** .mmgta package format (manifest, 3-layer, export/import/validate): In-game verification pending
 <!-- /STATUS:AUTO -->
 
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**24** open tasks · **17** contributor-ready without GTA VI. Jump in:
+**21** open tasks · **16** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -51,16 +51,13 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 | Task | Module | Difficulty | Priority | Game required | Status | Issue |
 |------|--------|-----------|----------|---------------|--------|-------|
-| REND-02 — GPU rendering in MapMaster Studio viewport | rendering | advanced | critical | no | in progress | [#6](https://github.com/SamoM225/map_masterGTA/issues/6) |
-| WORLD-02 — Authentic world region reconstruction | world | expert | critical | yes | in progress | [#8](https://github.com/SamoM225/map_masterGTA/issues/8) |
 | ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | blocked | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
 | COMM-01 — Native Real Estate integration (listings, purchase, ownership) | commerce | intermediate | high | no | in progress | [#20](https://github.com/SamoM225/map_masterGTA/issues/20) |
 | DOOR-01 — Door discovery + capability classification | doors | advanced | high | no | in progress | [#13](https://github.com/SamoM225/map_masterGTA/issues/13) |
 | DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
 | INSP-02 — Hidden interior discovery + space classification | inspector | intermediate | high | no | in progress | [#11](https://github.com/SamoM225/map_masterGTA/issues/11) |
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
-| MAT-03 — Shader->material association, multiple materials per model | material | advanced | high | yes | blocked | [#4](https://github.com/SamoM225/map_masterGTA/issues/4) |
-| MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | available | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
+| MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | blocked | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
 | PROD-02 — Independence from game install path + build (auto-discovery, adapters) | product | beginner | high | no | in progress | [#25](https://github.com/SamoM225/map_masterGTA/issues/25) |
 | REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
@@ -74,7 +71,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 | VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | available | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
 | VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | available | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
 | COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | available | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
-| TEX-05 — Smaller mip levels + volume/array textures | texture | advanced | low | yes | available | [#3](https://github.com/SamoM225/map_masterGTA/issues/3) |
+| TEX-05 — Smaller mip levels + volume/array textures | texture | advanced | low | yes | in progress | [#3](https://github.com/SamoM225/map_masterGTA/issues/3) |
 
 _Derived from the requirements registry; issues created by `tools/github-sync.mjs`._
 <!-- /CONTRIB:AUTO -->

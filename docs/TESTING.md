@@ -66,6 +66,17 @@ opening a window, e.g.:
 VodkaEdit --world-region <tiles.csv> [x y radius] [out.obj]
 ```
 
-This streams a view-sized slice through the spatial grid + LOD and writes a
+The whole editor runs off screen too. `--ui-check` clicks through it on a made-up
+house and needs only a GPU. `--ui-world` opens a property at a place of the real
+world, waits for its surroundings to load, compares them with the heights measured
+in the game when there is a map scan, and measures the frame time. It needs the game
+and the reader; its pictures show the game's assets and must not be shared.
+
+```sh
+VodkaEdit --ui-check [folder]
+VodkaEdit --ui-world <x> <y> <z> [heading] [folder]
+```
+
+`--world-region` streams a view-sized slice through the spatial grid + LOD and writes a
 wireframe OBJ you can open in any viewer. Prefer offscreen artifacts as test
 evidence; opening visible windows / launching the game is maintainer-gated.

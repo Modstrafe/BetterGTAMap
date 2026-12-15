@@ -819,6 +819,8 @@ mod tests {
             data: std::sync::Arc::new(vodka_view3d::MeshData::flat_from_triangles(&p, &idx)),
             offset: [0.0, 0.0, 0.0],
             heading: 0.0,
+            basis: None,
+            surface: Default::default(),
             color: eframe::egui::Color32::WHITE,
             texture: None,
         }

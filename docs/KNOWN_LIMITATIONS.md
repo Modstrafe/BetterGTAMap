@@ -2,12 +2,16 @@
 
 What the product does not do, or does in a way a user should know about. The per-capability list is [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md); this page is the part a person should read.
 
-## The world in the editor is not the game's world
+## The world in the editor
 
-- The 3D view shows a height field measured through the running game: the top surface of whatever is there. Roofs, not walls. Nothing under a roof. It is labelled approximate in the editor.
-- Objects are drawn as boxes of an approximate size, not as their models.
-- There is no way to look behind a door or wall, because there is no data behind it. The cut plane only removes what is drawn.
-- Real geometry, textures, collision and placements need the game's archives. Reading them is blocked (see [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md), "Blockers").
+- The game's own buildings, roads, terrain and objects are shown around the open place: 60 m by default, 250 m at most. Beyond that the 3D view shows the height field measured through the running game: roofs, not walls.
+- It needs the archive reader, which is not part of this repository, and a build of the game that was validated. Without them the height field is all there is, and the editor says why.
+- Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. The palettes were not found ([world-format.md](world-format.md), "What is not known").
+- There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
+- Collision is not read: what stops a player is not shown.
+- Placing on the ground goes by the height field, not by the loaded geometry.
+- A dense region takes about 1.8 GB of memory at 60 m, and 4.9 GB at 100 m in the middle of the city.
+- Props of a place are drawn as boxes of an approximate size, not as their models.
 
 ## Doors, interiors, vehicles
 

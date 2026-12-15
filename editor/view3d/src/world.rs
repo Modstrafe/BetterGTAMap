@@ -1,25 +1,10 @@
-//! Authentic GTA VI world placement, as world-space tiles.
+//! World-space boxes from a neutral CSV: an early, coarse view of the world.
 //!
-//! Binary RE of the game established that world entities are placed by an inline
-//! fixed-stride transform array inside each `CMapData` resource (levels.rpf
-//! resource type 73): the array lies within the resource's entities-extents
-//! AABB, each record carries a world-space position (and an archetype name-hash
-//! field). The reader's AABB-gated, stride-locked parse recovers 94,475 records
-//! across 3,882 resources, cross-checked against the engine's own extents. Two
-//! earlier models were tested against the bytes and refuted: a `CEntityDef`
-//! pointer array (`atArray<CEntityDef*>`, 0%), and a position/quaternion
-//! signature guess (46,735 candidates, of which only 142 lay inside the real
-//! extents). Resource type 6 (`BvhDrawableStore`) carries only bounds/BVH, not
-//! transforms. See `docs/world-format.md` for the format and the evidence.
-//!
-//! The gamefiles reader (kept out of the committed tree) writes a neutral CSV —
-//! `cx,cy,cz,sx,sy,sz`, centre and size in metres, no asset names — of either
-//! entity placements (a small uniform box per entity) or type-6 tile AABBs,
-//! which this module loads into renderable boxes and indexes for streaming so
-//! MapMaster Studio can show a reconstructed world region. A box here is a
-//! placement, not yet the entity's original mesh: resolving each entity's
-//! archetype to its drawable geometry and textures is tracked separately
-//! (`docs/world-format.md`, the CMapData -> CMapTypes archetype link).
+//! Each line is `cx,cy,cz,sx,sy,sz`, centre and size in metres, without names. The
+//! archive reader (kept out of the committed tree) can write the bounds of the
+//! game's collision files this way. This module loads them into boxes and indexes
+//! them. The real geometry of a place takes another way: see
+//! `editor/src/worldload.rs` and `docs/world-format.md`.
 
 use crate::scene::{BoxId, BoxItem, BoxState};
 use egui::Color32;

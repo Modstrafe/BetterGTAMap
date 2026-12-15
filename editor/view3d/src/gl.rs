@@ -15,11 +15,13 @@ use crate::cache::MeshCache;
 use crate::frame::{FrameData, LineDepth, GRID_HALF, GRID_MAJOR, MAJOR_FADE, MINOR_FADE};
 use crate::math::Mat4;
 use crate::mesh::{self, f32_bytes, line_floats, u32_bytes};
-use crate::scene::Wires;
+use crate::scene::{MeshId, Surface, TextureData, TextureFormat, Wires};
 use egui::Color32;
 use egui_glow::ShaderVersion;
 use glow::HasContext as _;
+use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, Weak};
 
 const SOLID_VS: &str = r#"
 IN vec3 a_pos;
@@ -54,6 +56,7 @@ uniform float u_ambient;
 uniform vec2 u_fog;
 uniform vec3 u_fog_color;
 uniform vec4 u_clip;
+uniform vec3 u_hole;
 uniform vec3 u_box_lo;
 uniform vec3 u_box_hi;
 uniform vec3 u_hide;
@@ -62,6 +65,7 @@ uniform sampler2D u_tex;
 uniform float u_textured;
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
+    if (distance(v_world.xy, u_hole.xy) < u_hole.z) discard;
     if (any(lessThan(v_world, u_box_lo)) || any(greaterThan(v_world, u_box_hi))) discard;
     vec3 n = normalize(v_normal);
     // What to leave out, by the way it faces: upright, up, down.
@@ -72,9 +76,20 @@ void main() {
     // Light the side that faces the camera, whatever the winding.
     if (dot(n, u_camera - v_world) < 0.0) { n = -n; }
     float diffuse = max(dot(n, u_light), 0.0);
-    // Diffuse texture (sRGB) modulates the colour when one is bound.
+    // Diffuse texture (sRGB) modulates the colour when one is bound. 1: its
+    // alpha is not looked at; 2: it cuts holes; 3: it is how solid this is.
     vec3 albedo = u_color.rgb * v_tint;
-    if (u_textured > 0.5) { albedo *= TEX(u_tex, v_uv).rgb; }
+    float solid = u_color.a;
+    if (u_textured > 0.5) {
+        vec4 t = TEX(u_tex, v_uv);
+        if (u_textured > 2.5) { solid *= t.a; }
+        else if (u_textured > 1.5) {
+            // Smaller levels average leaves with the holes between them: without
+            // this a tree loses its leaves with distance.
+            if (t.a * (1.0 + 0.3 * LEVEL(u_tex, v_uv)) < 0.4) discard;
+        }
+        albedo *= t.rgb;
+    }
     if (up >= u_walk) { albedo = mix(albedo, vec3(0.25, 0.85, 0.40), 0.65); }
     vec3 lin = pow(albedo, vec3(2.2));
     vec3 c = pow(lin * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
@@ -82,7 +97,7 @@ void main() {
     if (u_fog.y > 0.0) {
         c = mix(c, u_fog_color, smoothstep(u_fog.x, u_fog.y, length(v_world - u_camera)));
     }
-    out_color = vec4(c * u_color.a, u_color.a);
+    out_color = vec4(c * solid, solid);
 }
 "#;
 
@@ -166,6 +181,14 @@ pub fn shader_header(v: ShaderVersion, stage: Stage) -> String {
     });
     // Texture sampling function name differs between the old and new interfaces.
     s.push_str(if v.is_new_shader_interface() { "#define TEX texture\n" } else { "#define TEX texture2D\n" });
+    if stage == Stage::Fragment {
+        // Which of a texture's levels is shown at `uv`; 0 where that cannot be told.
+        s.push_str(if v.is_new_shader_interface() {
+            "float texture_level(sampler2D t, vec2 uv) {\n    vec2 p = uv * vec2(textureSize(t, 0));\n    vec2 a = dFdx(p), b = dFdy(p);\n    return max(0.0, 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-8)));\n}\n#define LEVEL texture_level\n"
+        } else {
+            "#define LEVEL(t, uv) 0.0\n"
+        });
+    }
     s
 }
 
@@ -227,6 +250,107 @@ impl Program {
     }
 }
 
+/// An uploaded texture, shared by the meshes that use it.
+struct GpuTexture {
+    texture: glow::Texture,
+}
+
+/// What the GPU is to be told about a block format, and the extensions any one
+/// of which brings it.
+fn block_format(f: TextureFormat) -> Option<(u32, &'static [&'static str])> {
+    const S3TC: &[&str] = &["GL_EXT_texture_compression_s3tc", "WEBGL_compressed_texture_s3tc"];
+    const BPTC: &[&str] = &["GL_ARB_texture_compression_bptc", "GL_EXT_texture_compression_bptc"];
+    match f {
+        TextureFormat::Rgba8 => None,
+        TextureFormat::Bc1 => Some((glow::COMPRESSED_RGBA_S3TC_DXT1_EXT, S3TC)),
+        TextureFormat::Bc2 => Some((glow::COMPRESSED_RGBA_S3TC_DXT3_EXT, S3TC)),
+        TextureFormat::Bc3 => Some((glow::COMPRESSED_RGBA_S3TC_DXT5_EXT, S3TC)),
+        TextureFormat::Bc7 => Some((glow::COMPRESSED_RGBA_BPTC_UNORM, BPTC)),
+    }
+}
+
+impl GpuTexture {
+    /// The colours go up as they are, not as sRGB: the shader does that step.
+    unsafe fn new(gl: &glow::Context, tex: &TextureData) -> Result<GpuTexture, String> {
+        tex.validate()?;
+        let modern = gl.version().major >= 3;
+        let format = block_format(tex.format);
+        if let Some((_, any)) = format {
+            let core = tex.format == TextureFormat::Bc7 && !gl.version().is_embedded && (gl.version().major, gl.version().minor) >= (4, 2);
+            if !core && !any.iter().any(|e| gl.supported_extensions().contains(*e)) {
+                return Err(format!("this graphics driver has no {:?} textures", tex.format));
+            }
+        }
+        unsafe {
+            let t = gl.create_texture()?;
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            for (l, (w, h, at)) in tex.level_ranges().into_iter().enumerate() {
+                let (l, w, h, data) = (l as i32, w as i32, h as i32, &tex.data[at]);
+                match format {
+                    Some((f, _)) => gl.compressed_tex_image_2d(glow::TEXTURE_2D, l, f as i32, w, h, 0, data.len() as i32, data),
+                    None => gl.tex_image_2d(glow::TEXTURE_2D, l, glow::RGBA as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(data))),
+                }
+            }
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
+            // Smaller copies for far away: those that came with it, or made here
+            // where this context can make them of any size. Without them distant
+            // textures shimmer.
+            let mips = if tex.levels > 1 {
+                if modern {
+                    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, tex.levels as i32 - 1);
+                }
+                modern
+            } else {
+                if modern && format.is_none() {
+                    gl.generate_mipmap(glow::TEXTURE_2D);
+                }
+                modern && format.is_none()
+            };
+            let min = if mips { glow::LINEAR_MIPMAP_LINEAR } else { glow::LINEAR };
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, min as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            Ok(GpuTexture { texture: t })
+        }
+    }
+}
+
+/// The textures on the GPU by the data they were made from. The data is held
+/// weakly: that keeps its address from being given to another texture.
+#[derive(Default)]
+struct Textures {
+    by_data: HashMap<usize, (Weak<TextureData>, Weak<GpuTexture>)>,
+    /// Why the last one that could not be uploaded was not.
+    error: Option<String>,
+}
+
+impl Textures {
+    fn get(&mut self, gl: &glow::Context, data: &Arc<TextureData>) -> Option<Arc<GpuTexture>> {
+        let key = Arc::as_ptr(data) as usize;
+        if let Some(t) = self.by_data.get(&key).and_then(|(_, t)| t.upgrade()) {
+            return Some(t);
+        }
+        match unsafe { GpuTexture::new(gl, data) } {
+            Ok(t) => {
+                let t = Arc::new(t);
+                self.by_data.insert(key, (Arc::downgrade(data), Arc::downgrade(&t)));
+                Some(t)
+            }
+            Err(e) => {
+                self.error = Some(e);
+                None
+            }
+        }
+    }
+
+    /// Forgets those no mesh uses any more.
+    fn tidy(&mut self) {
+        self.by_data.retain(|_, (_, t)| t.strong_count() > 0);
+    }
+}
+
 /// One uploaded triangle mesh, optionally with a diffuse texture. A textured
 /// mesh uses the 11-float layout (adds `a_uv` at offset 36) and binds its
 /// texture when drawn; a plain mesh uses the 9-float layout and `u_textured` 0.
@@ -235,7 +359,7 @@ pub struct GpuMesh {
     vbo: glow::Buffer,
     ibo: glow::Buffer,
     count: i32,
-    tex: Option<glow::Texture>,
+    tex: Option<Arc<GpuTexture>>,
     /// In the mesh's own frame, for leaving out what is not in view.
     bounds: ([f32; 3], [f32; 3]),
 }
@@ -246,33 +370,7 @@ impl GpuMesh {
         unsafe { GpuMesh::upload(gl, floats, indices, mesh::SOLID_FLOATS, None) }
     }
 
-    /// Upload a textured mesh in the 11-float layout with its diffuse texture.
-    unsafe fn new_textured(gl: &glow::Context, floats: &[f32], indices: &[u32], tex: &crate::scene::TextureData) -> Result<GpuMesh, String> {
-        unsafe {
-            let t = gl.create_texture()?;
-            gl.bind_texture(glow::TEXTURE_2D, Some(t));
-            gl.tex_image_2d(
-                glow::TEXTURE_2D, 0, glow::RGBA as i32,
-                tex.width as i32, tex.height as i32, 0,
-                glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(tex.rgba.as_slice())),
-            );
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::REPEAT as i32);
-            // Smaller copies for far away, where this context can make them of any
-            // size; without them distant textures shimmer.
-            let mips = gl.version().major >= 3;
-            if mips {
-                gl.generate_mipmap(glow::TEXTURE_2D);
-            }
-            let min = if mips { glow::LINEAR_MIPMAP_LINEAR } else { glow::LINEAR };
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, min as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-            gl.bind_texture(glow::TEXTURE_2D, None);
-            GpuMesh::upload(gl, floats, indices, mesh::TEXTURED_FLOATS, Some(t))
-        }
-    }
-
-    unsafe fn upload(gl: &glow::Context, floats: &[f32], indices: &[u32], layout: usize, tex: Option<glow::Texture>) -> Result<GpuMesh, String> {
+    unsafe fn upload(gl: &glow::Context, floats: &[f32], indices: &[u32], layout: usize, tex: Option<Arc<GpuTexture>>) -> Result<GpuMesh, String> {
         unsafe {
             let vao = gl.create_vertex_array()?;
             let vbo = gl.create_buffer()?;
@@ -306,19 +404,20 @@ impl GpuMesh {
         }
     }
 
-    unsafe fn destroy(&self, gl: &glow::Context) {
+    unsafe fn destroy(self, gl: &glow::Context) {
         unsafe {
             gl.delete_vertex_array(self.vao);
             gl.delete_buffer(self.vbo);
             gl.delete_buffer(self.ibo);
-            if let Some(t) = self.tex {
-                gl.delete_texture(t);
+            // With the last mesh that uses it.
+            if let Some(t) = self.tex.as_ref().filter(|t| Arc::strong_count(t) == 1) {
+                gl.delete_texture(t.texture);
             }
         }
     }
 
     /// Deletes the GL objects; `gl` must be the context that made them.
-    pub fn free(&self, gl: &glow::Context) {
+    pub fn free(self, gl: &glow::Context) {
         unsafe { self.destroy(gl) };
     }
 }
@@ -378,6 +477,7 @@ pub struct Renderer {
     lines: LineBuffer,
     /// Wires need glPolygonMode, which OpenGL ES does not have.
     can_wire: bool,
+    textures: Textures,
     /// Of the last frame.
     pub stats: Stats,
 }
@@ -389,6 +489,8 @@ pub struct Stats {
     /// Left out because they are outside the view.
     pub meshes_skipped: usize,
     pub triangles: usize,
+    /// Textures on the GPU.
+    pub textures: usize,
 }
 
 impl Renderer {
@@ -401,7 +503,7 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint", "a_uv"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_textured"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_textured"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -442,12 +544,18 @@ impl Renderer {
                 grid_color: None,
                 lines,
                 can_wire: !version.is_embedded(),
+                textures: Textures::default(),
                 stats: Stats::default(),
             })
         }
     }
 
-    pub fn destroy(&self, gl: &glow::Context) {
+    /// Why a texture could not be shown, if any could not.
+    pub fn texture_error(&self) -> Option<&str> {
+        self.textures.error.as_deref()
+    }
+
+    pub fn destroy(self, gl: &glow::Context) {
         unsafe {
             gl.delete_program(self.solid.program);
             gl.delete_program(self.line.program);
@@ -463,27 +571,32 @@ impl Renderer {
     /// Brings the mesh cache in line with this frame: frees what is gone,
     /// uploads what is new. A mesh whose data is invalid is cached as `None`
     /// (not drawn, not retried until its version changes).
-    pub fn sync_meshes(&self, gl: &glow::Context, cache: &mut MeshCache<Option<GpuMesh>>, frame: &FrameData) {
+    pub fn sync_meshes(&mut self, gl: &glow::Context, cache: &mut MeshCache<Option<GpuMesh>>, frame: &FrameData) {
         let wanted: Vec<(u64, u64)> = frame.meshes.iter().map(|m| (m.id, m.version)).collect();
         let plan = cache.plan(&wanted);
         for h in plan.free.into_iter().flatten() {
             unsafe { h.destroy(gl) };
         }
+        self.textures.tidy();
+        if plan.upload.is_empty() {
+            return;
+        }
+        let mut first: HashMap<(MeshId, u64), &crate::frame::MeshDraw> = HashMap::with_capacity(plan.upload.len());
+        for m in &frame.meshes {
+            first.entry((m.id, m.version)).or_insert(m);
+        }
         for (id, version) in plan.upload {
-            let Some(m) = frame.meshes.iter().find(|m| m.id == id && m.version == version) else {
-                continue;
-            };
+            let Some(m) = first.get(&(id, version)) else { continue };
             let d = &m.data;
             // A texture is used only when it is valid and the mesh has one UV
             // per vertex; otherwise the mesh draws untextured.
-            let tex = m.texture.as_ref().filter(|t| t.validate().is_ok() && d.uvs.len() == d.positions.len());
             let gpu = match m.data.validate() {
-                Ok(()) if !m.data.indices.is_empty() => match tex {
+                Ok(()) if !m.data.indices.is_empty() => match m.texture.as_ref().filter(|_| d.uvs.len() == d.positions.len()).and_then(|t| self.textures.get(gl, t)) {
                     Some(t) => {
                         let floats = mesh::textured_floats(
                             (0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])),
                         );
-                        unsafe { GpuMesh::new_textured(gl, &floats, &d.indices, t) }.ok()
+                        unsafe { GpuMesh::upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok()
                     }
                     None => {
                         let floats = mesh::solid_floats(
@@ -546,7 +659,7 @@ impl Renderer {
             // The diffuse sampler reads from texture unit 0 for the whole pass.
             gl.uniform_1_i32(self.solid.loc("u_tex"), 0);
             // Only the meshes that reach into the view.
-            self.stats = Stats::default();
+            self.stats = Stats { textures: self.textures.by_data.len(), ..Stats::default() };
             let mut seen = Vec::with_capacity(frame.meshes.len());
             for m in &frame.meshes {
                 let Some(Some(gpu)) = cache.get(m.id) else { continue };
@@ -558,13 +671,36 @@ impl Renderer {
                     seen.push((m, gpu));
                 }
             }
-            let see_through = seen.first().is_some_and(|(m, _)| m.color[3] < 0.999);
+            let see_through = frame.mesh_opacity < 0.999;
+            // Those that mix with what is behind wait until it is there.
+            let mut later: Vec<(&crate::frame::MeshDraw, &GpuMesh)> = Vec::new();
             if !see_through {
+                seen.retain(|s| {
+                    if s.0.surface.blends() { later.push(*s); }
+                    !s.0.surface.blends()
+                });
                 self.draw_meshes(gl, frame, &seen);
             }
             self.no_mesh_view(gl);
             for b in &frame.opaque {
-                self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color);
+                self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color, Surface::Solid);
+            }
+            let middle = |(m, gpu): &(&crate::frame::MeshDraw, &GpuMesh)| {
+                let (lo, hi) = gpu.bounds;
+                let c = m.model.transform_point(crate::math::Vec3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5)) - frame.camera_pos;
+                c.dot(c)
+            };
+            if !later.is_empty() {
+                gl.enable(glow::BLEND);
+                gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+                // Decals first, they lie on the solids: a little nearer than those.
+                let (decals, mut glass): (Vec<_>, Vec<_>) = later.into_iter().partition(|(m, _)| m.surface == Surface::Decal);
+                gl.polygon_offset(-1.0, -2.0);
+                self.draw_meshes(gl, frame, &decals);
+                gl.polygon_offset(1.0, 1.0);
+                glass.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
+                self.draw_meshes(gl, frame, &glass);
+                self.no_mesh_view(gl);
             }
 
             // Lines behind solids: grid, outlines, markers.
@@ -605,11 +741,6 @@ impl Renderer {
 
             // See-through meshes over the solid boxes, so what is inside shows.
             if see_through {
-                let middle = |(m, gpu): &(&crate::frame::MeshDraw, &GpuMesh)| {
-                    let (lo, hi) = gpu.bounds;
-                    let c = m.model.transform_point(crate::math::Vec3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5)) - frame.camera_pos;
-                    c.dot(c)
-                };
                 seen.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
                 gl.use_program(Some(self.solid.program));
                 self.draw_meshes(gl, frame, &seen);
@@ -620,7 +751,7 @@ impl Renderer {
             if !frame.translucent.is_empty() {
                 gl.use_program(Some(self.solid.program));
                 for b in &frame.translucent {
-                    self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color);
+                    self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color, Surface::Solid);
                 }
             }
 
@@ -658,10 +789,19 @@ impl Renderer {
             self.solid.vec3(gl, "u_box_hi", frame.mesh_box[1]);
             self.solid.vec3(gl, "u_hide", frame.mesh_hide);
             gl.uniform_1_f32(self.solid.loc("u_walk"), frame.walkable_cos);
+            let hole_now = std::cell::Cell::new(false);
+            self.solid.vec3(gl, "u_hole", [0.0; 3]);
+            let set_hole = |surface: Surface| {
+                let hole = surface == Surface::StandIn;
+                if hole_now.replace(hole) != hole {
+                    self.solid.vec3(gl, "u_hole", if hole { frame.stand_in_hole } else { [0.0; 3] });
+                }
+            };
             let wires = if self.can_wire { frame.wires } else { Wires::Off };
             if wires != Wires::Only {
                 for (m, gpu) in seen {
-                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color);
+                    set_hole(m.surface);
+                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color, m.surface);
                 }
             }
             if wires != Wires::Off {
@@ -669,9 +809,10 @@ impl Renderer {
                 // Edges lie on the surfaces: without the offset they win.
                 gl.disable(glow::POLYGON_OFFSET_FILL);
                 for (m, gpu) in seen {
+                    set_hole(m.surface);
                     let c = m.color;
                     let edge = if wires == Wires::Over { [0.05, 0.07, 0.10, 1.0] } else { [c[0], c[1], c[2], 1.0] };
-                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge);
+                    self.draw_solid(gl, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge, Surface::Solid);
                 }
                 gl.enable(glow::POLYGON_OFFSET_FILL);
                 gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
@@ -683,6 +824,7 @@ impl Renderer {
     unsafe fn no_mesh_view(&self, gl: &glow::Context) {
         unsafe {
             gl.uniform_4_f32(self.solid.loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
+            self.solid.vec3(gl, "u_hole", [0.0; 3]);
             self.solid.vec3(gl, "u_box_lo", [-1e9; 3]);
             self.solid.vec3(gl, "u_box_hi", [1e9; 3]);
             self.solid.vec3(gl, "u_hide", [0.0; 3]);
@@ -690,9 +832,9 @@ impl Renderer {
         }
     }
 
-    unsafe fn draw_solid(&self, gl: &glow::Context, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4]) {
+    unsafe fn draw_solid(&self, gl: &glow::Context, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4], surface: Surface) {
         unsafe {
-            if color[3] < 0.999 {
+            if color[3] < 0.999 || surface.blends() {
                 gl.depth_mask(false);
             } else {
                 gl.depth_mask(true);
@@ -702,11 +844,15 @@ impl Renderer {
             self.solid.mat4(gl, "u_normal_mat", normal_mat);
             gl.uniform_4_f32(self.solid.loc("u_color"), color[0], color[1], color[2], color[3]);
             // Bind the diffuse texture on unit 0 and flag the shader to sample it.
-            match mesh.tex {
+            match &mesh.tex {
                 Some(t) => {
                     gl.active_texture(glow::TEXTURE0);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t));
-                    gl.uniform_1_f32(self.solid.loc("u_textured"), 1.0);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(t.texture));
+                    gl.uniform_1_f32(self.solid.loc("u_textured"), match surface {
+                        Surface::Solid | Surface::StandIn => 1.0,
+                        Surface::Cutout => 2.0,
+                        Surface::Decal | Surface::Glass => 3.0,
+                    });
                 }
                 None => {
                     gl.uniform_1_f32(self.solid.loc("u_textured"), 0.0);

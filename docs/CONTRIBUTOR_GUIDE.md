@@ -10,7 +10,7 @@ Every meaningful unfinished requirement has a GitHub issue, derived from
 
 - `good first issue`, `contributor-ready` — approachable, fully specified.
 - `environment:no-game-required` — do not need GTA VI; use synthetic fixtures.
-- `help wanted`, `research` — harder / investigative (e.g. the world archetype link).
+- `help wanted`, `research` — harder / investigative (e.g. the collision geometry).
 - `status:available` — not blocked, ready to start. `status:blocked` has an open dependency.
 
 Comment on the issue before starting so work is not duplicated. The maintainer

@@ -4,6 +4,7 @@
 //! z up. Headings are degrees counter-clockwise from north (0 = north,
 //! 90 = west), as in the game and in the editor's 2D plan.
 
+use crate::math::{Mat4, Vec3};
 use egui::Color32;
 use std::sync::Arc;
 
@@ -17,6 +18,9 @@ pub type MeshId = u64;
 pub struct Scene {
     /// Scene-space plane. Mesh fragments on the positive side are hidden.
     pub mesh_clip: Option<[f32; 4]>,
+    /// An upright round hole (x, y, radius) in the meshes that only stand in for
+    /// others ([`Surface::StandIn`]): what they stand in for is there.
+    pub stand_in_hole: Option<[f32; 3]>,
     /// How the meshes are looked at: see-through, as wires, without walls.
     pub mesh_view: MeshView,
     /// Lines the host wants drawn: measurements, outlines, overlays.
@@ -407,41 +411,101 @@ impl MeshData {
     }
 }
 
-/// A decoded diffuse texture in top-left-origin RGBA8, ready to upload to the
-/// GPU. First-party and dependency-free: the authentic-export pipeline decodes
-/// the game texture to RGBA8 elsewhere; this only carries and checks the bytes.
+/// How the pixels of a texture are stored. The block formats go to the GPU as
+/// they are: a quarter or an eighth of the memory of plain pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextureFormat {
+    Rgba8,
+    Bc1,
+    Bc2,
+    Bc3,
+    Bc7,
+}
+
+impl TextureFormat {
+    const ALL: [TextureFormat; 5] = [TextureFormat::Rgba8, TextureFormat::Bc1, TextureFormat::Bc2, TextureFormat::Bc3, TextureFormat::Bc7];
+
+    /// Bytes of one level of this size.
+    pub fn level_bytes(self, width: u32, height: u32) -> usize {
+        let blocks = width.div_ceil(4) as usize * height.div_ceil(4) as usize;
+        match self {
+            TextureFormat::Rgba8 => width as usize * height as usize * 4,
+            TextureFormat::Bc1 => blocks * 8,
+            TextureFormat::Bc2 | TextureFormat::Bc3 | TextureFormat::Bc7 => blocks * 16,
+        }
+    }
+}
+
+/// A diffuse texture, top-left origin, ready to upload to the GPU. First-party
+/// and dependency-free: the archive reader brings the game's texture into one
+/// of these formats; this only carries and checks the bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextureData {
     pub width: u32,
     pub height: u32,
-    /// `width * height * 4` bytes, row-major, R,G,B,A per pixel.
-    pub rgba: Vec<u8>,
+    pub format: TextureFormat,
+    /// Sizes stored, each half of the one before; 1: only the full one, and the
+    /// GPU makes the smaller ones where it can.
+    pub levels: u32,
+    /// The levels one after the other, the largest first, rows from the top.
+    pub data: Vec<u8>,
 }
 
 impl TextureData {
+    /// Plain pixels: R, G, B, A per pixel.
+    pub fn rgba8(width: u32, height: u32, data: Vec<u8>) -> TextureData {
+        TextureData { width, height, format: TextureFormat::Rgba8, levels: 1, data }
+    }
+
+    /// Width, height and where its bytes are, of each stored level.
+    pub fn level_ranges(&self) -> Vec<(u32, u32, std::ops::Range<usize>)> {
+        let mut at = 0;
+        (0..self.levels.min(16))
+            .map(|l| {
+                let (w, h) = ((self.width >> l).max(1), (self.height >> l).max(1));
+                let n = self.format.level_bytes(w, h);
+                at += n;
+                (w, h, at - n..at)
+            })
+            .collect()
+    }
+
     /// Checks the pixel buffer matches the dimensions and is non-empty.
     pub fn validate(&self) -> Result<(), String> {
         if self.width == 0 || self.height == 0 {
             return Err(format!("texture has a zero dimension ({}x{})", self.width, self.height));
         }
-        let want = self.width as usize * self.height as usize * 4;
-        if self.rgba.len() != want {
-            return Err(format!("texture {}x{} needs {} bytes but has {}", self.width, self.height, want, self.rgba.len()));
+        if self.width > 1 << 15 || self.height > 1 << 15 {
+            return Err(format!("texture is too large ({}x{})", self.width, self.height));
+        }
+        if self.levels == 0 || self.levels > 32 - self.width.max(self.height).leading_zeros() {
+            return Err(format!("texture {}x{} cannot have {} levels", self.width, self.height, self.levels));
+        }
+        let want = self.level_ranges().last().map_or(0, |l| l.2.end);
+        if self.data.len() != want {
+            return Err(format!("texture {}x{} needs {} bytes but has {}", self.width, self.height, want, self.data.len()));
         }
         Ok(())
     }
 
-    /// Encode as the first-party `.mmtx` container: magic `MMTX`, version 1,
-    /// little-endian u32 width and height, then row-major top-left-origin RGBA8.
-    /// Dependency-free so the authentic-export pipeline and the viewport agree on
-    /// a format without pulling in an image codec.
+    /// Encode as the first-party `.mmtx` container: magic `MMTX`, a version
+    /// byte, little-endian u32 width and height; in version 2 then a byte each
+    /// for the format and the number of levels, and two of 0; then the pixels.
+    /// Version 1 is one level of RGBA8.
+    /// Dependency-free so the reader and the viewport agree on a format without
+    /// pulling in an image codec.
     pub fn to_mmtx(&self) -> Vec<u8> {
-        let mut b = Vec::with_capacity(13 + self.rgba.len());
+        let mut b = Vec::with_capacity(17 + self.data.len());
+        let plain = self.format == TextureFormat::Rgba8 && self.levels == 1;
         b.extend_from_slice(b"MMTX");
-        b.push(1);
+        b.push(if plain { 1 } else { 2 });
         b.extend_from_slice(&self.width.to_le_bytes());
         b.extend_from_slice(&self.height.to_le_bytes());
-        b.extend_from_slice(&self.rgba);
+        if !plain {
+            let format = TextureFormat::ALL.iter().position(|f| *f == self.format).unwrap_or(0);
+            b.extend_from_slice(&[format as u8, self.levels as u8, 0, 0]);
+        }
+        b.extend_from_slice(&self.data);
         b
     }
 
@@ -451,13 +515,17 @@ impl TextureData {
         if bytes.len() < 13 || &bytes[0..4] != b"MMTX" {
             return Err("not a .mmtx file (bad magic)".to_string());
         }
-        if bytes[4] != 1 {
-            return Err(format!("unsupported .mmtx version {}", bytes[4]));
-        }
         let width = u32::from_le_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]);
         let height = u32::from_le_bytes([bytes[9], bytes[10], bytes[11], bytes[12]]);
-        let rgba = bytes[13..].to_vec();
-        let t = TextureData { width, height, rgba };
+        let t = match bytes[4] {
+            1 => TextureData::rgba8(width, height, bytes[13..].to_vec()),
+            2 => {
+                let h = bytes.get(13..17).ok_or("truncated .mmtx header")?;
+                let format = *TextureFormat::ALL.get(h[0] as usize).ok_or_else(|| format!("unknown .mmtx pixel format {}", h[0]))?;
+                TextureData { width, height, format, levels: h[1] as u32, data: bytes[17..].to_vec() }
+            }
+            v => return Err(format!("unsupported .mmtx version {v}")),
+        };
         t.validate()?;
         Ok(t)
     }
@@ -500,6 +568,8 @@ impl TexturedModel {
             data: Arc::new(self.mesh),
             offset,
             heading: 0.0,
+            basis: None,
+            surface: Surface::Solid,
             color: Color32::WHITE,
             texture: self.texture.map(Arc::new),
         }
@@ -526,9 +596,39 @@ impl TexturedModel {
     }
 }
 
+/// How light gets past a mesh, and so in which order it is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Surface {
+    /// The texture's alpha is not looked at: in many textures of the game it
+    /// holds something else.
+    #[default]
+    Solid,
+    /// The texture's alpha cuts holes: leaves, fences.
+    Cutout,
+    /// Laid on another surface and mixed with it by the texture's alpha: road
+    /// markings, stains, signs.
+    Decal,
+    /// Seen through by the texture's alpha and the colour's: windows, water.
+    Glass,
+    /// Solid, and left out inside [`Scene::stand_in_hole`].
+    StandIn,
+}
+
+impl Surface {
+    /// What a scene file can say, by its number there.
+    pub const ALL: [Surface; 4] = [Surface::Solid, Surface::Cutout, Surface::Decal, Surface::Glass];
+
+    /// Mixed with what is behind instead of covering it.
+    pub fn blends(self) -> bool {
+        matches!(self, Surface::Decal | Surface::Glass)
+    }
+}
+
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
 /// again whenever `version` changes; it is freed in the first frame where no
-/// instance names the `id` any more.
+/// instance names the `id` any more. Instances with the same `id` must have the
+/// same data and texture: they share the one copy on the GPU, each with its own
+/// place, turn and colour.
 #[derive(Clone, Debug)]
 pub struct MeshInstance {
     pub id: MeshId,
@@ -538,17 +638,94 @@ pub struct MeshInstance {
     pub offset: [f32; 3],
     /// Turn about the vertical axis, degrees counter-clockwise.
     pub heading: f32,
-    /// One colour for the whole mesh; alpha is ignored (meshes are opaque).
+    /// A full turn and scale instead of `heading`: where the mesh's x, y and z
+    /// axes point in the scene, and how long they are.
+    pub basis: Option<[[f32; 3]; 3]>,
+    pub surface: Surface,
+    /// One colour for the whole mesh; its alpha counts only for glass.
     pub color: Color32,
     /// Optional diffuse texture. When present and the mesh has UVs, the viewport
-    /// samples it; otherwise the mesh renders with its colour alone. Uploaded and
-    /// freed on the same schedule as the mesh (keyed by `id`/`version`).
+    /// samples it; otherwise the mesh renders with its colour alone. Meshes that
+    /// hold the same `Arc` share the one copy on the GPU.
     pub texture: Option<Arc<TextureData>>,
+}
+
+impl MeshInstance {
+    /// Where the mesh's axes point in the scene.
+    pub fn axes(&self) -> [Vec3; 3] {
+        match self.basis {
+            Some(b) => b.map(Vec3::from),
+            None => [Vec3::X, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)].map(|a| a.rotated_z(self.heading)),
+        }
+    }
+
+    /// From the mesh's own frame into the scene.
+    pub fn model(&self) -> Mat4 {
+        let mut m = Mat4::translation(self.offset.into());
+        for (k, a) in self.axes().into_iter().enumerate() {
+            m.cols[k] = [a.x, a.y, a.z, 0.0];
+        }
+        m
+    }
+
+    /// Turns the mesh's normals into the scene; the result is not of length 1.
+    /// With an uneven scale that is not what turns its points.
+    pub fn normal_model(&self) -> Mat4 {
+        let [a, b, c] = self.axes();
+        let n = [b.cross(c), c.cross(a), a.cross(b)];
+        let sign = if a.dot(n[0]) < 0.0 { -1.0 } else { 1.0 };
+        let mut m = Mat4::IDENTITY;
+        for (k, v) in n.into_iter().enumerate() {
+            m.cols[k] = [v.x * sign, v.y * sign, v.z * sign, 0.0];
+        }
+        m
+    }
+
+    /// All points of the mesh, in the scene.
+    pub fn scene_positions(&self) -> Vec<Vec3> {
+        let m = self.model();
+        self.data.positions.iter().map(|p| m.transform_point((*p).into())).collect()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_textures_survive_the_container() {
+        // 8x4 and 4x2: two blocks and one.
+        let t = TextureData { width: 8, height: 4, format: TextureFormat::Bc7, levels: 2, data: (0..48).collect() };
+        assert!(t.validate().is_ok());
+        assert_eq!(t.level_ranges(), vec![(8, 4, 0..32), (4, 2, 32..48)]);
+        let b = t.to_mmtx();
+        assert_eq!(TextureData::from_mmtx(&b).unwrap(), t);
+        assert!(TextureData::from_mmtx(&b[..b.len() - 1]).is_err());
+        assert!(TextureData::from_mmtx(&b[..15]).is_err());
+        let mut other = b.clone();
+        other[13] = 9;
+        assert!(TextureData::from_mmtx(&other).is_err());
+        // More levels than halvings there are.
+        assert!(TextureData { levels: 5, ..t }.validate().is_err());
+    }
+
+    #[test]
+    fn a_full_basis_turns_points_and_normals() {
+        let mut i = crate::synthetic::House::default().instances().remove(0);
+        i.offset = [10.0, 0.0, 0.0];
+        i.heading = 90.0;
+        let close = |a: Vec3, b: [f32; 3]| (a - b.into()).length() < 1e-5;
+        assert!(close(i.model().transform_point(Vec3::X), [10.0, 1.0, 0.0]));
+        // Lying on its side: up is east; twice as long along its x.
+        i.basis = Some([[0.0, 2.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]]);
+        assert!(close(i.model().transform_point(Vec3::new(1.0, 1.0, 1.0)), [11.0, 2.0, 1.0]));
+        // A slope of the mesh stays square to its surface after the stretch.
+        let (along, normal) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(-1.0, 0.0, 1.0));
+        assert!(i.model().transform_vector(along).dot(i.normal_model().transform_vector(normal)).abs() < 1e-5);
+        // Mirrored, up still faces up.
+        i.basis = Some([[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+        assert!(close(i.normal_model().transform_vector(Vec3::new(0.0, 0.0, 1.0)), [0.0, 0.0, 1.0]));
+    }
 
     #[test]
     fn standing_box_center() {
@@ -625,11 +802,11 @@ mod tests {
 
     #[test]
     fn texture_data_validation() {
-        let t = TextureData { width: 2, height: 1, rgba: vec![0; 8] };
+        let t = TextureData::rgba8(2, 1, vec![0; 8]);
         assert!(t.validate().is_ok());
-        let bad = TextureData { width: 2, height: 2, rgba: vec![0; 8] };
+        let bad = TextureData::rgba8(2, 2, vec![0; 8]);
         assert!(bad.validate().is_err(), "16 bytes needed for 2x2 RGBA");
-        let zero = TextureData { width: 0, height: 4, rgba: vec![] };
+        let zero = TextureData::rgba8(0, 4, vec![]);
         assert!(zero.validate().is_err());
     }
 
@@ -655,7 +832,7 @@ mod tests {
         eprintln!(
             "mesh {} verts / {} tris / {} uvs; texture {}x{} ({} bytes)",
             m.mesh.positions.len(), m.mesh.indices.len() / 3, m.mesh.uvs.len(),
-            t.width, t.height, t.rgba.len()
+            t.width, t.height, t.data.len()
         );
         assert_eq!(m.mesh.uvs.len(), m.mesh.positions.len(), "every vertex has a UV");
         assert!(m.mesh.positions.len() > 1000);
@@ -663,7 +840,7 @@ mod tests {
 
     #[test]
     fn mmtx_round_trips_and_rejects_corruption() {
-        let t = TextureData { width: 2, height: 2, rgba: (0..16).collect() };
+        let t = TextureData::rgba8(2, 2, (0..16).collect());
         let enc = t.to_mmtx();
         assert_eq!(&enc[0..4], b"MMTX");
         let back = TextureData::from_mmtx(&enc).unwrap();
@@ -687,10 +864,10 @@ mod tests {
     fn textured_model_assembly() {
         let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nf 1/1/1 2/2/1 3/3/1\n";
         let mtl = "newmtl m\nmap_Kd tex.mmtx\n";
-        let tex = TextureData { width: 1, height: 1, rgba: vec![9, 8, 7, 255] }.to_mmtx();
+        let tex = TextureData::rgba8(1, 1, vec![9, 8, 7, 255]).to_mmtx();
         let m = TexturedModel::load(obj, Some(mtl), |name| (name == "tex.mmtx").then(|| tex.clone())).unwrap();
         assert_eq!(m.mesh.uvs.len(), m.mesh.positions.len());
-        assert_eq!(m.texture.as_ref().unwrap().rgba, vec![9, 8, 7, 255]);
+        assert_eq!(m.texture.as_ref().unwrap().data, vec![9, 8, 7, 255]);
         // No MTL / no texture file: mesh still loads, just untextured.
         let plain = TexturedModel::load(obj, None, |_| None).unwrap();
         assert!(plain.texture.is_none() && !plain.mesh.positions.is_empty());

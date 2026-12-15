@@ -9,9 +9,9 @@ requirements/milestones they map to. Status is authoritative in
 | archive | `editor/gamefiles/`* | ARCH-01/02/03 | M02 | RPF9 TOC + decrypt work; per-file AES (ARCH-03) open. |
 | geometry | `editor/gamefiles/`*, GEOM-01 decoder | GEOM-01/02/03 | M01 | Drawable → mesh works; other carriers (GEOM-03) open. |
 | texture | `editor/gamefiles/`* | TEX-01..05 | M01 | BC1/BC3/BC7/BC6H decode work; small mips/arrays (TEX-05) open. |
-| material | `editor/gamefiles/`*, editor | MAT-01/02/03/04/05 | M01 | Name-hash texture binding works; per-geometry split (MAT-03) + normal/transparency (MAT-04) open. |
-| rendering | `editor/view3d/` | REND-01/02/03 | M01 | Scene types + wireframe/offscreen; **GPU textured viewport (REND-02)** is the active critical task; headless render (REND-03) open. |
-| world | `editor/view3d/world.rs`, `editor/src/worldregion.rs`, reader* | WORLD-01/02/03/04 | M02 | Bounds + reliable entity positions parsed; **archetype→mesh link (WORLD-02)** is the gate; streaming/LOD partial (WORLD-03). |
+| material | `editor/gamefiles/`*, editor | MAT-01/02/03/04/05 | M01 | Textures by name and slot, one material per geometry, kinds of surface; tint palettes not found, normal maps open (MAT-04). |
+| rendering | `editor/view3d/` | REND-01/02/03 | M01 | Textured regions in the viewport and off screen. |
+| world | `editor/src/worldload.rs`, `editor/src/worldscene.rs`, `editor/src/gamedetect.rs`, reader* | WORLD-01/02/03/04 | M02 | Real regions load around the open place; streaming along with the camera open (WORLD-03). |
 | inspector | `editor/src/` | INSP-01/02/03 | M03 | Camera/clipping partial; hidden-interior discovery (INSP-02), collision view (INSP-03) open. |
 | doors | `mods/`, editor | DOOR-01/02 | M04 | Not started: discovery + classification, then functional unlocking. |
 | interiors | `mods/`, editor | INT-01/02 | M05 | Not started: unlock existing, then custom construction. |

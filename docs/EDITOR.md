@@ -14,7 +14,7 @@ This page says what state the editor is in, how to build it, and how to use it t
 | A property made in the editor, bought in the game | **tried in the game** (13 December): two files written with `--template` were listed in Real Estate, one was bought, furnished, and furnished again after a restart |
 | Live preview | **tried from the editor's window with the game running** (14 December): the switch put 7 props up in the game, a move and a turn in the editor arrived in the game, "Go there" moved the player, switching it off took the props down. Seen once |
 | The player's live position | the editor showed "Game: player at ..." while the game ran and "Game: not running" after it closed (14 December) |
-| The game's map in the 3D view | **the whole map is there as a shape** (14 December): the mod measured 9,762 tiles of 128 m in the running game and the editor shows them: ground, buildings as blocks, the sea. No textures, no real models, no interiors; those would need the archive reader, which still reads headers only |
+| The game's map in the 3D view | **the whole map is there as a shape** (14 December): the mod measured 9,762 tiles of 128 m in the running game and the editor shows them: ground, buildings as blocks, the sea. Around the open place the game's own models and textures stand in its stead (15 December; seen off screen only) |
 
 Treat the first session with the window as a test: if something does not work, the files are plain JSON and can be fixed by hand.
 
@@ -75,7 +75,7 @@ Only models marked as tried can be exported. A door plan is exported and the mod
 
 ## Doors and what is behind them
 
-This needs the world's own geometry ("Map", "Go to the loaded world region"); the height map has no walls to measure.
+This needs the world's own geometry, which loads around the open place by itself (see "The map"); the height map has no walls to measure.
 
 1. Press "Inspect door" above the 3D view and click a door or a wall. Esc puts the tool away.
 2. The result says what was clicked (a door of its own, a door that is part of the building, an open doorway, a window, a plain wall), its size, and what is behind it: a furnished or an empty room, only a shell, something in the way, or no data.
@@ -116,7 +116,15 @@ An empty grid is not enough to design a place, so the decision of 13 December 20
 
 **The game as the 3D view (works).** With the game running and "Live preview" on, the editor sends the place being edited to the mod, which puts it up in the world at once: you walk around it in the game and move things in the editor. The two files that carry it are described in [LIVE-PREVIEW.md](LIVE-PREVIEW.md). A place saved in the editor is listed in Real Estate only after the game is started again: the mod reads the place files at its start.
 
-**The editor's own reader of the game's archives (stopped).** It would give the real look of the map: models and textures. The crate `editor/gamefiles` reads the archives' headers; the step that needs a key from the game's program was refused by the session's automatic check and has not been run. The conditions stay as decided:
+**The game's own models and textures (works off screen).** When a place is open in the 3D view, the editor reads the buildings, roads, terrain and objects around it from the installed game and draws them where they are in the game. The line above the view says what is loaded, or why nothing is.
+
+- The first time takes about a minute: the reader makes an index of the world. After that a new place takes a few seconds, and one seen before less.
+- "Map" > "Load the world at the camera" loads the part where the camera is. "World within" sets how far, for the next part that is loaded.
+- "Map" > "Load the world around the open place" switches it off; the height scan then stands in for the world.
+- It needs the reader (`gamefiles-world`), a program of its own that is not in this repository. The editor looks for it in `editor/gamefiles/target/release`, beside itself, and where `VODKA_READER` points.
+- What is missing and why: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). How the world is stored: [world-format.md](world-format.md).
+
+The conditions for reading the game stay as decided:
 
 - the game's folder is only read, never written;
 - keys are taken at run time from the game's program on the owner's PC and are kept nowhere;

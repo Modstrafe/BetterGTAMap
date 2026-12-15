@@ -93,6 +93,7 @@ mod tests {
     fn an_empty_scene_cannot_be_photographed() {
         let scene = Scene {
             mesh_clip: None,
+            stand_in_hole: None,
             mesh_view: Default::default(),
             lines: Vec::new(),
             boxes: Vec::new(),

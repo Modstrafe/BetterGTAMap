@@ -1102,6 +1102,8 @@ impl OverviewStore {
                 data: mesh,
                 offset: terrain::tile_offset(c.x0, c.y0, place),
                 heading: 0.0,
+                basis: None,
+                surface: vodka_view3d::Surface::StandIn,
                 color: eframe::egui::Color32::WHITE,
                 texture: None,
             });
@@ -1116,6 +1118,8 @@ impl OverviewStore {
                 data: sea.clone(),
                 offset: terrain::tile_offset(x0, y0, place),
                 heading: 0.0,
+                basis: None,
+                surface: Default::default(),
                 color: eframe::egui::Color32::WHITE,
                 texture: None,
             });

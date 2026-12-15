@@ -83,8 +83,7 @@ impl Bvh {
         let touches = |lo: Vec3, hi: Vec3| radius.is_infinite() || (0..3).all(|k| axis(lo, k) <= axis(whi, k) && axis(hi, k) >= axis(wlo, k));
         let mut out = Bvh { info: vec![None; instances.len()], ..Bvh::default() };
         for (n, inst) in instances.iter().enumerate() {
-            let off = Vec3::from(inst.offset);
-            let world: Vec<Vec3> = inst.data.positions.iter().map(|p| Vec3::from(*p).rotated_z(inst.heading) + off).collect();
+            let world = inst.scene_positions();
             let Some(&first) = world.first() else { continue };
             let (lo, hi) = world.iter().fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
             if !touches(lo, hi) {
@@ -256,6 +255,8 @@ mod tests {
             data: Arc::new(MeshData::flat_from_triangles(&positions, &indices)),
             offset,
             heading: 0.0,
+            basis: None,
+            surface: Default::default(),
             color: egui::Color32::WHITE,
             texture: None,
         }

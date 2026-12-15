@@ -70,6 +70,9 @@ pub fn render_offscreen(
         let data = frame::build(scene, camera, aspect, style, None, None);
         let mut cache: MeshCache<Option<GpuMesh>> = MeshCache::default();
         r.sync_meshes(gl, &mut cache, &data);
+        if let Some(e) = r.texture_error() {
+            eprintln!("a texture could not be shown: {e}");
+        }
         let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32));
         let info = egui::PaintCallbackInfo {
             viewport: full,

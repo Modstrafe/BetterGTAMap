@@ -1107,6 +1107,8 @@ pub fn instance(key: TileKey, x0: f64, y0: f64, version: u64, mesh: Arc<MeshData
         offset: tile_offset(x0, y0, place),
         heading: 0.0,
         // The vertex colours carry the look.
+        basis: None,
+        surface: vodka_view3d::Surface::StandIn,
         color: Color32::WHITE,
         texture: None,
     }

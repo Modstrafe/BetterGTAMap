@@ -1,8 +1,8 @@
 {
   "generated": "2026-12-15",
   "product": "MapMaster GTA",
-  "implementation_pct": 70.6,
-  "verified_pct": 45.5,
+  "implementation_pct": 76.8,
+  "verified_pct": 52.4,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -38,8 +38,8 @@
     },
     "texture": {
       "requirements": 5,
-      "implementation_pct": 95.2,
-      "verified_pct": 63.8,
+      "implementation_pct": 97.6,
+      "verified_pct": 65.5,
       "done": [
         "TEX-01",
         "TEX-02",
@@ -49,46 +49,38 @@
       "open": [
         {
           "id": "TEX-05",
-          "impl": "not_started",
+          "impl": "partial",
           "blocked": false
         }
       ]
     },
     "material": {
       "requirements": 5,
-      "implementation_pct": 76.9,
-      "verified_pct": 53.1,
+      "implementation_pct": 92.3,
+      "verified_pct": 71.5,
       "done": [
         "MAT-01",
         "MAT-02",
-        "MAT-05"
+        "MAT-05",
+        "MAT-03"
       ],
       "open": [
         {
-          "id": "MAT-03",
+          "id": "MAT-04",
           "impl": "partial",
           "blocked": true
-        },
-        {
-          "id": "MAT-04",
-          "impl": "not_started",
-          "blocked": false
         }
       ]
     },
     "rendering": {
       "requirements": 3,
-      "implementation_pct": 64.3,
-      "verified_pct": 48.2,
+      "implementation_pct": 85.7,
+      "verified_pct": 66.4,
       "done": [
-        "REND-01"
+        "REND-01",
+        "REND-02"
       ],
       "open": [
-        {
-          "id": "REND-02",
-          "impl": "partial",
-          "blocked": false
-        },
         {
           "id": "REND-03",
           "impl": "partial",
@@ -98,18 +90,14 @@
     },
     "world": {
       "requirements": 4,
-      "implementation_pct": 72.2,
-      "verified_pct": 54.2,
+      "implementation_pct": 88.9,
+      "verified_pct": 76.7,
       "done": [
         "WORLD-01",
+        "WORLD-02",
         "WORLD-04"
       ],
       "open": [
-        {
-          "id": "WORLD-02",
-          "impl": "partial",
-          "blocked": false
-        },
         {
           "id": "WORLD-03",
           "impl": "partial",

@@ -237,6 +237,7 @@ mod tests {
     fn empty_scene() -> Scene {
         Scene {
             mesh_clip: None,
+            stand_in_hole: None,
             mesh_view: Default::default(),
             lines: Vec::new(),
             boxes: Vec::new(),
@@ -300,6 +301,8 @@ mod tests {
             data: Arc::new(data),
             offset: [0.0, 0.0, 0.0],
             heading: 0.0,
+            basis: None,
+            surface: Default::default(),
             color: eframe::egui::Color32::WHITE,
             texture: None,
         });
@@ -370,6 +373,91 @@ mod tests {
         s.lines = vec![Line { from: [2.2, 3.0, -50.0], to: [2.2, 3.0, 50.0], color: eframe::egui::Color32::RED, on_top: true }];
         let lined = render_scene_to_rgba(&s, &cam, &Style::default(), size, size).expect("render");
         assert!(differ(&plain, &lined) >= size as usize / 2, "the line must cross the picture");
+    }
+
+    /// A block-compressed texture whose alpha cuts holes, on one mesh used twice:
+    /// each use in its own place and turned its own way.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_block_textures_cut_holes_and_meshes_are_shared() {
+        use vodka_view3d::scene::{TextureData, TextureFormat};
+        use vodka_view3d::{Surface, Vec3};
+        // BC1, 4x8: red above; below, the order of the two colours says that
+        // index 3 is a hole.
+        let red = [0x00, 0xf8, 0x00, 0x00, 0, 0, 0, 0];
+        let hole = [0x00, 0x00, 0x00, 0xf8, 0xff, 0xff, 0xff, 0xff];
+        let t = Arc::new(TextureData { width: 4, height: 8, format: TextureFormat::Bc1, levels: 1, data: [red, hole].concat() });
+        // A square 2 m wide and high facing south, seen from 6 m south of it.
+        let data = Arc::new(MeshData {
+            positions: vec![[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]],
+            normals: vec![[0.0, -1.0, 0.0]; 4],
+            uvs: vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+            colors: vec![],
+            indices: vec![0, 1, 2, 0, 2, 3],
+        });
+        let shoot = |surface: Surface| {
+            let mut s = empty_scene();
+            s.hide_grid = true;
+            let one = |x: f32, up: f32| MeshInstance {
+                id: 1,
+                version: 1,
+                data: data.clone(),
+                offset: [x, 0.0, 0.0],
+                heading: 0.0,
+                // up = -1: the same square upside down
+                basis: Some([[up, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, up]]),
+                surface,
+                color: eframe::egui::Color32::WHITE,
+                texture: Some(t.clone()),
+            };
+            s.meshes = vec![one(-1.5, 1.0), one(1.5, -1.0)];
+            let mut cam = Camera::default();
+            cam.look_from(Vec3::new(0.0, -6.0, 0.0), 0.0);
+            cam.pitch = 0.0;
+            render_scene_to_rgba(&s, &cam, &Style::default(), 200, 200).expect("render")
+        };
+        let red_at = |px: &[u8], x: usize, y: usize| {
+            let i = (y * 200 + x) * 4;
+            px[i] > 90 && px[i + 1] < 40 && px[i + 2] < 40
+        };
+        let px = shoot(Surface::Cutout);
+        // 1.5 m to the side is 43 pixels from the middle, 0.5 m up 14.
+        assert!(red_at(&px, 57, 86) && !red_at(&px, 57, 114), "left: red above, a hole below");
+        assert!(!red_at(&px, 143, 86) && red_at(&px, 143, 114), "right: upside down");
+        // Without the cut the lower half is there, and black.
+        let i = (114 * 200 + 57) * 4;
+        let solid = shoot(Surface::Solid);
+        assert!(solid[i] < 30 && solid[i + 2] < 30 && px[i + 2] > 60, "{:?} {:?}", &solid[i..i + 3], &px[i..i + 3]);
+        // Mixed by alpha: where it is 0 the sky shows, as through the hole.
+        for s in [Surface::Decal, Surface::Glass] {
+            let mixed = shoot(s);
+            assert!(red_at(&mixed, 57, 86) && mixed[i..i + 3] == px[i..i + 3], "{s:?}");
+        }
+    }
+
+    /// The map scan has a hole where the world's own geometry stands; nothing
+    /// else is cut by it.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn offscreen_stand_ins_make_room_for_the_world() {
+        use vodka_view3d::{Surface, Vec3};
+        let shoot = |surface: Surface, hole: Option<[f32; 3]>| {
+            let mut s = synthetic_cube_scene(5.0);
+            s.hide_grid = true;
+            s.stand_in_hole = hole;
+            for m in &mut s.meshes {
+                m.surface = surface;
+            }
+            let mut cam = Camera::default();
+            cam.look_from(Vec3::new(0.0, -20.0, 1.0), 0.0);
+            cam.pitch = 0.0;
+            render_scene_to_rgba(&s, &cam, &Style::default(), 64, 64).expect("render")
+        };
+        let whole = shoot(Surface::Solid, None);
+        assert_eq!(shoot(Surface::StandIn, None), whole, "without a hole a stand-in is solid");
+        assert_eq!(shoot(Surface::Solid, Some([0.0, 0.0, 100.0])), whole, "only stand-ins are cut");
+        assert_eq!(shoot(Surface::StandIn, Some([500.0, 0.0, 100.0])), whole, "a hole elsewhere cuts nothing");
+        assert_ne!(shoot(Surface::StandIn, Some([0.0, 0.0, 100.0])), whole);
     }
 
     /// GPU visual-regression test through the PRODUCTION renderer (not the

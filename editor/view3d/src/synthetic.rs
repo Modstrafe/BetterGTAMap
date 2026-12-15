@@ -130,6 +130,8 @@ impl Soup {
             data: Arc::new(MeshData::flat_from_triangles(&self.p, &self.i)),
             offset: [0.0; 3],
             heading: 0.0,
+            basis: None,
+            surface: Default::default(),
             color,
             texture: None,
         }

@@ -4,7 +4,7 @@ use crate::cache::MeshCache;
 use crate::camera::{aspect_of, fly_from_keys, Camera, Fly, Keys, Ray};
 use crate::frame;
 use crate::gl::{GpuMesh, Renderer};
-use crate::math::{Mat4, Vec3};
+use crate::math::Vec3;
 use crate::mesh::box_corners;
 use crate::pick::{pick, DragState};
 use crate::scene::{BoxId, Scene};
@@ -398,6 +398,11 @@ impl View3d {
         self.gpu.lock().unwrap_or_else(PoisonError::into_inner).error.clone()
     }
 
+    /// Why a texture is not shown, if one could not be put on the GPU.
+    pub fn texture_error(&self) -> Option<String> {
+        self.gpu.lock().unwrap_or_else(PoisonError::into_inner).renderer.as_ref()?.texture_error().map(str::to_owned)
+    }
+
     /// Frees every GPU object of the view. Call it with the same GL context
     /// the view painted with, e.g. from `eframe::App::on_exit`. The view may
     /// be shown again afterwards; it then creates its objects anew.
@@ -434,7 +439,7 @@ pub fn scene_bounds(scene: &Scene) -> Option<(Vec3, Vec3)> {
         if let Some((lo, hi)) = m.data.bounds() {
             let (lo, hi) = (Vec3::from(lo), Vec3::from(hi));
             let size = hi - lo;
-            let model = Mat4::translation(m.offset.into()) * Mat4::rotation_z(m.heading);
+            let model = m.model();
             pts.extend(box_corners((lo + hi) * 0.5, size, 0.0).map(|p| model.transform_point(p)));
         }
     }
@@ -458,6 +463,8 @@ mod tests {
             data: Arc::new(MeshData { positions: vec![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], normals: vec![[0.0, 0.0, 1.0]; 2], indices: vec![], colors: vec![], uvs: vec![] }),
             offset: [0.0, -20.0, 0.0],
             heading: 0.0,
+            basis: None,
+            surface: Default::default(),
             color: Color32::WHITE,
             texture: None,
         });

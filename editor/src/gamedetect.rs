@@ -101,34 +101,17 @@ pub fn detect_game() -> Option<GameInstall> {
     candidate_roots().iter().find_map(|r| validate_install(r))
 }
 
-/// The default extracted-region scene name inside a build's cache.
-pub const DEFAULT_SCENE: &str = "region.mmscene";
-
-/// The path of an already-extracted authentic region for the detected build, if
-/// one exists in that build's (current, non-stale) cache — so the editor can
-/// load the world automatically, with no env var or manual file. Read-only: it
-/// never builds or invalidates anything.
-pub fn auto_scene_path() -> Option<PathBuf> {
-    let g = detect_game()?;
-    let dir = cache_dir_for(&g.build);
-    if !AssetCache::is_fresh_for(&dir, &g.build) {
-        return None; // a stale cache belongs to another build; don't load it
-    }
-    let scene = dir.join(DEFAULT_SCENE);
-    scene.is_file().then_some(scene)
-}
-
 // --- Reader bridge ----------------------------------------------------------
 
-/// Override: an explicit path to the archive reader binary (`gamefiles-toc`).
+/// Override: an explicit path to the archive reader binary (`gamefiles-world`).
 pub const READER_ENV: &str = "VODKA_READER";
 
 /// The reader binary's file name on this platform.
 pub const fn reader_name() -> &'static str {
-    if cfg!(windows) { "gamefiles-toc.exe" } else { "gamefiles-toc" }
+    if cfg!(windows) { "gamefiles-world.exe" } else { "gamefiles-world" }
 }
 
-/// Locate the archive reader (`gamefiles-toc`), the separate, git-ignored tool
+/// Locate the archive reader (`gamefiles-world`), the separate, git-ignored tool
 /// that extracts a region into the cache with the owner's keys. The editor does
 /// not depend on the reader crate (CI builds without it); it runs the binary as
 /// an external process when present. Checks the `VODKA_READER` override first,
@@ -159,59 +142,174 @@ pub fn locate_reader() -> Option<PathBuf> {
     roots.into_iter().map(|r| r.join(name)).find(|p| p.is_file())
 }
 
-/// Ensure an extracted region for the detected build exists in the cache,
-/// running the reader if needed, and return its `.mmscene` path. A fresh cached
-/// region is reused as-is (no re-extraction). The reader's own progress and
-/// errors stream through to the console. `min_resolved` is the reader's density
-/// threshold; `idx_dir`, when given, lets the reader resolve textures.
-///
-/// Returns a human-readable error when the game is not found, the reader is not
-/// installed, or extraction fails or produces no scene.
-pub fn ensure_region(min_resolved: usize, idx_dir: Option<&Path>) -> Result<PathBuf, String> {
-    let game = detect_game().ok_or_else(|| {
-        format!("no GTA VI install found; set {} to the game folder", GAME_DIR_ENV)
-    })?;
-    // Reuse a fresh cached region if one is already extracted.
-    if let Some(p) = auto_scene_path() {
-        return Ok(p);
+/// Version of what the reader writes for a region. Raising it makes every cached
+/// region of an older reader be extracted again.
+pub const REGION_VERSION: u32 = 3;
+/// How large a region may be, metres.
+pub const REGION_RADIUS: std::ops::RangeInclusive<u32> = 20..=250;
+/// What the cache keeps of regions: at most this many, and this many bytes.
+const KEEP_REGIONS: usize = 12;
+const KEEP_BYTES: u64 = 8 << 30;
+
+/// A round piece of the world that is extracted as one scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub x: i32,
+    pub y: i32,
+    pub radius: u32,
+}
+
+impl Region {
+    /// The region around a position. Its middle lies on a grid of 10 m, so that
+    /// places next to each other find the same file. `None` for a position that
+    /// is no number or far outside any world.
+    pub fn around(x: f64, y: f64, radius: f64) -> Option<Region> {
+        if !(x.abs() < 1e6 && y.abs() < 1e6 && radius.is_finite()) {
+            return None;
+        }
+        let snap = |v: f64| (v / 10.0).round() as i32 * 10;
+        let radius = (radius.round() as i64).clamp(*REGION_RADIUS.start() as i64, *REGION_RADIUS.end() as i64) as u32;
+        Some(Region { x: snap(x), y: snap(y), radius })
     }
-    // Make (and stamp) the cache, clearing any stale older-build cache first.
+
+    pub fn file_name(&self) -> String {
+        format!("world_v{REGION_VERSION}_{}_{}_{}.mmscene", self.x, self.y, self.radius)
+    }
+
+    /// The region a file of the cache holds; `None` for other files and for
+    /// regions of another version.
+    pub fn of_file(name: &str) -> Option<Region> {
+        let rest = name.strip_prefix(&format!("world_v{REGION_VERSION}_"))?.strip_suffix(".mmscene")?;
+        let mut parts = rest.split('_');
+        let r = Region { x: parts.next()?.parse().ok()?, y: parts.next()?.parse().ok()?, radius: parts.next()?.parse().ok()? };
+        (parts.next().is_none() && r.file_name() == name).then_some(r)
+    }
+
+    /// Whether a place at this position has its surroundings in the region: it
+    /// stands in the inner half.
+    pub fn serves(&self, x: f64, y: f64) -> bool {
+        (x - self.x as f64).hypot(y - self.y as f64) <= self.radius as f64 / 2.0
+    }
+}
+
+/// The regions in a cache folder, the one used last first.
+pub fn cached_regions(dir: &Path) -> Vec<(Region, PathBuf)> {
+    let mut found: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let region = Region::of_file(e.file_name().to_str()?)?;
+            let used = e.metadata().ok().filter(|m| m.is_file())?.modified().ok()?;
+            Some((used, region, e.path()))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+    found.into_iter().map(|(_, r, p)| (r, p)).collect()
+}
+
+/// Whether a file is a region that another version of the reader wrote.
+fn is_older_region(name: &str) -> bool {
+    let Some((version, place)) = name.strip_prefix("world_v").and_then(|n| n.strip_suffix(".mmscene")).and_then(|n| n.split_once('_')) else {
+        return false;
+    };
+    let numbers = place.split('_').filter(|p| p.parse::<i32>().is_ok()).count();
+    version.parse::<u32>().is_ok_and(|v| v < REGION_VERSION) && numbers == 3 && place.matches('_').count() == 2
+}
+
+/// Remove the regions of older versions, and those that were not used for the longest time, until no more
+/// than `files` of them and `bytes` are left. `keep` always stays. Only region
+/// files are touched.
+fn trim_regions(dir: &Path, keep: &Path, files: usize, bytes: u64) {
+    let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_str().is_some_and(is_older_region) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    let (mut n, mut sum) = (1, size(keep));
+    for (_, path) in cached_regions(dir) {
+        if path == keep {
+            continue;
+        }
+        let s = size(&path);
+        if n < files && sum + s <= bytes {
+            n += 1;
+            sum += s;
+        } else if let Err(e) = std::fs::remove_file(&path) {
+            eprintln!("cache: {}: {e}", path.display());
+        }
+    }
+}
+
+/// Make sure the cache has `region` for the installed build, running the reader
+/// when it has not, and return the file. `say` hears the reader's progress.
+///
+/// The error is a sentence for the person at the editor: no game, a build this
+/// version does not know, no reader, or what the reader said.
+pub fn ensure_region(region: Region, say: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let game = detect_game().ok_or_else(|| format!("no GTA VI install found; set {GAME_DIR_ENV} to the game folder"))?;
     let dir = cache_dir_for(&game.build);
+    let out = dir.join(region.file_name());
+    if AssetCache::is_fresh_for(&dir, &game.build) && out.is_file() {
+        // Its time says when it was used last; trimming goes by that.
+        let _ = std::fs::File::options().write(true).open(&out).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        return Ok(out);
+    }
+    let profile = profile_for(&game.build);
+    if !profile.caps.world_read {
+        return Err(format!("{}: {}", profile.label, profile.note));
+    }
+    let reader = locate_reader()
+        .ok_or_else(|| format!("archive reader ({}) not installed; set {READER_ENV} to its path", reader_name()))?;
     AssetCache::invalidate_if_stale(&dir, &game.build)
         .map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
-    let cache = AssetCache::open(&game.build)
-        .map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
-    let out = cache.artifact(DEFAULT_SCENE);
+    AssetCache::open(&game.build).map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
 
-    let reader = locate_reader().ok_or_else(|| {
-        format!(
-            "archive reader ({}) not installed; set {} to its path",
-            reader_name(),
-            READER_ENV
-        )
-    })?;
     let mut cmd = std::process::Command::new(&reader);
-    cmd.arg("region-scene")
-        .arg(&game.exe)
-        .arg(&game.levels)
-        .arg(&out)
-        .arg(min_resolved.to_string());
-    if let Some(d) = idx_dir {
-        cmd.arg(d);
-    }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("could not run reader {}: {e}", reader.display()))?;
-    if !status.success() {
-        return Err(format!("reader exited with {status} extracting a region"));
-    }
+    cmd.arg("region-scene").arg(&game.exe).arg(&game.levels).arg(&out);
+    cmd.args([region.x.to_string(), region.y.to_string(), region.radius.to_string()]);
+    run_reader(cmd, say)?;
     if !out.is_file() {
-        return Err(format!(
-            "reader produced no scene at {} (no qualifying region found)",
-            out.display()
-        ));
+        return Err("the reader wrote no scene".into());
     }
+    trim_regions(&dir, &out, KEEP_REGIONS, KEEP_BYTES);
     Ok(out)
+}
+
+/// Run the reader to its end: no console window, below the priority of what the
+/// person does meanwhile. Its lines go to `say`; the last one it wrote to
+/// stderr explains a failure.
+fn run_reader(mut cmd: std::process::Command, say: &mut dyn FnMut(&str)) -> Result<(), String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not run the reader: {e}"))?;
+    let stderr = child.stderr.take().expect("piped");
+    let errors = std::thread::spawn(move || BufReader::new(stderr).lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).last());
+    for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+        say(line.trim());
+    }
+    let status = child.wait().map_err(|e| format!("the reader: {e}"))?;
+    let last = errors.join().ok().flatten();
+    if status.success() {
+        return Ok(());
+    }
+    Err(match last {
+        Some(l) => l.trim().to_string(),
+        None => format!("the reader ended with {status}"),
+    })
 }
 
 // --- Build compatibility profiles (PROD-03) ---------------------------------
@@ -242,8 +340,8 @@ pub struct BuildProfile {
 /// the same discriminator [`BuildId`] uses). Extend as new builds are verified.
 const KNOWN_BUILDS: &[(u64, Caps, &str)] = &[(
     120181760,
-    Caps { world_read: true, textures: false },
-    "GTA VI (Scarlett master) — world read validated; main-world textures in progress",
+    Caps { world_read: true, textures: true },
+    "GTA VI (Scarlett master) — world and textures validated; tint palettes not found yet",
 )];
 
 /// The compatibility profile for a build: a validated profile when the build is
@@ -433,33 +531,6 @@ mod tests {
     }
 
     #[test]
-    fn auto_scene_path_needs_a_detected_build_a_fresh_cache_and_the_scene() {
-        let _g = ENV_LOCK.lock().unwrap();
-        let s = Scratch::new("autoscene");
-        let root = s.0.join("game");
-        fake_install(&root, 4242);
-        std::env::set_var(GAME_DIR_ENV, &root);
-        std::env::set_var(CACHE_DIR_ENV, s.0.join("cacheroot"));
-
-        let build = detect_game().expect("install found").build;
-        // No cache yet -> nothing to auto-load.
-        assert!(auto_scene_path().is_none(), "no cache, no scene");
-
-        // Open the cache (stamps it) and drop in an extracted region.
-        let cache = AssetCache::open(&build).unwrap();
-        std::fs::write(cache.artifact(DEFAULT_SCENE), b"MMSCENE").unwrap();
-        assert_eq!(auto_scene_path(), Some(cache.artifact(DEFAULT_SCENE)), "fresh cache + scene");
-
-        // A stale stamp (as after a game update) must not auto-load old data,
-        // even though the scene file is still on disk.
-        std::fs::write(stamp_path(&cache.dir), b"999999").unwrap();
-        assert!(auto_scene_path().is_none(), "stale cache is not loaded");
-
-        std::env::remove_var(GAME_DIR_ENV);
-        std::env::remove_var(CACHE_DIR_ENV);
-    }
-
-    #[test]
     fn locate_reader_honors_the_explicit_override() {
         let _g = ENV_LOCK.lock().unwrap();
         let s = Scratch::new("reader");
@@ -472,28 +543,88 @@ mod tests {
     }
 
     #[test]
-    fn ensure_region_reuses_a_fresh_cached_scene_without_running_the_reader() {
+    fn ensure_region_reuses_a_cached_scene_and_gates_unknown_builds() {
         let _g = ENV_LOCK.lock().unwrap();
         let s = Scratch::new("ensure");
         let root = s.0.join("game");
         fake_install(&root, 7777);
         std::env::set_var(GAME_DIR_ENV, &root);
         std::env::set_var(CACHE_DIR_ENV, s.0.join("cacheroot"));
-        // Point the reader override at a non-existent path: if ensure_region
-        // tried to run it, this would fail — but the fresh cached scene must
-        // make it return before any reader is consulted.
-        std::env::set_var(READER_ENV, s.0.join("no-such-reader"));
-
+        let region = Region::around(-2850.0, 750.0, 60.0).unwrap();
+        // Nothing cached: the reader would have to run on a build nobody checked.
+        let refused = ensure_region(region, &mut |_| ());
         let build = detect_game().unwrap().build;
+        let made = cache_dir_for(&build).exists();
         let cache = AssetCache::open(&build).unwrap();
-        let scene = cache.artifact(DEFAULT_SCENE);
+        let scene = cache.artifact(&region.file_name());
         std::fs::write(&scene, b"MMSCENE").unwrap();
-
-        let got = ensure_region(8, None);
+        // Cached: no reader is asked for.
+        let got = ensure_region(region, &mut |_| ());
+        // Of another build: not used.
+        std::fs::write(stamp_path(&cache.dir), b"1").unwrap();
+        let stale = ensure_region(region, &mut |_| ());
         std::env::remove_var(GAME_DIR_ENV);
         std::env::remove_var(CACHE_DIR_ENV);
-        std::env::remove_var(READER_ENV);
+        assert!(refused.unwrap_err().contains("unrecognised build"));
+        assert!(!made, "a refused build leaves no cache behind");
         assert_eq!(got, Ok(scene));
+        assert!(stale.is_err());
+    }
+
+    #[test]
+    fn regions_have_names_that_read_back() {
+        let r = Region::around(-2846.4, 753.0, 60.2).unwrap();
+        assert_eq!(r, Region { x: -2850, y: 750, radius: 60 });
+        assert_eq!(Region::of_file(&r.file_name()), Some(r));
+        assert_eq!(Region::around(0.0, 0.0, 1e9).unwrap().radius, *REGION_RADIUS.end());
+        assert_eq!(Region::around(f64::NAN, 0.0, 60.0), None);
+        for other in ["world.index", "region.mmscene", "world_v0_1_2_60.mmscene", "world_v3_1_2.mmscene", "world_v3_1_2_60_4.mmscene", "world_v3_+1_2_60.mmscene"] {
+            assert_eq!(Region::of_file(other), None, "{other}");
+        }
+        assert!(r.serves(-2830.0, 750.0));
+        assert!(!r.serves(-2815.0, 750.0));
+    }
+
+    #[test]
+    fn trimming_removes_the_regions_used_longest_ago_and_nothing_else() {
+        let s = Scratch::new("trim");
+        let put = |x: i32, age: u64| {
+            let p = s.0.join(Region { x, y: 0, radius: 60 }.file_name());
+            std::fs::write(&p, [0; 10]).unwrap();
+            let t = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+            p
+        };
+        let (a, b, c, d) = (put(10, 400), put(20, 300), put(30, 200), put(40, 100));
+        let index = s.0.join("world.index");
+        std::fs::write(&index, [0; 100]).unwrap();
+        let (old, newer, own) = (s.0.join("world_v1_-10_20_60.mmscene"), s.0.join("world_v999_1_2_60.mmscene"), s.0.join("world_v1_my notes.mmscene"));
+        for p in [&old, &newer, &own] {
+            std::fs::write(p, b"x").unwrap();
+        }
+        assert_eq!(cached_regions(&s.0).iter().map(|r| r.0.x).collect::<Vec<_>>(), [40, 30, 20, 10]);
+        // The oldest is the one just asked for.
+        trim_regions(&s.0, &a, 3, 1000);
+        assert_eq!([&a, &b, &c, &d].map(|p| p.exists()), [true, false, true, true]);
+        trim_regions(&s.0, &a, 3, 20);
+        assert_eq!([&a, &c, &d].map(|p| p.exists()), [true, false, true]);
+        assert!(index.exists());
+        assert_eq!([&old, &newer, &own].map(|p| p.exists()), [false, true, true]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_readers_words_are_passed_on() {
+        let run = |script: &str| {
+            let mut cmd = std::process::Command::new("cmd");
+            cmd.args(["/c", script]);
+            let mut heard = Vec::new();
+            let r = run_reader(cmd, &mut |l| heard.push(l.to_string()));
+            (r, heard)
+        };
+        assert_eq!(run("echo one&echo two"), (Ok(()), vec!["one".to_string(), "two".to_string()]));
+        assert_eq!(run("echo nothing is placed here 1>&2&exit 3").0, Err("nothing is placed here".into()));
+        assert!(run("exit 4").0.unwrap_err().contains('4'));
     }
 
     #[test]

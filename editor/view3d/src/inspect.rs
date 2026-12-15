@@ -449,18 +449,15 @@ pub fn classify_space(mesh: &MeshData, point: [f32; 3], params: ClassifyParams) 
 // --- Scene-level analysis (bake instances, then inspect) ---------------------
 
 /// Bake a scene's [`MeshInstance`]s into one world-space mesh: each instance's
-/// vertices and normals are rotated by its heading (about +Z) and shifted by its
-/// offset. The result is what the inspection analyses run on.
+/// vertices and normals are turned, scaled and shifted into the scene. The result is what the inspection analyses run on.
 pub fn merge_instances(instances: &[MeshInstance]) -> MeshData {
     let mut out = MeshData::default();
     for inst in instances {
         let base = out.positions.len() as u32;
-        let off = Vec3::from(inst.offset);
-        for p in &inst.data.positions {
-            out.positions.push((Vec3::from(*p).rotated_z(inst.heading) + off).to_array());
-        }
+        out.positions.extend(inst.scene_positions().iter().map(|p| p.to_array()));
+        let turn = inst.normal_model();
         for n in &inst.data.normals {
-            out.normals.push(Vec3::from(*n).rotated_z(inst.heading).to_array());
+            out.normals.push(turn.transform_vector((*n).into()).normalized().to_array());
         }
         while out.normals.len() < out.positions.len() {
             out.normals.push([0.0, 0.0, 1.0]);
@@ -480,8 +477,7 @@ pub fn merge_instances_near(instances: &[MeshInstance], center: [f32; 3], radius
     let r = radius.max(0.0);
     let mut out = MeshData::default();
     for inst in instances {
-        let off = Vec3::from(inst.offset);
-        let wv: Vec<Vec3> = inst.data.positions.iter().map(|p| Vec3::from(*p).rotated_z(inst.heading) + off).collect();
+        let wv = inst.scene_positions();
         for tri in inst.data.indices.chunks_exact(3) {
             let idx = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
             if idx.iter().any(|&i| i >= wv.len()) {
@@ -754,6 +750,8 @@ mod tests {
             data: Arc::new(mesh),
             offset,
             heading,
+            basis: None,
+            surface: Default::default(),
             color: Color32::WHITE,
             texture: None,
         }

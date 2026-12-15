@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub mod_folder: Option<PathBuf>,
@@ -14,7 +14,26 @@ pub struct Settings {
     /// detail, metres (`None`: [`crate::mapscan::DEFAULT_RADIUS`]).
     #[serde(default)]
     pub map_detail_radius: Option<f64>,
+    /// The game's own geometry around the open place is loaded by itself.
+    #[serde(default = "yes")]
+    pub load_world: bool,
+    /// How far around it, metres (`None`: [`DEFAULT_WORLD_RADIUS`]).
+    #[serde(default)]
+    pub world_radius: Option<u32>,
 }
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None }
+    }
+}
+
+/// Enough for a house and its street, at a size every GPU holds.
+pub const DEFAULT_WORLD_RADIUS: u32 = 60;
 
 /// The range the detail radius setting may take, metres.
 pub const DETAIL_RADIUS_RANGE: std::ops::RangeInclusive<f64> = 100.0..=1500.0;
@@ -25,6 +44,11 @@ impl Settings {
             Some(r) if r.is_finite() => r.clamp(*DETAIL_RADIUS_RANGE.start(), *DETAIL_RADIUS_RANGE.end()),
             _ => crate::mapscan::DEFAULT_RADIUS,
         }
+    }
+
+    pub fn world_radius(&self) -> f64 {
+        let range = crate::gamedetect::REGION_RADIUS;
+        self.world_radius.unwrap_or(DEFAULT_WORLD_RADIUS).clamp(*range.start(), *range.end()) as f64
     }
 }
 

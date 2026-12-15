@@ -23,6 +23,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod worldload;
 mod worldmap;
 mod worldobj;
 mod worldregion;
@@ -287,7 +288,7 @@ fn render_scene_command(args: &[String]) -> i32 {
 /// window is ever shown.
 fn render_scene_gl_command(args: &[String]) -> i32 {
     let (Some(inp), Some(out)) = (args.first(), args.get(1)) else {
-        println!("usage: VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
+        println!("usage: VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size] [eye=x,y,z,heading,pitch]");
         return 1;
     };
     let size: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1024);
@@ -307,20 +308,32 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
     };
     let instances = ws.instances.len();
     let textured = ws.textured;
+    let center = ws.center;
     let scene = vodka_view3d::Scene {
         mesh_clip: None,
+        stand_in_hole: None,
         mesh_view: Default::default(),
         lines: Vec::new(),
         boxes: Vec::new(),
         markers: Vec::new(),
         meshes: ws.instances,
-        hide_grid: false,
+        hide_grid: args.iter().any(|a| a.starts_with("eye=")),
         ground: None,
     };
     let (lo, hi) = vodka_view3d::scene_bounds(&scene)
         .unwrap_or((vodka_view3d::Vec3::new(-50.0, -50.0, 0.0), vodka_view3d::Vec3::new(50.0, 50.0, 20.0)));
     let mut camera = vodka_view3d::Camera::default();
     camera.frame_bounds(lo, hi, 1.0);
+    // From a place in the world instead.
+    if let Some(eye) = args.iter().find_map(|a| a.strip_prefix("eye=")) {
+        let v: Vec<f32> = eye.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        let [x, y, z, heading, pitch] = v[..] else {
+            println!("eye= needs x,y,z,heading,pitch");
+            return 1;
+        };
+        camera.position = vodka_view3d::Vec3::new(x - center[0], y - center[1], z - center[2]);
+        (camera.heading, camera.pitch, camera.near) = (heading, pitch.clamp(-89.0, 89.0), 0.2);
+    }
     let style = vodka_view3d::Style::default();
 
     println!("Rendering {instances} instances ({textured} textured) through the production glow renderer, offscreen, no window...");
@@ -442,6 +455,7 @@ fn photo_command(args: &[String]) -> i32 {
     };
     let scene = vodka_view3d::Scene {
         mesh_clip: None,
+        stand_in_hole: None,
         mesh_view: Default::default(),
         lines: Vec::new(),
         boxes: Vec::new(),
@@ -561,9 +575,14 @@ fn detect_command() -> i32 {
                     "not built yet"
                 }
             );
-            match gamedetect::auto_scene_path() {
-                Some(p) => println!("  region  {} (will auto-load in the viewport)", p.display()),
-                None => println!("  region  none extracted yet (viewport shows the base map)"),
+            let regions = if fresh { gamedetect::cached_regions(&dir) } else { Vec::new() };
+            match gamedetect::locate_reader() {
+                Some(r) => println!("  reader  {}", r.display()),
+                None => println!("  reader  not installed (cached regions still load)"),
+            }
+            println!("  regions {} in the cache", regions.len());
+            for (r, _) in regions {
+                println!("    {}, {} within {} m", r.x, r.y, r.radius);
             }
             0
         }
@@ -576,23 +595,39 @@ fn detect_command() -> i32 {
     }
 }
 
-/// `--build-region [min] [tex_index_dir]`: extract an authentic region into the
-/// detected build's asset cache by running the local reader, so the viewport can
-/// auto-load it. A fresh cached region is reused. Engineering/testing command;
-/// normal usage reaches the same result automatically when the editor opens.
+/// `--build-region <x> <y> [radius]`: extract the world around a position into
+/// the cache and load it once. The editor does the same by itself for the place
+/// that is open; this is for preparing a region and for testing without a window.
 fn build_region_command(args: &[String]) -> i32 {
-    // args[0] is "--build-region".
-    let min: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(8);
-    let idx_dir = args.get(2).map(std::path::PathBuf::from);
-    println!("Extracting an authentic world region into the cache (reader may take a while)...");
-    match gamedetect::ensure_region(min, idx_dir.as_deref()) {
-        Ok(path) => {
-            println!("region ready: {}", path.display());
-            println!("the viewport will auto-load it on next open (no env var needed).");
+    let n = |i: usize| args.get(i).and_then(|s| s.trim_end_matches(',').parse::<f64>().ok());
+    let radius = if args.len() > 2 { n(2) } else { Some(settings::DEFAULT_WORLD_RADIUS as f64) };
+    let region = (|| gamedetect::Region::around(n(0)?, n(1)?, radius?))();
+    let Some(region) = region else {
+        eprintln!("VodkaEdit --build-region <x> <y> [radius]");
+        return 2;
+    };
+    let t = std::time::Instant::now();
+    let path = match gamedetect::ensure_region(region, &mut |line| println!("  {line}")) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("could not build the region: {e}");
+            return 1;
+        }
+    };
+    println!("{:.1} s: {}", t.elapsed().as_secs_f64(), path.display());
+    match worldload::read(&path, Some(region)) {
+        Ok(w) => {
+            println!(
+                "{:.1} s: loaded, {} objects, {} with textures, {} textures",
+                t.elapsed().as_secs_f64(),
+                w.scene.instances.len(),
+                w.scene.textured,
+                w.scene.textures
+            );
             0
         }
         Err(e) => {
-            eprintln!("could not build a region: {e}");
+            eprintln!("{e}");
             1
         }
     }
@@ -887,6 +922,15 @@ fn main() {
             attach_parent_console();
             std::process::exit(inspect_door_command(&args[1..]));
         }
+        Some("--ui-world") => {
+            attach_parent_console();
+            let n = |i: usize| args.get(i).and_then(|s| s.parse::<f64>().ok());
+            let (Some(x), Some(y), Some(z)) = (n(1), n(2), n(3)) else {
+                println!("VodkaEdit --ui-world <x> <y> <z> [heading] [picture folder]");
+                std::process::exit(2);
+            };
+            std::process::exit(app::ui_world([x, y, z], n(4).unwrap_or(0.0), args.get(5).map(std::path::Path::new)));
+        }
         Some("--ui-check") => {
             attach_parent_console();
             std::process::exit(app::ui_check(args.get(1).map(std::path::Path::new)));
@@ -923,18 +967,19 @@ fn main() {
             println!("                                          PNG with the offscreen rasteriser, no window");
             println!("VodkaEdit --scene-info <in.mmscene>        load a world scene into the live renderer types and");
             println!("                                          report its stats, validating every mesh, no window");
-            println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size]");
+            println!("VodkaEdit --render-scene-gl <in.mmscene> <out.png> [size] [eye=x,y,z,heading,pitch]");
             println!("                                          render a world scene through the ACTUAL glow renderer");
             println!("                                          (production shaders) offscreen to a PNG, no window");
             println!("VodkaEdit --inspect-door <in.mmscene | synthetic> <x> <y> <z> <heading> [out.png]");
             println!("                                          what a door is, how big, and what is behind it, no window");
+            println!("VodkaEdit --ui-world <x> <y> <z> [heading] [folder]   open a place of the real world and see it load, without a window");
             println!("VodkaEdit --ui-check [picture folder]      click through the real interface on a made-up house,");
             println!("                                          off screen, and say whether it did what it should");
             println!("VodkaEdit --photo <in.mmscene> <out_prefix> [size]");
             println!("                                          photograph a scene from studio angles (front/3-4/side/top)");
             println!("                                          through the production renderer, offscreen, no window");
             println!("VodkaEdit --detect                        auto-detect the game install, build and asset cache, no window");
-            println!("VodkaEdit --build-region [min] [tex_index_dir]");
+            println!("VodkaEdit --build-region <x> <y> [radius]");
             println!("                                          extract an authentic region into the detected build's cache");
             println!("                                          (runs the local reader), ready for the viewport to auto-load");
         }

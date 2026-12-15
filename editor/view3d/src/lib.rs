@@ -41,7 +41,7 @@ pub use inspect::{
     WalkableReport,
 };
 pub use math::Vec3;
-pub use scene::{BoxId, BoxItem, BoxState, Ground, Line, Marker, MarkerKind, MeshData, MeshId, MeshInstance, MeshView, Scene, Wires};
+pub use scene::{BoxId, BoxItem, BoxState, Ground, Line, Marker, MarkerKind, MeshData, MeshId, MeshInstance, MeshView, Scene, Surface, Wires};
 pub use style::Style;
 pub use view::{scene_bounds, Click, Drag, DragPhase, Events, View3d};
 pub use world::{bounds as world_bounds, parse_world_tiles, tiles_to_boxes, WorldTile};

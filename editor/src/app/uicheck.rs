@@ -175,8 +175,8 @@ fn world() -> World {
         }
         m.data = Arc::new(data);
     }
-    let scene = crate::worldscene::WorldScene { instances, bounds: Some((lo, hi)), textured: 0, textures: 0 };
-    World { scene, source: "synthetic house".into() }
+    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0 };
+    World { scene, source: "synthetic house".into(), region: None }
 }
 
 fn ensure(ok: bool, what: &str) -> Result<(), String> {
@@ -187,11 +187,16 @@ fn ensure(ok: bool, what: &str) -> Result<(), String> {
     }
 }
 
-/// `--ui-check [picture folder]`: 0 when every step did what it should.
-///
-/// Must be the only thing the process does: it redirects the settings and the
-/// map through the environment.
-pub fn run(out: Option<&Path>) -> i32 {
+/// Run `steps` on the editor with one property at `place` open. Settings, map and
+/// mod folder are temporary. Must be the only thing the process does: the
+/// folders go through the environment.
+fn with_editor(
+    place: [f64; 3],
+    heading: f64,
+    prepare: impl FnOnce(&mut EditorApp),
+    out: Option<&Path>,
+    steps: impl FnOnce(&mut Stage, Option<&Path>) -> Result<(), String>,
+) -> i32 {
     let dir = match tempfile::tempdir() {
         Ok(d) => d,
         Err(e) => {
@@ -200,35 +205,31 @@ pub fn run(out: Option<&Path>) -> i32 {
         }
     };
     let (config, map, mods) = (dir.path().join("config"), dir.path().join("map"), dir.path().join("mod"));
-    for d in [&config, &map, &mods] {
+    for d in [&config, &map, &mods].into_iter().map(|p| p.as_path()).chain(out) {
         if let Err(e) = std::fs::create_dir_all(d) {
             println!("{}: {e}", d.display());
             return 1;
         }
     }
-    if let Some(o) = out {
-        if let Err(e) = std::fs::create_dir_all(o) {
-            println!("{}: {e}", o.display());
-            return 1;
-        }
-    }
     std::env::set_var("VODKAEDIT_CONFIG_DIR", &config);
-    std::env::set_var(mapscan::MAP_DIR_ENV, &map);
-    // No file there: the game's geometry is not loaded, the house takes its place.
-    std::env::set_var("VODKA_WORLD_SCENE", dir.path().join("none.mmscene"));
+    // A map given by the caller is looked at as it is.
+    if std::env::var_os(mapscan::MAP_DIR_ENV).is_none() {
+        std::env::set_var(mapscan::MAP_DIR_ENV, &map);
+    }
     let done = crate::headless::with_gl(SIZE[0], SIZE[1], |gl| {
         let mut app = EditorApp::new(None);
-        app.world = Some(world());
+        prepare(&mut app);
         let mut store = Store::load(&mods);
-        let place = Premises {
+        let premises = Premises {
             id: "prop.check".into(),
             name: "Check".into(),
             kind: "house".into(),
             price: 1000,
-            position: PLACE,
+            position: place,
+            heading,
             ..Default::default()
         };
-        store.premises.push(Doc::new_unsaved(place));
+        store.premises.push(Doc::new_unsaved(premises));
         store.save_premises(0)?;
         app.open_folder(mods.clone(), false);
         let mut stage = Stage::new(gl, app)?;
@@ -250,6 +251,108 @@ pub fn run(out: Option<&Path>) -> i32 {
             1
         }
     }
+}
+
+/// `--ui-check [picture folder]`: 0 when every step did what it should.
+pub fn run(out: Option<&Path>) -> i32 {
+    // No file there: the game's geometry is not loaded, the house takes its place.
+    std::env::set_var(WORLD_SCENE_ENV, "none.mmscene");
+    std::env::remove_var(mapscan::MAP_DIR_ENV);
+    with_editor(PLACE, 0.0, |app| app.world = Some(world()), out, steps)
+}
+
+/// How far the top surfaces of the loaded world are from the heights the mod
+/// measured in the running game, when there is a map scan of the place: the
+/// share of points within 0.25 m and the median distance. Two sources that know
+/// nothing of each other. With `shift` the world is moved aside first, to see
+/// what a wrong place would score.
+fn against_the_scan(s: &Stage, place: [f64; 3], shift: f32) -> Option<(usize, f64, f32)> {
+    let w = s.app.world.as_ref()?;
+    let [cx, cy, r] = w.hole(place)?;
+    let ground = s.app.ground.as_ref()?;
+    // Probes go through leaves; what is see-through was not measured either.
+    let solid: Vec<_> = w.scene.placed(place).into_iter().filter(|i| i.surface == vodka_view3d::Surface::Solid).collect();
+    let bvh = vodka_view3d::Bvh::build(&solid);
+    let mut off: Vec<f32> = Vec::new();
+    let n = (r / 2.0) as i32;
+    for (i, j) in (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i, j))) {
+        // The scan has a height every 2 m.
+        let (dx, dy) = (i as f32 * 2.0, j as f32 * 2.0);
+        if dx.hypot(dy) > r - 4.0 {
+            continue;
+        }
+        let Some(h) = ground.height(cx + dx, cy + dy) else { continue };
+        let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(cx + dx + shift, cy + dy, 900.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+        if let Some(hit) = bvh.cast(&ray, 0.0, 2000.0) {
+            off.push((hit.point.z - h).abs());
+        }
+    }
+    off.sort_by(f32::total_cmp);
+    let near = off.iter().filter(|d| **d < 0.25).count();
+    (!off.is_empty()).then(|| (off.len(), near as f64 / off.len() as f64, off[off.len() / 2]))
+}
+
+/// `--ui-world <x> <y> <z> [heading] [picture folder]`: open a property at a
+/// place of the real world and see that its surroundings load by themselves.
+/// Needs the game and the reader; the pictures show the game's assets and stay
+/// on this computer.
+pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
+    std::env::remove_var(WORLD_SCENE_ENV);
+    with_editor(place, heading, |_| (), out, |s, out| {
+        s.settle();
+        ensure(s.app.world_loader.busy() || s.app.world.is_some(), "nothing is being loaded")?;
+        ensure(s.sees("Loading the world") || s.app.world.is_some(), "the editor does not say that it is loading")?;
+        let t = Instant::now();
+        let mut slowest = 0.0f64;
+        while s.app.world.is_none() {
+            if let Some(e) = s.app.world_loader.error() {
+                return Err(e.to_owned());
+            }
+            ensure(t.elapsed() < Duration::from_secs(300), "the world did not load in 5 minutes")?;
+            let f = Instant::now();
+            s.frame(Vec::new());
+            slowest = slowest.max(f.elapsed().as_secs_f64());
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        println!("ok  the world loaded by itself in {:.1} s; the longest frame meanwhile, with the upload, took {:.0} ms", t.elapsed().as_secs_f64(), slowest * 1e3);
+        let w = s.app.world.as_ref().ok_or("no world")?;
+        ensure(w.region.is_some_and(|r| r.serves(place[0], place[1])), "another region was loaded")?;
+        println!("    {} objects, {} with textures", w.scene.instances.len(), w.scene.textured);
+        let eye = vodka_view3d::Vec3::new(0.0, 0.0, 0.7);
+        s.app.view3d.camera.look_from(eye, heading as f32);
+        s.settle();
+        ensure(!s.app.world_loader.busy(), "the world is loaded again and again")?;
+        ensure(s.sees("World: "), "the editor does not say what it loaded")?;
+        if let Some(e) = s.app.view3d.texture_error() {
+            return Err(e);
+        }
+        s.save(out, "world-street.png")?;
+        if let Some((n, near, median)) = against_the_scan(s, place, 0.0) {
+            println!("ok  against the heights measured in the game: {:.0} % of {n} points within 0.25 m, median {median:.2} m", near * 100.0);
+            if let Some((_, wrong, m)) = against_the_scan(s, place, 10.0) {
+                println!("    moved 10 m aside for comparison: {:.0} %, median {m:.2} m", wrong * 100.0);
+                ensure(near > wrong, "the world fits the measured heights no better than when it is moved")?;
+            }
+        }
+        // Turning around once, each frame waited for.
+        let mut times: Vec<f64> = (0..72)
+            .map(|k| {
+                s.app.view3d.camera.look_from(eye, heading as f32 + k as f32 * 5.0);
+                let f = Instant::now();
+                s.frame(Vec::new());
+                // SAFETY: the context is current on this thread.
+                unsafe { s.gl.finish() };
+                f.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        println!("ok  a frame takes {:.1} ms (median of {}), at worst {:.1} ms", times[times.len() / 2], times.len(), times[times.len() - 1]);
+        s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -60.0, 45.0), 0.0);
+        s.app.view3d.camera.pitch = -30.0;
+        s.settle();
+        s.save(out, "world-above.png")?;
+        Ok(())
+    })
 }
 
 fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {

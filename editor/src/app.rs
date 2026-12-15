@@ -3,6 +3,7 @@
 
 use crate::checks::{check_premises, check_vehicle, Issue, Picture, Severity, Target};
 use crate::folder;
+use crate::gamedetect::Region;
 use crate::geom::{self, View};
 use crate::scene3d;
 use crate::library::{self, LibProp, Library, CATEGORIES};
@@ -15,6 +16,7 @@ use crate::capability::Status;
 use crate::settings::{self, user_library_file, Settings};
 use crate::store::{import_picture, picture_state, Doc, Store};
 use crate::templates::TEMPLATES;
+use crate::worldload::World;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Key, Modifiers, Pos2, Rect, Sense, Shape,
     Stroke, StrokeKind, Ui, Vec2,
@@ -216,6 +218,9 @@ pub struct EditorApp {
     /// place in the world. The only meshes with walls and doors: the map scan
     /// has none.
     world: Option<World>,
+    world_loader: crate::worldload::Loader,
+    /// Load the surroundings of the open place without being asked.
+    world_auto: bool,
     /// X-ray, wires, storeys: how the meshes are looked at.
     look: scene3d::Look,
     /// What the next click in the 3D view does.
@@ -225,7 +230,7 @@ pub struct EditorApp {
 }
 
 mod uicheck;
-pub use uicheck::run as ui_check;
+pub use uicheck::{run as ui_check, run_world as ui_world};
 
 /// What a click in the 3D view means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,58 +250,15 @@ struct DoorLook {
     place: [f64; 3],
 }
 
-struct World {
-    scene: crate::worldscene::WorldScene,
-    /// Names the geometry in what is measured on it.
-    source: String,
+/// The scene file given by `VODKA_WORLD_SCENE`, for engineering and tests. With
+/// it set the editor loads no other part of the world. Normally it is not set,
+/// and the surroundings of the open place are loaded by themselves.
+fn world_by_hand() -> Option<World> {
+    let path = std::path::PathBuf::from(std::env::var_os(WORLD_SCENE_ENV)?);
+    crate::worldload::read(&path, None).map_err(|e| eprintln!("world scene: {e}")).ok()
 }
 
-/// Load an authentic world region for the viewport. The source is chosen
-/// automatically, so normal usage needs no env var or manual file:
-///   1. `VODKA_WORLD_SCENE` — an explicit path (engineering / testing override);
-///   2. otherwise the extracted region in the detected build's asset cache
-///      ([`gamedetect::auto_scene_path`]), when one has been built.
-/// `None` (and a line on stderr) when neither source yields a readable scene.
-fn load_world() -> Option<World> {
-    let path = std::env::var_os("VODKA_WORLD_SCENE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| crate::gamedetect::auto_scene_path());
-    load_world_scene_at(&path?)
-}
-
-/// Read, parse and id-shift one `.mmscene` file into viewport instances. The
-/// instance ids are lifted into a high range so they never collide with
-/// map-tile ids. `None` (and a line on stderr) for an unreadable or corrupt file.
-fn load_world_scene_at(path: &std::path::Path) -> Option<World> {
-    let bytes = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("world scene: {}: {e}", path.display());
-            return None;
-        }
-    };
-    match crate::worldscene::load_mmscene(&bytes) {
-        Ok(mut s) => {
-            const BASE: u64 = 0xF000_0000_0000_0000;
-            for inst in &mut s.instances {
-                inst.id = BASE.wrapping_add(inst.id);
-            }
-            eprintln!(
-                "loaded world scene: {} instances ({} textured) from {}",
-                s.instances.len(),
-                s.textured,
-                path.display()
-            );
-            // The cache folder is named after the build of the game.
-            let source = path.parent().and_then(|p| p.file_name()).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            Some(World { scene: s, source })
-        }
-        Err(e) => {
-            eprintln!("world scene: {}: {e}", path.display());
-            None
-        }
-    }
-}
+const WORLD_SCENE_ENV: &str = "VODKA_WORLD_SCENE";
 
 impl EditorApp {
     fn new(folder_arg: Option<PathBuf>) -> Self {
@@ -336,7 +298,9 @@ impl EditorApp {
             ground: None,
             scan: None,
             scan_state: None,
-            world: load_world(),
+            world: world_by_hand(),
+            world_loader: Default::default(),
+            world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             look: Default::default(),
             tool: Tool::Select,
             door: None,
@@ -2255,6 +2219,7 @@ impl EditorApp {
                 });
                 ui.checkbox(&mut inspect.cut, "Slice map")
                     .on_hover_text("Visual cut only. Ground placement still uses the full height scan.");
+                self.world_state(ui);
             }
         });
         if self.inspection.cut && !self.settings.plan_view {
@@ -2292,6 +2257,9 @@ impl EditorApp {
         let top_on = self.top_view.is_some();
         let move_on = self.move_place;
         let mut radius = self.settings.detail_radius();
+        let mut load_click = false;
+        let mut world_auto = self.settings.load_world;
+        let mut world_radius = self.settings.world_radius() as u32;
         egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
@@ -2385,7 +2353,7 @@ impl EditorApp {
                     let b = ui.add_enabled(region.is_some() && place_pos.is_some(), egui::Button::new("Go to the loaded world region"));
                     let b = match region {
                         Some((_, n, t)) => b.on_hover_text(format!("{n} objects of the game's own geometry are loaded, {t} of them with textures")),
-                        None => b.on_disabled_hover_text("No world geometry is loaded: run VodkaEdit --build-region"),
+                        None => b.on_disabled_hover_text("No world geometry is loaded"),
                     };
                     if b.clicked() {
                         if let Some(([x, y, z], _, _)) = region {
@@ -2394,6 +2362,33 @@ impl EditorApp {
                         }
                         ui.close();
                     }
+                    ui.separator();
+                    let busy = self.world_loader.busy();
+                    if ui
+                        .add_enabled(!busy && place_pos.is_some(), egui::Button::new("Load the world at the camera"))
+                        .on_hover_text(
+                            "Read the game's own buildings, roads, terrain and objects around the camera from the installed game. \
+                             The first time takes about a minute; a place seen before comes from the cache.",
+                        )
+                        .on_disabled_hover_text("A part of the world is being loaded")
+                        .clicked()
+                    {
+                        load_click = true;
+                        ui.close();
+                    }
+                    if ui
+                        .checkbox(&mut world_auto, "Load the world around the open place")
+                        .on_hover_text("Without it the map scan stands in for the world")
+                        .changed()
+                    {
+                        self.world_auto = world_auto;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("World within");
+                        let (lo, hi) = (*crate::gamedetect::REGION_RADIUS.start(), *crate::gamedetect::REGION_RADIUS.end());
+                        ui.add(egui::DragValue::new(&mut world_radius).range(lo..=hi).speed(1.0).suffix(" m"))
+                            .on_hover_text("For the next region loaded. A dense street of 60 m needs about 1.5 GB of memory");
+                    });
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label("Full detail within");
@@ -2440,8 +2435,20 @@ impl EditorApp {
                 );
             });
         });
-        if (radius - self.settings.detail_radius()).abs() > 1e-9 {
-            self.settings.map_detail_radius = Some(radius);
+        if load_click {
+            if let Some(p) = place_pos {
+                self.load_world_at_camera(p, ui.ctx());
+            }
+        }
+        let new_radius = world_radius != self.settings.world_radius() as u32;
+        if new_radius || world_auto != self.settings.load_world || (radius - self.settings.detail_radius()).abs() > 1e-9 {
+            self.settings.load_world = world_auto;
+            if new_radius {
+                self.settings.world_radius = Some(world_radius);
+            }
+            if (radius - self.settings.detail_radius()).abs() > 1e-9 {
+                self.settings.map_detail_radius = Some(radius);
+            }
             self.map.radius = self.settings.detail_radius();
             if let Err(e) = self.settings.save() {
                 self.say_error(format!("Could not save the settings: {e}"));
@@ -2561,6 +2568,60 @@ impl EditorApp {
         self.say(format!("Moved the place to x {:.2}, y {:.2}, z {:.2}", new[0], new[1], new[2]));
     }
 
+    /// What there is of the world's own geometry, in one line.
+    fn world_state(&self, ui: &mut Ui) {
+        let say = |ui: &mut Ui, color, text: String, hover: &str| {
+            ui.separator();
+            ui.colored_label(color, text).on_hover_text(hover);
+        };
+        if self.world_loader.busy() {
+            say(ui, AMBER, "Loading the world…".into(), self.world_loader.says());
+            return;
+        }
+        if let Some(e) = self.world_loader.error() {
+            say(ui, AMBER, "World not loaded".into(), e);
+        }
+        let Some(w) = &self.world else { return };
+        let (objects, textured) = (w.scene.instances.len(), w.scene.textured);
+        let hover = format!("{objects} objects read from the installed game, {textured} of them with textures. Colours that come from tint palettes are not read yet: such surfaces stay white.");
+        match w.region {
+            Some(r) => say(ui, GREEN, format!("World: {} m around {}, {}", r.radius, r.x, r.y), &hover),
+            None => say(ui, GREEN, "World: from a file".into(), &hover),
+        }
+        if let Some(e) = self.view3d.texture_error() {
+            say(ui, AMBER, "Some textures are missing".into(), &e);
+        }
+    }
+
+    /// Take a world that finished loading, and ask for the surroundings of the
+    /// open place when they are not there yet.
+    fn load_world_around(&mut self, place: [f64; 3], ctx: &egui::Context) {
+        if let Some(w) = self.world_loader.poll() {
+            self.say(format!("Loaded the game's own geometry: {} objects, {} with textures", w.scene.instances.len(), w.scene.textured));
+            self.world = Some(w);
+            self.geom.result = None;
+            self.door = None;
+        }
+        let loaded = self.world.as_ref().and_then(|w| w.region);
+        if self.world_auto && !self.world_loader.busy() && !loaded.is_some_and(|r| r.serves(place[0], place[1])) {
+            if let Some(r) = Region::around(place[0], place[1], self.settings.world_radius()) {
+                if !self.world_loader.gave_up_on(r) {
+                    self.world_loader.start(r, ctx);
+                }
+            }
+        }
+    }
+
+    /// Load the world where the camera is, whatever is open.
+    fn load_world_at_camera(&mut self, place: [f64; 3], ctx: &egui::Context) {
+        let c = self.view3d.camera.position;
+        match Region::around(place[0] + c.x as f64, place[1] + c.y as f64, self.settings.world_radius()) {
+            Some(r) if self.world_loader.start(r, ctx) => self.world_auto = false,
+            Some(_) => self.say_error("A part of the world is still being loaded"),
+            None => self.say_error("The camera is outside the world"),
+        }
+    }
+
     fn view_3d(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let player = self.live.player().cloned();
@@ -2597,13 +2658,14 @@ impl EditorApp {
         if self.map.busy() || self.overview.busy() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+        self.load_world_around(pos, &ctx);
         let detail = self.map.detail_keys();
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
-        // The world's own geometry, at its place in the world.
         let world = self.world.as_ref().map(|w| w.scene.placed(pos)).unwrap_or_default();
         meshes.extend(world.iter().cloned());
         scene3d::add_map(&mut scene, meshes);
+        scene.stand_in_hole = self.world.as_ref().and_then(|w| w.hole(pos));
         self.inspection.apply(&mut scene);
         scene.mesh_view = self.look.view(self.geom.slope_deg);
         // Geometry inspection and door surveys look at the world's geometry
