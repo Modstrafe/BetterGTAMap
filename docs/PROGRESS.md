@@ -14,15 +14,19 @@ CMapData resources). Structural finding only — no names/hashes/keys committed.
   also scans the whole resource for keys: **0 `levels.rpf` type-74 archetype keys
   appear anywhere** in any of the 10 resources; the only keys present are a few
   **type-2 drawable** keys (the direct +0x78 refs for the ~18 % subset).
-- **Conclusion:** the archetype *definitions* a world tile references are not in
-  `levels.rpf`; the reference resolves through the engine's **global** name→slot
-  map (`GetSlotByHash`) against a **global archetype store in another archive**.
-  This matches the decompiled store-architecture evidence (references resolve by
-  name hash at load, not stored pointers).
-- **Next slice (documented in `docs/world-format.md`):** build a **global**
-  archetype key set across `packs.rpf` / `common.rpf` / `pack/` type-74, in
-  `name_hash64` **and joaat-32**, then re-run per-offset entity-record membership
-  against it. The +0x78 direct-drawable route continues to render meanwhile.
+- **`arch-global` refinement (same cycle):** building the type-74 key set across
+  `levels.rpf` + `common.rpf` + `data.rpf` + `packs.rpf` shows the extras add
+  **~0** keys (union 5,674 vs 5,672) — so the archetype defs **are in
+  `levels.rpf`**, not a separate global pack — and the per-offset `name_hash64`
+  match against that global set is still **≈ 0 %** (peak +0x50 = 0.07 %).
+- **Net conclusion:** the entity→archetype reference is **not a `name_hash64` in
+  any form**; the archetypes live in `levels.rpf` and are referenced by a
+  **joaat-32** hash or a **local slot index**, resolved via `GetSlotByHash`.
+- **Next slice (documented in `docs/world-format.md`):** extract the type-74
+  **joaat-32 archetype-name array** (`m_names`: length = def count, all hash-like
+  `u32`) straight from bytes, then test the entity record's 32-bit fields against
+  it (candidates: the varying id near +0x48, a 32-bit half of +0x3c). The +0x78
+  direct-drawable route continues to render meanwhile.
 
 ## Cycle 30 — 15 December 2026 — visual-regression guard for the diagnostic software rasteriser (REND-03)
 

@@ -403,25 +403,46 @@ world AABBs): **not one type-74 archetype key appears anywhere in any resource**
 references for the ~18 % subset, and nothing else. No header block is an array
 of archetype keys (contiguous-run = 0, total-in-1024 = 0 for every block).
 
-**Conclusion.** The archetype *definitions* a world tile references are **not
-present in `levels.rpf`** at all, so the per-entity archetype reference cannot be
-matched against a levels.rpf type-74 key or found in a local in-resource table.
-This refutes the "local archetype table in `CMapData`" model and matches the
-store-architecture evidence: references **resolve by name hash through the
-engine's global name→slot map (`GetSlotByHash`) at load**, against a **global
-archetype store defined in another archive** (the engine's global-types package,
-not the level pack). The direct `record+0x78 → type-2 drawable` route is the only
-reference these resources carry inline, which is why it alone renders today.
+**Conclusion.** A `CMapData` resource carries **no archetype `name_hash64`
+anywhere** in its bytes, and no header block is an archetype-key array — so the
+per-entity archetype reference is **not** a `name_hash64` at a fixed offset, and
+there is **no local archetype table** inside the resource. This refutes the
+"local archetype table in `CMapData`" model. The only inline reference these
+resources carry is the direct `record+0x78 → type-2 drawable` `name_hash64`,
+which is why it alone renders today.
 
-**Next slice (well-defined):** build a **global** archetype key set across the
-archetype-defining archives (e.g. `packs.rpf`, `common.rpf`, and the `pack/`
-type-74 resources — not just `levels.rpf`), in both `name_hash64` and **joaat-32**
-forms, then re-run the per-offset entity-record membership test against that
-global set (the record's unresolved 32-bit fields — e.g. the per-entity varying
-id near +0x48, or a half of the +0x3c 64-bit value — are the joaat candidates).
-Only a global key set can confirm the archetype hash, because the defs are
-external. Until then the ~82 % archetype-indirect placements (building shells)
-stay blocked on this global resolution, while the +0x78 subset renders.
+### Global `name_hash64` test — the link is joaat-32 or an index, not any `name_hash64` (VERIFIED IN READER)
+
+`arch-global` extends the key set beyond `levels.rpf`: it builds the type-74
+`name_hash64` set across `levels.rpf` **plus** `common.rpf`, `data.rpf` and
+`packs.rpf`, then re-runs the per-record-offset `name_hash64` membership test
+(as in `entity-ref2`) over `levels.rpf`'s 1,798 real-placement resources (13,819
+records) against that union. Two facts fall out:
+
+- **The archetype defs are essentially all in `levels.rpf`.** `common.rpf` and
+  `data.rpf` contribute **0** type-74 keys and `packs.rpf` only **+2**; the union
+  is 5,674 vs `levels.rpf`'s 5,672. So the earlier "global-types package in
+  another archive" guess is **wrong for the archetype store** — levels.rpf holds
+  the 5,672 archetype defs the world placements use.
+- **No `name_hash64` is the link, even globally.** The per-offset match against
+  the global set stays flat at **≈ 0 %** (peak `record+0x50` = 0.07 %, noise),
+  and only **51 of 1,798** resources contain *any* global type-74 key anywhere.
+
+**So the entity→archetype reference is NOT a `name_hash64` in any form.** The
+archetypes live in `levels.rpf` and are referenced by either a **joaat-32** hash
+or a **local slot index** — resolved to the type-74 def through the engine's
+name→slot map at load. This is a materially sharper statement of the open problem
+than before.
+
+**Next slice (well-defined):** inside each type-74 resource, find the
+archetype-name hash **array** (the parallel `m_names`/sorted-hash table the engine
+keeps for `GetSlotByHash`: the `u32` array whose length equals the def count and
+whose entries are all hash-like) and collect it as the **joaat-32 archetype key
+set** (direct from bytes, no name strings). Then test the entity record's 32-bit
+fields against it — primary candidates: the per-entity varying id near
+`record+0x48`, and each 32-bit half of the `record+0x3c` value. A hit identifies
+the archetype reference and unlocks the ~82 % archetype-indirect placements
+(building shells); the +0x78 subset renders meanwhile.
 
 ### Region resolver → neutral `.mmscene`; offscreen textured render (VERIFIED IN EDITOR)
 
@@ -533,16 +554,17 @@ detail / props); **building shells arrive via the archetype route**, still open.
   `arch-table` shows **no `levels.rpf` type-74 key appears anywhere** in a
   real-placement `CMapData` (whole-resource count = 0 over 10 resources) and no
   header block is an archetype-key array — **refuting the "local archetype table"
-  model** and proving the archetype *defs are external to `levels.rpf`*. The link
-  is therefore an indirect resolution through the engine's **global** name→slot
-  map (`GetSlotByHash`) against a **global archetype store in another archive**.
-  Remaining: (a) build a **global** archetype key set (across `packs.rpf` /
-  `common.rpf` / `pack/` type-74), in `name_hash64` **and joaat-32**, and re-run
-  the per-offset entity-record membership test against it (the record's
-  unresolved 32-bit fields — the varying id near +0x48, or a half of the +0x3c
-  value — are the joaat candidates); (b) exact def layout per archetype subclass;
-  (c) extend `region-scene` to that route. The direct +0x78 route already renders
-  (see "Region resolver → neutral `.mmscene`" above).
+  model**; and (4) `arch-global` shows the archetype defs are **in `levels.rpf`**
+  (packs/common/data add ~0 type-74 keys; union 5,674 vs 5,672) yet the per-offset
+  `name_hash64` match against that **global** set is still ≈ 0 %. **Net: the
+  entity→archetype reference is not a `name_hash64` in any form; it is a joaat-32
+  hash or a local slot index into `levels.rpf`'s own 5,672 type-74 archetypes,
+  resolved via `GetSlotByHash`.** Remaining: (a) extract the type-74 **joaat-32
+  archetype-name array** (the `m_names` table, length = def count, all-hash-like
+  `u32`) from bytes and test the entity record's 32-bit fields against it (the
+  varying id near +0x48, or a 32-bit half of +0x3c); (b) exact def layout per
+  archetype subclass; (c) extend `region-scene` to that route. The direct +0x78
+  route already renders (see "Region resolver → neutral `.mmscene`" above).
 - **Streaming / LOD — PARTIAL (WORLD-03).** A committed `TileGrid` spatial index
   streams a view-sized tile slice and `scene_lod` selects detail by distance and
   footprint (both unit tested). Open: GPU culling, instancing, and the type-6
