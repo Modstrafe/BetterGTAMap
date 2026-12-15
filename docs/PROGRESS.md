@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30 — 15 December 2026 — visual-regression guard for the diagnostic software rasteriser (REND-03)
+
+EVIDENCE: UNIT TESTED (2 new tests; 141 editor tests pass).
+
+- **Synthetic-fixture visual-regression test** over `editor::sceneraster` (the
+  supplementary software rasteriser kept per directive §2). The fixture is a
+  plain 8-vertex / 12-triangle cube, clearly labelled SYNTHETIC per
+  `docs/TESTING.md` — never presented as an authentic GTA VI asset. The test
+  locks three things that a baseline relies on: (1) **byte-for-byte render
+  determinism** (two renders of the same scene produce identical pixels — no
+  hashed iteration order, no uninitialised reads); (2) a coarse **8×8 occupancy
+  silhouette** (the four centre cells painted, the four frame corners empty) that
+  survives single-pixel jitter but catches any projection / framing / cull /
+  z-buffer regression; (3) a sane painted-fraction band. A second test guards the
+  `solo = Some(out_of_range)` path (draws nothing). This hardens the diagnostic
+  path without touching the production GPU renderer (REND-03 headless GPU, Cycle
+  29) or claiming a content milestone.
+
 ## Cycle 29c — 15 December 2026 — per-build compatibility profiles + safe handling of unknown builds (PROD-03)
 
 EVIDENCE: UNIT TESTED (2 profile tests; 139 editor tests pass) + VERIFIED on the

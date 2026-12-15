@@ -446,4 +446,118 @@ mod tests {
             .count();
         assert!(reddish > 20, "textured quad shows red pixels, got {reddish}");
     }
+
+    /// A clearly SYNTHETIC fixture (not an authentic GTA VI asset, per
+    /// `docs/TESTING.md`): a unit-ish cube, 8 verts and 12 triangles, built from
+    /// the given corner span. Untextured so the render is pure geometry + flat
+    /// shading.
+    fn synthetic_cube(lo: f32, hi: f32) -> Vec<u8> {
+        let v = |x: f32, y: f32, z: f32| [x, y, z, 0.0, 0.0];
+        let verts = [
+            v(lo, lo, lo), // 0
+            v(hi, lo, lo), // 1
+            v(hi, hi, lo), // 2
+            v(lo, hi, lo), // 3
+            v(lo, lo, hi), // 4
+            v(hi, lo, hi), // 5
+            v(hi, hi, hi), // 6
+            v(lo, hi, hi), // 7
+        ];
+        // Two triangles per face; winding is irrelevant (shading uses |n·l|).
+        let idx: [u32; 36] = [
+            0, 1, 2, 0, 2, 3, // bottom (z=lo)
+            4, 6, 5, 4, 7, 6, // top (z=hi)
+            0, 5, 1, 0, 4, 5, // y=lo
+            3, 2, 6, 3, 6, 7, // y=hi
+            0, 3, 7, 0, 7, 4, // x=lo
+            1, 5, 6, 1, 6, 2, // x=hi
+        ];
+        let mut b = Vec::new();
+        b.extend_from_slice(b"MMSCENE1");
+        b.extend_from_slice(&0u32.to_le_bytes()); // 0 textures
+        b.extend_from_slice(&1u32.to_le_bytes()); // 1 mesh
+        b.extend_from_slice(&(verts.len() as u32).to_le_bytes());
+        for vv in verts {
+            for f in vv {
+                b.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        b.extend_from_slice(&(idx.len() as u32).to_le_bytes());
+        for i in idx {
+            b.extend_from_slice(&i.to_le_bytes());
+        }
+        b.extend_from_slice(&(-1i32).to_le_bytes()); // untextured
+        b
+    }
+
+    /// Coarse `g`x`g` occupancy grid over the image: a cell is `true` when more
+    /// than a quarter of its pixels differ from the background. This silhouette
+    /// signature is stable against single-pixel jitter but catches any change to
+    /// projection, framing, culling or the z-buffer.
+    fn occupancy(img: &RgbImage, g: u32) -> Vec<bool> {
+        let bg = Rgb([16, 18, 24]);
+        let (w, h) = img.dimensions();
+        let (cw, ch) = (w / g, h / g);
+        let mut cells = Vec::with_capacity((g * g) as usize);
+        for gy in 0..g {
+            for gx in 0..g {
+                let (mut painted, mut total) = (0u32, 0u32);
+                for y in gy * ch..(gy + 1) * ch {
+                    for x in gx * cw..(gx + 1) * cw {
+                        total += 1;
+                        if *img.get_pixel(x, y) != bg {
+                            painted += 1;
+                        }
+                    }
+                }
+                cells.push(painted * 4 > total);
+            }
+        }
+        cells
+    }
+
+    #[test]
+    fn synthetic_cube_render_is_a_stable_centred_silhouette() {
+        let s = Scene::parse(&synthetic_cube(-5.0, 5.0)).unwrap();
+        let (img, drawn) = s.render(256, None);
+
+        // A solid cube: the three faces toward the camera are drawn (back faces
+        // are overdrawn but still register a hit before being occluded), so at
+        // least the visible half.
+        assert!(drawn >= 6, "a cube shows several faces, drew {drawn}");
+        assert_eq!(img.dimensions(), (256, 256));
+
+        // Determinism: the software rasteriser must be byte-for-byte reproducible
+        // (no hashed iteration order, no uninitialised reads) — the core property
+        // a visual-regression baseline relies on.
+        let (img2, drawn2) = s.render(256, None);
+        assert_eq!(drawn, drawn2);
+        assert_eq!(img.as_raw(), img2.as_raw(), "render is not deterministic");
+
+        // Silhouette signature: the cube sits in the middle of the frame. The
+        // four centre cells are painted; the four frame corners are background
+        // (the 1.15x framing margin keeps the solid clear of the edges).
+        let g = 8u32;
+        let cells = occupancy(&img, g);
+        let at = |gx: u32, gy: u32| cells[(gy * g + gx) as usize];
+        for (gx, gy) in [(3, 3), (4, 3), (3, 4), (4, 4)] {
+            assert!(at(gx, gy), "centre cell ({gx},{gy}) should be painted");
+        }
+        for (gx, gy) in [(0, 0), (g - 1, 0), (0, g - 1), (g - 1, g - 1)] {
+            assert!(!at(gx, gy), "corner cell ({gx},{gy}) should be empty");
+        }
+
+        // The painted silhouette covers a sane fraction of the frame — enough to
+        // be a solid, far from filling it.
+        let painted = img.pixels().filter(|p| **p != Rgb([16, 18, 24])).count();
+        let frac = painted as f32 / (256.0 * 256.0);
+        assert!((0.08..0.75).contains(&frac), "cube covers {frac:.3} of frame");
+    }
+
+    #[test]
+    fn solo_render_of_a_missing_mesh_is_blank() {
+        let s = Scene::parse(&synthetic_cube(-5.0, 5.0)).unwrap();
+        let (_img, drawn) = s.render(128, Some(9));
+        assert_eq!(drawn, 0, "soloing an out-of-range mesh draws nothing");
+    }
 }
