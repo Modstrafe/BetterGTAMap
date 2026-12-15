@@ -2,6 +2,25 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30h — 15 December 2026 — type-6 base-geometry (roads/terrain) is a quantized-BVH format, not an embedded drawable (WORLD-03)
+
+EVIDENCE: VERIFIED IN READER on `levels.rpf` (`res-hex`, `tile-drawable`,
+`bvh-inner` at 4 GiB descent). Structural, recorded in `docs/world-format.md`.
+
+- The census surfaced **7,512 type-6 `BvhDrawableStore` tiles (861 MB)** — the
+  world's base roads / terrain / building-footprint layer. Decoded the header:
+  world AABB/transform at +0x20..+0x58, scale lane at +0x60, pointer table at
+  +0x70..+0x88, quantized BVH nodes from ≈+0xb0.
+- **`extract_drawable` finds 0 geometry in 400 tiles** at the root, at every
+  8-byte offset, and through every stored pointer (`bvh-inner` exhaustive). So the
+  triangles live in the **BVH's quantized leaf format**, not an embedded
+  `rmcDrawable`; rendering them needs a dedicated dequantising decoder (scale
+  @+0x14, origin @+0x20). Logged as the next geometry RE target.
+- Net: the two sources that would make a scene read as a real region — base
+  geometry (type-6, quantized BVH) and world albedo (type-104 VT page table) — are
+  **both** deep RE problems. The decodable entity layer (type-2 via archetypes)
+  stays authentic but prop-heavy. Promise remains correctly unemitted.
+
 ## Cycle 30g — 15 December 2026 — world texture-storage landscape mapped; main-world albedo is NOT a classic dictionary (MAT-02)
 
 EVIDENCE: VERIFIED IN READER on the owner's local archives (`dict-probe`,

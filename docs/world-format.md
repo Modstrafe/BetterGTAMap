@@ -103,6 +103,20 @@ GAME). Each claim below is labelled with how it was established.
   physics, and visibility structure. This is to be preserved for spatial
   queries, collision, and visibility — it is *also* the placement anchor,
   because each tile is world-positioned.
+  - **Empirical decode (Cycle 30h, `res-hex` + `tile-drawable` + `bvh-inner` on
+    `levels.rpf`, 7,512 type-6 tiles / 861 MB).** The type-6 header is a
+    world-positioned container: a **world AABB / transform block at +0x20..+0x58**
+    (sample: min ≈ (-6386, -952, -2.86), centre ≈ (-6352, -914, -1.33) m), a
+    scale lane `1,1,1,1` at +0x60, a **pointer table at +0x70/+0x78/+0x80/+0x88**,
+    then **quantized BVH node records from ≈ +0xb0** (16-bit min/max + child/axis
+    words, e.g. `02c60293 ffff0294 …`). Crucially, the geometry is **NOT an
+    embedded `rmcDrawable`**: `extract_drawable` yields **0 geometry in 400 tiles**
+    both at the root and at **every** 8-byte offset and **every** stored pointer
+    (exhaustive `bvh-inner`). So type-6 stores its triangles in the **BVH's own
+    quantized leaf format** (dequantise by the +0x14 scale and +0x20 AABB origin),
+    which needs a **dedicated decoder** — the standard vertex-buffer path cannot
+    read it. This is the base roads/terrain/footprint layer and the next geometry
+    RE target alongside the texture store.
 
 ## Evidence: store registration (PROVEN)
 
