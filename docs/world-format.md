@@ -598,12 +598,40 @@ authentic 2560×1440 BC7 image from `textures.rpf` straight by hash.
   only small generic textures (a 4×4 engine default, filtered out at ≥64 px; a
   64×64) — **not** the authentic materials.
 
-**Next RE target (the standing texture blocker):** decode the **type-4 / type-67**
-streaming-texture resource header (the main-world store), and parse the **drawable
-shader-group texture-slot** to obtain the exact per-material diffuse hash instead
-of all-u32 candidates. The index + decode-by-hash + association plumbing is ready
-and will resolve immediately once that store decodes; cross-archive type-5 already
-resolves (core_restofworld).
+**`levels.rpf` type census (Cycle 30g, `type-census` @4 GiB descent, first 60,000
+resources, depth-first).** Abundant resource types by count / stored size:
+type-2 drawable **15,014 / 3,505 MB**; type-3 **15,843 / 1,249 MB**; type-6
+BvhDrawable **7,512 / 861 MB**; type-73 CMapData **17,602 / 388 MB**; type-4
+**1,315 / 307 MB**; type-74 **620 / 64 MB**; type-11 **607**; type-104 **1,476 /
+0.5 MB**; type-67 **11**. **No type-5 appears in the first 60,000** — the classic
+txd is peripheral in `levels.rpf`. New structural facts about the candidates:
+
+- **type-3 (≈ 1:1 with drawables)** is **not** a texture dictionary (`dict-probe`:
+  0 parsed of 20,000). Its root is a small **pointer table** (five 8-byte block
+  pointers at +0x08/+0x10/+0x18/+0x20/+0x28, counts `0x00010001` at +0x30/+0x34)
+  over a small physical block (e.g. virt 6,528 / phys 4,928). `tex-scan` over it is
+  **mostly false positives** (598 "headers", only **8** power-of-two dims; samples
+  like 16384×16023 dxgi 61 are noise). So type-3 is a per-drawable *shader/param*
+  resource, not the albedo store.
+- **type-104** is a **descriptor / tile table**, not pixels: virtual-only (phys 0),
+  a **0x10-stride array of records** each `{0x00800080 (= 128×128), offset, …}`
+  with monotonically rising offsets; `tex-scan` finds **0** texture headers in it.
+  This is the shape of a **virtual-texture page table** (128×128 pages), which
+  would make the main-world material system feedback-streamed rather than a
+  directly indexable dictionary.
+- **type-5 parser re-validated**: `data.rpf` yields **880 textures = 880 distinct
+  hashes**, real BC1/BC3/BC7 (UI/frontend art) — so the reader's dictionary layout
+  is correct; `levels.rpf` type-5 diverging to **9 distinct** hashes is a property
+  of *those* resources (dxgi-56 data/height textures), not a parser bug.
+
+**Next RE target (the standing texture blocker):** the main-world albedo store in
+`levels.rpf` is **not** a classic dictionary. The strongest lead is **type-104 as a
+virtual-texture page table** (128×128 pages) backed by a pixel store (candidate:
+the physical pages of type-3/type-4), plus the `story000.rpf` **type-67/78**
+streaming-texture resources noted above. Decode one of these headers, and parse the
+**drawable shader-group texture-slot** for the exact per-material diffuse hash. The
+index + decode-by-hash + association plumbing is ready and will resolve immediately
+once that store decodes; cross-archive type-5 already resolves (core_restofworld).
 
 **Still not done (so WORLD-02 is not satisfied):** (a) *textures* — the type-4/67
 store above. (b) *Representative content* — the +0x78 subset is ~18 % (terrain

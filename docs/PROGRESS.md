@@ -2,6 +2,34 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30g — 15 December 2026 — world texture-storage landscape mapped; main-world albedo is NOT a classic dictionary (MAT-02)
+
+EVIDENCE: VERIFIED IN READER on the owner's local archives (`dict-probe`,
+`tex-scan`, `type-census`, `res-hex` at 4 GiB descent). Reader-only (git-ignored);
+structural findings recorded in `docs/world-format.md`. Honest narrowing of MAT-02.
+
+- **Ruled out the easy answers.** The main-world albedo store is not type-4/67/78
+  dictionaries: type-4 `parse_dictionary` is a **false positive** (dims like
+  38579×49184, dxgi 0); type-67 (11–170 in `levels.rpf`) and type-78 (absent) are
+  negligible. Raising the descent limit 64→512→4096 MiB does **not** change the
+  reachable type-5 count (plateaus at 1,009), so reachability is not the blocker.
+- **Parser re-validated on a control.** `data.rpf` type-5 yields **880 textures =
+  880 distinct hashes**, real BC1/BC3/BC7 (UI/frontend) — the reader's dictionary
+  layout is correct. `levels.rpf` type-5 collapsing to **9 distinct** hashes is a
+  property of those resources (dxgi-56 data/height textures), not a bug.
+- **`levels.rpf` type census** (first 60,000 resources): type-2 15,014, type-3
+  **15,843** (≈ 1:1 with drawables), type-6 BvhDrawable **7,512** (861 MB; the
+  roads/terrain/base layer), type-73 17,602, type-104 **1,476**. type-3 is a
+  per-drawable **shader/param** resource (pointer table + small phys block, not a
+  dict; `tex-scan` mostly false positives). **type-104 is a virtual-texture page
+  table** (0x10-stride records of 128×128 pages, phys 0, 0 texture headers).
+- **Conclusion.** GTA VI's main-world material system diverges from the classic
+  RAGE type-5 txd model; the strongest lead is **type-104 as a VT page table**
+  backed by a pixel store, plus story000's type-67/78. This is a multi-step RE
+  problem, not a filter-widening fix. Geometry stays untextured; the promise's
+  "textured" criterion remains genuinely unmet. Per directive, geometry
+  verification proceeds without waiting on textures.
+
 ## Cycle 30f — 15 December 2026 — building-mass selection refuted (virtual_size ≠ geometry); world diffuse confirmed absent from the reachable type-5 path (WORLD-02 / MAT-02)
 
 EVIDENCE: VERIFIED IN READER on the owner's local `levels.rpf`. Reader-only
