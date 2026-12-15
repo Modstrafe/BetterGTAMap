@@ -28,7 +28,7 @@ fn project(root: &Path, list: Vec<Premises>) -> Store {
 }
 
 fn meta(id: &str) -> Meta {
-    Meta { id: id.into(), name: "Test package".into(), version: "1.2.0".into(), creator: "Test".into(), description: "For tests".into() }
+    Meta { id: id.into(), name: "Test package".into(), version: "1.2.0".into(), creator: "Test".into(), description: "For tests".into(), base: None }
 }
 
 fn exported(store: &Store, indices: &[usize], file: &Path) -> Summary {
@@ -359,7 +359,7 @@ fn a_package_is_installed_switched_off_and_removed() {
     assert!(installed(&mod_folder).is_empty());
     let seen = install(&mod_folder, &file, &caps).unwrap();
     assert_eq!(seen.manifest.id, "someone.thing");
-    let placed = packages_dir(&mod_folder).join("someone.thing.vodka");
+    let placed = packages_dir(&mod_folder).join("someone.thing.mmgta");
     assert_eq!(fs::read(&placed).unwrap(), fs::read(&file).unwrap());
     assert!(install(&mod_folder, &file, &caps).unwrap_err().contains("installed already"));
 
@@ -367,17 +367,17 @@ fn a_package_is_installed_switched_off_and_removed() {
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].id.as_str(), list[0].disabled, list[0].problem.as_str()), ("someone.thing", false, ""));
 
-    assert_eq!(set_enabled(&mod_folder, "someone.thing", false).unwrap(), "someone.thing.vodka");
+    assert_eq!(set_enabled(&mod_folder, "someone.thing", false).unwrap(), "someone.thing.mmgta");
     assert!(!placed.exists());
     let list = installed(&mod_folder);
-    assert_eq!((list[0].file.as_str(), list[0].disabled), ("disabled/someone.thing.vodka", true));
+    assert_eq!((list[0].file.as_str(), list[0].disabled), ("disabled/someone.thing.mmgta", true));
     // Installing it again while it is switched off would give two of them.
     assert!(install(&mod_folder, &file, &caps).is_err());
     set_enabled(&mod_folder, "someone.thing", false).unwrap(); // already off: nothing to do
     set_enabled(&mod_folder, "someone.thing", true).unwrap();
     assert!(placed.exists());
 
-    assert_eq!(remove(&mod_folder, "someone.thing").unwrap(), "someone.thing.vodka");
+    assert_eq!(remove(&mod_folder, "someone.thing").unwrap(), "someone.thing.mmgta");
     assert!(installed(&mod_folder).is_empty());
     assert!(remove(&mod_folder, "someone.thing").is_err());
 
@@ -389,4 +389,76 @@ fn a_package_is_installed_switched_off_and_removed() {
     let list = installed(&mod_folder);
     assert_eq!(list.len(), 1);
     assert!(list[0].id.is_empty() && !list[0].problem.is_empty());
+}
+
+// ---- PKG-01: the .mmgta superset -------------------------------------------------------
+
+#[test]
+fn both_extensions_export_and_are_marked_mmgta() {
+    let root = tempfile::tempdir().unwrap();
+    let store = project(root.path(), vec![workshop()]);
+    // The product extension, the legacy one, and a mixed-case variant all write.
+    for name in ["out.mmgta", "out.vodka", "OUT.MMGTA"] {
+        assert!(is_package_path(&root.path().join(name)), "{name}");
+        let file = root.path().join(name);
+        exported(&store, &[0], &file);
+        let pkg = open(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(pkg.manifest.format, FORMAT, "{name}");
+        assert!(!pkg.manifest.is_delta(), "{name}");
+    }
+    // A path with no package extension is refused, and the message still names .vodka.
+    let err = export(&store, &[0], &root.path().join("out.zip"), &meta("x"), &lib(), &Table::built_in()).unwrap_err();
+    assert!(err.contains(".mmgta") && err.contains(".vodka"), "{err}");
+    assert!(!is_package_path(&root.path().join("out.zip")));
+}
+
+#[test]
+fn from_json_tolerates_a_legacy_manifest_without_format_or_base() {
+    // A schema-2 manifest written before the marker existed: no "format", no "base".
+    let mut v = plain_manifest().to_json();
+    let obj = v.as_object_mut().unwrap();
+    obj.remove("format");
+    obj.remove("base");
+    let back = Manifest::from_json(&v.to_string().into_bytes()).unwrap();
+    assert_eq!(back.format, "");
+    assert!(!back.is_delta());
+    assert_eq!(back.id, "someone.thing");
+}
+
+#[test]
+fn a_delta_round_trips_and_is_refused_not_taken_as_a_full_package() {
+    let caps = Table::built_in();
+    let m = Manifest { base: Some(("someone.base".into(), "1.0.0".into())), format: FORMAT.into(), ..plain_manifest() };
+    // The base survives a JSON round-trip and marks the package a delta.
+    let back = Manifest::from_json(&m.to_json().to_string().into_bytes()).unwrap();
+    assert_eq!(back.base, Some(("someone.base".into(), "1.0.0".into())));
+    assert!(back.is_delta());
+    // A built delta is recognized and refused, never silently read as full.
+    let bytes = packed(m, json!({"properties": []}));
+    let seen = inspect(&bytes, &caps).unwrap();
+    assert!(seen.refused.as_deref().unwrap_or("").contains("delta"), "{:?}", seen.refused);
+    let work = tempfile::tempdir().unwrap();
+    let mod_folder = work.path().join("VodkaShop");
+    fs::create_dir(&mod_folder).unwrap();
+    let file = work.path().join("delta.mmgta");
+    fs::write(&file, &bytes).unwrap();
+    assert!(install(&mod_folder, &file, &caps).unwrap_err().contains("refuse"));
+    // A manifest naming an unusable base id is rejected on open.
+    let mut bad = plain_manifest().to_json();
+    bad.as_object_mut().unwrap().insert("base".into(), json!({"id": "bad id", "version": "1"}));
+    assert!(Manifest::from_json(&bad.to_string().into_bytes()).unwrap_err().contains("base"));
+}
+
+#[test]
+fn export_writes_a_delta_when_meta_names_a_base() {
+    let root = tempfile::tempdir().unwrap();
+    let store = project(root.path(), vec![workshop()]);
+    let file = root.path().join("delta.mmgta");
+    let m = Meta { base: Some(("test.base".into(), "1.0.0".into())), ..meta("test.pack") };
+    export(&store, &[0], &file, &m, &lib(), &Table::built_in()).unwrap();
+    let pkg = open(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(pkg.manifest.base, Some(("test.base".into(), "1.0.0".into())));
+    // A delta cannot name itself as its base.
+    let bad = Meta { base: Some(("test.pack".into(), "1.0.0".into())), ..meta("test.pack") };
+    assert!(export(&store, &[0], &file, &bad, &lib(), &Table::built_in()).unwrap_err().contains("itself"));
 }

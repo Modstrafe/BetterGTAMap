@@ -1,4 +1,5 @@
-//! The `.vodka` package the mod reads itself (schema 2).
+//! The MapMaster `.mmgta` package the mod reads itself (schema 2), a superset of
+//! the legacy `.vodka` package, which stays readable and writable.
 //!
 //! A ZIP archive whose entries are stored, not compressed: any ZIP tool opens
 //! it, and the reader in the mod (`mods/shop/src/package.cpp`) stays small.
@@ -33,6 +34,22 @@ pub const MAX_ENTRY: usize = 8 * 1024 * 1024;
 pub const MAX_ENTRIES: usize = 512;
 pub const MAX_PROPERTIES: usize = 16;
 pub const MAX_PROPS: usize = 256;
+
+/// The MapMaster package extension. New packages are written with it.
+pub const EXT: &str = "mmgta";
+/// The legacy extension, still accepted for reading and writing.
+pub const LEGACY_EXT: &str = "vodka";
+/// The product marker a MapMaster manifest carries. A legacy `.vodka` reader of
+/// schema 2 ignores it (an unknown manifest key), so the format stays a superset.
+pub const FORMAT: &str = "mmgta";
+
+/// True for a path whose extension is a package extension (`.mmgta` or the legacy
+/// `.vodka`), case-insensitive.
+pub fn is_package_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| x.eq_ignore_ascii_case(EXT) || x.eq_ignore_ascii_case(LEGACY_EXT))
+}
 
 // ---- ZIP, stored entries only ---------------------------------------------------------
 
@@ -231,6 +248,22 @@ pub struct Manifest {
     pub conflicts: Vec<String>,
     /// `(path, size, sha256)`.
     pub files: Vec<(String, u64, String)>,
+    /// The product marker: `"mmgta"` for a MapMaster package, `""` for a legacy
+    /// package written before the marker existed. Does not change how the package
+    /// is read; it only records what wrote it.
+    pub format: String,
+    /// When this is a **delta** package, the `(id, version)` of the base package
+    /// it is meant to be applied on top of. `None` for a full, self-contained
+    /// package. A delta is never treated as a full package: it carries only
+    /// changes, so its base must be resolved before it means anything.
+    pub base: Option<(String, String)>,
+}
+
+impl Manifest {
+    /// True when this package is a delta on top of a named base, not a full one.
+    pub fn is_delta(&self) -> bool {
+        self.base.is_some()
+    }
 }
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -251,7 +284,7 @@ pub fn package_id_is_valid(id: &str) -> bool {
 
 impl Manifest {
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "schema": SCHEMA,
             "id": self.id,
             "name": self.name,
@@ -265,7 +298,12 @@ impl Manifest {
             "dependencies": self.dependencies.iter().map(|(id, v)| json!({"id": id, "version": v})).collect::<Vec<_>>(),
             "conflicts": self.conflicts,
             "files": self.files.iter().map(|(p, s, h)| json!({"path": p, "size": s, "sha256": h})).collect::<Vec<_>>(),
-        })
+            "format": self.format,
+        });
+        if let Some((id, version)) = &self.base {
+            v["base"] = json!({ "id": id, "version": version });
+        }
+        v
     }
 
     pub fn from_json(text: &[u8]) -> Result<Manifest, String> {
@@ -281,6 +319,17 @@ impl Manifest {
                 ))
             }
         }
+        let base = match doc.get("base") {
+            None | Some(Value::Null) => None,
+            Some(b) => {
+                let id = b.get("id").and_then(Value::as_str).unwrap_or("");
+                let version = b.get("version").and_then(Value::as_str).unwrap_or("").to_string();
+                if !package_id_is_valid(id) {
+                    return fail("\"base.id\" is not a usable package id");
+                }
+                Some((id.to_string(), version))
+            }
+        };
         let m = Manifest {
             id: text_of("id"),
             name: text_of("name"),
@@ -305,6 +354,8 @@ impl Manifest {
                 .unwrap_or_default(),
             conflicts: strings(&doc, "conflicts"),
             files: Vec::new(),
+            format: text_of("format"),
+            base,
         };
         if !package_id_is_valid(&m.id) {
             return fail("\"id\" is empty, too long or holds other than letters, digits, '.', '_', '-'");
@@ -398,6 +449,9 @@ pub struct Meta {
     pub version: String,
     pub creator: String,
     pub description: String,
+    /// Set to make a **delta** package: the `(id, version)` of the base it is
+    /// built on top of. `None` writes a full, self-contained package.
+    pub base: Option<(String, String)>,
 }
 
 impl Meta {
@@ -411,6 +465,7 @@ impl Meta {
             version: "1.0.0".into(),
             creator: creator.trim().to_string(),
             description: p.description.clone(),
+            base: None,
         }
     }
 }
@@ -474,11 +529,19 @@ fn check_property(p: &Premises, lib: &Library) -> Result<(), String> {
 /// Writes the properties `indices` of the store as one package. `lib` is the
 /// library the creator works with (their own tried models included).
 pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &Library, caps: &Table) -> Result<Summary, String> {
-    if path.extension().and_then(|x| x.to_str()) != Some("vodka") {
-        return Err("Choose a .vodka file".into());
+    if !is_package_path(path) {
+        return Err("Choose a .mmgta or .vodka file".into());
     }
     if indices.is_empty() {
         return Err("Select a property".into());
+    }
+    if let Some((base_id, _)) = &meta.base {
+        if !package_id_is_valid(base_id) {
+            return Err("The base package ID of a delta must be 1 to 96 letters, digits, '.', '_' or '-'".into());
+        }
+        if base_id.eq_ignore_ascii_case(&meta.id) {
+            return Err("A delta package cannot have itself as its base".into());
+        }
     }
     if indices.len() > MAX_PROPERTIES {
         return Err(format!("A package holds at most {MAX_PROPERTIES} properties"));
@@ -598,6 +661,8 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         dependencies: Vec::new(),
         conflicts: Vec::new(),
         files: Vec::new(),
+        format: FORMAT.to_string(),
+        base: meta.base.clone(),
     };
     let bytes = build(manifest, &entries);
     if bytes.len() as u64 > MAX_FILE {
@@ -759,14 +824,22 @@ pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
         None => 0,
     };
     let m = &pkg.manifest;
-    let mut refused = None;
     let mut notes = Vec::new();
-    if !m.runtime.is_empty() && compare_versions(&caps.runtime, &m.runtime) == std::cmp::Ordering::Less {
-        refused = Some(format!("needs version {} of the mod or newer; this is {}", m.runtime, caps.runtime));
-    } else if !m.game_builds.is_empty() && !caps.builds.iter().any(|b| m.game_builds.contains(&b.id)) {
-        refused = Some(format!("made for build {} of the game", m.game_builds.join(", ")));
-    } else if let Some(why) = m.requires.iter().find_map(|need| caps.why_not(need)) {
-        refused = Some(format!("it requires something this version of the mod cannot do: {why}"));
+    // A delta carries only changes on top of a base; this version cannot resolve
+    // and merge that base, so it is refused outright rather than mistaken for a
+    // full package (which would silently drop everything the base holds).
+    let mut refused = m.is_delta().then(|| {
+        let (bid, bver) = m.base.clone().unwrap_or_default();
+        format!("it is a delta package built on {bid} {bver}; this version of the mod applies only full packages")
+    });
+    if refused.is_none() {
+        if !m.runtime.is_empty() && compare_versions(&caps.runtime, &m.runtime) == std::cmp::Ordering::Less {
+            refused = Some(format!("needs version {} of the mod or newer; this is {}", m.runtime, caps.runtime));
+        } else if !m.game_builds.is_empty() && !caps.builds.iter().any(|b| m.game_builds.contains(&b.id)) {
+            refused = Some(format!("made for build {} of the game", m.game_builds.join(", ")));
+        } else if let Some(why) = m.requires.iter().find_map(|need| caps.why_not(need)) {
+            refused = Some(format!("it requires something this version of the mod cannot do: {why}"));
+        }
     }
     if m.game_builds.is_empty() {
         notes.push("its creator did not check it against any build of the game".to_string());
@@ -830,7 +903,7 @@ pub fn install(mod_folder: &Path, file: &Path, caps: &Table) -> Result<Inspectio
             ));
         }
     }
-    let dest = dir.join(format!("{}.vodka", seen.manifest.id));
+    let dest = dir.join(format!("{}.{EXT}", seen.manifest.id));
     stage(&dest, &bytes)?.persist_noclobber(&dest).map_err(|e| e.to_string())?;
     Ok(seen)
 }
@@ -858,7 +931,7 @@ pub fn installed(mod_folder: &Path) -> Vec<Installed> {
             .flatten()
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("vodka")))
+            .filter(|p| p.is_file() && is_package_path(p))
             .collect();
         files.sort();
         for path in files {

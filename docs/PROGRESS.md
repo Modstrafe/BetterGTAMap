@@ -2,6 +2,33 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 30k — 15 December 2026 — `.mmgta` package format, the MapMaster superset of `.vodka` (PKG-01)
+
+EVIDENCE: UNIT TESTED — `.mmgta` is now the MapMaster package extension, a superset
+of the schema-2 `.vodka` container. **148 editor tests pass** (+4 new). No game data;
+pure product infrastructure, no RE dependency.
+
+- `editor/src/package/v2.rs`:
+  - **Dual extension**: `is_package_path` accepts `.mmgta` and the legacy `.vodka`
+    (case-insensitive). `export()` writes to either; `install()` now stores packages
+    as `.mmgta`; the installed-folder scan reads both. `import()` already keys off the
+    ZIP magic, so a `.mmgta` imports unchanged.
+  - **Manifest superset** (schema stays 2): a `format` marker (`"mmgta"`) and an
+    optional `base {id, version}` that makes a package a **delta** on top of a named
+    base. `from_json` tolerates a legacy manifest with neither key — a `.vodka` reader
+    ignores the extra keys, so the format stays a true superset.
+  - **Deltas are never mistaken for full packages**: `inspect`/`install` recognise a
+    delta (`Manifest::is_delta`) and refuse it with a clear reason, because this
+    version cannot resolve and merge its base — silently taking it as full would drop
+    everything the base holds. Same principle as the inspector's "missing ≠ empty".
+    `export(meta.base)` writes a delta; a delta naming itself as base is rejected.
+- 4 new tests: both extensions export + carry the `mmgta` marker; a legacy manifest
+  without `format`/`base` still opens; a delta round-trips and is refused (not applied
+  as full) on inspect and install; export writes a delta from `meta.base`.
+- Registry: PKG-01 → partial/unit_tested. Remaining: delta **apply** (base resolve +
+  3-layer base/delta/override merge at install) and the mod-side C++ reader accepting
+  `.mmgta` names. Dashboard: impl 65.3% / verified 41.4%.
+
 ## Cycle 30j — 15 December 2026 — geometry inspection INTEGRATED into MapMaster Studio (INSP-02 / INSP-03 / INT-02)
 
 EVIDENCE: INTEGRATION TESTED — the `view3d::inspect` analysis is now wired into the
