@@ -45,3 +45,34 @@ $systemDll = '^(kernel32|user32|gdi32|gdiplus|ole32|bcrypt|windowscodecs|psapi|a
 # The same for the programs with a window (the Studio and the setup): also parts of
 # every Windows.
 $systemDllForWindows = '^(kernel32|user32|gdi32|ole32|oleaut32|combase|advapi32|shell32|shlwapi|comctl32|comdlg32|dwmapi|uxtheme|imm32|opengl32|ntdll|ws2_32|userenv|version|uiautomationcore|bcrypt|bcryptprimitives|msvcrt|api-ms-win-(crt|core)-[a-z0-9-]+)\.dll$'
+
+# The names a 64-bit PE file offers to others (its export table).
+function Get-PeExports([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    $optional = $pe + 24
+    if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $optional) -ne 0x20B) { throw "$path is not a 64-bit PE file" }
+    $table = [BitConverter]::ToUInt32($bytes, $optional + 112)
+    if ($table -eq 0) { return @() }
+    $sectionCount = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $first = $optional + [BitConverter]::ToUInt16($bytes, $pe + 20)
+    $offset = {
+        param($rva)
+        for ($k = 0; $k -lt $sectionCount; $k++) {
+            $at = $first + 40 * $k
+            $start = [BitConverter]::ToUInt32($bytes, $at + 12)
+            if ($rva -ge $start -and $rva -lt $start + [BitConverter]::ToUInt32($bytes, $at + 16)) { return $rva - $start + [BitConverter]::ToUInt32($bytes, $at + 20) }
+        }
+        throw "address $rva is in no section of $path"
+    }
+    $at = & $offset $table
+    $count = [BitConverter]::ToUInt32($bytes, $at + 24)
+    if ($count -eq 0) { return @() }
+    $names = & $offset ([BitConverter]::ToUInt32($bytes, $at + 32))
+    for ($k = 0; $k -lt $count; $k++) {
+        $start = & $offset ([BitConverter]::ToUInt32($bytes, $names + 4 * $k))
+        $end = $start
+        while ($bytes[$end] -ne 0) { $end++ }
+        [System.Text.Encoding]::ASCII.GetString($bytes, $start, $end - $start)
+    }
+}

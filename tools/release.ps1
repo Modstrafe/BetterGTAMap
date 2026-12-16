@@ -144,10 +144,9 @@ foreach ($file in 'MapMasterSetup.exe', 'VodkaEdit.exe') {
 $foreign = @(Get-PeImports (Join-Path $stage 'runtime\mods\VodkaShop.dll') | Where-Object { $_ -notmatch $systemDll })
 if ($foreign.Count -gt 0) { throw "VodkaShop.dll needs DLLs that are not part of Windows: $($foreign -join ', ')" }
 
-# The export table names what other programs may call.
-$runtimeText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes((Join-Path $stage 'runtime\mods\VodkaShop.dll')))
-if ($runtimeText.Contains('VodkaShop_Exec')) { throw 'VodkaShop.dll offers the developer console' }
-if (-not $runtimeText.Contains('vmod_shutdown')) { throw 'VodkaShop.dll does not offer vmod_shutdown' }
+# Nor anything that other programs should not call.
+$offered = @(Get-PeExports (Join-Path $stage 'runtime\mods\VodkaShop.dll'))
+if (($offered -join ' ') -ne 'vmod_shutdown') { throw "VodkaShop.dll offers '$($offered -join ' ')' and not vmod_shutdown alone" }
 
 # Folders of this computer, with either slash, as bytes and as Windows' wide text.
 $private = @($root, $cargoHome, $rustHome, $env:USERPROFILE) | Where-Object { $_ } | ForEach-Object { $_; $_.Replace('\', '/'); $_.Replace('\', '\\') } | Select-Object -Unique
