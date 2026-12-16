@@ -6,6 +6,7 @@ Rust (from `editor/`):
 
 ```sh
 cargo test -p vodka-editor      # editor logic: packages, setup, checks, world region, geom
+cargo test --release --test setup   # MapMasterSetup.exe itself, on a made-up computer
 cargo test -p vodka-view3d      # renderer/world types: scene, world tiles, LOD, grid
 cargo fmt --all -- --check
 ```

@@ -1,6 +1,9 @@
 //! `MapMasterSetup.exe` itself, from its command line, on a made-up computer in
 //! a temporary folder (`--root`). Nothing of the user's is read or written.
-#![cfg(windows)]
+//!
+//! With `--release` only: a setup with everything for a debugger in it has 300 MB,
+//! more than a release may hold, and every test copies it several times.
+#![cfg(all(windows, not(debug_assertions)))]
 
 use std::{
     fs,
