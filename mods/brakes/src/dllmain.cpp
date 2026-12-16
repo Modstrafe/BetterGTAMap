@@ -32,6 +32,7 @@
 #include <windows.h>
 
 #include "assist.h"
+#include "caliper.h"
 #include "garage.h"
 #include "glow.h"
 #include "handlers.h"
@@ -115,6 +116,7 @@ std::atomic<float> g_pedal{0.0f};
 #ifndef VMOD_PLAYER_BUILD
 std::atomic<float> g_test_pedal{-1.0f};
 std::atomic<int> g_test_key{0};
+std::atomic<bool> g_test_sender{false};
 #endif
 
 // The auto shop's row: what the job sees, and the line it shows.
@@ -124,6 +126,9 @@ std::atomic<const brakes::Class*> g_class{nullptr};  // and what kind it is
 std::atomic<int> g_feel{0};             // brakes::Feel of its front discs
 std::atomic<uint64_t> g_page_at{0};     // when its page was last seen open, by GetTickCount64; 0: it is not
 std::atomic<int64_t> g_cash{-1};        // in the wallet; -1: not known
+std::atomic<int64_t> g_wealth{-1};      // all the player has, the bank too; -1: not known
+std::atomic<uint64_t> g_caliper{0};     // on the page: which caliper is on the wheel, and above it of how many
+std::atomic<int64_t> g_caliper_price{-1};  // what the shop asks for it; -1: it shows no price
 std::atomic<bool> g_can_pay{false};
 std::mutex g_offer_mutex;
 row::Offer g_offer;
@@ -332,12 +337,15 @@ row::Seen look_at_shop(bool driving) {
 bool sell(bool driving) {
     const row::Seen seen = look_at_shop(driving);
     const uint64_t now = GetTickCount64();
+    g_caliper = seen.page ? seen.caliper | static_cast<uint64_t>(seen.calipers) << 32 : 0;
+    g_caliper_price = seen.page ? seen.caliper_price : -1;
     g_page_at = seen.page ? now : 0;
     static uint64_t counted = 0;
-    if ((seen.shown || seen.page) && g_can_pay.load() && now - counted > 400) {
+    if ((seen.shown || seen.page) && g_can_pay.load() && now - counted > 200) {
         counted = now;
         const auto money = vmod::world::balances();
         g_cash = money ? money->pocket : -1;
+        g_wealth = money ? money->total : -1;
     }
     return seen.open;
 }
@@ -432,21 +440,27 @@ public:
     }
 
     /// Every few milliseconds, on the thread that pumps messages.
-    void look() {
+    /// `pad`: the pad's Select is down. The game sees that one too.
+    void look(bool pad) {
         const auto settings = settings_now();
-        const bool free = settings->buy_without_money;
+        const bool free = settings->buy_without_money, pad_hit = pad && !pad_down_;
+        pad_down_ = pad;
         // The job may have stopped coming: the game loads, or a script ended.
         const uint64_t seen = g_page_at.load(), model = g_model.load();
         const bool open = seen != 0 && GetTickCount64() - seen < 500;
         const brakes::Class* of = g_class.load();
-        if (open && of && (!there_ || counter_.model() != model) && !payment_) {
-            counter_.arrive(model, *of, kit_of(model, *garage_now(), *settings));
+        if (open && of && (!there_ || counter_.model() != model) && !payment_ && !order_) {
+            caliper_.leave();
+            had_ = kit_of(model, *garage_now(), *settings);
+            counter_.arrive(model, *of, had_);
             for (Key& key : keys_) key.down = vmod::KeyHold::take(key.vk);  // what is down now opened the page
         }
         there_ = open;
         static constexpr int kKeys[] = {VK_SPACE, VK_RETURN, VK_LEFT, VK_RIGHT, 'A', 'D'};
         vmod::KeyHold::hold(open ? vmod::KeyHold::Mode::Some : vmod::KeyHold::Mode::None, kKeys, 6);
         pay_day();
+        turn_caliper(open, *settings);
+        run_order(open);
         row::Offer offer;
         const brakes::Kit* fitted = brakes::Table::built_in().find(kit_of(model, *garage_now(), *settings));
         static constexpr const char* kFeels[] = {"Cold discs", "Warm discs: they bite best now", "Discs too hot", "The discs glow"};
@@ -471,19 +485,19 @@ public:
             int test = key.vk;
             hit = g_test_key.compare_exchange_strong(test, 0) || hit;
 #endif
-            if (!hit) continue;
+            if (!hit || order_) continue;
             if (key.turn != 0) {
-                counter_.turn(key.turn);
+                turn(key.turn, *settings);
                 continue;
             }
-            const auto press = counter_.press(*garage_now(), cash(), free);
-            if (press.what == garage::Counter::Press::What::Fit) fit(*press.kit);
-            if (press.what == garage::Counter::Press::What::Pay) {
-                VLOG("auto shop: %s for $%lld", press.kit->name.c_str(), static_cast<long long>(counter_.price()));
-                payment_ = vmod::world::pay(counter_.price(), 1);
-            }
+            select(cash(), free, false);
         }
+        if (pad_hit && !order_) select(cash(), free, true);
         offer.page = counter_.page(*garage_now(), cash(), free);
+        // Ours costs nothing then, the shop's caliper may.
+        if (const int64_t asks = g_caliper_price.load(); asks > 0 && caliper_.there() && !caliper_.own() && !offer.page->applied && (free || offer.page->price < 0)) {
+            offer.page->status += "  (calipers: $" + std::to_string(asks) + ")";
+        }
         publish(std::move(offer));
     }
 
@@ -509,6 +523,89 @@ private:
         const HWND front = GetForegroundWindow();
         if (front) GetWindowThreadProcessId(front, &pid);
         return pid == GetCurrentProcessId();
+    }
+
+    /// The kit that was bought, while its caliper goes on the wheel.
+    struct Order {
+        const brakes::Kit* kit;
+        bool pays;          // the kit still has to be paid
+        bool selected;      // the shop was told to fit the caliper
+        int64_t had;        // all the player's money before that; -1: not known
+        uint64_t until;
+    };
+
+    void select(std::optional<int64_t> cash, bool free, bool pad) {
+        const auto press = counter_.press(*garage_now(), cash, free);
+        if (press.what == garage::Counter::Press::What::Nothing) return;
+        // The caliper goes on first: what the shop takes for it is part of the price.
+        const bool pays = press.what == garage::Counter::Press::What::Pay;
+        if (pays) VLOG("auto shop: %s for $%lld", press.kit->name.c_str(), static_cast<long long>(counter_.price()));
+        else fit(*press.kit);
+        const bool done = pad && caliper_.works() && caliper_.there() && !caliper_.own();  // the pad told the shop already
+        order_ = Order{press.kit, pays, done, g_wealth.load(), GetTickCount64() + (done ? 2000 : 5000)};
+    }
+
+    static bool keys_reach_the_game() {
+#ifndef VMOD_PLAYER_BUILD
+        if (g_test_sender.load()) return true;
+#endif
+        return foreground();
+    }
+    static bool pressing() {
+        return vmod::KeyHold::tapping(VK_LEFT) || vmod::KeyHold::tapping(VK_RIGHT) || vmod::KeyHold::tapping(VK_SPACE);
+    }
+
+    void turn(int by, const brakes_mod::Settings& settings) {
+        counter_.turn(by);
+        const std::string& kit = counter_.kit().id;
+        const auto it = settings.calipers.find(kit);
+        // The kit that is on the vehicle goes with the caliper that is on it.
+        caliper_.want(kit == had_ || it == settings.calipers.end() ? 0 : static_cast<uint32_t>(it->second));
+    }
+
+    void turn_caliper(bool open, const brakes_mod::Settings& settings) {
+        const uint64_t shown = g_caliper.load(), now = GetTickCount64();
+        if (!open || shown == 0 || !settings.change_calipers) return;
+        if (const int by = caliper_.see(static_cast<uint32_t>(shown), static_cast<uint32_t>(shown >> 32), now); by != 0 && !order_) turn(by, settings);
+        if (pressing() || !keys_reach_the_game() || (order_ && order_->selected)) return;
+        const bool worked = caliper_.works();
+        if (const int way = caliper_.press(now)) vmod::KeyHold::tap(way < 0 ? VK_LEFT : VK_RIGHT, 60);
+        if (worked && caliper_.stuck()) VWARN("auto shop: the shop's calipers do not turn: the vehicle keeps the ones it has");
+    }
+
+    void run_order(bool open) {
+        if (!order_) return;
+        const uint64_t now = GetTickCount64();
+        if (!order_->selected) {
+            // No such page, or it is the one on the vehicle already.
+            if (!open || !caliper_.works() || caliper_.own() || now > order_->until) return finish_order(0, false);
+            if (!caliper_.there() || pressing() || !keys_reach_the_game()) return;
+            order_->had = g_wealth.load();
+            order_->selected = true;
+            order_->until = now + 2000;
+            vmod::KeyHold::tap(VK_SPACE, 80);
+            return;
+        }
+        const int64_t has = g_wealth.load();
+        if (order_->had >= 0 && has >= 0 && has < order_->had) return finish_order(order_->had - has, true);
+        if (now > order_->until) finish_order(0, true);
+    }
+
+    void finish_order(int64_t took, bool fitted) {
+        const Order order = *order_;
+        order_.reset();
+        if (fitted) {
+            caliper_.keep();
+            VLOG("auto shop: the calipers of %s went on, the shop took $%lld", order.kit->name.c_str(), static_cast<long long>(took));
+        }
+        had_ = order.kit->id;
+        if (!order.pays) return;
+        if (const int64_t rest = counter_.price() - took; rest > 0) {
+            payment_ = vmod::world::pay(rest, 1);
+            return;
+        }
+        fit(*order.kit);
+        counter_.paid(true);
     }
 
     void pay_day() {
@@ -540,7 +637,10 @@ private:
     std::filesystem::path file_;
     garage::Counter counter_;
     vmod::world::PaymentHandle payment_;
-    bool there_ = false;
+    caliper::Follower caliper_;
+    std::optional<Order> order_;
+    std::string had_;  // the kit the vehicle has, whose caliper is on it
+    bool there_ = false, pad_down_ = false;
     Key keys_[6] = {{VK_SPACE, 0}, {VK_RETURN, 0}, {VK_LEFT, -1}, {VK_RIGHT, 1}, {'A', -1}, {'D', 1}};
 };
 
@@ -699,7 +799,7 @@ void work() {
         if (g_test_pedal.load() >= 0) down = g_test_pedal.load();
 #endif
         g_pedal = down;
-        shop.look();
+        shop.look(pedal.select());
         native::flush_trace();
         const ULONGLONG now = GetTickCount64();
         if (now - looked < 1000) continue;
@@ -750,6 +850,11 @@ extern "C" __declspec(dllexport) int vmod_shutdown() {
 extern "C" __declspec(dllexport) void VodkaBrakes_TestPedal(float pedal) { g_test_pedal = pedal; }
 /// For tests: a key pressed at the auto shop's counter.
 extern "C" __declspec(dllexport) void VodkaBrakes_TestKey(int vk) { g_test_key = vk; }
+/// For tests: who gets the keys the mod presses, instead of the keyboard.
+extern "C" __declspec(dllexport) void VodkaBrakes_TestSender(void (*send)(int vk, bool up)) {
+    vmod::KeyHold::set_sender(send);
+    g_test_sender = send != nullptr;
+}
 #endif
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {

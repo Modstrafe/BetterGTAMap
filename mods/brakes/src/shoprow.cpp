@@ -368,6 +368,9 @@ struct Visit {
     bool given_up = false;  // the shop's own part was turned: the page is the shop's
     uint64_t since = 0;            // when the page was first seen
     uint32_t name = 0, index = 0;  // what the shop showed
+    bool wrote = false;            // our price is there
+    uint32_t wrote_price = 0;
+    int64_t asks = -1;             // the shop's price of the caliper on the wheel
 };
 Visit g_visit;
 bool g_spare = false;  // the page of the calipers was not one we can use
@@ -420,8 +423,25 @@ void put_text(uint64_t number, uint64_t looked_up, const std::string& text) {
     put(number, hash);
 }
 
+/// The script put another caliper on the wheel and wrote what it is; our text
+/// goes over it in a moment.
+void note_caliper(uint64_t bottom, uint32_t name, const Seen& seen) {
+    Visit& v = g_visit;
+    v.asks = peek<uint8_t>(bottom + 0x38) != 0 ? static_cast<int64_t>(peek<uint32_t>(bottom + 0x3C)) : -1;
+    v.wrote = false;
+    static uint32_t told[64] = {};
+    uint32_t& before = told[name % std::size(told)];
+    if (before == name) return;
+    before = name;
+    const uint64_t found = peek<uint64_t>(follow(bottom + 0x10, kText) + 0x18);
+    char text[48] = {};
+    if (found && peek<uint32_t>(found + 0x28) == name) vmod::safe_read(static_cast<uintptr_t>(peek<uint64_t>(found + 0x10)), text, sizeof text - 1);
+    native::trace("auto shop: caliper %u of %u is %08X \"%s\", price %lld, %08X", seen.caliper, seen.calipers, name, text, static_cast<long long>(v.asks),
+                  peek<uint32_t>(bottom + 0x70));
+}
+
 /// True while the page is ours.
-bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
+bool show_page(uint64_t page, uint64_t place, const std::optional<garage::Page>& offer, Seen& seen) {
     Visit& v = g_visit;
     if (v.given_up) return false;
     if (!v.titled) {
@@ -439,13 +459,22 @@ bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
     const uint64_t bottom = follow(page + 0xF8, kBottom), now = GetTickCount64();
     if (v.since == 0) v.since = now;
     const uint32_t name = peek<uint32_t>(bottom + 0x08), index = peek<uint32_t>(bottom + 0xF0);
+    const bool calipers = v.part == kCalipers;
+    if (calipers) {
+        // Its places are numbered -1, -2 and so on; the place says which is on the wheel.
+        const Drawn drawn = read_drawn(place);
+        const uint32_t row = drawn.row_of(peek<uint32_t>(place + 0x24));
+        if (row < drawn.count) seen.caliper = row + 1, seen.calipers = drawn.count;
+    }
     if (!v.taken) {
         // The shop begins with the part the vehicle has: Select does nothing there.
-        if (name == 0 || ours(name) || index == 0 || !offer) {
+        // The calipers are a row of colours: that page has no "2 of 3" of its own,
+        // what stands there is left from another page, or nothing.
+        if (name == 0 || ours(name) || (index == 0 && !calipers) || !offer) {
             v.given_up = now - v.since > 2000;
             if (!v.given_up) return true;
             native::trace("auto shop: the page shows %08X, %u, %08X: it stays the shop's", name, index, peek<uint32_t>(bottom + 0x70));
-            if (v.part == kCalipers) {
+            if (calipers) {
                 g_spare = true;
                 native::trace("auto shop: from now on the row opens the engine's page");
             }
@@ -455,16 +484,23 @@ bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
         v.name = name;
         v.index = index;
         native::trace("auto shop: its page is open (the shop shows %08X, %u of %u, %08X)", name, index, peek<uint32_t>(bottom + 0xF4), peek<uint32_t>(bottom + 0x70));
-    } else if (name != v.name && !ours(name)) {
+    } else if (name != v.name && !ours(name) && !calipers) {
         v.given_up = true;
         native::trace("auto shop: the shop's own part was turned (a pad?): the page is the shop's");
         return false;
+    }
+    if (calipers) {
+        if (name != 0 && !ours(name)) note_caliper(bottom, name, seen);
+        else if (v.wrote && peek<uint32_t>(bottom + 0x3C) != v.wrote_price) v.asks = peek<uint32_t>(bottom + 0x3C);  // it came later
+        seen.caliper_price = v.asks;
     }
     if (!offer) return true;
     put_text(bottom + 0x08, bottom + 0x10, offer->name);
     put_text(bottom + 0x2C, bottom + 0x30, offer->about);
     put<uint8_t>(bottom + 0x29, 1);
-    put(bottom + 0x3C, static_cast<uint32_t>(std::max<int64_t>(offer->price, 0)));
+    v.wrote = true;
+    v.wrote_price = static_cast<uint32_t>(std::max<int64_t>(offer->price, 0));
+    put(bottom + 0x3C, v.wrote_price);
     put<uint8_t>(bottom + 0x38, offer->price >= 0);
     put(bottom + 0x60, offer->applied ? kTickFile : 0u);
     put(bottom + 0x64, offer->applied ? kTick : 0u);
@@ -535,7 +571,7 @@ Seen step(const Offer& offer) {
 
     // On the page of one part the place is that part.
     if (g_visit.part != 0 && top.name == g_visit.part) {
-        seen.page = show_page(page, offer.page);
+        seen.page = show_page(page, place, offer.page, seen);
         return seen;
     }
     static Children tabs, here, engines;  // the job's alone

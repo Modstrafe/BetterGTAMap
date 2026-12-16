@@ -4,9 +4,10 @@ VodkaBrakes - stronger brakes
 
 A mod of its own: it needs no other one and works beside VodkaShop.
 
-HARDLY TRIED IN THE GAME: a few drives with one car, and some free kits from the
-auto shop. Nobody has paid for one yet, and the row on the WHEELS tab, fading
-brakes and glowing discs were not seen in the game so far. Copy your saves somewhere safe before the first start.
+HARDLY TRIED IN THE GAME: some drives with four cars, and free kits from the
+auto shop for one of them. Nobody has paid for one yet, and calipers that change
+with the kit were not seen in the game so far. Copy your saves somewhere safe
+before the first start.
 
 Install: close the game and copy the folder "mods" from this package over the
 "mods" folder beside vodka.exe (or larp.exe). Then start the game.
@@ -17,8 +18,14 @@ their prices, Space buys or installs one, Ctrl goes back. The price depends on
 the car: factory brakes cost $600 for a small car and $1,500 for a supercar, the
 best ones $3,900 to $5,500. You pay with the cash in your wallet, not from the
 bank; with "buy_without_money": true in settings.json nothing is taken. They
-belong to that model of car. Use the keyboard: with a pad, Left and Right on that
-page turn the game's calipers instead, and Select would buy them.
+belong to that model of car.
+
+Calipers: each kit comes with calipers of another colour, and you see them on the
+wheel while you choose. They are the game's own: the shop takes its price for
+them from the bank when you buy, and the rest of the kit's price comes from your
+wallet. The small "6 / 14" counts those colours. You can change the colour
+afterwards under Calipers. Which kit gets which is in settings.json, "calipers";
+"change_calipers": false leaves them alone.
 
 Heat: hard braking heats the discs. Factory brakes of a small car are too hot
 after two or three stops from high speed and then brake badly; let them cool.
@@ -56,8 +63,8 @@ Does it work? Look into mods\VodkaBrakes\VodkaBrakes.log. It should say
 Anything else there, such as "lacks a command the mod needs", means that the
 mod does nothing. Send the log to the author.
 
-What it cannot do: the discs and calipers of the cars look as before, and the
-bars in the shop do not move. Drive in again if the row is missing the first
+What it cannot do: the discs look as before, the calipers change their colour but
+not their shape, and the bars in the shop do not move. Drive in again if the row is missing the first
 time; two minutes after the start the mod may not be ready.
 
 Remove: delete mods\VodkaBrakes.dll and the folder mods\VodkaBrakes.
@@ -71,9 +78,10 @@ VodkaBrakes - silnejšie brzdy
 
 Samostatný mód: nepotrebuje žiadny iný a funguje aj popri VodkaShop.
 
-V HRE TAKMER NEVYSKÚŠANÝ: pár jázd s jedným autom a niekoľko sád z autoshopu
-zadarmo. Za peniaze si brzdy ešte nikto nekúpil a riadok v záložke WHEELS,
-slabnutie bŕzd ani žeravé kotúče zatiaľ v hre nikto nevidel. Pred prvým spustením si niekam skopíruj uložené pozície.
+V HRE TAKMER NEVYSKÚŠANÝ: jazdy so štyrmi autami a sady z autoshopu zadarmo na
+jednom z nich. Za peniaze si brzdy ešte nikto nekúpil a strmene, ktoré sa menia
+so sadou, zatiaľ v hre nikto nevidel. Pred prvým spustením si niekam skopíruj
+uložené pozície.
 
 Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
 priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.
@@ -84,8 +92,13 @@ a vpravo ukážu ďalšie aj s cenou, medzerník sadu kúpi alebo namontuje, Ctr
 vráti späť. Cena závisí od auta: továrenské brzdy stoja 600 $ na malé auto
 a 1 500 $ na superšport, najlepšie 3 900 až 5 500 $. Platí sa hotovosťou
 z peňaženky, nie z banky; s "buy_without_money": true v settings.json sa
-nestrhne nič. Patria tomu modelu auta. Použi klávesnicu: na ovládači by si na
-tej stránke vľavo a vpravo menil strmene hry a výberom by si ich kúpil.
+nestrhne nič. Patria tomu modelu auta.
+
+Strmene: každá sada má strmene inej farby a pri vyberaní ich vidíš rovno na
+kolese. Sú to strmene hry: obchod si za ne pri kúpe strhne svoju cenu z banky
+a zvyšok ceny sady ide z peňaženky. Malé „6 / 14“ počíta tieto farby. Farbu si
+potom môžeš zmeniť v Calipers. Ktorá sada má ktoré, je v settings.json,
+"calipers"; "change_calipers": false ich nechá na pokoji.
 
 Teplo: tvrdé brzdenie zohrieva kotúče. Továrenské brzdy malého auta sú po dvoch
 či troch zabrzdeniach z vysokej rýchlosti prehriate a brzdia zle; nechaj ich
@@ -122,8 +135,8 @@ Funguje to? Pozri mods\VodkaBrakes\VodkaBrakes.log. Má tam byť
 Čokoľvek iné, napríklad „lacks a command the mod needs“, znamená, že mód
 nič nerobí. Pošli log autorovi.
 
-Čo nevie: kotúče a strmene na autách vyzerajú ako predtým a ukazovatele
-v autoshope sa nepohnú. Ak riadok napoprvé chýba, odíď a vojdi znova; pár minút
+Čo nevie: kotúče vyzerajú ako predtým, strmene menia farbu, nie tvar,
+a ukazovatele v autoshope sa nepohnú. Ak riadok napoprvé chýba, odíď a vojdi znova; pár minút
 po štarte ešte mód nemusí byť pripravený.
 
 Odinštalovanie: zmaž mods\VodkaBrakes.dll a priečinok mods\VodkaBrakes.

@@ -25,6 +25,11 @@ struct Settings {
     double start_after_s = 45;
     bool auto_shop = true;           // shoprow.h
     bool buy_without_money = false;  // in the auto shop
+    /// The game's own calipers change with the kit. Which one a kit gets, counted
+    /// from 1 as the shop shows them: black, grey, silver, red, orange, yellow, and
+    /// more that were not seen yet. 0: the vehicle keeps the one it has.
+    bool change_calipers = true;
+    std::map<std::string, int> calipers{{"stock", 2}, {"street", 4}, {"heavy", 1}, {"drag", 3}, {"touring", 5}, {"race", 7}, {"carbon", 6}};
     bool watch_menus = false;  // watch.h
     uint64_t test_text_lookup = 0;  // tests: where the stand-in keeps its texts
     int min_size_mb = 32;  // tests: the stand-in for the game is small
@@ -47,11 +52,14 @@ struct Settings::Read {
 class Pedal {
 public:
     float read(const Settings& settings);
+    /// Whether the pad's button A was down at the last `read`.
+    bool select() const { return select_; }
 
 private:
     void* get_state_ = nullptr;
     bool tried_ = false;
     bool there_ = false;
+    bool select_ = false;
     uint64_t look_again_ = 0;
 };
 

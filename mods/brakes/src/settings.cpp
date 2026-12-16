@@ -82,6 +82,15 @@ Settings::Read Settings::parse(std::string_view text) {
     }
     s.auto_shop = v["auto_shop"].as_bool(s.auto_shop);
     s.buy_without_money = v["buy_without_money"].as_bool(s.buy_without_money);
+    s.change_calipers = v["change_calipers"].as_bool(s.change_calipers);
+    if (v["calipers"].is_object()) {
+        for (const auto& [id, n] : v["calipers"].o) {
+            const int64_t which = n.as_int(-1);
+            if (!known(id, "calipers")) continue;
+            if (which >= 0 && which <= 64) s.calipers[id] = static_cast<int>(which);
+            else out.problems.push_back("calipers, " + id + ": 0 to 64, please");
+        }
+    }
     s.test_text_lookup = static_cast<uint64_t>(v["title"]["text_lookup"].as_int(0));
     s.watch_menus = v["watch_menus"].as_bool(s.watch_menus);
     s.gamepad = v["gamepad"].as_bool(s.gamepad);
@@ -94,6 +103,7 @@ Settings::Read Settings::parse(std::string_view text) {
 }
 
 float Pedal::read(const Settings& settings) {
+    select_ = false;
     DWORD pid = 0;
     const HWND front = GetForegroundWindow();
     if (front) GetWindowThreadProcessId(front, &pid);
@@ -121,6 +131,7 @@ float Pedal::read(const Settings& settings) {
         if (reinterpret_cast<XInputGetStateFn>(get_state_)(user, &state) != ERROR_SUCCESS) continue;
         there_ = true;
         most = std::max<int>(most, state.left_trigger);
+        select_ = (state.buttons & 0x1000) != 0;
         break;
     }
     if (!there_) look_again_ = now + 2000;

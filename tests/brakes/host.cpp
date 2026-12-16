@@ -143,6 +143,25 @@ int wmain(int argc, wchar_t** argv) {
     get(game, "shop_bottom", shop_bottom);
     get(game, "shop_text", shop_text);
     get(mod, "VodkaBrakes_TestKey", test_key);
+    void (*test_sender)(void (*)(int, bool)) = nullptr, (*shop_key)(int, bool) = nullptr, (*shop_keys_dead)(bool) = nullptr;
+    int (*shop_calipers)() = nullptr;
+    get(mod, "VodkaBrakes_TestSender", test_sender);
+    get(game, "shop_key", shop_key);
+    get(game, "shop_keys_dead", shop_keys_dead);
+    get(game, "shop_calipers", shop_calipers);
+    test_sender(shop_key);
+    // The one on the wheel, the one the car has, and no key left down.
+    const auto wheel_has = [&](int on_wheel, int fitted) {
+        const int wanted = 10000 * on_wheel + 100 * fitted;
+        for (int k = 0; k < 60; ++k, drive(0.05)) {
+            if (shop_calipers() == wanted) {
+                drive(0.5);
+                break;
+            }
+        }
+        if (shop_calipers() != wanted) std::printf("       it has %d\n", shop_calipers());
+        return shop_calipers() == wanted;
+    };
 
     check(says(mods, "waiting for VodkaShop to get ready"), "it waits for VodkaShop");
     drive(1.5);
@@ -276,21 +295,33 @@ int wmain(int argc, wchar_t** argv) {
     test_key(0);
     test_key(VK_RIGHT);
     check(page_shows("Street Sport Brakes | $1500 | 2 / 7 | Not enough cash in your wallet | Drilled steel"), "Right shows the first kit, with its price for a sports car");
+    check(wheel_has(4, 6), "and its red caliper is on the wheel");
     test_key(VK_SPACE);
     drive(0.3);
-    check(log_of(mods).find("has Street") == std::string::npos, "without money nothing is sold");
+    check(log_of(mods).find("has Street") == std::string::npos && wheel_has(4, 6), "without money nothing is sold, the caliper neither");
     g_free = true;
     settings(mods, "stock");
-    check(page_shows("Street Sport Brakes | $1500 | 2 / 7 | Not charged.  Space: install"), "the setting takes no money, and the price is still there");
+    check(page_shows("Street Sport Brakes | $1500 | 2 / 7 | Not charged.  Space: install  (calipers: $250)"), "the setting takes no money but the shop's for the caliper, and the price is still there");
     test_key('D');
     check(page_shows("Heavy Duty Brakes | $1700 | 3 / 7"), "D shows the next kit too");
     test_key(VK_SPACE);
     check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied"), "Select installs it, and the page says so");
     check(says(mods, "brakes fitted: Heavy Duty Brakes"), "and the car brakes with it");
+    check(wheel_has(1, 1) && says(mods, "the calipers of Heavy Duty Brakes went on"), "and its black calipers are on the car");
     const std::string bought = kept();
     check(bought.find("0x01A1AE9AB2380F78") != std::string::npos && bought.find("\"fitted\": \"heavy\"") != std::string::npos, "the purchase is written down");
     test_key(VK_LEFT);
     check(page_shows("Street Sport Brakes | $1500 | 2 / 7"), "Left goes back");
+    check(wheel_has(4, 1), "with its caliper, to look at");
+    test_key(VK_RIGHT);
+    check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied") && wheel_has(1, 1), "and the car's own kit shows the car's own caliper");
+    shop_key(VK_RIGHT, false);
+    shop_key(VK_RIGHT, true);
+    check(page_shows("Drag Brakes | $2100 | 4 / 7") && wheel_has(3, 1), "a pad turns the kits too");
+    shop_keys_dead(true);
+    test_key(VK_LEFT);
+    check(page_shows("Heavy Duty Brakes") && says(mods, "the shop's calipers do not turn"), "calipers that do not turn are left as they are");
+    shop_keys_dead(false);
     shop_back(kOurs);
     check(shows("Fitted: Heavy Duty Brakes"), "back in the list the row says what is fitted now");
     drive(1.0);
@@ -298,7 +329,7 @@ int wmain(int argc, wchar_t** argv) {
     drive(0.5);
     shop_select();
     drive(0.5);
-    check(std::string(shop_title()) == "Calipers" && std::string(shop_page()).find("Yellow Calipers | - | 5 / 5 | v Applied") == 0,
+    check(std::string(shop_title()) == "Calipers" && std::string(shop_page()).find("Caliper 1 | - | 0 / 0 | v Applied") == 0,
           "the page of the game's calipers is as it always was");
     shop_back(kHome);
     drive(0.3);
@@ -308,13 +339,6 @@ int wmain(int argc, wchar_t** argv) {
     shop_title_again("Calipers");
     check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied"), "our page opens again, with the kit the vehicle has");
     check(std::string(shop_title()) == "Brakes", "and a title that slipped through is put right");
-    shop_part(0x71000002, 4, false);
-    drive(0.5);
-    check(std::string(shop_page()).find("Red Calipers | $7200 | 4 / 5") == 0, "when the shop's own part is turned after all, the page says so");
-    test_key(VK_SPACE);
-    drive(0.3);
-    test_key(0);
-    check(kept() == bought, "and the keys are the shop's");
     shop_back(kOurs);
     drive(0.3);
     shop_choose(kRimColors);
@@ -364,6 +388,16 @@ int wmain(int argc, wchar_t** argv) {
     drive(0.6);
     shop_select();
     check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied") && std::string(shop_title()) == "Brakes", "and the engine's page serves instead");
+    const int calipers = shop_calipers();
+    test_key(VK_RIGHT);
+    check(page_shows("Drag Brakes | $2100 | 4 / 7") && shop_calipers() == calipers, "where no key is pressed for the game");
+    shop_part(0x43F97EB7, 4, false);
+    drive(0.5);
+    check(std::string(shop_page()).find("Engine Upgrade Stage 3 | $7200 | 4 / 5") == 0, "and when the engine is turned after all, the page says so");
+    test_key(VK_SPACE);
+    drive(0.3);
+    test_key(0);
+    check(kept() == bought, "and the keys are the shop's");
     shop_back(kOurs);
     shop_close();
     drive(0.3);

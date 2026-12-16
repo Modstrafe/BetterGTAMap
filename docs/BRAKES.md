@@ -4,11 +4,11 @@ Factory brakes for six kinds of vehicle and six kits to replace them: what each 
 what it looks like, and what is still missing.
 
 **State.** [VodkaBrakes](#the-mod-vodkabrakes), a mod of its own, changes how vehicles brake and sells
-the kits in the game's auto shop. VERIFIED IN GAME (2026-12-16, one vehicle): stronger braking, the row
-and its page on the Performance tab, kits fitted from it. **Not seen in the game yet** (INTEGRATION
-TESTED against a made-up game, and replayed on the recorded shop): the row on the **Wheels** tab, the
-seven kits with prices by vehicle, brakes that fade, and the glow of hot discs. The kits' own models are
-not seen on the cars.
+the kits in the game's auto shop. VERIFIED IN GAME (2026-12-16, four vehicles driven, one in the shop): stronger
+braking, the row **Brakes** on the Wheels tab and its page, kits fitted from it without paying, prices by
+vehicle, discs that heat up, factory brakes of a sports car that fade from about 600 C on. **Not seen in the
+game yet** (INTEGRATION TESTED against a made-up game): the calipers on the wheels changing with the kit, paying
+with cash, a pad, and how the light of glowing discs looks (the log says it was drawn).
 
 ## The kits
 
@@ -118,8 +118,8 @@ Select (Space or Enter) opens the page **Brakes**, laid out like the shop's own:
 what it is, "2 / 7", and "Applied" for the one the vehicle has. Left and Right show the others, and
 Select buys or installs one. What was bought is kept for each
 vehicle model in `mods\VodkaBrakes\garage.json`. `"auto_shop": false` takes the row away.
-Seen in the game on 2026-12-16 with one vehicle, then still under Performance: the row, its page with the
-tick, and four kits fitted. **Not seen yet**: the row under Wheels, paying, a pad, other vehicles.
+Seen in the game on 2026-12-16 with one vehicle: the row under Wheels, its page, kits fitted. **Not seen yet**:
+the calipers that change, paying, a pad, the shop with other vehicles.
 
 How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, build
 `b99f876b74d4a77f`:
@@ -137,13 +137,13 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
   and the answer is our name (a title that was looked up too early is put right on the page); the fields of the page then get the kit's. The text a field had looked
   up is taken away, so that its number counts. The page opens on the part the vehicle has, where the
   script's own Select does nothing.
-- Space, Enter, Left, Right, A and D are kept from the game while that page is open, so the script's
-  own part never moves. **A pad's buttons cannot be kept back**: when the part moves after all, the
-  mod lets go, and the page shows the calipers that Select would buy. Calipers opened from its own row
-  is not touched.
-- **The page of the calipers was never recorded.** When it shows no part in two seconds, it is laid out in
-  another way: the mod leaves it alone, and from then on its row opens the page of Full Engine, which is
-  known to work. The same for a vehicle that has no calipers to choose.
+- Space, Enter, Left, Right, A and D are kept from the game while that page is open; the mod presses them
+  itself (below). **A pad's buttons cannot be kept back**: when the shop's caliper moves without the mod, that
+  counts as Left or Right for the kits, and A as Select. Calipers opened from its own row is not touched.
+- The page of the calipers shows a row of colours, and "6 / 14" counts those, not the kits. When it shows no
+  part in two seconds, it is laid out in another way: the mod leaves it alone, and from then on its row opens
+  the page of Full Engine. The same for a vehicle that has no calipers to choose. There no key is pressed
+  for the game, and the mod lets go when a pad turns the engine's part.
 - Every object on the way is checked by its type before each write. In another build of the game
   the row is left out.
 
@@ -180,13 +180,34 @@ game and opened Full Engine (why was not found out). Since then the kits have a 
 The fifth visit showed that page, and kits were fitted from it. Opened again, it was called Full Engine: the
 title had been looked up while the mod did not expect it.
 
-**Visible calipers.** The game has its own, and sells them under Wheels, Calipers. That they can change with a
-kit is likely, but needs a recording of that page: what is in it, and what the script does when one is bought.
-New models need rebuilt game archives and a patched signature check, which this project does not do.
+**Visible calipers** (`mods/brakes/src/caliper.h`, not seen in the game yet). The game's own caliper goes along with
+the kit: the mod presses Left or Right for the shop's page until the one of that kit is on the wheel, and looks
+after each press where the page is. Select buys the kit and then presses Select for the shop, so the
+caliper is the vehicle's own afterwards and the game keeps it. Leaving without buying changes nothing. The
+kit on the vehicle always goes with the caliper on the vehicle, also one that was chosen under Calipers.
 
-**Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
-The shop itself also charges the bank; how is not known. `"buy_without_money": true` takes
-nothing; the page still shows the price.
+| Kit | Place in the shop's row | Colour seen there |
+|---|---|---|
+| Heavy Duty | 1 | black |
+| Factory | 2 | grey |
+| Drag | 3 | silver |
+| Street Sport | 4 | red |
+| Grand Touring | 5 | orange |
+| Carbon Ceramic | 6 | yellow |
+| Race | 7 | not seen yet: the recording shows the first six of 14 |
+
+Others can be set in `"calipers"` in `settings.json`; `"change_calipers": false` leaves them alone. The log names each
+caliper that was on the wheel, with the shop's price. Which one is on the wheel: `890CF2DF` `+24` holds its
+number (-1 for the first), and `+38` the list of them in their order. When four presses move nothing, the mod
+leaves the calipers as they are.
+
+The kits' own discs and calipers as 3D models stay in the Studio. New models in the game need rebuilt game
+archives and a patched signature check, which this project does not do.
+
+**Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there. What the
+shop itself takes for the caliper, from the bank, is part of the price: the mod watches the money go and takes
+only the rest. `"buy_without_money": true` takes nothing for the kit; the shop still takes its own for the
+caliper, and the page says how much. How a mod could charge the bank is not known.
 
 **Recording.** `"watch_menus": true` (off as shipped) writes down what the game's menus are made of:
 lines that begin with `menu:` in the log, and in `mods\VodkaBrakes\menus\<time>\` all objects of the

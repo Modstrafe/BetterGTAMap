@@ -181,8 +181,7 @@ const int g_text_table = 0;
 struct { uint32_t hash; TextRecord record; } g_texts[] = {
     {kFullEngine, {&g_text_table, "Full Engine"}}, {kTires, {&g_text_table, "Tire Style"}},
     {kRims, {&g_text_table, "Rim Style"}},         {kRimColors, {&g_text_table, "Rim Colors"}},
-    {kCalipers, {&g_text_table, "Calipers"}},      {0x71000001, {&g_text_table, "Yellow Calipers"}},
-    {0x71000002, {&g_text_table, "Red Calipers"}},
+    {kCalipers, {&g_text_table, "Calipers"}},
     {0x82D3DE5E, {&g_text_table, "Engine Upgrade Stage 4"}}, {0x43F97EB7, {&g_text_table, "Engine Upgrade Stage 3"}},
     {0x638A4C19, {&g_text_table, "Applied"}}};
 using Lookup = const TextRecord* (*)(void*, uint32_t, uint8_t, void*);
@@ -383,6 +382,54 @@ __declspec(dllexport) void shop_part(uint32_t name, uint32_t index, bool applied
     g_bottom.at<uint32_t>(0xF0) = index;
     g_bottom.at<uint32_t>(0xF4) = 5;
 }
+/// The calipers are a row of 14 colours; keys turn it, as a press comes in.
+int g_on_wheel = 6, g_fitted = 6, g_last_caliper = 14;
+Object g_colours, g_colour_places;
+volatile LONG g_keys[64];
+volatile LONG g_keys_in = 0;
+int g_keys_out = 0, g_still_down = 0;
+bool g_keys_dead = false;
+void show_caliper() {
+    static char names[15][16];
+    std::snprintf(names[g_on_wheel], sizeof names[0], "Caliper %d", g_on_wheel);
+    g_place.at<uint32_t>(0x24) = static_cast<uint32_t>(-g_on_wheel);
+    const uint32_t name = 0x71000000u + static_cast<uint32_t>(g_on_wheel);
+    // That page has no "2 of 3" of its own: what stands there is left alone.
+    const uint32_t index = g_bottom.at<uint32_t>(0xF0), of = g_bottom.at<uint32_t>(0xF4);
+    looked_up(g_name_text, g_name_found, name);
+    g_name_found.at<const char*>(0x10) = names[g_on_wheel];
+    const bool applied = g_on_wheel == g_fitted;
+    g_bottom.at<uint32_t>(0x08) = name;
+    g_bottom.at<uint64_t>(0x10) = g_name_text.address();
+    g_bottom.at<uint32_t>(0x3C) = 250;
+    g_bottom.at<uint32_t>(0x38) = !applied;
+    g_bottom.at<uint32_t>(0x60) = applied ? 0xE0D7040F : 0;
+    g_bottom.at<uint32_t>(0x64) = applied ? 0x3DBC53CC : 0;
+    g_bottom.at<uint32_t>(0x68) = applied;
+    g_bottom.at<uint32_t>(0x70) = applied ? 0x638A4C19 : 0x274E2B04;
+    g_bottom.at<uint32_t>(0xF0) = index;
+    g_bottom.at<uint32_t>(0xF4) = of;
+}
+/// A key as the game gets it. Any thread; the next frame acts on it.
+__declspec(dllexport) void shop_key(int vk, bool up) {
+    if (up) --g_still_down;
+    else ++g_still_down, g_keys[(InterlockedIncrement(&g_keys_in) - 1) % 64] = vk;
+}
+__declspec(dllexport) void shop_keys_dead(bool dead) { g_keys_dead = dead; }
+void act_on_keys() {
+    for (; g_keys_out != g_keys_in; ++g_keys_out) {
+        const int vk = g_keys[g_keys_out % 64];
+        const uint64_t at = g_place.at<uint64_t>(0x18);
+        if (g_keys_dead || at == g_root.address() || at == 0 || key_cell(at, 0x08) != kCalipers) continue;
+        if (vk == VK_LEFT && g_on_wheel > 1) --g_on_wheel;
+        if (vk == VK_RIGHT && g_on_wheel < g_last_caliper) ++g_on_wheel;
+        if (vk == VK_SPACE) g_fitted = g_on_wheel;
+        show_caliper();
+    }
+}
+/// On the wheel now, what the car has, keys still down: 10000 * 1st + 100 * 2nd + 3rd.
+__declspec(dllexport) int shop_calipers() { return 10000 * g_on_wheel + 100 * g_fitted + g_still_down; }
+
 /// Select on the row that is chosen: its page opens.
 __declspec(dllexport) void shop_select() {
     const uint64_t part = child(g_place.at<uint32_t>(0x24));
@@ -393,7 +440,16 @@ __declspec(dllexport) void shop_select() {
     looked_up(g_title, g_title_found, key_cell(part, 0x08));
     g_page.at<uint64_t>(0x20) = g_title.address();
     if (key_cell(part, 0x08) == kFullEngine) shop_part(0x82D3DE5E, 5, true);
-    else if (!g_odd) shop_part(0x71000001, 5, true);
+    else if (!g_odd) {
+        make<0x67499AB9, 0x18>(g_colours);
+        make_list(g_colour_places, 16);
+        for (int k = 0; k < 14; ++k) g_colour_places.at<int32_t>(0x28 + 4 * k) = -1 - k;
+        g_colours.at<uint64_t>(0x08) = g_colour_places.address();
+        g_colours.at<uint32_t>(0x10) = 14;
+        g_place.at<uint64_t>(0x38) = g_colours.address();
+        g_on_wheel = g_fitted;
+        show_caliper();
+    }
 }
 /// The title is looked up with nothing to tell that the page is being opened.
 __declspec(dllexport) void shop_title_again(const char* title) { g_title_found.at<const char*>(0x10) = title; }
@@ -413,6 +469,7 @@ __declspec(dllexport) const char* shop_page() {
 }
 /// Back to the list, from the page of the part at `index`: the script made its node anew.
 __declspec(dllexport) void shop_back(uint32_t index) {
+    g_place.at<uint64_t>(0x38) = g_drawn.address();
     g_place.at<uint64_t>(0x18) = g_root.address();
     g_place.at<uint32_t>(0x24) = index;
     g_page.at<uint32_t>(0x38) = 1;
@@ -440,6 +497,7 @@ __declspec(dllexport) void car_shop_ready() { *const_cast<volatile unsigned char
 
 /// One frame: the car moves, the game brakes it, a script asks for the time.
 __declspec(dllexport) void car_frame(double dt, double pedal) {
+    act_on_keys();
     const double v = std::hypot(g_car.vx, g_car.vy);
     const double after = v - dt * (pedal * g_car.brakes_g * 9.81 + 0.15);
     const double keep = v > 0 && after > 0 ? after / v : 0;

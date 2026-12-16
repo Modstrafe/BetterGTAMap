@@ -12,12 +12,13 @@ EDITOR, off screen. Braking harder and the shop's page of kits were VERIFIED IN 
   carbon brakes, 87 m without. It changes nothing until the velocity it reads proves right.
 
 - **The auto shop sells the kits**: a row "Brakes" that opens a page of kits like the shop's own, with the
-  purchase kept per vehicle model. Seen and used in the game on 2026-12-16 under Performance; since then it
-  stands under **Wheels**, which is INTEGRATION TESTED in a made-up shop and replayed on the recorded one, and
-  not seen in the game yet.
+  purchase kept per vehicle model. VERIFIED IN GAME on 2026-12-16 with one vehicle, under **Wheels**.
+- **The game's calipers change with the kit**, on the wheel while choosing and for good when it is bought: the mod
+  turns the shop's own page to them. INTEGRATION TESTED, not seen in the game yet.
 - **Heat**: discs heat up and cool down by the vehicle's weight and speed. Factory brakes of a small car fade from
   the second hard stop on, those of a supercar do not; race brakes want to be warm. Glowing discs light up the
-  wheels. INTEGRATION TESTED, not seen in the game.
+  wheels. Heat and fade VERIFIED IN GAME by the log (a sports car's factory brakes: from about 600 C on they did
+  less, up to 0.36 g); how the light looks was not seen.
 - **Prices by vehicle**: factory brakes $600 to $1,500, carbon ceramic ones $3,900 to $5,500, for six classes.
 - **Six kits besides the factory's** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels

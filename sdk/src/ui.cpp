@@ -269,7 +269,9 @@ LRESULT CALLBACK hold_proc(int code, WPARAM wparam, LPARAM lparam) {
         } else if (g_hold.ours[vk]) {
             return 1;  // the key repeating
         } else if (KeyHold::keeps(g_hold.mode, g_hold.keys, g_hold.count, vk, (key->flags & LLKHF_ALTDOWN) != 0) &&
-                   foreground_is_ours() && (GetAsyncKeyState(vk) & 0x8000) == 0) {
+                   foreground_is_ours() && ((GetAsyncKeyState(vk) & 0x8000) == 0 || KeyHold::tapping(vk))) {
+            // Down already: the game knows of it, and keeps it. Unless it is we
+            // who press it (`tap`): then this is the player's own press.
             g_hold.ours[vk] = true;
             g_hold.pressed[vk] = true;
             return 1;

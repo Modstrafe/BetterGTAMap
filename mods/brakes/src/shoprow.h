@@ -50,6 +50,11 @@ struct Seen {
     bool shown = false;    // our row is on the screen
     bool focused = false;  // and chosen
     bool page = false;     // its page is open: the keys are ours
+    /// On our page, when it is the one of the game's calipers: which of them is on
+    /// the wheel, counted from 1, of how many, and what the shop asks for it (-1:
+    /// nothing is shown). All 0 on the engine's page.
+    uint32_t caliper = 0, calipers = 0;
+    int64_t caliper_price = -1;
 };
 struct Offer {
     std::string line;                  // at the bottom while the row is chosen

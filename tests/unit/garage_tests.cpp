@@ -3,7 +3,9 @@
 #include <optional>
 #include <string>
 
+#include "caliper.h"
 #include "garage.h"
+#include "settings.h"
 
 void unit_check(bool ok, const char* expr, int line);
 
@@ -88,9 +90,58 @@ void file() {
     CHECK(odd && odd->fitted(kCar) == "stock" && odd->owns(kCar, "street") && !odd->owns(kCar, "magic"));
 }
 
+/// A shop with a row of calipers that takes a moment for each press.
+void calipers() {
+    caliper::Follower f;
+    uint64_t now = 1000;
+    CHECK(!f.works() && f.press(now) == 0 && f.see(0, 0, now) == 0);
+    CHECK(f.see(6, 14, now) == 0 && f.works() && f.there() && f.own() && f.press(now) == 0);
+    f.want(4);
+    CHECK(!f.there() && !f.own());
+    uint32_t at = 6;
+    int presses = 0;
+    for (int k = 0; k < 200 && !f.there(); ++k, now += 8) {
+        if (const int way = f.press(now)) ++presses, at += way;
+        CHECK(f.see(at, 14, now + 4) == 0);  // our own press is nobody else's
+    }
+    CHECK(at == 4 && presses == 2);
+    // Back to the car's own without buying; then bought.
+    f.want(0);
+    CHECK(f.press(now) == 1);
+    f.want(4);
+    f.keep();
+    CHECK(f.own());
+    f.want(15);  // the shop has no such one
+    CHECK(f.own());
+    // A pad, also round the end.
+    now += 5000;
+    CHECK(f.see(5, 14, now) == 1 && f.see(4, 14, now + 100) == -1);
+    caliper::Follower g;
+    g.see(14, 14, now);
+    CHECK(g.see(1, 14, now) == 1 && g.see(14, 14, now) == -1);
+    // Nothing moves: a few presses, then it is left alone, until somebody turns it.
+    g.want(10);
+    presses = 0;
+    for (int k = 0; k < 1000; ++k, now += 8) presses += g.press(now) != 0;
+    CHECK(presses == 4 && g.stuck() && !g.works());
+    now += 2000;
+    CHECK(g.see(13, 14, now) == -1 && g.works());
+    g.leave();
+    CHECK(!g.works() && !g.stuck());
+
+    const auto read = brakes_mod::Settings::parse("{ \"calipers\": { \"race\": 9, \"magic\": 1, \"drag\": -1, \"stock\": 0 }, \"change_calipers\": false }");
+    CHECK(read.settings && read.problems.size() == 2 && !read.settings->change_calipers && read.settings->calipers.at("race") == 9 &&
+          read.settings->calipers.at("stock") == 0 && read.settings->calipers.at("drag") == 3);
+    // Every kit has one, and no two the same.
+    std::set<int> all;
+    for (const auto& kit : brakes::Table::built_in().kits) all.insert(brakes_mod::Settings().calipers.at(kit.id));
+    CHECK(all.size() == brakes::Table::built_in().kits.size());
+}
+
 }  // namespace
 
 void test_garage_all() {
+    calipers();
     sells();
     fits_and_prices();
     file();

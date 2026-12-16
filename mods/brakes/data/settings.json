@@ -11,6 +11,13 @@
   "auto_shop": true,
   "buy_without_money": false,
 
+  // The calipers on the wheels change with the kit. They are the game's own, so
+  // the shop itself takes its small price for them (from the bank) when you buy.
+  "change_calipers": true,
+  // Which one each kit gets, counted from 1 as on the shop's page Calipers:
+  // black, grey, silver, red, orange, yellow, ... 0: the vehicle keeps its own.
+  "calipers": { "stock": 2, "street": 4, "heavy": 1, "drag": 3, "touring": 5, "race": 7, "carbon": 6 },
+
   // The brakes of every vehicle you bought none for:
   //   "stock"    what it left the factory with: fades when it gets too hot,
   //              soon on a small car, late on a supercar
