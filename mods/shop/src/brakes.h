@@ -17,8 +17,10 @@
 // Units: metres, kilograms, seconds, newton metres, degrees Celsius.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -51,32 +53,67 @@ struct Corner {
 
 struct Kit {
     std::string id, name, description;
-    int64_t price = 0;
+    int64_t price = 0;      // for the cheapest vehicles,
+    int64_t price_top = 0;  // and for the most expensive ones
     /// Kits the player must own, on any vehicle, before this one is sold.
     std::vector<std::string> needs;
     double torque = 1;        // times what the vehicle's own brakes can do
     double response_s = 0.2;  // the pedal's delay (first order)
     double bias_margin = 0;   // how much more than needed the front wheels brake
     double cooling = 1;
+    /// The brakes the vehicle was built with: what they can do beyond its best
+    /// braking is a margin against fade, and stops nothing sooner.
+    bool factory = false;
+    double discs = 1;  // weight of the discs, times what front and rear say (`for_class`)
     /// Temperature and what is left of the torque there, hotter and hotter.
     std::vector<std::pair<double, double>> friction;
     Corner front, rear;
 
     double friction_at(double celsius) const;
+    /// The share of the vehicle's own best braking it gets with such grip.
+    double share(double grip) const { return factory ? std::min(1.0, torque * grip) : torque * grip; }
+};
+
+/// How a pair of brakes feels at a temperature.
+enum class Feel { Cold, Right, Hot, Glowing };
+Feel feel(const Kit& kit, double celsius);
+/// Where the pads hold best, in degrees: [0.97 of it or more].
+std::pair<double, double> best_at(const Kit& kit);
+
+/// What kind of vehicle it is: how strong the brakes it was built with are, and
+/// what brakes for it cost.
+struct Class {
+    std::string id, name;
+    double level = 0;    // of price, 0 to 1
+    double mass = 1500;
+    double discs = 1;    // how large discs go into its wheels, by weight
+    double top_kmh = 0;  // a vehicle nobody listed belongs to the first class that is as fast; 0: to none
+    double stock_torque = 1, stock_discs = 1, stock_cooling = 1;
+    std::vector<std::pair<double, double>> stock_friction;
+    std::set<std::string> vehicles;  // names of models
 };
 
 struct Table {
     std::vector<Kit> kits;  // the first is "stock"
+    std::vector<Class> classes;
     double clearance = 0;
     double smallest_scale = 1;
 
     const Kit* find(std::string_view id) const;
+    const Class* find_class(std::string_view id) const;
+    /// By how fast it can go; "standard" when that is not known (0).
+    const Class& class_of_speed(double kmh) const;
     /// Nothing, and why, when anything in it is wrong: half a table of brakes
     /// is worse than none.
     static std::optional<Table> parse(const vmod::json::Value& doc, std::string* error);
     /// The table this mod was built with.
     static const Table& built_in();
 };
+
+/// The kit as it is on a vehicle of this class: the factory brakes are its own.
+Kit for_class(const Kit& kit, const Class& of);
+/// What it costs there, in whole fifties.
+int64_t price_for(const Kit& kit, const Class& of);
 
 struct Vehicle {
     double mass = 1500;

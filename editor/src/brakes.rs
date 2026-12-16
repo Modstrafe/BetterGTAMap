@@ -76,7 +76,9 @@ pub struct Kit {
     pub id: String,
     pub name: String,
     pub description: String,
+    /// For the cheapest vehicles, and for the most expensive ones.
     pub price: i64,
+    pub price_top: i64,
     pub needs: Vec<String>,
     pub front: Corner,
     pub rear: Corner,
@@ -189,6 +191,7 @@ mod tests {
         assert!(t.find("warp").is_none());
         for k in &t.kits {
             assert!(k.needs.iter().all(|n| t.find(n).is_some()), "{}", k.id);
+            assert!(k.price >= 600 && k.price < k.price_top && k.price_top <= 5500, "{}", k.id);
         }
     }
 

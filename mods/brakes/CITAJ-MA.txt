@@ -4,27 +4,40 @@ VodkaBrakes - stronger brakes
 
 A mod of its own: it needs no other one and works beside VodkaShop.
 
-HARDLY TRIED IN THE GAME: a few drives with one car, and one free kit from the
-auto shop. Nobody has paid for one yet. Copy your saves somewhere safe before the first start.
+HARDLY TRIED IN THE GAME: a few drives with one car, and some free kits from the
+auto shop. Nobody has paid for one yet, and the row on the WHEELS tab, fading
+brakes and glowing discs were not seen in the game so far. Copy your saves somewhere safe before the first start.
 
 Install: close the game and copy the folder "mods" from this package over the
 "mods" folder beside vodka.exe (or larp.exe). Then start the game.
 
-Buying: drive into an auto shop, open PERFORMANCE, go down to "Brakes" and press
+Buying: drive into an auto shop, open WHEELS, go down to "Brakes" and press
 Space. The page shows the kit your car has. Left and Right show the others with
-their prices, Space buys or installs one, Ctrl goes back. You pay with the cash in your wallet,
-not from the bank; with "buy_without_money": true in settings.json the kits are
-free. They belong to that model of car. Use the keyboard: with a pad, Left
-and Right on that page turn the engine part instead, and Select would buy it.
+their prices, Space buys or installs one, Ctrl goes back. The price depends on
+the car: factory brakes cost $600 for a small car and $1,500 for a supercar, the
+best ones $3,900 to $5,500. You pay with the cash in your wallet, not from the
+bank; with "buy_without_money": true in settings.json nothing is taken. They
+belong to that model of car. Use the keyboard: with a pad, Left and Right on that
+page turn the game's calipers instead, and Select would buy them.
+
+Heat: hard braking heats the discs. Factory brakes of a small car are too hot
+after two or three stops from high speed and then brake badly; let them cool.
+Those of a supercar hardly ever are. Race brakes are weak when cold and want a
+few hard stops first. Discs that glow light up the wheels.
 
 Brakes for cars you bought none for: open mods\VodkaBrakes\settings.json in
 Notepad and change "kit":
 
-    "stock"    the game's own, unchanged (as shipped)
-    "street"   a third stronger, fades after several hard stops
-    "race"     the strongest once it is hot, hardly helps cold
+    "stock"    what it left the factory with (as shipped)
+    "street"   good when cold, takes more heat
+    "heavy"    thick discs that swallow heat, for trucks and long hills
     "drag"     one very strong stop, then it needs a rest
+    "touring"  best when used often and warm
+    "race"     the strongest once it is hot, hardly helps cold
     "carbon"   strong at once and does not fade
+
+"fade": false in the same file: no brakes are worse than the game's own.
+"glow": 0: discs do not light up.
 
 Save the file: the change counts within a second, also while you drive.
 You brake with S or the left trigger of an Xbox pad. If you use another key,
@@ -58,28 +71,40 @@ VodkaBrakes - silnejšie brzdy
 
 Samostatný mód: nepotrebuje žiadny iný a funguje aj popri VodkaShop.
 
-V HRE TAKMER NEVYSKÚŠANÝ: pár jázd s jedným autom a jedna sada z autoshopu
-zadarmo. Za peniaze si brzdy ešte nikto nekúpil. Pred prvým spustením si niekam skopíruj uložené pozície.
+V HRE TAKMER NEVYSKÚŠANÝ: pár jázd s jedným autom a niekoľko sád z autoshopu
+zadarmo. Za peniaze si brzdy ešte nikto nekúpil a riadok v záložke WHEELS,
+slabnutie bŕzd ani žeravé kotúče zatiaľ v hre nikto nevidel. Pred prvým spustením si niekam skopíruj uložené pozície.
 
 Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
 priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.
 
-Nákup: vojdi autom do autoshopu, otvor PERFORMANCE a zíď na riadok „Brakes“
+Nákup: vojdi autom do autoshopu, otvor WHEELS, zíď na riadok „Brakes“
 a stlač medzerník. Otvorí sa stránka so sadou, ktorú auto má. Šípky vľavo
 a vpravo ukážu ďalšie aj s cenou, medzerník sadu kúpi alebo namontuje, Ctrl sa
-vráti späť. Platí sa hotovosťou z peňaženky, nie
-z banky; s "buy_without_money": true v settings.json sú sady zadarmo. Patria
-tomu modelu auta. Použi klávesnicu: na ovládači by si na tej
-stránke vľavo a vpravo menil diel motora a výberom by si ho kúpil.
+vráti späť. Cena závisí od auta: továrenské brzdy stoja 600 $ na malé auto
+a 1 500 $ na superšport, najlepšie 3 900 až 5 500 $. Platí sa hotovosťou
+z peňaženky, nie z banky; s "buy_without_money": true v settings.json sa
+nestrhne nič. Patria tomu modelu auta. Použi klávesnicu: na ovládači by si na
+tej stránke vľavo a vpravo menil strmene hry a výberom by si ich kúpil.
+
+Teplo: tvrdé brzdenie zohrieva kotúče. Továrenské brzdy malého auta sú po dvoch
+či troch zabrzdeniach z vysokej rýchlosti prehriate a brzdia zle; nechaj ich
+vychladnúť. Na superšporte sa neprehrejú takmer nikdy. Pretekárske sú za studena
+slabé a potrebujú najprv pár tvrdých zabrzdení. Žeravé kotúče osvetlia kolesá.
 
 Brzdy pre autá, na ktoré si žiadne nekúpil: otvor
 mods\VodkaBrakes\settings.json v Poznámkovom bloku a zmeň „kit“:
 
-    "stock"    brzdy hry, bez zmeny (predvolené)
-    "street"   o tretinu silnejšie, po viacerých brzdeniach slabnú
-    "race"     najsilnejšie po zahriatí, za studena skoro nepomôžu
+    "stock"    továrenské, s akými auto vyšlo z výroby (predvolené)
+    "street"   dobré za studena, znesú viac tepla
+    "heavy"    hrubé kotúče, ktoré pohltia teplo, pre ťažké autá a dlhé klesania
     "drag"     jedno veľmi silné brzdenie, potom si musia oddýchnuť
+    "touring"  najlepšie, keď sa používajú často a sú teplé
+    "race"     najsilnejšie po zahriatí, za studena skoro nepomôžu
     "carbon"   silné hneď a neslabnú
+
+"fade": false v tom istom súbore: žiadne brzdy nie sú horšie než brzdy hry.
+"glow": 0: kotúče nesvietia.
 
 Súbor ulož: zmena platí do sekundy, aj počas jazdy. Brzdí sa klávesom S
 alebo ľavou spúšťou Xbox ovládača. Ak používaš iný kláves, dopíš ho do

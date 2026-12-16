@@ -11,13 +11,14 @@ namespace {
 
 const std::string kNone;
 
-std::string dollars(int64_t amount) {
-    std::string digits = std::to_string(amount);
-    for (size_t at = digits.size(); at > 3; at -= 3) digits.insert(at - 3, ",");
-    return "$" + digits;
-}
-
 const std::vector<brakes::Kit>& kits() { return brakes::Table::built_in().kits; }
+
+/// "Best at 200 to 590 C."
+std::string best_text(const brakes::Kit& kit) {
+    const auto [from, to] = brakes::best_at(kit);
+    const auto tens = [](double v) { return std::to_string(static_cast<int>(v / 10 + 0.5) * 10); };
+    return from < 45 ? "Holds up to " + tens(to) + " C." : "Best at " + tens(from) + " to " + tens(to) + " C.";
+}
 
 }  // namespace
 
@@ -28,14 +29,7 @@ const std::string& Garage::fitted(uint64_t model) const {
 
 bool Garage::owns(uint64_t model, const std::string& kit) const {
     const auto it = vehicles.find(model);
-    return kit == kits().front().id || (it != vehicles.end() && it->second.owned.count(kit) != 0);
-}
-
-bool Garage::owns_anywhere(const std::string& kit) const {
-    for (const auto& [model, vehicle] : vehicles) {
-        if (vehicle.owned.count(kit)) return true;
-    }
-    return false;
+    return it != vehicles.end() && it->second.owned.count(kit) != 0;
 }
 
 std::string Garage::text() const {
@@ -66,7 +60,7 @@ std::optional<Garage> Garage::parse(std::string_view text) {
         // A kit this version does not know is left out: it could not be fitted.
         if (v["owned"].is_array()) {
             for (const auto& kit : v["owned"].a) {
-                if (brakes::Table::built_in().find(kit.as_str())) vehicle.owned.insert(kit.as_str());
+                if (kit.as_str() != kits().front().id && brakes::Table::built_in().find(kit.as_str())) vehicle.owned.insert(kit.as_str());
             }
         }
         vehicle.fitted = v["fitted"].as_str();
@@ -76,8 +70,9 @@ std::optional<Garage> Garage::parse(std::string_view text) {
     return garage;
 }
 
-void Counter::arrive(const Garage&, uint64_t model, const std::string& fitted_now) {
+void Counter::arrive(uint64_t model, const brakes::Class& of, const std::string& fitted_now) {
     model_ = model;
+    class_ = &of;
     fitted_ = fitted_now;
     state_ = State::Offer;
     at_ = 0;
@@ -95,12 +90,7 @@ void Counter::turn(int by) {
 
 const brakes::Kit& Counter::kit() const { return kits()[at_]; }
 
-const brakes::Kit* Counter::needed(const Garage& garage) const {
-    for (const std::string& id : kit().needs) {
-        if (!garage.owns_anywhere(id)) return brakes::Table::built_in().find(id);
-    }
-    return nullptr;
-}
+int64_t Counter::price() const { return class_ ? brakes::price_for(kit(), *class_) : kit().price_top; }
 
 Counter::Press Counter::press(const Garage& garage, std::optional<int64_t> cash, bool free) {
     using What = Press::What;
@@ -111,13 +101,12 @@ Counter::Press Counter::press(const Garage& garage, std::optional<int64_t> cash,
         fitted_ = kit().id;
         return {What::Fit, &kit()};
     }
-    if (needed(garage)) return {};
     if (free) {
         fitted_ = kit().id;
         return {What::Fit, &kit()};
     }
     // The game drops an empty wallet: a dollar has to stay in it.
-    if (!cash || *cash <= kit().price) {
+    if (!cash || *cash <= price()) {
         state_ = State::TooPoor;
         return {};
     }
@@ -133,7 +122,7 @@ void Counter::paid(bool ok) {
 Page Counter::page(const Garage& garage, std::optional<int64_t> cash, bool free) const {
     Page p;
     p.name = kit().name;
-    p.about = kit().description;
+    p.about = kit().description + "  " + best_text(class_ ? brakes::for_class(kit(), *class_) : kit());
     p.at = static_cast<uint32_t>(at_ + 1);
     p.of = static_cast<uint32_t>(kits().size());
     if (kit().id == fitted_) {
@@ -145,13 +134,11 @@ Page Counter::page(const Garage& garage, std::optional<int64_t> cash, bool free)
         p.status = "Owned.  Space: install";
         return p;
     }
-    const brakes::Kit* first = needed(garage);
-    if (!free) p.price = kit().price;
-    if (first) p.status = "Sold to owners of " + first->name;
-    else if (state_ == State::Paying) p.status = "Paying...";
+    p.price = price();
+    if (state_ == State::Paying) p.status = "Paying...";
     else if (state_ == State::Failed) p.status = "The payment did not go through";
-    else if (free) p.status = "Free.  Space: install";
-    else if (state_ == State::TooPoor || !cash || *cash <= kit().price) p.status = "Not enough cash in your wallet";
+    else if (free) p.status = "Not charged.  Space: install";
+    else if (state_ == State::TooPoor || !cash || *cash <= price()) p.status = "Not enough cash in your wallet";
     else p.status = "Not owned.  Space: buy with cash";
     return p;
 }

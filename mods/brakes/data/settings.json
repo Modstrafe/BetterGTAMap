@@ -2,19 +2,23 @@
   // Read again within a second after you save it, also while the game runs.
   "enabled": true,
 
-  // Brakes are sold in the game's auto shop: Performance, the row "Brakes".
+  // Brakes are sold in the game's auto shop: Wheels, the row "Brakes".
   // Space opens their page; there Left and Right show the kits, and Space buys
-  // or installs one. They are
+  // or installs one. The price depends on the vehicle: factory brakes from $600
+  // for a small car, carbon ceramic ones up to $5,500 for a supercar. They are
   // paid with the cash in your wallet, not from the bank; with
-  // "buy_without_money" they cost nothing. What you bought is in garage.json.
+  // "buy_without_money" nothing is taken. What you bought is in garage.json.
   "auto_shop": true,
   "buy_without_money": false,
 
   // The brakes of every vehicle you bought none for:
-  //   "stock"    the game's own, unchanged
-  //   "street"   a third stronger, fades after several hard stops
-  //   "race"     the strongest once it is hot, hardly helps cold
+  //   "stock"    what it left the factory with: fades when it gets too hot,
+  //              soon on a small car, late on a supercar
+  //   "street"   good when cold, takes more heat
+  //   "heavy"    thick discs that swallow heat, for trucks and long hills
   //   "drag"     one very strong stop, then it needs a rest
+  //   "touring"  best when used often and warm
+  //   "race"     the strongest once it is hot, hardly helps cold
   //   "carbon"   strong at once and does not fade
   "kit": "stock",
 
@@ -22,6 +26,17 @@
   // log shows it when you get in.  "dominator": "race"
   "vehicles": {
   },
+
+  // What kind of vehicle a model is, when the mod takes it for a wrong one (the
+  // log says which): "economy", "bike", "standard", "heavy", "sport", "super".
+  // "mymodel": "sport"
+  "classes": {
+  },
+
+  // Brakes that are too hot do less than the game's own. false: they never do.
+  "fade": true,
+  // How strongly glowing discs light up the wheels. 0: not at all.
+  "glow": 1.0,
 
   // The keys you brake with: letters, "SPACE", "CTRL", "Mouse1" to "Mouse3".
   // The left trigger of an Xbox pad always counts when "gamepad" is true.

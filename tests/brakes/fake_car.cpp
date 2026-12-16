@@ -95,6 +95,27 @@ Storage g_storage{nullptr, 4, 4, 8, 1, nullptr, 0, {&g_cells[0], &g_cells[1]}};
 List g_list{nullptr, &g_storage, 0, 0};
 Root g_menu{&g_root_class, 0, 0x7A6, &g_list};
 
+void top_speed(Context* c) { if (is(c, kCar, 2)) c->ret[0] = cell(50); }
+void bone_index(Context* c) {
+    if (!is(c, kCar, 3)) return;
+    c->ret[0] = 0xFFFFFFFF;
+    const uint32_t wheels[] = {0xC5632281, 0x07F7A965, 0x6512E1D6, 0x638BE088};
+    for (uint64_t k = 0; k < 4; ++k) {
+        if (c->args[2] == wheels[k]) c->ret[0] = 10 + k;
+    }
+}
+void bone_position(Context* c) {
+    if (!is(c, kCar, 3)) return;
+    if (c->args[2] < 10 || c->args[2] > 13) ++g_wrong;
+    give(c, g_car.x + (c->args[2] < 12 ? 1.4 : -1.4), g_car.y + (c->args[2] % 2 ? 0.8 : -0.8), g_car.z - 0.3);
+}
+int g_lights = 0;
+void light(Context* c) {
+    const float x = number(c->args[0]), strength = number(c->args[6]);
+    if (c->argc != 7 || std::fabs(x - g_car.x) > 3 || c->args[2] > 255 || c->args[3] > 255 || c->args[4] > 255 || strength <= 0) ++g_wrong;
+    ++g_lights;
+}
+
 int g_told = 0;  // how often the interface heard of a changed field
 void changed(Context*) { ++g_told; }
 void nothing(Context*) {}
@@ -124,10 +145,12 @@ void make_list(Object& o, uint32_t length) {
     o.at<uint32_t>(8) = o.at<uint32_t>(0xC) = length;
 }
 
-constexpr uint32_t kFullEngine = 0x4F831ED0, kInduction = 0x32116FF2, kBoost = 0xDDA6D9AC, kAboutBoost = 0xCC31E925;
+constexpr uint32_t kPerformance = 0x784F9A50, kWheels = 0xA8994901;
+constexpr uint32_t kFullEngine = 0x4F831ED0, kTires = 0xA9FA15DA, kRims = 0x8B728E2F, kRimColors = 0x1F70789A, kCalipers = 0x50D7E3FE;
 struct Part { uint32_t name, about; bool visible; };
-const Part kParts[] = {{kFullEngine, 0xD0A49FC8, true}, {0x39C8C303, 0x4998B4B8, false}, {kInduction, 0xC55567CE, true},
-                       {kBoost, kAboutBoost, true},     {0xE9414C09, 0, false},          {0x160B282E, 0, false}};
+const Part kParts[] = {{kTires, 0, true},     {0x90FA1F1D, 0, false}, {kRims, 0, true},       {0x39D5E253, 0, false},
+                       {kRimColors, 0, true}, {0xC7367DFF, 0, false}, {0x08DE36EB, 0, false}, {kCalipers, 0, true}};
+bool g_odd = false;  // the calipers' page is laid out in another way
 constexpr size_t kPartCount = sizeof kParts / sizeof *kParts;
 Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, g_bottom, g_root, g_tabs, g_tab[2], g_tab_key[2],
     g_parts, g_part[kPartCount], g_part_key[kPartCount];
@@ -135,6 +158,8 @@ Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, 
 Object g_title, g_title_found, g_name_found, g_name_text;  // texts that were looked up
 Object g_drawn, g_drawn_places;  // which places are the rows
 Object g_names, g_plan, g_plan_key, g_planned, g_plan_part[kPartCount], g_plan_part_key[kPartCount];
+// The Performance page, with one part.
+Object g_engines, g_engine, g_engine_key, g_plan_engine, g_plan_engine_key;
 uint64_t g_entries[5 + 3 * 8];
 
 void node(Object& n, Object& key, uint32_t name, uint32_t about, bool visible) {
@@ -154,10 +179,12 @@ uint32_t key_cell(uint64_t of, size_t offset) {
 struct TextRecord { const void* table; const char* text; };
 const int g_text_table = 0;
 struct { uint32_t hash; TextRecord record; } g_texts[] = {
-    {kFullEngine, {&g_text_table, "Full Engine"}}, {kInduction, {&g_text_table, "Induction"}},
+    {kFullEngine, {&g_text_table, "Full Engine"}}, {kTires, {&g_text_table, "Tire Style"}},
+    {kRims, {&g_text_table, "Rim Style"}},         {kRimColors, {&g_text_table, "Rim Colors"}},
+    {kCalipers, {&g_text_table, "Calipers"}},      {0x71000001, {&g_text_table, "Yellow Calipers"}},
+    {0x71000002, {&g_text_table, "Red Calipers"}},
     {0x82D3DE5E, {&g_text_table, "Engine Upgrade Stage 4"}}, {0x43F97EB7, {&g_text_table, "Engine Upgrade Stage 3"}},
-    {0x638A4C19, {&g_text_table, "Applied"}},
-    {kBoost, {&g_text_table, "Boost"}},            {kAboutBoost, {&g_text_table, "Give your vehicle a momentary speed boost."}}};
+    {0x638A4C19, {&g_text_table, "Applied"}}};
 using Lookup = const TextRecord* (*)(void*, uint32_t, uint8_t, void*);
 const TextRecord* game_text(void*, uint32_t hash, uint8_t, void*) {
     for (const auto& t : g_texts) {
@@ -182,7 +209,8 @@ const Entry kEntries[] = {
     {0x6DEF2C9A2589560Cull, model},    {0x6C660BB25792A0F9ull, position}, {0x95BE623A0D24F67Eull, velocity},
     {0xD69AB11FF2A2EE6Aull, wheels},   {0x91692E90E3664484ull, set_velocity}, {0x582C0998B0981713ull, timer},
     {0xEB31C3C7A18DFDD6ull, timer},    {0xBDA2D65CB47B15BEull, nothing},  {0xA6F162820AC173A1ull, nothing},
-    {0x635B9DBEC306DF1Dull, changed},
+    {0x635B9DBEC306DF1Dull, changed},  {0x6EAD60F401AD0CBBull, top_speed}, {0x3893EDB145357016ull, bone_index},
+    {0xCB97E35A7D305AF1ull, bone_position}, {0xF206D80B2D261FB3ull, light},
 };
 constexpr size_t kStride = 0x80;
 constexpr size_t kLookupAt = 0xF00, kOtherModAt = 0xF40;
@@ -246,18 +274,28 @@ __declspec(dllexport) void shop_open(int again) {
     make_list(g_drawn_places, 16);
     g_drawn.at<uint64_t>(0x08) = g_drawn_places.address();
     g_place.at<uint64_t>(0x38) = g_drawn.address();
-    node(g_plan, g_plan_key, 0x784F9A50, 0, true);
+    node(g_plan, g_plan_key, kWheels, 0, true);
     g_plan.at<uint64_t>(0x18) = g_planned.address();
     make<0x10119F0B, 0x28>(g_names);
     std::memset(g_entries, 0, sizeof g_entries);
     g_entries[1] = 8 | 8ull << 32;
-    g_entries[5 + 3 * 3] = g_entries[5 + 3 * 3 + 1] = 0x784F9A50;
-    g_entries[5 + 3 * 3 + 2] = g_plan.address();
+    const auto entry = [](int at, uint32_t name, uint64_t to) {
+        g_entries[5 + 3 * at] = g_entries[5 + 3 * at + 1] = name;
+        g_entries[5 + 3 * at + 2] = to;
+    };
+    if (!again) node(g_plan_engine, g_plan_engine_key, kFullEngine, 0xD0A49FC8, true);
+    entry(3, kWheels, g_plan.address());
+    entry(4, kFullEngine, g_plan_engine.address());
+    entry(6, kCalipers, g_plan_part[kPartCount - 1].address());
     g_names.at<uint64_t>(0x10) = reinterpret_cast<uint64_t>(g_entries);
     static Object root_key;
     node(g_root, root_key, 0x3CCEB8F5, 0, true);
-    node(g_tab[0], g_tab_key[0], 0xBB56EFE1, 0, true);
-    node(g_tab[1], g_tab_key[1], 0x784F9A50, 0, true);
+    node(g_tab[0], g_tab_key[0], kPerformance, 0, true);
+    node(g_tab[1], g_tab_key[1], kWheels, 0, true);
+    make_list(g_engines, 1);
+    node(g_engine, g_engine_key, kFullEngine, 0xD0A49FC8, true);
+    g_engines.at<uint64_t>(0x28) = g_engine.address();
+    g_tab[0].at<uint64_t>(0x18) = g_engines.address();
     for (size_t k = 0; k < kPartCount; ++k) {
         // Until the tab is opened every place is hidden.
         if (!again) {
@@ -290,9 +328,9 @@ __declspec(dllexport) void shop_open(int again) {
     call(kChangedAt, g_page.address() + 0x6C);
     for (int k = 0; k < 600; ++k) call(kChangedAt, junk.address() + 8 + 4 * (k % 60));
 }
-/// The script opens the Performance page: each place is made anew from the plan,
+/// The script opens the Wheels page: each place is made anew from the plan,
 /// visible when the car can have that part. Returns the rows.
-__declspec(dllexport) int shop_performance(int again) {
+__declspec(dllexport) int shop_wheels(int again) {
     static Object made[2][kPartCount], made_key[2][kPartCount];
     static int turn = 0;
     turn ^= 1;
@@ -300,7 +338,7 @@ __declspec(dllexport) int shop_performance(int again) {
     for (uint32_t k = 0; k < kPartCount; ++k) {
         const uint64_t from = g_planned.at<uint64_t>(0x28 + 8 * k);
         const uint32_t name = key_cell(from, 0x08);
-        bool visible = false;
+        bool visible = name == kFullEngine;
         for (const Part& p : kParts) visible = visible || (p.name == name && p.visible);
         node(made[turn][k], made_key[turn][k], name, key_cell(from, 0x14), visible || again);
         g_parts.at<uint64_t>(0x28 + 8 * k) = made[turn][k].address();
@@ -319,11 +357,14 @@ __declspec(dllexport) int shop_performance(int again) {
 __declspec(dllexport) void shop_choose(uint32_t index) {
     g_place.at<uint32_t>(0x24) = index;
     g_bottom.at<uint32_t>(0x2C) = key_cell(child(index), 0x14);
+    g_bottom.at<uint8_t>(0x29) = 0;
 }
+__declspec(dllexport) void shop_odd(bool odd) { g_odd = odd; }
 /// A text as the script keeps it once it was looked up.
 void looked_up(Object& text, Object& found, uint32_t hash) {
     make<0xA37B6922, 0x18>(text);
     found = Object();
+    found.at<uint32_t>(0x08) = 1;  // held once
     found.at<const char*>(0x10) = shop_text(hash);
     found.at<uint32_t>(0x28) = hash;
     text.at<uint64_t>(0x18) = found.address();
@@ -351,8 +392,11 @@ __declspec(dllexport) void shop_select() {
     make<0x0D7AE62C, 0xF8>(g_bottom);
     looked_up(g_title, g_title_found, key_cell(part, 0x08));
     g_page.at<uint64_t>(0x20) = g_title.address();
-    shop_part(0x82D3DE5E, 5, true);
+    if (key_cell(part, 0x08) == kFullEngine) shop_part(0x82D3DE5E, 5, true);
+    else if (!g_odd) shop_part(0x71000001, 5, true);
 }
+/// The title is looked up with nothing to tell that the page is being opened.
+__declspec(dllexport) void shop_title_again(const char* title) { g_title_found.at<const char*>(0x10) = title; }
 __declspec(dllexport) const char* shop_title() { return g_title_found.at<const char*>(0x10); }
 /// All of the part's page in one line, as the interface would show it.
 __declspec(dllexport) const char* shop_page() {
@@ -386,7 +430,7 @@ __declspec(dllexport) const char* shop_text(uint32_t hash) {
     return t ? t->text : "";
 }
 __declspec(dllexport) const char* shop_row(int n) { return shop_text(g_row[n].at<uint32_t>(0x94)); }
-__declspec(dllexport) const char* shop_bottom() { return shop_text(g_bottom.at<uint32_t>(0x2C)); }
+__declspec(dllexport) const char* shop_bottom() { return g_bottom.at<uint8_t>(0x29) ? shop_text(g_bottom.at<uint32_t>(0x2C)) : ""; }
 __declspec(dllexport) int shop_told() { return g_told; }
 __declspec(dllexport) unsigned char* shop_lookup() { return g_code + kLookupAt; }
 
@@ -414,6 +458,7 @@ __declspec(dllexport) void car_get(double* out4) {
     out4[0] = g_car.x, out4[1] = g_car.y, out4[2] = g_car.vx, out4[3] = g_car.vy;
 }
 __declspec(dllexport) int car_writes() { return g_writes; }
+__declspec(dllexport) int car_lights() { return g_lights; }
 __declspec(dllexport) int car_wrong_calls() { return g_wrong; }
 /// The first bytes of the command the mod hooks: what it must put back.
 __declspec(dllexport) void car_timer_bytes(unsigned char* out8) { std::memcpy(out8, g_code + kTimerAt * kStride, 8); }

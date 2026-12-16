@@ -404,7 +404,7 @@ impl EditorApp {
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt("veh_brakes").width(wide - 70.0).selected_text(now.map_or(v2.brakes.clone(), |k| k.name.clone())).show_ui(ui, |ui| {
                             for k in &table.kits {
-                                let text = if k.price > 0 { format!("{}   ${}", k.name, k.price) } else { k.name.clone() };
+                                let text = format!("{}   ${} to ${}", k.name, k.price, k.price_top);
                                 if ui.selectable_label(now.is_some_and(|n| n.id == k.id), text).clicked() {
                                     v2.brakes = if k.id == brakes::STOCK { String::new() } else { k.id.clone() };
                                 }

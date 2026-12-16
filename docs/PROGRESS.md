@@ -5,17 +5,21 @@ Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · V
 ## Brake kits — 16 December 2026 (VEH-02, on the branch `feat/vehicle-brakes`)
 
 EVIDENCE: INTEGRATION TESTED against a made-up game; the models and the form VERIFIED IN
-EDITOR, off screen. Braking harder was VERIFIED IN GAME in one drive with one kit.
+EDITOR, off screen. Braking harder and the shop's page of kits were VERIFIED IN GAME with one vehicle.
 
 - **`VodkaBrakes.dll`**, a mod of its own, takes speed off while the driver brakes, as much as
   the chosen kit would. In the made-up game a car stops from 108 to 18 km/h in 62 m with
   carbon brakes, 87 m without. It changes nothing until the velocity it reads proves right.
 
-- **The auto shop sells the kits**: a row "Brakes" on the game's own Performance page, which
-  opens a page of kits like the shop's own, with the purchase kept per vehicle model. INTEGRATION TESTED in a made-up
-  shop laid out like the recorded one. The row was seen and
-  used in the game (2026-12-16); its page and the name on later openings are not yet tried there.
-- **Four kits besides stock** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
+- **The auto shop sells the kits**: a row "Brakes" that opens a page of kits like the shop's own, with the
+  purchase kept per vehicle model. Seen and used in the game on 2026-12-16 under Performance; since then it
+  stands under **Wheels**, which is INTEGRATION TESTED in a made-up shop and replayed on the recorded one, and
+  not seen in the game yet.
+- **Heat**: discs heat up and cool down by the vehicle's weight and speed. Factory brakes of a small car fade from
+  the second hard stop on, those of a supercar do not; race brakes want to be warm. Glowing discs light up the
+  wheels. INTEGRATION TESTED, not seen in the game.
+- **Prices by vehicle**: factory brakes $600 to $1,500, carbon ceramic ones $3,900 to $5,500, for six classes.
+- **Six kits besides the factory's** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
   never lock first, and more torque than the tyres hold does not shorten a stop.
 - **Buying and fitting** is written and tested against a made-up game. The door to the real one

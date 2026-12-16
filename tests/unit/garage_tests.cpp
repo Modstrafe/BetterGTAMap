@@ -14,6 +14,7 @@ namespace {
 using garage::Counter;
 using garage::Garage;
 using What = Counter::Press::What;
+const brakes::Class& kind(const char* id) { return *brakes::Table::built_in().find_class(id); }
 constexpr uint64_t kCar = 0x9132B1FA6B156C7Cull, kOther = 0x01A1AE9AB2380F78ull;
 
 bool has(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
@@ -21,17 +22,17 @@ bool has(const std::string& text, const char* part) { return text.find(part) != 
 void sells() {
     Garage g;
     Counter c;
-    c.arrive(g, kCar, "stock");
+    c.arrive(kCar, kind("super"), "stock");
     CHECK(c.kit().id == "stock" && c.model() == kCar && c.page(g, 5000, false).applied && c.press(g, 5000, false).what == What::Nothing);
     c.turn(1);
     const garage::Page p = c.page(g, 5000, false);
-    CHECK(p.name == "Street Sport Brakes" && p.at == 2 && p.of == 5 && p.price == 2500 && !p.applied && has(p.status, "Space: buy") && !p.about.empty());
+    CHECK(p.name == "Street Sport Brakes" && p.at == 2 && p.of == 7 && p.price == 1900 && !p.applied && has(p.status, "Space: buy") && has(p.about, "Holds up to 470 C"));
     // A dollar has to stay in the wallet, and an unknown wallet is an empty one.
-    for (const std::optional<int64_t> cash : {std::optional<int64_t>(2500), std::optional<int64_t>(0), std::optional<int64_t>()}) {
+    for (const std::optional<int64_t> cash : {std::optional<int64_t>(1900), std::optional<int64_t>(0), std::optional<int64_t>()}) {
         CHECK(has(c.page(g, cash, false).status, "Not enough cash"));
         CHECK(c.press(g, cash, false).what == What::Nothing);
     }
-    const auto press = c.press(g, 2501, false);
+    const auto press = c.press(g, 1901, false);
     CHECK(press.what == What::Pay && press.kit && press.kit->id == "street");
     CHECK(has(c.page(g, 2501, false).status, "Paying"));
     // Nothing moves while the game books it.
@@ -47,33 +48,35 @@ void sells() {
     CHECK(c.press(g, 99999, false).what == What::Nothing);
 }
 
-void fits_and_needs() {
+void fits_and_prices() {
     Garage g;
     g.vehicles[kCar] = {{"street"}, "street"};
     Counter c;
-    c.arrive(g, kCar, "street");
+    c.arrive(kCar, kind("economy"), "street");
     CHECK(c.kit().id == "street");
     c.turn(-1);
-    CHECK(c.kit().id == "stock" && has(c.page(g, 0, false).status, "Owned.  Space: install"));
-    CHECK(c.press(g, 0, false).what == What::Fit);
+    // The factory's are new discs and new pads: they cost money.
+    CHECK(c.kit().id == "stock" && c.page(g, 601, false).price == 600 && has(c.page(g, 600, false).status, "Not enough cash"));
+    CHECK(c.press(g, 601, false).what == What::Pay);
+    c.paid(true);
+    CHECK(c.page(g, 0, false).applied);
     c.turn(1);
+    CHECK(has(c.page(g, 0, false).status, "Owned.  Space: install"));
     CHECK(c.press(g, 0, false).what == What::Fit);  // bought once, free to put back
     c.turn(-2);
-    CHECK(c.kit().id == "carbon" && has(c.page(g, 20000, false).status, "Sold to owners of Race Brakes"));
-    CHECK(c.press(g, 20000, false).what == What::Nothing && c.press(g, 20000, true).what == What::Nothing);
-    g.vehicles[kOther] = {{"race"}, "race"};  // on another vehicle counts
+    CHECK(c.kit().id == "carbon" && c.price() == 3900);
     CHECK(c.press(g, 20000, false).what == What::Pay);
     Counter d;
-    d.arrive(g, kCar, "carbon");
-    CHECK(d.kit().id == "carbon");
-    d.arrive(g, kCar, "stock");
+    d.arrive(kCar, kind("super"), "carbon");
+    CHECK(d.kit().id == "carbon" && d.price() == 5500);
+    d.arrive(kCar, kind("super"), "stock");
     d.turn(1);
-    CHECK(has(d.page({}, std::nullopt, true).status, "Free") && d.page({}, std::nullopt, true).price == -1 && d.press({}, std::nullopt, true).what == What::Fit);
+    CHECK(has(d.page({}, std::nullopt, true).status, "Not charged") && d.page({}, std::nullopt, true).price == 1900 && d.press({}, std::nullopt, true).what == What::Fit);
 }
 
 void file() {
     Garage g;
-    CHECK(g.fitted(kCar).empty() && g.owns(kCar, "stock") && !g.owns(kCar, "race"));
+    CHECK(g.fitted(kCar).empty() && !g.owns(kCar, "stock") && !g.owns(kCar, "race"));
     g.vehicles[kCar] = {{"race", "carbon"}, "carbon"};
     g.vehicles[kOther] = {{}, "stock"};
     const auto back = Garage::parse(g.text());
@@ -89,6 +92,6 @@ void file() {
 
 void test_garage_all() {
     sells();
-    fits_and_needs();
+    fits_and_prices();
     file();
 }

@@ -66,6 +66,13 @@ Settings::Read Settings::parse(std::string_view text) {
             if (known(kit.as_str(), "vehicles, " + model)) s.vehicles[vmod::world::key_of(model)] = kit.as_str();
         }
     }
+    if (v["classes"].is_object()) {
+        for (const auto& [model, name] : v["classes"].o) {
+            if (brakes::Table::built_in().find_class(name.as_str())) s.classes[vmod::world::key_of(model)] = name.as_str();
+            else out.problems.push_back("classes, " + model + ": there is no class \"" + name.as_str() + "\"");
+        }
+    }
+    s.fade = v["fade"].as_bool(s.fade);
     if (v["brake_keys"].is_array()) {
         s.keys.clear();
         for (const auto& k : v["brake_keys"].a) {
@@ -79,6 +86,7 @@ Settings::Read Settings::parse(std::string_view text) {
     s.watch_menus = v["watch_menus"].as_bool(s.watch_menus);
     s.gamepad = v["gamepad"].as_bool(s.gamepad);
     number("strongest_g", 0.3, 6.0, s.strongest_g);
+    number("glow", 0, 10, s.glow);
     number("start_after_s", 0, 600, s.start_after_s);
     s.min_size_mb = static_cast<int>(std::clamp<int64_t>(v["title"]["min_size_mb"].as_int(s.min_size_mb), 0, 4096));
     out.settings = std::move(s);

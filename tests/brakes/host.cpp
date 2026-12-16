@@ -80,9 +80,10 @@ bool says(const fs::path& mods, const char* text) {
 }
 unsigned long long g_lookup = 0;
 bool g_free = false;
+std::string g_more;
 void settings(const fs::path& mods, const char* kit) {
     vmod::write_file_atomic(mods / "VodkaBrakes" / "settings.json",
-                            std::string("{ \"kit\": \"") + kit + "\", \"start_after_s\": 0, \"watch_menus\": true, \"buy_without_money\": " + (g_free ? "true" : "false") +
+                            "{ " + g_more + "\"kit\": \"" + kit + "\", \"start_after_s\": 0, \"watch_menus\": true, \"buy_without_money\": " + (g_free ? "true" : "false") +
                                 ", \"title\": { \"min_size_mb\": 0, \"text_lookup\": " + std::to_string(g_lookup) + " } }");
 }
 
@@ -119,7 +120,7 @@ int wmain(int argc, wchar_t** argv) {
     unsigned char before[8], after[8];
     timer_bytes(before);
     void (*shop_open)(int) = nullptr, (*shop_close)() = nullptr, (*shop_choose)(uint32_t) = nullptr, (*test_key)(int) = nullptr;
-    int (*shop_performance)(int) = nullptr, (*shop_told)() = nullptr;
+    int (*shop_wheels)(int) = nullptr, (*shop_told)() = nullptr, (*car_lights)() = nullptr;
     const char *(*shop_row)(int) = nullptr, *(*shop_bottom)() = nullptr, *(*shop_text)(uint32_t) = nullptr;
     get(game, "shop_open", shop_open);
     get(game, "shop_close", shop_close);
@@ -132,7 +133,11 @@ int wmain(int argc, wchar_t** argv) {
     get(game, "shop_title", shop_title);
     get(game, "shop_page", shop_page);
     get(game, "shop_choose", shop_choose);
-    get(game, "shop_performance", shop_performance);
+    get(game, "shop_wheels", shop_wheels);
+    get(game, "car_lights", car_lights);
+    void (*shop_odd)(bool) = nullptr, (*shop_title_again)(const char*) = nullptr;
+    get(game, "shop_odd", shop_odd);
+    get(game, "shop_title_again", shop_title_again);
     get(game, "shop_told", shop_told);
     get(game, "shop_row", shop_row);
     get(game, "shop_bottom", shop_bottom);
@@ -149,7 +154,8 @@ int wmain(int argc, wchar_t** argv) {
     drive(4);
     check(says(mods, "running inside GET_GAME_TIMER"), "the mod finds the game's commands by their ids");
     car_set(24, 18, true, 1);
-    check(says(mods, "vehicle 0x01A1AE9AB2380F78: Stock Brakes"), "it sees the vehicle the player drives");
+    check(says(mods, "vehicle 0x01A1AE9AB2380F78: Factory Brakes"), "it sees the vehicle the player drives");
+    check(says(mods, "it is a sports car of 1550 kg: factory brakes cost $1150, the best ones $4850") && says(mods, "wheels: 4 of 4 found"), "what kind it is, and its wheels");
     // A velocity that is not the car's: nothing may be written with it.
     settings(mods, "carbon");
     check(says(mods, "settings read again: Carbon Ceramic Brakes"), "new settings count while the game runs");
@@ -198,28 +204,40 @@ int wmain(int argc, wchar_t** argv) {
     const size_t once = log.find("got item 2");
     check(once != std::string::npos && log.find("got item 2", once + 1) == std::string::npos, "each item once");
 
+    // ---- heat: the factory brakes of a small car, from far too fast
+    g_more = "\"classes\": { \"dominator\": \"economy\" }, ";
+    settings(mods, "stock");
+    check(says(mods, "settings read again: Factory Brakes"), "a class of one's own for a vehicle");
+    const int cool_writes = car_writes();
+    check(car_lights() == 0, "cold discs give no light");
+    car_set(160, 120, true, 1);
+    drive(0.3);
+    test_pedal(1);
+    bool faster = false;
+    // The mod does not look at every frame: against three frames ago.
+    double was[3] = {speed(), speed(), speed()};
+    for (const double end = now() + 6; now() < end;) {
+        frame(1);
+        const double v = speed();
+        faster = faster || v > was[0] + 0.001;
+        was[0] = was[1], was[1] = was[2], was[2] = v;
+    }
+    test_pedal(0);
+    drive(0.3);
+    check(car_writes() > cool_writes, "discs that are too hot brake less than the game does");
+    check(!faster, "and the car never speeds up by it");
+    check(car_lights() > 0 && says(mods, "the discs glow"), "and they glow");
+    g_more.clear();
+
     // ---- the auto shop
     const auto shows = [&](const char* text) {
         for (int k = 0; k < 40; ++k, drive(0.05)) {
-            if (std::string(shop_bottom()).find(text) != std::string::npos) return true;
+            const std::string is = shop_bottom();
+            if (*text ? is.find(text) != std::string::npos : is.empty()) return true;
         }
         std::printf("       it says \"%s\"\n", shop_bottom());
         return false;
     };
-    settings(mods, "stock");
-    car_set(0, 0, true, 1);
-    check(says(mods, "auto shop: ready"), "the mod is ready for the auto shop");
-    check(std::string(shop_text(0x1234)) == "Lighthouse", "the other mod's texts are still there");
-    shop_open(0);
-    drive(0.5);
-    check(shop_performance(0) == 4, "the shop's own script shows a row more");
-    shop_choose(0);
-    drive(0.3);
-    check(std::string(shop_row(0)) == "Full Engine" && std::string(shop_row(2)) == "Boost" && std::string(shop_row(3)) == "Brakes",
-          "the last one is called Brakes, the others are as they were");
-    const int told = shop_told();
-    drive(0.5);
-    check(shop_told() == told, "and the interface is left in peace");
     const auto page_shows = [&](const char* text) {
         for (int k = 0; k < 40; ++k, drive(0.05)) {
             if (std::string(shop_page()).find(text) != std::string::npos) return true;
@@ -227,90 +245,128 @@ int wmain(int argc, wchar_t** argv) {
         std::printf("       it shows \"%s\"\n", shop_page());
         return false;
     };
-    shop_choose(3);
-    check(shows("momentary speed boost"), "the row before it says what it always said");
-    shop_choose(5);
-    check(shows("Stop sooner and fade less.  Fitted: Stock Brakes"), "ours says what it is for, and what the vehicle has");
+    const auto kept = [&] { return vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or(""); };
+    constexpr uint32_t kOurs = 3, kRimColors = 4, kHome = 7;  // places in the list
+    settings(mods, "stock");
+    car_set(0, 0, true, 1);
+    check(says(mods, "auto shop: ready"), "the mod is ready for the auto shop");
+    check(std::string(shop_text(0x1234)) == "Lighthouse", "the other mod's texts are still there");
+    shop_open(0);
+    drive(0.5);
+    check(shop_wheels(0) == 5, "the shop's own script shows a row more on the Wheels page");
+    shop_choose(0);
+    drive(0.3);
+    check(std::string(shop_row(0)) == "Tire Style" && std::string(shop_row(1)) == "Rim Style" && std::string(shop_row(2)) == "Brakes" &&
+              std::string(shop_row(3)) == "Rim Colors" && std::string(shop_row(4)) == "Calipers",
+          "it is called Brakes, the others are as they were");
+    const int told = shop_told();
+    drive(0.5);
+    check(shop_told() == told, "and the interface is left in peace");
+    shop_choose(kOurs);
+    check(shows("Discs, pads and calipers.  Fitted: Factory Brakes"), "ours says what it is for, and what the vehicle has");
+    shop_choose(kRimColors);
+    check(shows(""), "the row after it says nothing, as ever");
+    shop_choose(kOurs);
     drive(0.6);
     shop_select();
-    check(page_shows("Stock Brakes | - | 1 / 5 | v Applied | The brakes the vehicle left"), "Select opens its page, with the brakes the vehicle has");
+    check(page_shows("Factory Brakes | - | 1 / 7 | v Applied | New discs and new pads"), "Select opens its page, with the brakes the vehicle has");
     check(std::string(shop_title()) == "Brakes", "and the page is called Brakes");
     test_key(VK_SPACE);
     drive(0.3);
     test_key(0);
     test_key(VK_RIGHT);
-    check(page_shows("Street Sport Brakes | $2500 | 2 / 5 | Not enough cash in your wallet | Drilled steel"), "Right shows the first kit, with its price");
+    check(page_shows("Street Sport Brakes | $1500 | 2 / 7 | Not enough cash in your wallet | Drilled steel"), "Right shows the first kit, with its price for a sports car");
     test_key(VK_SPACE);
     drive(0.3);
     check(log_of(mods).find("has Street") == std::string::npos, "without money nothing is sold");
     g_free = true;
     settings(mods, "stock");
-    check(page_shows("Street Sport Brakes | - | 2 / 5 | Free.  Space: install"), "the setting makes them free");
+    check(page_shows("Street Sport Brakes | $1500 | 2 / 7 | Not charged.  Space: install"), "the setting takes no money, and the price is still there");
     test_key('D');
-    check(page_shows("Race Brakes | - | 3 / 5 | Free"), "D shows the next kit too");
+    check(page_shows("Heavy Duty Brakes | $1700 | 3 / 7"), "D shows the next kit too");
     test_key(VK_SPACE);
-    check(page_shows("Race Brakes | - | 3 / 5 | v Applied"), "Select installs it, and the page says so");
-    check(says(mods, "brakes fitted: Race Brakes"), "and the car brakes with it");
-    const std::string bought = vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("");
-    check(bought.find("0x01A1AE9AB2380F78") != std::string::npos && bought.find("\"fitted\": \"race\"") != std::string::npos, "the purchase is written down");
+    check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied"), "Select installs it, and the page says so");
+    check(says(mods, "brakes fitted: Heavy Duty Brakes"), "and the car brakes with it");
+    const std::string bought = kept();
+    check(bought.find("0x01A1AE9AB2380F78") != std::string::npos && bought.find("\"fitted\": \"heavy\"") != std::string::npos, "the purchase is written down");
     test_key(VK_LEFT);
-    check(page_shows("Street Sport Brakes | - | 2 / 5"), "Left goes back");
-    shop_back(5);
-    check(shows("Fitted: Race Brakes"), "back in the list the row says what is fitted now");
-    drive(0.5);
-    shop_choose(0);
+    check(page_shows("Street Sport Brakes | $1500 | 2 / 7"), "Left goes back");
+    shop_back(kOurs);
+    check(shows("Fitted: Heavy Duty Brakes"), "back in the list the row says what is fitted now");
+    drive(1.0);
+    shop_choose(kHome);
     drive(0.5);
     shop_select();
     drive(0.5);
-    check(std::string(shop_title()) == "Full Engine" && std::string(shop_page()).find("Engine Upgrade Stage 4 | - | 5 / 5 | v Applied") == 0,
-          "the page of the first part is as it always was");
-    shop_back(0);
+    check(std::string(shop_title()) == "Calipers" && std::string(shop_page()).find("Yellow Calipers | - | 5 / 5 | v Applied") == 0,
+          "the page of the game's calipers is as it always was");
+    shop_back(kHome);
     drive(0.3);
-    shop_choose(5);
+    shop_choose(kOurs);
     drive(0.6);
     shop_select();
-    check(page_shows("Race Brakes | - | 3 / 5 | v Applied"), "our page opens again, with the kit the vehicle has");
-    shop_part(0x43F97EB7, 4, false);
+    shop_title_again("Calipers");
+    check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied"), "our page opens again, with the kit the vehicle has");
+    check(std::string(shop_title()) == "Brakes", "and a title that slipped through is put right");
+    shop_part(0x71000002, 4, false);
     drive(0.5);
-    check(std::string(shop_page()).find("Engine Upgrade Stage 3 | $7200 | 4 / 5") == 0, "when the shop's own part is turned after all, the page says so");
+    check(std::string(shop_page()).find("Red Calipers | $7200 | 4 / 5") == 0, "when the shop's own part is turned after all, the page says so");
     test_key(VK_SPACE);
     drive(0.3);
     test_key(0);
-    check(vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("") == bought, "and the keys are the shop's");
-    shop_back(5);
+    check(kept() == bought, "and the keys are the shop's");
+    shop_back(kOurs);
     drive(0.3);
-    shop_choose(3);
-    check(shows("momentary speed boost"), "back on the row before it");
-    shop_back(3);
+    shop_choose(kRimColors);
+    check(shows(""), "back on the row after it");
+    check(shop_wheels(0) == 5, "the page is drawn again");
     drive(0.3);
-    check(shop_performance(0) == 4, "the page is drawn again, after a visit to the part before it");
-    drive(0.3);
-    check(std::string(shop_row(3)) == "Brakes", "with the row");
-    shop_choose(5);
-    check(shows("Fitted: Race Brakes"), "and its line");
+    check(std::string(shop_row(2)) == "Brakes" && std::string(shop_row(4)) == "Calipers", "with the row");
+    shop_choose(kOurs);
+    check(shows("Fitted: Heavy Duty Brakes"), "and its line");
     shop_close();
     drive(0.5);
     test_key(VK_SPACE);
     drive(0.3);
-    check(vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("") == bought, "after the shop no key is ours");
+    check(kept() == bought, "after the shop no key is ours");
     test_key(0);
     for (int visit = 2; visit <= 3; ++visit) {
         shop_open(1);
         drive(0.5);
-        check(shop_performance(1) == 4, "the shop opens once more, with every place marked as seen");
+        check(shop_wheels(1) == 5, "the shop opens once more, with every place marked as seen");
         shop_choose(0);
         drive(0.3);
-        check(std::string(shop_row(0)) == "Full Engine" && std::string(shop_row(3)) == "Brakes", "and the row is called Brakes again");
-        shop_choose(5);
-        check(shows("Fitted: Race Brakes"), "and its line is there");
+        check(std::string(shop_row(0)) == "Tire Style" && std::string(shop_row(2)) == "Brakes" && std::string(shop_row(4)) == "Calipers", "and the row is called Brakes again");
+        shop_choose(kOurs);
+        check(shows("Fitted: Heavy Duty Brakes"), "and its line is there");
         drive(0.6);
         shop_select();
-        check(page_shows("Race Brakes | - | 3 / 5 | v Applied") && std::string(shop_title()) == "Brakes", "and its page");
-        shop_back(5);
+        check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied") && std::string(shop_title()) == "Brakes", "and its page");
+        shop_back(kOurs);
         drive(0.3);
+        if (visit == 3) break;
         shop_close();
         drive(0.3);
     }
+    // The calipers' page shows no part: nothing to write into.
+    shop_odd(true);
+    shop_choose(kOurs);
+    drive(0.6);
+    shop_select();
+    drive(2.6);
+    check(says(mods, "from now on the row opens the engine's page"), "a page that is laid out in another way is left alone");
+    shop_back(kOurs);
+    drive(0.5);
+    check(shop_wheels(1) == 5, "the row stays");
+    drive(0.3);
+    check(std::string(shop_row(2)) == "Brakes" && std::string(shop_row(4)) == "Calipers", "by its name");
+    shop_choose(kOurs);
+    drive(0.6);
+    shop_select();
+    check(page_shows("Heavy Duty Brakes | - | 3 / 7 | v Applied") && std::string(shop_title()) == "Brakes", "and the engine's page serves instead");
+    shop_back(kOurs);
+    shop_close();
+    drive(0.3);
 
     car_set(24, 18, false, 1);
     drive(0.6);

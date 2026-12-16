@@ -70,10 +70,15 @@ std::string Report::text(const std::string& kit) const {
     return line;
 }
 
-void Assist::use(const brakes::Kit* kit, const Settings& settings) {
-    if (kit != kit_) heat_ = {};
-    kit_ = kit;
+void Assist::use(std::optional<brakes::Kit> kit, const Settings& settings) {
+    if (!kit || !kit_ || kit->id != kit_->id) heat_ = {};
+    kit_ = std::move(kit);
     settings_ = settings;
+}
+
+void Assist::back(const brakes::Heat& heat, double seconds) {
+    heat_ = heat;
+    if (kit_) brakes::cool(*kit_, 1.0, 0, std::clamp(seconds, 0.0, 3600.0), heat_);
 }
 
 void Assist::reset() {
@@ -137,10 +142,13 @@ std::optional<Vec> Assist::step(const Sample& s) {
         pedal_ += (std::min(1.0, s.pedal) - pedal_) * (1 - std::exp(-dt / kit_->response_s));
         const double game = std::max(0.0, own_);
         const double grip = 0.65 * kit_->friction_at(heat_.front) + 0.35 * kit_->friction_at(heat_.rear);
-        double more = (kit_->torque * grip - 1) * game;
+        double more = (std::max(kit_->share(grip), settings_.least_share) - 1) * game;
         // Room is left for what the game does right now, not only on average.
-        more = std::min({more, settings_.strongest_g * kG - std::max(game, slowing), settings_.most_added_g * kG});
-        if (!hit && more > 0 && game > kRolling) off = std::min(more * pedal_ * dt, speed - settings_.slowest);
+        if (more > 0) more = std::max(0.0, std::min({more, settings_.strongest_g * kG - std::max(game, slowing), settings_.most_added_g * kG}));
+        if (!hit && game > kRolling) {
+            if (more > 0) off = std::max(0.0, std::min(more * pedal_ * dt, speed - settings_.slowest));
+            else if (settings_.fade) off = -std::min(-more * pedal_ * dt, std::max(0.0, before - speed));
+        }
         if (!braking_) {
             braking_ = true;
             from_ = before;
@@ -160,7 +168,7 @@ std::optional<Vec> Assist::step(const Sample& s) {
 
     last_ = s;
     left_at_ = speed - off;
-    if (off <= 0) return std::nullopt;
+    if (off == 0) return std::nullopt;
     const double keep = left_at_ / speed;
     return Vec{s.velocity.x * keep, s.velocity.y * keep, s.velocity.z * keep};
 }

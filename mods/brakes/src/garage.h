@@ -1,5 +1,8 @@
 // Which brakes were bought for which vehicle, and the counter of the auto
 // shop's row (shoprow.h): what it says and what its keys do. No game in here.
+//
+// A kit bought once can be put back for nothing. The factory's brakes cost money
+// like any: new discs and new pads.
 #pragma once
 
 #include <cstdint>
@@ -15,8 +18,10 @@
 namespace garage {
 
 struct Vehicle {
-    std::set<std::string> owned;  // "stock" comes with every vehicle and is not listed
-    std::string fitted;           // empty: never bought anything
+    /// The factory brakes are never in it: new ones are bought each time, as
+    /// the old ones went when the first kit came.
+    std::set<std::string> owned;
+    std::string fitted;  // empty: never bought anything
 };
 
 /// By the vehicle's model: two of a model have the same brakes.
@@ -26,8 +31,6 @@ struct Garage {
     /// The kit bought and fitted, or an empty text.
     const std::string& fitted(uint64_t model) const;
     bool owns(uint64_t model, const std::string& kit) const;
-    /// On any vehicle.
-    bool owns_anywhere(const std::string& kit) const;
 
     std::string text() const;
     /// Nothing when it is not such a file.
@@ -48,7 +51,8 @@ class Counter {
 public:
     /// The player opened the page, or changed the vehicle. The kit on offer is the
     /// fitted one, as with the shop's own parts.
-    void arrive(const Garage& garage, uint64_t model, const std::string& fitted_now);
+    /// `of`: what kind of vehicle it is; it must outlive the counter.
+    void arrive(uint64_t model, const brakes::Class& of, const std::string& fitted_now);
     void turn(int by);
 
     struct Press {
@@ -63,12 +67,13 @@ public:
     Page page(const Garage& garage, std::optional<int64_t> cash, bool free) const;
 
     const brakes::Kit& kit() const;
+    int64_t price() const;
     uint64_t model() const { return model_; }
 
 private:
     enum class State { Offer, TooPoor, Paying, Failed };
-    const brakes::Kit* needed(const Garage& garage) const;
     uint64_t model_ = 0;
+    const brakes::Class* class_ = nullptr;
     std::string fitted_;
     size_t at_ = 0;
     State state_ = State::Offer;

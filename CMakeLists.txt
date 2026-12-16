@@ -94,6 +94,7 @@ set_target_properties(HelloVodka PROPERTIES PREFIX "")
 add_library(brakesmod STATIC
   mods/brakes/src/assist.cpp
   mods/brakes/src/garage.cpp
+  mods/brakes/src/glow.cpp
   mods/brakes/src/handlers.cpp
   mods/brakes/src/settings.cpp
   mods/brakes/src/shoprow.cpp
@@ -153,7 +154,7 @@ target_link_libraries(vmod_host PRIVATE vmodsdk probecore)
 
 # ---- What the brake kits do, as tables (docs/BRAKES.md)
 add_executable(brakes_table tools/brakes/main.cpp)
-target_link_libraries(brakes_table PRIVATE shopcore)
+target_link_libraries(brakes_table PRIVATE brakesmod)
 target_include_directories(vmod_unit PRIVATE tools/brakes)
 
 # VodkaBrakes against a made-up game: a car that the game's commands drive.

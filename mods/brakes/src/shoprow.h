@@ -1,16 +1,17 @@
-// A row "Brakes" on the Performance page of the game's own auto shop
+// A row "Brakes" on the Wheels page of the game's own auto shop
 // (docs/BRAKES.md, "The row in the auto shop").
 //
 // The shop's script keeps its menu as a tree of nodes in its heap, one tree for
 // the vehicle that stands there; a node whose part the vehicle cannot have is in
-// the tree too, but hidden. The last place on the Performance page, in the tree and
-// in the script's plan of it, is given the first part's node a second time: the
-// script then shows one row more, all by itself. That row gets a name of ours, and while it is chosen
-// the line at the bottom of the screen is ours too. Select opens the first part's
-// page, which shows the part the vehicle has; opened from our row it is called
-// Brakes and shows our kits, and the keys that would turn or buy the shop's own
-// part are kept from the game meanwhile. Nothing is allocated, no list grows, and
-// the game's own upgrades are not touched.
+// the tree too, but hidden. A hidden place of the Wheels page, in the tree and in
+// the script's plan of it, is given the node of Calipers a second time: the script
+// then shows one row more, all by itself. That row gets a name of ours, and while
+// it is chosen the line at the bottom of the screen is ours too. Select opens the
+// page of the calipers, which shows those the vehicle has; opened from our row it
+// is called Brakes and shows our kits, and the keys that would turn or buy the
+// shop's own part are kept from the game meanwhile. When that page turns out to be
+// laid out in another way, the engine's page is used from then on. Nothing is
+// allocated, no list grows, and the game's own parts are not touched.
 //
 // Everything is checked again before each write: the class of every object on
 // the way from the shop's page down. Anything unexpected, and nothing is done.

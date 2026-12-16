@@ -34,7 +34,12 @@ constexpr uint32_t kDrawn = 0x67499AB9;     // a list of numbers: which places a
 constexpr uint32_t kBottom = 0x0D7AE62C;    // the text at the bottom; on a part's page all about that part
 constexpr uint32_t kText = 0xA37B6922;      // a text that was looked up; +18 is what was found
 
+constexpr uint32_t kWheels = 0xA8994901;       // joaat("menu_mod_shop_wheels")
 constexpr uint32_t kPerformance = 0x784F9A50;  // joaat("menu_mod_shop_performance")
+constexpr uint32_t kCalipers = 0x50D7E3FE;     // the last row of Wheels: our row is made from it,
+constexpr uint32_t kEngine = 0x4F831ED0;       // or, when its page is not what we can use, from this one
+/// Places on the Wheels page that were hidden on every vehicle seen. The first has nothing in it.
+constexpr uint32_t kFree[] = {0x39D5E253, 0x08DE36EB};
 constexpr uint32_t kMostNodes = 32;
 
 // A part's page shows these for the part the vehicle has.
@@ -111,7 +116,7 @@ struct Text {
     TextRecord record;
 };
 // Never freed: the game may hold on to one.
-constexpr uint32_t kMostTexts = 128;
+constexpr uint32_t kMostTexts = 256;
 Text* g_texts[kMostTexts];
 std::atomic<uint32_t> g_text_count{0};
 std::atomic<void*> g_text_vtable{nullptr};
@@ -138,7 +143,13 @@ std::atomic<uint32_t> g_rename_to{0};  // our name
 std::atomic<uint32_t> g_asked{0};      // how often it was asked for meanwhile
 std::atomic<bool> g_quiet{false};      // nobody asks for it just to draw the list
 
-bool select_down() { return ((GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_RETURN)) & 0x8000) != 0; }
+std::atomic<uint64_t> g_pressed{0};    // when Select was last down, by GetTickCount64
+
+/// The script may act on the key's way up, and takes a moment.
+bool select_down() {
+    if (((GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_RETURN)) & 0x8000) != 0) g_pressed = GetTickCount64();
+    return GetTickCount64() - g_pressed.load() < 700;
+}
 
 /// The game's own (or VodkaShop's, which stands before it) runs first. Any thread.
 const TextRecord* lookup(void* handle, uint32_t hash, uint8_t flag, void* out) {
@@ -275,6 +286,18 @@ struct Children {
     uint32_t count = 0;
     Node nodes[kMostNodes];
     uint64_t slot_at(uint32_t k) const { return list + 0x28 + 8ull * k; }
+    /// The first and the last place with this name, or `count`.
+    uint32_t find(uint32_t name) const {
+        uint32_t k = 0;
+        while (k < count && nodes[k].name != name) ++k;
+        return k;
+    }
+    uint32_t last(uint32_t name) const {
+        for (uint32_t k = count; k-- > 0;) {
+            if (nodes[k].name == name) return k;
+        }
+        return count;
+    }
 };
 bool read_children(uint64_t node, Children& c) {
     c.list = peek<uint64_t>(node + 0x18);
@@ -302,14 +325,29 @@ uint64_t planned(uint64_t place, uint32_t name) {
     return 0;
 }
 
-/// Two places with one name: ours is the second.
-bool doubled(const Children& c, uint32_t& slot, uint32_t& donor) {
-    for (slot = 1; slot < c.count; ++slot) {
-        for (donor = 0; donor < slot; ++donor) {
-            if (c.nodes[donor].name == c.nodes[slot].name) return true;
-        }
+/// Our place on the Wheels page, or `count`. Before it is ours: one of a part
+/// that no vehicle was seen to have. Afterwards: the Calipers that are not the
+/// last ones, or an engine among the wheels.
+uint32_t our_place(const Children& c) {
+    const uint32_t home = c.last(kCalipers);
+    for (uint32_t k = 0; k < c.count; ++k) {
+        if (c.nodes[k].name == kEngine || (c.nodes[k].name == kCalipers && k != home)) return k;
     }
-    return false;
+    for (const uint32_t name : kFree) {
+        if (const uint32_t k = c.find(name); k != c.count) return k;
+    }
+    return c.count;
+}
+
+/// The same change in the script's plan. False when that is not laid out as the page is.
+bool put_in_plan(uint64_t place, uint32_t slot, uint32_t was, uint32_t donor) {
+    static Children plan;  // the job's alone
+    const uint64_t page = planned(place, kWheels), part = planned(place, donor);
+    if (!page || !part || !read_children(page, plan) || slot >= plan.count) return false;
+    if (plan.nodes[slot].name == donor) return true;
+    if (plan.nodes[slot].name != was) return false;
+    store_reference(plan.slot_at(slot), part);
+    return true;
 }
 
 /// The page's nodes as they are, for finding out why a row is missing.
@@ -332,12 +370,15 @@ struct Visit {
     uint32_t name = 0, index = 0;  // what the shop showed
 };
 Visit g_visit;
+bool g_spare = false;  // the page of the calipers was not one we can use
+uint64_t g_bare = 0;   // the places of a vehicle that can have no other calipers
 
 /// Our row is chosen in the list, or not.
 void choose(bool ours_chosen, uint32_t part) {
     static uint64_t since = 0;
     static uint32_t asked = 0;
     const uint64_t now = GetTickCount64();
+    if (g_visit.titled) g_pressed = 0;  // back from the page: the next Select counts
     g_visit = {};
     if (!ours_chosen) {
         g_rename = 0;
@@ -355,6 +396,16 @@ void choose(bool ours_chosen, uint32_t part) {
         since = now;
     }
     g_quiet = now - since >= 300;
+    select_down();  // notes the key
+}
+
+/// The page is open and its title was looked up as the part's own: the letters
+/// that were found are swapped for ours, as the lookup would have answered.
+void retitle(uint64_t page, uint64_t found) {
+    const TextRecord* ours = own_text(text_of("Brakes"));
+    if (!ours || peek<uint32_t>(found + 0x08) != 1) return;  // somebody else holds it too
+    poke(found + 0x10, reinterpret_cast<uint64_t>(ours->text));
+    tell(page + 0x20);
 }
 
 /// Shows `text` where the shop has a text's number and, for some, the text as it
@@ -381,7 +432,8 @@ bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
             g_quiet = false;
             char title[24] = {};
             vmod::safe_read(static_cast<uintptr_t>(peek<uint64_t>(found + 0x10)), title, sizeof title - 1);
-            native::trace("auto shop: the page opened from our row is called \"%s\"", title);
+            native::trace("auto shop: the page opened from our row is called \"%s\" (asked %u times)", title, g_asked.load());
+            if (std::strcmp(title, "Brakes") != 0) retitle(page, found);
         }
     }
     const uint64_t bottom = follow(page + 0xF8, kBottom), now = GetTickCount64();
@@ -389,15 +441,20 @@ bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
     const uint32_t name = peek<uint32_t>(bottom + 0x08), index = peek<uint32_t>(bottom + 0xF0);
     if (!v.taken) {
         // The shop begins with the part the vehicle has: Select does nothing there.
-        if (name == 0 || ours(name) || index == 0 || peek<uint32_t>(bottom + 0x70) != kApplied || !offer) {
+        if (name == 0 || ours(name) || index == 0 || !offer) {
             v.given_up = now - v.since > 2000;
-            if (v.given_up) native::trace("auto shop: the page shows %08X, %u, %08X: it stays the shop's", name, index, peek<uint32_t>(bottom + 0x70));
-            return !v.given_up;
+            if (!v.given_up) return true;
+            native::trace("auto shop: the page shows %08X, %u, %08X: it stays the shop's", name, index, peek<uint32_t>(bottom + 0x70));
+            if (v.part == kCalipers) {
+                g_spare = true;
+                native::trace("auto shop: from now on the row opens the engine's page");
+            }
+            return false;
         }
         v.taken = true;
         v.name = name;
         v.index = index;
-        native::trace("auto shop: its page is open (the shop shows %08X, %u of %u)", name, index, peek<uint32_t>(bottom + 0xF4));
+        native::trace("auto shop: its page is open (the shop shows %08X, %u of %u, %08X)", name, index, peek<uint32_t>(bottom + 0xF4), peek<uint32_t>(bottom + 0x70));
     } else if (name != v.name && !ours(name)) {
         v.given_up = true;
         native::trace("auto shop: the shop's own part was turned (a pad?): the page is the shop's");
@@ -452,7 +509,7 @@ bool start(const Places& places, const native::Bound& changed) {
         VWARN("auto shop: no texts of our own: %s", hooked.error.c_str());
         return false;
     }
-    VLOG("auto shop: brakes are for sale on the Performance page%s", first == 0xE9 ? " (our texts stand behind VodkaShop's)" : "");
+    VLOG("auto shop: brakes are for sale on the Wheels page%s", first == 0xE9 ? " (our texts stand behind VodkaShop's)" : "");
     return true;
 }
 
@@ -481,57 +538,54 @@ Seen step(const Offer& offer) {
         seen.page = show_page(page, offer.page);
         return seen;
     }
-    const uint64_t pages = peek<uint64_t>(top.at + 0x18);
-    const uint32_t page_count = peek<uint32_t>(pages + 8);
-    if (page_count == 0 || page_count > kMostNodes) return seen;
-    Node performance;
-    uint32_t tab = 0;
-    for (;; ++tab) {
-        if (tab == page_count) return seen;
-        if (read_node(peek<uint64_t>(pages + 0x28 + 8ull * tab), performance) && performance.name == kPerformance) break;
-    }
+    static Children tabs, here, engines;  // the job's alone
+    if (!read_children(top.at, tabs)) return seen;
+    const uint32_t tab = tabs.find(kWheels);
+    if (tab == tabs.count || !read_children(tabs.nodes[tab].at, here)) return seen;
 
     // The script finds out which parts the vehicle can have when the tab is
     // opened, from its plan of the menu and from this tree, where until then
     // every place is hidden. Ours has to be in both before.
-    static Children here, plan;  // the job's alone
-    if (!read_children(performance.at, here)) return seen;
-    const uint32_t count = here.count;
+    const uint32_t count = here.count, slot = our_place(here), home = here.last(kCalipers);
     const auto& nodes = here.nodes;
     const uint32_t on = peek<uint32_t>(place + 0x20);
     const Drawn drawn = read_drawn(place);
-    uint32_t slot = 0, donor = 0;
-    if (!doubled(here, slot, donor)) {
-        slot = count - 1;
-        donor = count;
-        for (uint32_t k = count - 1; k-- > 0;) {
-            if (nodes[k].about != 0 && (nodes[k].visible || donor == count || !nodes[donor].visible)) donor = k;
-        }
-        // The last place is for parts that have no line of text: none of them
-        // was ever seen on this page. A row on the screen, it is a part after all.
-        if (donor == count || nodes[slot].about != 0 || (on == tab && drawn.row_of(slot) != drawn.count)) return seen;
+    if (slot == count) {
+        once(5, "no free place on the Wheels page: no row");
+        return seen;
+    }
+    if (on == tab && drawn.count != 0 && home != count && nodes[slot].name == kCalipers && drawn.row_of(home) == drawn.count && drawn.row_of(slot) == drawn.count) {
+        g_bare = here.list;
+        once(7, "a vehicle without calipers to choose: the row is there when the page is opened again");
+    }
+    Node donor;
+    if (!g_spare && g_bare != here.list && home != count && home != slot) {
+        donor = nodes[home];
+    } else if (const uint32_t t = tabs.find(kPerformance); t != tabs.count && read_children(tabs.nodes[t].at, engines)) {
+        if (const uint32_t k = engines.find(kEngine); k != engines.count) donor = engines.nodes[k];
+    }
+    if (!donor.at) {
+        once(6, "no part whose page could be used: no row");
+        return seen;
+    }
+    if (nodes[slot].name != donor.name) {
+        const bool was_ours = nodes[slot].name == kCalipers || nodes[slot].name == kEngine;
+        // A row on the screen is a part after all.
+        if (!was_ours && on == tab && drawn.row_of(slot) != drawn.count) return seen;
         list("the page was", here);
-        const uint32_t name = nodes[donor].name;
-        if (const uint64_t planned_page = planned(place, kPerformance); planned_page && read_children(planned_page, plan) && plan.count == count) {
-            uint32_t s = 0, d = 0;
-            if (!doubled(plan, s, d) && plan.nodes[donor].name == name && plan.nodes[slot].name == nodes[slot].name) {
-                store_reference(plan.slot_at(slot), plan.nodes[donor].at);
-                native::trace("auto shop: the brakes are in the script's plan");
-            }
-        } else {
-            once(4, "the script's plan of the menu was not found");
-        }
-        store_reference(here.slot_at(slot), nodes[donor].at);
-        here.nodes[slot] = nodes[donor];
-        native::trace("auto shop: the brakes are on the Performance page, at place %u of %u, beside %08X", slot, count, name);
-    } else if (nodes[slot].at != nodes[donor].at && nodes[donor].visible && !nodes[slot].visible) {
-        store_reference(here.slot_at(slot), nodes[donor].at);
-        here.nodes[slot] = nodes[donor];
+        if (put_in_plan(place, slot, nodes[slot].name, donor.name)) native::trace("auto shop: the brakes are in the script's plan");
+        else once(4, "the script's plan of the menu is not as expected");
+        store_reference(here.slot_at(slot), donor.at);
+        here.nodes[slot] = donor;
+        native::trace("auto shop: the brakes are on the Wheels page, at place %u of %u, made from %08X", slot, count, donor.name);
+    } else if (nodes[slot].at != donor.at && donor.visible && !nodes[slot].visible) {
+        store_reference(here.slot_at(slot), donor.at);
+        here.nodes[slot] = donor;
     }
 
     const uint32_t chosen = peek<uint32_t>(place + 0x24);
     // While the script goes over to a part's page no row is chosen: what was holds.
-    if (on != tab || chosen < count) choose(on == tab && chosen == slot, nodes[donor].name);
+    if (on != tab || chosen < count) choose(on == tab && chosen == slot, donor.name);
     const uint64_t rows = follow(view + 0x10, kRows), shown = peek<uint64_t>(rows + 8);
     note(on, slot, drawn, peek<uint32_t>(rows + 0x10));
     if (on == tab) {
@@ -546,7 +600,7 @@ Seen step(const Offer& offer) {
     const uint64_t row = follow(shown + 0x28 + 8ull * mine, kRow);
     if (!row) return seen;
     const uint32_t name = text_of("Brakes"), was = peek<uint32_t>(row + 0x0C), label = peek<uint32_t>(row + 0x94);
-    if ((was != name && was != nodes[donor].name) || (label != name && label != nodes[donor].name)) return seen;
+    if ((was != name && was != donor.name) || (label != name && label != donor.name)) return seen;
     put(row + 0x0C, name);
     put(row + 0x94, name);
     seen.shown = true;
@@ -557,11 +611,15 @@ Seen step(const Offer& offer) {
     if (!bottom) return seen;
     if (seen.focused) {
         once(3, "its row is chosen");
-        if (const uint32_t text = text_of(offer.line)) put(bottom + 0x2C, text);
+        if (const uint32_t text = text_of(offer.line)) {
+            put<uint8_t>(bottom + 0x29, 1);  // the rows of this page have no line of their own
+            put(bottom + 0x2C, text);
+        }
     } else if (chosen < count && ours(peek<uint32_t>(bottom + 0x2C))) {
         // The script sees no difference between our row and the one it was
         // made from, and may leave our text there.
         put(bottom + 0x2C, nodes[chosen].about);
+        put<uint8_t>(bottom + 0x29, nodes[chosen].about != 0);
     }
     return seen;
 }

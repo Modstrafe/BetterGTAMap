@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include "assist.h"
+#include "glow.h"
 #include "handlers.h"
 #include "settings.h"
 #include "vmod/native.h"
@@ -20,7 +21,10 @@ namespace {
 #define CHECK(expr) unit_check(static_cast<bool>(expr), "assist_tests.cpp: " #expr, __LINE__)
 
 constexpr double kG = 9.81;
-const brakes::Kit* kit(const char* id) { return brakes::Table::built_in().find(id); }
+/// As it is on a vehicle of this class.
+std::optional<brakes::Kit> kit(const char* id, const char* of = "sport") {
+    return brakes::for_class(*brakes::Table::built_in().find(id), *brakes::Table::built_in().find_class(of));
+}
 
 struct World {
     double game_g = 0.5;   // the game's own braking
@@ -51,7 +55,7 @@ Run stop(assist::Assist& a, const World& w, double from, double to, double& cloc
         s.on_wheels = w.wheels;
         if (const auto to_v = a.step(s)) {
             ++r.writes;
-            CHECK(to_v->length() < v && to_v->y == 0);
+            CHECK(to_v->length() < was + 1e-9 && to_v->y == 0);  // it never speeds up
             if (w.listens) v = to_v->length();
         }
         r.most_g = std::max(r.most_g, (was - v) / dt / kG);
@@ -140,7 +144,7 @@ void test_when_not() {
     at(v, 1);
     for (int k = 0; k < 10; ++k) CHECK(!at(v -= 0.05, 1));          // nearly at rest
     assist::Assist none;
-    none.use(nullptr, {});
+    none.use(std::nullopt, {});
     double clock = 5;
     CHECK(stop(none, World{}, 30, 3, clock).writes == 0);           // switched off
 }
@@ -162,6 +166,53 @@ void test_fade_and_report() {
     CHECK(tenth("drag") > 1.15);
     CHECK(tenth("carbon") < 1.02);
     CHECK(tenth("race") < 1.0);  // it wants heat
+
+    // Hard stops from 180 to 60 km/h, a rest between them: which one is the first
+    // that is a tenth longer than the game's own braking would be.
+    const auto fades_at = [](const char* id, const char* of) {
+        assist::Assist a;
+        assist::Settings s;
+        s.mass = brakes::Table::built_in().find_class(of)->mass;
+        a.use(kit(id, of), s);
+        const World w{1.2};
+        double clock = 1;
+        for (int n = 1; n <= 30; ++n) {
+            if (stop(a, w, 50, 16.7, clock).metres > 1.1 * (50 * 50 - 16.7 * 16.7) / (2 * 1.2 * kG)) return n;
+            assist::Sample roll;
+            roll.velocity = {33, 0, 0};
+            roll.on_wheels = true;
+            for (const double end = clock + 12; clock < end;) roll.seconds = clock += 0.05, a.step(roll);
+        }
+        return 99;
+    };
+    const int small = fades_at("stock", "economy"), car = fades_at("stock", "standard"), sport = fades_at("stock", "sport"), super = fades_at("stock", "super");
+    std::printf("  factory brakes fade at stop %d (small car), %d (car), %d (sports car), %d (supercar)\n", small, car, sport, super);
+    CHECK(small >= 2 && small < car && car < sport && sport < super);
+    for (const char* of : {"economy", "standard", "super"}) CHECK(fades_at("carbon", of) == 99 && fades_at("race", of) == 99);
+    // A wish of some: no brakes worse than the game's.
+    {
+        assist::Assist a;
+        assist::Settings s;
+        s.fade = false;
+        a.use(kit("stock", "economy"), s);
+        double clock = 1;
+        int writes = 0;
+        for (int k = 0; k < 12; ++k) writes += stop(a, World{1.2}, 50, 16.7, clock).writes;
+        CHECK(writes == 0 && a.heat().front > 450);
+        // The discs of a vehicle that was left cool meanwhile.
+        const brakes::Heat hot = a.heat();
+        a.reset();
+        CHECK(a.heat().front == 20);
+        a.back(hot, 60);
+        CHECK(a.heat().front < hot.front && a.heat().front > 100);
+        a.use(kit("stock", "economy"), s);
+        CHECK(a.heat().front > 100);  // the same brakes
+        a.use(kit("race", "economy"), s);
+        CHECK(a.heat().front == 20);  // new ones
+    }
+    CHECK(!glow::of(20) && !glow::of(450) && !glow::of(NAN));
+    const auto dull = glow::of(550), bright = glow::of(950);
+    CHECK(dull && bright && dull->strength < bright->strength && dull->g < bright->g && bright->r == 255 && bright->strength <= 1);
 
     assist::Assist a;
     a.use(kit("street"), {});
@@ -210,8 +261,11 @@ void test_settings() {
     using brakes_mod::Settings;
     auto r = Settings::parse(R"({ // a comment
         "kit": "race", "vehicles": { "dominator": "drag", "0x0000000000000042": "stock", "x": "warp" },
+        "classes": { "mycar": "super", "y": "warp" }, "glow": 99, "fade": false,
         "brake_keys": ["S", "Mouse2", "what"], "strongest_g": 9, "gamepad": false })");
-    CHECK(r.settings && r.problems.size() == 3);
+    CHECK(r.settings && r.problems.size() == 5);
+    CHECK(r.settings && !r.settings->fade && r.settings->glow == 1.0 && r.settings->classes.size() == 1 &&
+          r.settings->classes.count(vmod::native::model_key("mycar")));
     CHECK(r.settings && r.settings->kit == "race" && !r.settings->gamepad && r.settings->strongest_g == Settings().strongest_g);
     CHECK(r.settings && r.settings->keys == (std::vector<int>{'S', VK_RBUTTON}));
     CHECK(r.settings && r.settings->kit_for(vmod::native::model_key("dominator")) == "drag");
@@ -225,7 +279,7 @@ void test_settings() {
     r = Settings::parse(file.value_or(""));
     const Settings own;
     CHECK(r.settings && r.problems.empty() && r.settings->kit == own.kit && r.settings->enabled && r.settings->keys == own.keys &&
-          r.settings->strongest_g == own.strongest_g && r.settings->start_after_s == own.start_after_s);
+          r.settings->strongest_g == own.strongest_g && r.settings->start_after_s == own.start_after_s && r.settings->fade == own.fade && r.settings->glow == own.glow && r.settings->classes.empty());
 }
 
 /// push rbx; sub rsp, 20h; cmp dword [rcx+10h], 0; js +2; ret; nop; mov rax, id

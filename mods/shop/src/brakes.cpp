@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <numbers>
 #include <set>
+#include <sstream>
 
 #include "brakes_data.h"
 
@@ -24,11 +25,11 @@ constexpr double kAbsHigh = 0.16, kAbsLow = 0.11;
 
 double kelvin4(double celsius) { return std::pow(celsius + 273.15, 4); }
 
-double capacity(const Rotor& r, double scale) { return 2.0 * r.ring_kg(scale) * r.specific_heat; }
+double capacity(const Rotor& r, double scale, double discs) { return 2.0 * r.ring_kg(scale) * r.specific_heat * discs; }
 
 /// Watts the two discs of an axle lose.
-double loss(const Rotor& r, double scale, double cooling, double speed, double celsius) {
-    const double area = 2.0 * r.area(scale);
+double loss(const Rotor& r, double scale, double discs, double cooling, double speed, double celsius) {
+    const double area = 2.0 * r.area(scale) * std::pow(discs, 2.0 / 3.0);  // a heavier disc of the same shape
     const double vents = r.fill < 0.8 ? 2.0 : 1.0;  // a vented disc has more surface than its faces
     const double air = (12.0 + 9.0 * std::pow(std::max(speed, 0.0), 0.8)) * area * vents * cooling * (celsius - kAir);
     return air + 0.8 * 5.67e-8 * area * (kelvin4(celsius) - kelvin4(kAir));
@@ -48,6 +49,16 @@ bool within(const Value& v, double lo, double hi, double& out) {
     if (!v.is_number()) return false;
     out = v.as_num();
     return std::isfinite(out) && out >= lo && out <= hi;
+}
+
+bool read_friction(const Value& points, std::vector<std::pair<double, double>>& out) {
+    for (const Value& p : points.a) {
+        double t = 0, f = 0;
+        if (p.a.size() != 2 || !within(p.a[0], -50, 3000, t) || !within(p.a[1], 0.05, 1, f)) return false;
+        if (!out.empty() && t <= out.back().first) return false;
+        out.emplace_back(t, f);
+    }
+    return out.size() >= 2;
 }
 
 }  // namespace
@@ -87,6 +98,55 @@ const Kit* Table::find(std::string_view id) const {
     return nullptr;
 }
 
+const Class* Table::find_class(std::string_view id) const {
+    for (const Class& c : classes) {
+        if (c.id == id) return &c;
+    }
+    return nullptr;
+}
+
+const Class& Table::class_of_speed(double kmh) const {
+    for (const Class& c : classes) {
+        if (kmh > 0 && c.top_kmh > 0 && kmh <= c.top_kmh) return c;
+    }
+    return *find_class("standard");
+}
+
+Kit for_class(const Kit& kit, const Class& of) {
+    Kit k = kit;
+    k.discs = kit.factory ? of.stock_discs : of.discs;
+    if (!kit.factory) return k;
+    k.torque = of.stock_torque;
+    k.cooling = of.stock_cooling;
+    k.friction = of.stock_friction;
+    return k;
+}
+
+int64_t price_for(const Kit& kit, const Class& of) {
+    const double price = static_cast<double>(kit.price) + of.level * static_cast<double>(kit.price_top - kit.price);
+    return static_cast<int64_t>(std::llround(price / 50.0)) * 50;
+}
+
+std::pair<double, double> best_at(const Kit& kit) {
+    constexpr double kGood = 0.97;
+    double from = kit.friction.front().first, to = kit.friction.back().first;
+    // The first crossing upwards and the last one downwards.
+    for (size_t i = 1; i < kit.friction.size(); ++i) {
+        const auto& [t0, f0] = kit.friction[i - 1];
+        const auto& [t1, f1] = kit.friction[i];
+        if (f0 < kGood && f1 >= kGood) from = t0 + (t1 - t0) * (kGood - f0) / (f1 - f0);
+        if (f0 >= kGood && f1 < kGood) to = t0 + (t1 - t0) * (f0 - kGood) / (f0 - f1);
+    }
+    return {from, to};
+}
+
+Feel feel(const Kit& kit, double celsius) {
+    const auto [from, to] = best_at(kit);
+    if (celsius > std::max(600.0, to)) return Feel::Glowing;
+    if (celsius > to) return Feel::Hot;
+    return celsius < from ? Feel::Cold : Feel::Right;
+}
+
 std::optional<Table> Table::parse(const Value& doc, std::string* error) {
     const auto fail = [&](const std::string& what) {
         if (error) *error = what;
@@ -109,19 +169,15 @@ std::optional<Table> Table::parse(const Value& doc, std::string* error) {
         if (table.find(k.id)) return bad("is there twice");
         k.price = v["price"].as_int(-1);
         if (k.price < 0) return bad("price");
+        k.price_top = v["price_top"].as_int(k.price);
+        if (k.price_top < k.price) return bad("price_top is less than price");
         for (const Value& n : v["needs"].a) k.needs.push_back(n.as_str());
         if (!within(v["torque"], 0.5, 2.5, k.torque)) return bad("torque is not between 0.5 and 2.5");
         if (!within(v["response_s"], 0.02, 1, k.response_s)) return bad("response_s");
         // Below 0 the rear wheels would lock first.
         if (!within(v["bias_margin"], 0, 0.3, k.bias_margin)) return bad("bias_margin is not between 0 and 0.3");
         if (!within(v["cooling"], 0.1, 5, k.cooling)) return bad("cooling");
-        for (const Value& p : v["friction"].a) {
-            double t = 0, f = 0;
-            if (p.a.size() != 2 || !within(p.a[0], -50, 3000, t) || !within(p.a[1], 0.05, 1, f)) return bad("friction");
-            if (!k.friction.empty() && t <= k.friction.back().first) return bad("friction: the temperatures do not rise");
-            k.friction.emplace_back(t, f);
-        }
-        if (k.friction.size() < 2) return bad("friction needs two points or more");
+        if (!read_friction(v["friction"], k.friction)) return bad("friction: two points or more, hotter and hotter");
         for (const auto& [key, corner] : {std::pair<const char*, Corner*>{"front", &k.front}, {"rear", &k.rear}}) {
             const Value& r = v[key]["rotor"];
             const Value& c = v[key]["caliper"];
@@ -144,9 +200,32 @@ std::optional<Table> Table::parse(const Value& doc, std::string* error) {
         }
         table.kits.push_back(std::move(k));
     }
-    if (table.kits.empty() || table.kits.front().id != "stock" || table.kits.front().price != 0 ||
-        table.kits.front().torque != 1.0 || !table.kits.front().needs.empty()) {
-        return fail("the first kit must be \"stock\", free, with torque 1");
+    if (table.kits.empty() || table.kits.front().id != "stock" || table.kits.front().torque != 1.0 || !table.kits.front().needs.empty()) {
+        return fail("the first kit must be \"stock\", with torque 1");
+    }
+    table.kits.front().factory = true;
+    for (const Value& v : doc["classes"].a) {
+        Class c;
+        c.id = v["id"].as_str();
+        c.name = v["name"].as_str();
+        const Value& s = v["stock"];
+        if (c.id.empty() || table.find_class(c.id) || !within(v["level"], 0, 1, c.level) || !within(v["mass"], 80, 80000, c.mass) ||
+            !within(v["discs"], 0.05, 5, c.discs) || !within(v["top_kmh"], 0, 2000, c.top_kmh) || !within(s["torque"], 1, 2.5, c.stock_torque) ||
+            !within(s["discs"], 0.05, 5, c.stock_discs) || !within(s["cooling"], 0.1, 5, c.stock_cooling) || !read_friction(s["friction"], c.stock_friction)) {
+            return fail("class \"" + c.id + "\"");
+        }
+        std::istringstream names(v["vehicles"].as_str());
+        for (std::string name; names >> name;) c.vehicles.insert(name);
+        table.classes.push_back(std::move(c));
+    }
+    // Without any, every vehicle is taken for an ordinary car.
+    if (!table.find_class("standard")) {
+        if (!table.classes.empty()) return fail("there is no class \"standard\"");
+        Class c;
+        c.id = "standard";
+        c.name = "car";
+        c.stock_friction = table.kits.front().friction;
+        table.classes.push_back(std::move(c));
     }
     // What a kit needs stands before it, so nothing needs itself in a circle.
     for (size_t i = 0; i < table.kits.size(); ++i) {
@@ -263,8 +342,8 @@ Stop stop(const Table& table, const Kit& kit, const Vehicle& v, double from, dou
             }
             const double braking = want[i] * limit * pedal * a.hold;
             const double push = tyre(slip) * grip * std::max(0.0, carried[i]) * v.mass * kG;
-            *a.celsius += dt * (kIntoDiscs * braking * a.spin - loss(*a.rotor, e->scale, kit.cooling, speed, *a.celsius)) /
-                          capacity(*a.rotor, e->scale);
+            *a.celsius += dt * (kIntoDiscs * braking * a.spin - loss(*a.rotor, e->scale, kit.discs, kit.cooling, speed, *a.celsius)) /
+                          capacity(*a.rotor, e->scale, kit.discs);
             a.spin = std::max(0.0, a.spin + dt * (push * v.wheel_radius - braking) / a.inertia);
             a.slid = slip > 0.9 && speed > 5 ? a.slid + dt : 0;
             if (a.slid > 0.1) {
@@ -291,14 +370,14 @@ void cool(const Kit& kit, double scale, double speed, double seconds, Heat& heat
     for (double left = seconds; left > 1e-9;) {
         const double dt = std::min(0.05, left);
         left -= dt;
-        heat.front -= dt * loss(kit.front.rotor, scale, kit.cooling, speed, heat.front) / capacity(kit.front.rotor, scale);
-        heat.rear -= dt * loss(kit.rear.rotor, scale, kit.cooling, speed, heat.rear) / capacity(kit.rear.rotor, scale);
+        heat.front -= dt * loss(kit.front.rotor, scale, kit.discs, kit.cooling, speed, heat.front) / capacity(kit.front.rotor, scale, kit.discs);
+        heat.rear -= dt * loss(kit.rear.rotor, scale, kit.discs, kit.cooling, speed, heat.rear) / capacity(kit.rear.rotor, scale, kit.discs);
     }
 }
 
 void warm(const Kit& kit, double scale, double front_joules, double rear_joules, Heat& heat) {
-    heat.front += front_joules / capacity(kit.front.rotor, scale);
-    heat.rear += rear_joules / capacity(kit.rear.rotor, scale);
+    heat.front += front_joules / capacity(kit.front.rotor, scale, kit.discs);
+    heat.rear += rear_joules / capacity(kit.rear.rotor, scale, kit.discs);
 }
 
 // ---- measuring ---------------------------------------------------------------------

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -32,6 +33,7 @@
 
 #include "assist.h"
 #include "garage.h"
+#include "glow.h"
 #include "handlers.h"
 #include "settings.h"
 #include "shoprow.h"
@@ -59,7 +61,7 @@ std::atomic<bool> g_stopped{false};
 // (names CC BY 4.0). An entity and a vector are two cells each.
 
 enum Command { kPlayerPed, kSitting, kVehicle, kModel, kPosition, kVelocity, kOnWheels, kSetVelocity, kTimer, kFrameTime,
-               kAppended, kChanged, kRegisterRoot, kCommands };
+               kAppended, kChanged, kRegisterRoot, kTopSpeed, kBoneIndex, kBonePosition, kLight, kCommands };
 
 const std::vector<native::Spec>& specs() {
     static const std::vector<native::Spec> all = {
@@ -80,6 +82,12 @@ const std::vector<native::Spec>& specs() {
         {"a field changed", 0x635B9DBEC306DF1Dull, 0, nullptr, 1, 0},
         // The last command VodkaShop hooks.
         {"register a menu", 0xA6F162820AC173A1ull, 0, nullptr, 2, 0},
+        // What kind of vehicle a model nobody listed is, and the glow of hot
+        // discs. The mod does without any of them.
+        {"GET_VEHICLE_ESTIMATED_MAX_SPEED", 0x6EAD60F401AD0CBBull, 0, nullptr, 2, 1},
+        {"GET_ENTITY_BONE_INDEX_BY_NAME", 0x3893EDB145357016ull, 0, nullptr, 3, 1},
+        {"GET_WORLD_POSITION_OF_ENTITY_BONE", 0xCB97E35A7D305AF1ull, 0, nullptr, 3, 2},
+        {"DRAW_LIGHT_WITH_RANGE", 0xF206D80B2D261FB3ull, 0, nullptr, 7, 0},
     };
     return all;
 }
@@ -112,6 +120,8 @@ std::atomic<int> g_test_key{0};
 // The auto shop's row: what the job sees, and the line it shows.
 std::atomic<bool> g_selling{false}, g_watching{false};
 std::atomic<uint64_t> g_model{0};       // the vehicle the player drove last
+std::atomic<const brakes::Class*> g_class{nullptr};  // and what kind it is
+std::atomic<int> g_feel{0};             // brakes::Feel of its front discs
 std::atomic<uint64_t> g_page_at{0};     // when its page was last seen open, by GetTickCount64; 0: it is not
 std::atomic<int64_t> g_cash{-1};        // in the wallet; -1: not known
 std::atomic<bool> g_can_pay{false};
@@ -128,7 +138,14 @@ struct Driving {
     std::shared_ptr<const brakes_mod::Settings> settings;
     std::shared_ptr<const garage::Garage> garage;
     const brakes::Kit* kit = nullptr;
+    const brakes::Class* of = nullptr;
+    std::optional<brakes::Kit> fitted;  // the kit as it is on this vehicle
     uint64_t model = 0;
+    int32_t wheels[4] = {-1, -1, -1, -1};  // the bones: front left and right, rear left and right
+    // The vehicle that was left last: its discs cool while the driver is away.
+    native::Entity left;
+    brakes::Heat left_heat;
+    double left_at = 0;
     double speed = 0;  // metres per second, as the game tells it
     assist::Trust trust;
     assist::Trust::State told = assist::Trust::State::Learning;
@@ -145,12 +162,84 @@ double seconds_now() {
 
 assist::Vec vec(const native::Vec3& v) { return {v.x, v.y, v.z}; }
 
+/// The class the settings or the table give this model, or the one that is as fast.
+const brakes::Class& class_of(uint64_t model, const native::Entity& vehicle, const brakes_mod::Settings& settings) {
+    const brakes::Table& table = brakes::Table::built_in();
+    static const std::map<uint64_t, const brakes::Class*> listed = [&] {
+        std::map<uint64_t, const brakes::Class*> m;
+        for (const brakes::Class& c : table.classes) {
+            for (const std::string& name : c.vehicles) m[native::model_key(name)] = &c;
+        }
+        return m;
+    }();
+    const auto own = settings.classes.find(model);
+    if (own != settings.classes.end()) return *table.find_class(own->second);
+    const auto it = listed.find(model);
+    if (it != listed.end()) return *it->second;
+    double kmh = 0;
+    if (g_commands[kTopSpeed].ok()) {
+        native::Call top(g_commands[kTopSpeed]);
+        if (top.entity(vehicle).quiet().run()) kmh = top.ret_f32() * 3.6;
+    }
+    if (!std::isfinite(kmh) || kmh < 30 || kmh > 900) kmh = 0;
+    const brakes::Class& c = table.class_of_speed(kmh);
+    native::trace("a model that is not in the table: up to %.0f km/h, taken for a %s", kmh, c.name.c_str());
+    return c;
+}
+
 void choose_kit(Driving& d) {
     const std::string id = kit_of(d.model, *d.garage, *d.settings);
+    d.of = &class_of(d.model, d.vehicle, *d.settings);
+    g_class = d.of;
     d.kit = d.settings->enabled ? brakes::Table::built_in().find(id) : nullptr;
+    d.fitted = d.kit ? std::optional<brakes::Kit>(brakes::for_class(*d.kit, *d.of)) : std::nullopt;
     assist::Settings s;
     s.strongest_g = d.settings->strongest_g;
-    d.assist.use(d.kit, s);
+    s.fade = d.settings->fade;
+    s.mass = d.of->mass;
+    d.assist.use(d.fitted, s);
+}
+
+double length(const native::Vec3& a, const assist::Vec& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+
+/// Where the wheels are in the vehicle's skeleton. A bone that is not near the
+/// vehicle is not one.
+void find_wheels(Driving& d, const assist::Vec& at) {
+    static constexpr const char* kNames[4] = {"wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr"};
+    if (!g_commands[kBoneIndex].ok() || !g_commands[kBonePosition].ok() || !g_commands[kLight].ok()) return;
+    int found = 0;
+    for (int k = 0; k < 4; ++k) {
+        d.wheels[k] = -1;
+        native::Call index(g_commands[kBoneIndex]);
+        if (!index.entity(d.vehicle).i32(static_cast<int32_t>(vmod::joaat(kNames[k]))).quiet().run()) return;
+        const auto bone = static_cast<int32_t>(index.ret());
+        if (bone < 0) continue;
+        native::Call where(g_commands[kBonePosition]);
+        if (!where.entity(d.vehicle).i32(bone).quiet().run()) return;
+        const double away = length(where.ret_vec3(), at);
+        if (away < 0.2 || away > 8) continue;
+        d.wheels[k] = bone;
+        ++found;
+    }
+    native::trace("wheels: %d of 4 found", found);
+}
+
+/// Hot discs light their wheels up. A light lasts one frame.
+void light_up(const Driving& d) {
+    const double wanted = d.settings->glow;
+    if (wanted <= 0 || !d.fitted) return;
+    const brakes::Heat& heat = d.assist.heat();
+    static bool said = false;
+    for (int k = 0; k < 4; ++k) {
+        const auto light = glow::of(k < 2 ? heat.front : heat.rear);
+        if (!light || d.wheels[k] < 0) continue;
+        native::Call where(g_commands[kBonePosition]);
+        if (!where.entity(d.vehicle).i32(d.wheels[k]).quiet().run()) return;
+        native::Call draw(g_commands[kLight]);
+        draw.vec3(where.ret_vec3()).i32(light->r).i32(light->g).i32(light->b).f32(0.55f).f32(static_cast<float>(wanted * 6.0 * light->strength)).quiet().run();
+        if (!said) native::trace("the discs glow: %.0f C in front, %.0f C behind", heat.front, heat.rear);
+        said = true;
+    }
 }
 
 void report(Driving& d) {
@@ -170,7 +259,8 @@ bool drive(Driving& d) {
 
     auto settings = settings_now();
     auto garage = garage_now();
-    if (!(vehicle == d.vehicle)) {
+    const bool other = !(vehicle == d.vehicle);
+    if (other) {
         d.assist.reset();
         report(d);
         d.vehicle = vehicle;
@@ -180,7 +270,11 @@ bool drive(Driving& d) {
         d.settings = settings;
         d.garage = garage;
         choose_kit(d);
+        if (vehicle == d.left) d.assist.back(d.left_heat, seconds_now() - d.left_at);
         native::trace("vehicle 0x%016llX: %s", static_cast<unsigned long long>(d.model), d.kit ? d.kit->name.c_str() : "the mod is switched off");
+        native::trace("it is a %s of %.0f kg: factory brakes cost $%lld, the best ones $%lld", d.of->name.c_str(), d.of->mass,
+                      static_cast<long long>(brakes::price_for(brakes::Table::built_in().kits.front(), *d.of)),
+                      static_cast<long long>(brakes::price_for(brakes::Table::built_in().kits.back(), *d.of)));
     } else if (settings != d.settings || garage != d.garage) {
         const bool bought = garage != d.garage;
         d.settings = settings;
@@ -201,6 +295,7 @@ bool drive(Driving& d) {
     d.speed = std::sqrt(s.velocity.x * s.velocity.x + s.velocity.y * s.velocity.y + s.velocity.z * s.velocity.z);
     s.on_wheels = (wheels.ret() & 0xFF) != 0;
     s.pedal = g_pedal.load();
+    if (other) find_wheels(d, s.position);
 
     const auto trust = d.trust.add(s);
     if (trust != d.told) {
@@ -214,6 +309,8 @@ bool drive(Driving& d) {
         native::Call set(g_commands[kSetVelocity]);
         set.entity(vehicle).vec3({static_cast<float>(to->x), static_cast<float>(to->y), static_cast<float>(to->z)}).quiet().run();
     }
+    if (d.fitted) g_feel = static_cast<int>(brakes::feel(*d.fitted, d.assist.heat().front));
+    light_up(d);
     report(d);
     return true;
 }
@@ -248,6 +345,9 @@ bool sell(bool driving) {
 void job() {
     const bool driving = drive(g_driving);
     if (!driving && g_driving.vehicle.valid()) {
+        g_driving.left = g_driving.vehicle;
+        g_driving.left_heat = g_driving.assist.heat();
+        g_driving.left_at = seconds_now();
         g_driving.assist.reset();
         report(g_driving);
         g_driving.vehicle = {};
@@ -338,8 +438,9 @@ public:
         // The job may have stopped coming: the game loads, or a script ended.
         const uint64_t seen = g_page_at.load(), model = g_model.load();
         const bool open = seen != 0 && GetTickCount64() - seen < 500;
-        if (open && (!there_ || counter_.model() != model) && !payment_) {
-            counter_.arrive(*garage_now(), model, kit_of(model, *garage_now(), *settings));
+        const brakes::Class* of = g_class.load();
+        if (open && of && (!there_ || counter_.model() != model) && !payment_) {
+            counter_.arrive(model, *of, kit_of(model, *garage_now(), *settings));
             for (Key& key : keys_) key.down = vmod::KeyHold::take(key.vk);  // what is down now opened the page
         }
         there_ = open;
@@ -348,7 +449,8 @@ public:
         pay_day();
         row::Offer offer;
         const brakes::Kit* fitted = brakes::Table::built_in().find(kit_of(model, *garage_now(), *settings));
-        offer.line = "Stop sooner and fade less.  Fitted: " + (fitted ? fitted->name : std::string("Stock Brakes"));
+        static constexpr const char* kFeels[] = {"Cold discs", "Warm discs: they bite best now", "Discs too hot", "The discs glow"};
+        offer.line = "Discs, pads and calipers.  Fitted: " + (fitted ? fitted->name : std::string("Factory Brakes")) + ".  " + kFeels[g_feel.load() & 3] + ".";
         if (!open) {
             publish(std::move(offer));
             return;
@@ -377,8 +479,8 @@ public:
             const auto press = counter_.press(*garage_now(), cash(), free);
             if (press.what == garage::Counter::Press::What::Fit) fit(*press.kit);
             if (press.what == garage::Counter::Press::What::Pay) {
-                VLOG("auto shop: %s for $%lld", press.kit->name.c_str(), static_cast<long long>(press.kit->price));
-                payment_ = vmod::world::pay(press.kit->price, 1);
+                VLOG("auto shop: %s for $%lld", press.kit->name.c_str(), static_cast<long long>(counter_.price()));
+                payment_ = vmod::world::pay(counter_.price(), 1);
             }
         }
         offer.page = counter_.page(*garage_now(), cash(), free);
@@ -555,6 +657,9 @@ void work() {
         if (g_commands[i].ok()) continue;
         VWARN("%s: %s", g_commands[i].spec->name, g_commands[i].error.c_str());
         all = false;
+    }
+    for (int i = kTopSpeed; i < kCommands; ++i) {
+        if (!g_commands[i].ok()) VWARN("%s: %s: the mod does without", g_commands[i].spec->name, g_commands[i].error.c_str());
     }
     if (!all) {
         VWARN("this build of the game lacks a command the mod needs: nothing is changed");

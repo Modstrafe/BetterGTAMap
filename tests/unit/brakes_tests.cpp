@@ -7,6 +7,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
 #include <windows.h>
@@ -80,13 +81,38 @@ std::string refused(const std::string& from, const std::string& to) {
 
 void test_table() {
     CHECK(table().kits.size() >= 5);
-    for (const char* id : {"stock", "street", "race", "drag", "carbon"}) CHECK(table().find(id));
+    for (const char* id : {"stock", "street", "heavy", "touring", "race", "drag", "carbon"}) CHECK(table().find(id));
     for (const Kit& k : table().kits) {
         // The pocket holds 20,000 at most and must hold more than the price.
-        CHECK(k.price < 20000 && (k.price > 0) == (k.id != "stock"));
+        CHECK(k.price >= 600 && k.price < k.price_top && k.price_top <= 5500 && k.factory == (k.id == "stock"));
         CHECK(!k.description.empty());
     }
     CHECK(kit("carbon").price > kit("race").price && kit("race").price > kit("street").price);
+    // From $600 for the factory's on a small car to $5,500 for the best on a supercar.
+    const Class &small = *table().find_class("economy"), &super = *table().find_class("super"), &car = *table().find_class("standard");
+    CHECK(price_for(kit("stock"), small) == 600 && price_for(kit("carbon"), super) == 5500);
+    CHECK(price_for(kit("stock"), car) == 850 && price_for(kit("stock"), super) == 1500);
+    std::set<std::string> names;
+    for (const Class& c : table().classes) {
+        CHECK(!c.vehicles.empty() && !c.name.empty());
+        for (const std::string& n : c.vehicles) CHECK(names.insert(n).second);  // in one class only
+        int64_t before = 0;
+        for (const Kit& k : table().kits) {
+            CHECK(price_for(k, c) % 50 == 0 && price_for(k, c) > before);  // the table is in the order of prices
+            before = price_for(k, c);
+        }
+    }
+    CHECK(super.vehicles.count("emerus") && table().find_class("sport")->vehicles.count("dominator"));
+    CHECK(table().class_of_speed(0).id == "standard" && table().class_of_speed(120).id == "economy" && table().class_of_speed(170).id == "sport" &&
+          table().class_of_speed(300).id == "super");
+    // Factory brakes do what the game's do at best, never more; kits do.
+    const Kit own = for_class(kit("stock"), super), race_on = for_class(kit("race"), super);
+    CHECK(own.share(1) == 1 && own.share(0.8) == 1 && own.share(0.5) < 0.75 && race_on.share(1) == race_on.torque);
+    CHECK(for_class(kit("stock"), small).share(0.8) < own.share(0.8));
+    CHECK(feel(race_on, 20) == Feel::Cold && feel(race_on, 400) == Feel::Right && feel(race_on, 800) == Feel::Glowing && feel(for_class(kit("stock"), small), 350) == Feel::Hot);
+    const auto [from, to] = best_at(kit("race"));
+    CHECK(from > 220 && from < 250 && to > 650 && to < 690);
+    CHECK(best_at(kit("drag")).first == 0);
 
     CHECK(refused("", "").empty());
     CHECK(!refused("\"more\"", "\"stock\"").empty());
@@ -331,9 +357,8 @@ void test_workshop() {
         Workshop w(table(), port, g_file);
         CHECK(w.fitted("car") == "stock" && w.owns("car", "stock"));
         CHECK(!w.buy("car", "warp").ok && !w.buy("", "street").ok && !w.buy("gone", "street").ok && !w.buy("car", "stock").ok);
-        CHECK(w.offer("car", "carbon").reason.find("Race") != std::string::npos);  // needs race brakes first
         CHECK(!w.fit("car", "race").ok);                                           // not bought
-        g_money = 9500;
+        g_money = 2800;
         CHECK(!w.buy("car", "race").ok);  // the pocket keeps at least 1
         g_money = std::nullopt;
         CHECK(!w.buy("car", "race").ok && g_asks == 0);

@@ -18,6 +18,10 @@ struct Settings {
     std::vector<int> keys{'S'};
     bool gamepad = true;
     double strongest_g = 3.5;
+    bool fade = true;   // brakes that are too hot do less than the game's
+    double glow = 1.0;  // how strongly hot discs light up; 0: not at all
+    /// Model key and the class (sdk/data/brakes.json) of vehicles the table lacks.
+    std::map<uint64_t, std::string> classes;
     double start_after_s = 45;
     bool auto_shop = true;           // shoprow.h
     bool buy_without_money = false;  // in the auto shop

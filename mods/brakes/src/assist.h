@@ -10,8 +10,9 @@
 //   - the game's own braking is the measure. On ice it is weak, and so is what
 //     is added; without any braking nothing is added;
 //   - direction is never changed, only the speed: a slide stays a slide;
-//   - a kit never makes a vehicle brake worse than the game does. A hot or
-//     cold one adds less, down to nothing.
+//   - brakes that are too hot, or race pads that are cold, do less than the game's:
+//     then a part of the speed the game took is given back. Never more than it
+//     took since the last look: a vehicle does not speed up by it.
 #pragma once
 
 #include <optional>
@@ -29,8 +30,10 @@ struct Vec {
 struct Settings {
     double strongest_g = 3.5;  // the game's braking and ours together
     double most_added_g = 1.5;
+    double least_share = 0.4;   // of the game's braking stays, however hot the discs are
+    bool fade = true;           // false: no brakes are worse than the game's
     double slowest = 1.5;       // m/s: below it the game stops the vehicle alone
-    double mass = 1500;         // kg, of any vehicle: only for how hot the discs get
+    double mass = 1500;         // kg: only for how hot the discs get
 };
 
 struct Sample {
@@ -67,7 +70,11 @@ struct Report {
 
 class Assist {
 public:
-    void use(const brakes::Kit* kit, const Settings& settings);
+    /// Brakes as they are on this vehicle (`brakes::for_class`); nothing: switched
+    /// off. New ones are cold, the same ones stay as hot as they were.
+    void use(std::optional<brakes::Kit> kit, const Settings& settings);
+    /// The driver is back in a vehicle that was left this long ago.
+    void back(const brakes::Heat& heat, double seconds);
     /// Another vehicle, or none: cold discs, nothing remembered.
     void reset();
     /// The velocity the vehicle should have now; nothing: leave it alone.
@@ -79,7 +86,7 @@ public:
 private:
     void finish();
 
-    const brakes::Kit* kit_ = nullptr;
+    std::optional<brakes::Kit> kit_;
     Settings settings_;
     brakes::Heat heat_;
     bool have_ = false;
