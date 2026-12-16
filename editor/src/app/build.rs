@@ -318,7 +318,10 @@ impl EditorApp {
         let there = self.site_at().is_some();
         let mut open = true;
         let (mut here, mut build) = (false, false);
-        let (s, lib, models) = (&mut self.site, &self.lib, &mut self.models);
+        let mut plain = false;
+        let own = self.own_in_library();
+        let lib = &Choice { lib: &self.lib, own: &own };
+        let (s, models) = (&mut self.site, &mut self.models);
         egui::Window::new("Build a room")
             .id(egui::Id::unique("build a room"))
             .default_pos([270.0, 290.0])
@@ -374,6 +377,15 @@ impl EditorApp {
                         }
                         if s.kind == Outline::Own {
                             own_shape(ui, s, &metres);
+                        }
+                        if s.wall.model.is_empty() && s.floor.model.is_empty() {
+                            plain = ui
+                                .button("Make plain pieces")
+                                .on_hover_text(
+                                    "A wall, a floor, steps, a door and a window, made by this program for this project. The game does not have them: \
+                                 they are for planning and for pictures here. For the game choose models of the game",
+                                )
+                                .clicked();
                         }
                         material(ui, "Walls", &mut s.wall, lib, models);
                         ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
@@ -469,7 +481,7 @@ impl EditorApp {
                             let door = ui.add_enabled(more, egui::Button::new("Add a doorway")).clicked();
                             let window = ui.add_enabled(more, egui::Button::new("Add a window")).clicked();
                             if door || window {
-                                let new = if door { Doorway::door(0, 0.0, 1.0, 2.1) } else { Doorway::window(0, 0.0, 1.2, 1.2, 0.9) };
+                                let new = if door { s.new_door() } else { s.new_window() };
                                 s.add_opening(new);
                             }
                         });
@@ -514,9 +526,29 @@ impl EditorApp {
         if here {
             self.site_here();
         }
+        if plain {
+            self.plain_pieces();
+        }
         if build {
             self.build_site();
         }
+    }
+
+    /// Makes the program's own pieces and chooses them where nothing is chosen.
+    fn plain_pieces(&mut self) {
+        use crate::basics::{DOOR, FLOOR, STEP, WALL, WINDOW};
+        let made = crate::basics::make(&mut self.bring.shelf);
+        self.own_models_changed();
+        if let Err(e) = made {
+            return self.say_error(format!("The pieces could not be made: {e}"));
+        }
+        let s = &mut self.site;
+        for (m, name) in [(&mut s.wall, WALL), (&mut s.floor, FLOOR), (&mut s.step, STEP), (&mut s.leaf, DOOR), (&mut s.pane, WINDOW)] {
+            if let Some(o) = self.bring.shelf.find(name).filter(|_| m.model.is_empty()) {
+                *m = Material { model: name.into(), size: o.size.map(|x| geom::snap(f64::from(x), 0.001)), ..Default::default() };
+            }
+        }
+        self.say("Plain pieces are in models\\ now. The game does not have them");
     }
 
     fn build_site(&mut self) {
@@ -632,6 +664,22 @@ impl Site {
         let o: Vec<Pos2> = self.own.iter().map(|p| to(self.flat(at, *p))).collect();
         let all = (0..o.len()).map(|k| (k, away(pointer, o[k], o[(k + 1) % o.len()])));
         all.filter(|w| w.1 <= GRAB).min_by(|a, b| a.1.total_cmp(&b.1)).map(|w| w.0)
+    }
+
+    /// A doorway the chosen door fits into.
+    fn new_door(&self) -> Doorway {
+        let [w, h] = self.leaf.known().map_or([1.0, 2.1], |s| [s[0].max(s[1]) + 0.02, s[2] + 0.02]);
+        Doorway::door(0, 0.0, w.max(0.3), h.clamp(0.3, self.plan.height))
+    }
+
+    /// A window the chosen piece fits into, on whole rows of the wall's pieces
+    /// where they are low enough.
+    fn new_window(&self) -> Doorway {
+        let [w, h] = self.pane.known().map_or([1.2, 1.2], |s| [s[0].max(s[1]), s[2]]);
+        let row = self.wall.known().map_or(f64::MAX, |s| s[2]);
+        let sill = if row <= 1.2 { row * (0.8 / row).round().max(1.0) } else { 0.9 };
+        let h = h.clamp(0.3, self.plan.height.max(0.35) - 0.05);
+        Doorway::window(0, 0.0, w.max(0.3), h, sill.min(self.plan.height - h).max(0.05))
     }
 
     /// Puts an opening where there is room for it: into a wall without one
@@ -807,8 +855,34 @@ impl Site {
     }
 }
 
+/// What a piece can be: the project's own models, then the library.
+struct Choice<'a> {
+    lib: &'a Library,
+    own: &'a [LibProp],
+}
+
+impl Choice<'_> {
+    fn find(&self, model: &str) -> Option<&LibProp> {
+        self.own.iter().find(|p| p.model.eq_ignore_ascii_case(model)).or_else(|| self.lib.find(model))
+    }
+
+    fn all(&self) -> impl Iterator<Item = &LibProp> {
+        self.own.iter().chain(self.lib.all().map(|(p, _)| p))
+    }
+
+    /// Measured, where it is; else what is known of it.
+    fn size(&self, models: &PropModels, model: &str) -> Size {
+        let own = self.own.iter().find(|p| p.model.eq_ignore_ascii_case(model)).filter(|_| models.shape(model).is_none());
+        let size = match own {
+            Some(p) => [p.size[0], p.size[1], p.high.unwrap_or(1.0)],
+            None => scene3d::prop_shape(self.lib, models, model).size.map(f64::from),
+        };
+        size.map(|x| geom::snap(x, 0.001))
+    }
+}
+
 /// The choice of one model and its size.
-fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &mut PropModels) {
+fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Choice, models: &mut PropModels) {
     let name = |p: &LibProp| if p.label.is_empty() { p.model.clone() } else { p.label.clone() };
     ui.horizontal(|ui| {
         ui.add_sized([46.0, 18.0], egui::Label::new(what));
@@ -825,13 +899,13 @@ fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &m
                     take = Some(String::new());
                 }
                 let fits = |p: &LibProp| needle.is_empty() || p.model.to_lowercase().contains(&needle) || p.label.to_lowercase().contains(&needle);
-                for (p, _) in lib.all().filter(|(p, _)| fits(p)).take(200) {
+                for p in lib.all().filter(|p| fits(p)).take(200) {
                     if ui.selectable_label(m.model == p.model, name(p)).on_hover_text(&p.model).clicked() {
                         take = Some(p.model.clone());
                     }
                 }
                 if let Some(model) = take {
-                    let size = scene3d::prop_shape(lib, models, &model).size.map(|x| geom::snap(f64::from(x), 0.001));
+                    let size = lib.size(models, &model);
                     *m = Material { model, size, find: std::mem::take(&mut m.find), ..Default::default() };
                     ui.close();
                 }
@@ -843,7 +917,8 @@ fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &m
     }
     models.want_shape(&m.model);
     if let Some(shape) = models.shape(&m.model) {
-        m.size = shape.size.map(f64::from);
+        // To the millimetre: what is stored is rounded, and rows must add up.
+        m.size = shape.size.map(|x| geom::snap(f64::from(x), 0.001));
         m.measured = true;
     }
     m.open = models.get(&m.model).is_some_and(|x| x.collision.is_none());

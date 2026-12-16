@@ -1073,6 +1073,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     entrance(s, out)?;
     built_room(s, out)?;
     built_house(s, out)?;
+    basic_house(s, out)?;
     several(s, out)?;
     brought_in(s, out)?;
     own_world(s, out)?;
@@ -1353,6 +1354,51 @@ fn built_house(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.site = Default::default();
     s.settle();
     println!("ok  a house of two storeys is drawn on the plan, with a bay, windows and stairs, built and taken back");
+    Ok(())
+}
+
+/// With nothing in the library: the program makes the pieces itself.
+fn basic_house(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    s.app.site = Default::default();
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.click("Build a room...")?;
+    s.rest();
+    s.click("Make plain pieces")?;
+    s.rest();
+    models_are_ready(s, 20)?;
+    ensure(s.sees("Plain wall") && s.sees("Plain floor") && s.app.bring.shelf.all.len() == 5, "the pieces were not made and chosen")?;
+    ensure(!s.sees("Make plain pieces"), "they are offered again")?;
+    s.click("Add a window")?;
+    s.rest();
+    let at = s.app.site_at().ok_or("the room is nowhere")?;
+    ensure(!s.sees("Open over") && !s.sees("stay open"), "the pieces do not fit together")?;
+    s.save(out, "8-basic.png")?;
+    s.click_start("Build it: ")?;
+    models_are_ready(s, 20)?;
+    let made = s.app.cur_props().to_vec();
+    let count = |label: &str| made.iter().filter(|p| p.label == label).count();
+    ensure((count("Door"), count("Window"), count("Floor")) == (1, 1, 20), &format!("{} objects were built", made.len()))?;
+    // Any model that was brought in may be a piece, and is drawn as itself.
+    ensure(made.iter().all(|p| s.app.models.get(&p.model).is_some()), "a piece is not drawn as its model")?;
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(at[0] as f32 + 6.0, at[1] as f32 - 6.0, 6.5), 38.0);
+    s.app.view3d.camera.pitch = -30.0;
+    s.settle();
+    s.click("Labels")?;
+    s.save(out, "8-basic-built.png")?;
+    s.click("Labels")?;
+    s.click("Undo")?;
+    ensure(s.app.cur_props().is_empty(), "\"Undo\" did not take the room away")?;
+    for name in s.app.own_model_names() {
+        s.app.bring.shelf.delete(&name)?;
+    }
+    s.app.own_models_changed();
+    s.app.site = Default::default();
+    s.settle();
+    println!("ok  with an empty library the plain pieces are made, a room is built from them and taken back");
     Ok(())
 }
 
@@ -1958,34 +2004,10 @@ fn garage_is_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Boxes as a glTF file: material, lowest and highest corner in the editor's
-/// axes, colour.
-fn open_model(boxes: &[(&str, [f32; 3], [f32; 3], [f32; 3])]) -> String {
-    use base64::Engine as _;
-    use serde_json::json;
-    let (mut data, mut views, mut accessors, mut primitives, mut materials) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (k, (name, lo, hi, color)) in boxes.iter().enumerate() {
-        let from = data.len();
-        let mut points = Vec::new();
-        for plate in crate::propmodels::sides(*lo, *hi) {
-            // To the left, up, to the front.
-            points.extend([0, 1, 2, 0, 2, 3].map(|i| [-plate[i][0], plate[i][2], plate[i][1]]));
-        }
-        data.extend(points.iter().flatten().flat_map(|v| v.to_le_bytes()));
-        let end = |f: fn(f32, f32) -> f32| [0, 1, 2].map(|a| points.iter().map(|p| p[a]).reduce(f));
-        views.push(json!({"buffer": 0, "byteOffset": from, "byteLength": data.len() - from}));
-        accessors.push(json!({"bufferView": k, "componentType": 5126, "count": points.len(), "type": "VEC3", "min": end(f32::min), "max": end(f32::max)}));
-        primitives.push(json!({"attributes": {"POSITION": k}, "material": k}));
-        let color = [color[0], color[1], color[2], 1.0];
-        materials.push(json!({"name": name, "pbrMetallicRoughness": {"baseColorFactor": color, "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
-    }
-    let uri = format!("data:application/octet-stream;base64,{}", base64::engine::general_purpose::STANDARD.encode(&data));
-    json!({
-        "asset": {"version": "2.0", "copyright": "The check of the interface, CC0"},
-        "buffers": [{"byteLength": data.len(), "uri": uri}], "bufferViews": views, "accessors": accessors, "materials": materials,
-        "meshes": [{"primitives": primitives}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}]
-    })
-    .to_string()
+/// Boxes of one colour each as a file somebody could have made.
+fn open_model(boxes: &[(&'static str, [f32; 3], [f32; 3], [f32; 3])]) -> String {
+    let blocks: Vec<crate::basics::Block> = boxes.iter().map(|(name, lo, hi, c)| (*name, *lo, *hi, [c[0], c[1], c[2], 1.0])).collect();
+    crate::basics::gltf(&blocks, "The check of the interface, CC0")
 }
 
 /// Brings a file into the project through the window that asks about it.

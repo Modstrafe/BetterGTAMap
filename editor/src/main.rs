@@ -2,6 +2,7 @@
 
 mod app;
 mod arrange;
+mod basics;
 mod builder;
 mod capability;
 mod catalogue;

@@ -13,12 +13,16 @@ Not seen in the game. No archive was read.
 - **Windows** with wall under and over them, and a piece that stands in them.
 - **Storeys**, up to ten, with stairs at the same place in each and an opening over them. A test
   walks every step of two flights in four directions with 1.9 m of air over its feet.
+- **Plain pieces** made by the program (`editor/src/basics.rs`), for a project with nothing in its
+  library. Four rows make a room, three reach over the door. The game does not have them; the
+  checks of the property say so. A house of 4 x 5 m with two storeys fits into the 256 objects.
+- **Corrected:** models a user had brought in could not be chosen as pieces.
 - **Found by looking at the pictures:** the window had grown taller than a small screen; a wall
   whose height the user had given was drawn 0.8 m high after it was built; stairs a hand's breadth
   from a wall left a strip no floor piece fits in. All three are corrected and checked.
 - Not done: slanted and round walls, stairs with a landing.
 
-Editor 316 unit tests (+11 ignored), view3d 117.
+Editor 317 unit tests (+11 ignored), view3d 117.
 
 ## Cycle 55 — 16 December 2026 — lawful product scope + end-to-end verification (SCOPE, M-SHIP)
 

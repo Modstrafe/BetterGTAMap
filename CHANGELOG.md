@@ -5,11 +5,14 @@ All notable changes. Versions are MapMaster GTA product versions (independent of
 ## [Unreleased]
 ### Added
 - "Build a room": windows, rooms of any right-angled shape drawn on the plan, and up to ten storeys with stairs and the opening over them (INT-02).
+- "Make plain pieces": a wall, a floor, a step, a door and a window made by the program, so that a room can be built with an empty library. They are seen in the Studio only.
 - Models, vehicles and worlds in the open glTF 2.0 format, with their materials and the licence their file names; also files packed with meshopt (EDIT-02).
 - A world of one's own is loaded around the camera as it moves, in three levels of detail (WORLD-03).
 - Looks of vehicles: finish, trim, wheels and parts that are real models; tuning files (VEH-02).
 - The 3D view draws normal maps, roughness, metal, occlusion, glow and lacquer (MAT-04).
 - [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md): what of others is used and may be used, and why each open requirement is open. CI checks it against the crates and the registry.
+### Fixed
+- Models brought into a project could not be chosen in "Build a room".
 ### Changed
 - "Build a room" scrolls, so that "Build it" stays on a small screen.
 - The size a user gives for a piece that cannot be measured is kept with its height; built walls were drawn 0.8 m high.
