@@ -37,6 +37,7 @@ void test_estate_all();
 void test_stream_all();
 void test_transition_all();
 void test_premises_all();
+void test_reload_all();
 void test_picture_all();
 void test_preview_all();
 void test_scan_all();
@@ -1841,6 +1842,7 @@ int main() {
     test_stream_all();
     test_transition_all();
     test_premises_all();
+    test_reload_all();
     test_picture_all();
     test_preview_all();
     test_scan_all();

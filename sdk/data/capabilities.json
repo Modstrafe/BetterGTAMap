@@ -126,9 +126,9 @@
       "id": "world.prop_streaming",
       "area": "world",
       "title": "Objects appear and disappear with distance",
-      "status": "unsupported",
-      "evidence": "",
-      "note": "Not implemented: all objects of all owned properties are made at the start of the game."
+      "status": "unverified",
+      "evidence": "unit tests (stream, premises against stand-ins); F-0033",
+      "note": "Implemented, not verified in game. Made within 120 m, taken away beyond 160 m, nearest first, a few at a time, 256 at once. Making an object is proven; deleting one only from the script that made it, and that script may have ended: the object then stays and is not made twice. Switch: prop_streaming."
     },
     {
       "id": "world.entity_override",
@@ -230,9 +230,9 @@
       "id": "interior.transition",
       "area": "interiors",
       "title": "An entrance that moves the player to an interior elsewhere",
-      "status": "unsupported",
-      "evidence": "F-0033",
-      "note": "Not implemented. Moving the player works; a trigger at a door and a way back do not exist. A fallback, not the goal."
+      "status": "unverified",
+      "evidence": "unit tests (transition, premises against stand-ins); F-0033, F-0038",
+      "note": "Implemented, not verified in game. Standing in an entrance a package describes moves the player to its spot inside, and back at the way out: a move, not a door. Moving the player is proven; that the floor of a room made of objects carries them is not, so a fall puts them back. The mod cannot tell whether the player sits in a vehicle. Switch: interior_transitions."
     },
     {
       "id": "vehicle.spawn",
@@ -312,15 +312,23 @@
       "title": "One package file (.mmgta or .vodka) read by the mod itself",
       "status": "unverified",
       "evidence": "unit and contract tests",
-      "note": "Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game."
+      "note": "Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game, and with package.live_reload while it runs."
     },
     {
       "id": "package.live_reload",
       "area": "packages",
       "title": "Packages picked up without restarting the game",
-      "status": "unsupported",
-      "evidence": "",
-      "note": "Not implemented: packages and property files are read once, at the start of the game."
+      "status": "unverified",
+      "evidence": "unit tests (reload)",
+      "note": "Implemented, not verified in game. The packages folder is looked at every two seconds; a file that cannot be used leaves things as they were. Property files of the premises folder are still read once, and a listing's changed picture shows at the next start. Switch: package_live_reload."
+    },
+    {
+      "id": "package.update",
+      "area": "packages",
+      "title": "A higher version takes the place of a package, and the last copy that worked is kept",
+      "status": "unverified",
+      "evidence": "unit tests (reload)",
+      "note": "Implemented, not verified in game. Of two files with one package the higher version is used. When a file cannot be used, its last copy that worked is, and packages-state.json says so. Switch: package_updates."
     },
     {
       "id": "save.isolated_profile",

@@ -6,6 +6,7 @@
 // the player nothing.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -56,6 +57,9 @@ class Shop {
 public:
     void set_language(Lang lang) { lang_ = lang; }
     Lang language() const { return lang_; }
+    /// May be called again while the game runs (packages that changed): the
+    /// catalog is swapped in one step. The one before is kept, not freed: a
+    /// game thread may hold an item of it.
     void set_catalog(Catalog catalog);
     bool open_store(const std::filesystem::path& folder, const std::string& slot);
     void set_title(const std::string& build);
@@ -64,7 +68,7 @@ public:
     void set_tick_running(bool running);
     void add_problem(const std::string& problem);
 
-    const Catalog& catalog() const { return catalog_; }
+    const Catalog& catalog() const { return *catalog_.load(std::memory_order_acquire); }
     bool owns(const std::string& id) const;
     std::vector<Owned> owned() const;
 
@@ -130,7 +134,9 @@ private:
     std::string say(Text text, const std::string& detail = {}) const;
 
     Lang lang_ = Lang::Sk;
-    Catalog catalog_;
+    std::atomic<const Catalog*> catalog_{&no_catalog_};
+    const Catalog no_catalog_{};
+    std::vector<std::unique_ptr<const Catalog>> catalogs_;  // every one there was; guarded by mutex_
     vmod::Bindings bindings_;
 
     mutable std::mutex mutex_;  // guards everything below

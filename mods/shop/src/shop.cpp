@@ -67,7 +67,8 @@ std::string Shop::say(Text text, const std::string& detail) const {
 
 void Shop::set_catalog(Catalog catalog) {
     std::lock_guard<std::mutex> lock(mutex_);
-    catalog_ = std::move(catalog);
+    catalogs_.push_back(std::make_unique<const Catalog>(std::move(catalog)));
+    catalog_.store(catalogs_.back().get(), std::memory_order_release);
 }
 
 bool Shop::open_store(const std::filesystem::path& folder, const std::string& slot) {
@@ -149,7 +150,7 @@ bool Shop::enqueue(Job::Kind kind, const std::string& id, std::string* error) {
 }
 
 bool Shop::record_purchase(const std::string& id, int64_t price, bool write) {
-    const Item* item = catalog_.find(id);
+    const Item* item = catalog().find(id);
     std::lock_guard<std::mutex> lock(mutex_);
     if (!item || store_.owns(id)) return false;
     const bool saved = store_.add(id, price, write);
@@ -194,7 +195,7 @@ bool Shop::note_intent(const std::string& id, int64_t price, bool charge) {
 }
 
 bool Shop::own(const std::string& id, int64_t price) {
-    const Item* item = catalog_.find(id);
+    const Item* item = catalog().find(id);
     std::lock_guard<std::mutex> lock(mutex_);
     const bool saved = store_.add(id, price, true);
     status_.last_ok = true;
@@ -223,7 +224,7 @@ std::vector<Pending> Shop::adopt_pending(bool* saved) {
 }
 
 bool Shop::request_buy(const std::string& id, std::string* error) {
-    const Item* item = catalog_.find(id);
+    const Item* item = catalog().find(id);
     if (!item || !item->for_sale) {  // one that is not for sale is not offered
         if (error) *error = say(Text::UnknownItem, id);
         return false;
@@ -241,7 +242,7 @@ bool Shop::request_buy(const std::string& id, std::string* error) {
 }
 
 bool Shop::request_deliver(const std::string& id, std::string* error) {
-    const Item* item = catalog_.find(id);
+    const Item* item = catalog().find(id);
     if (!item || !owns(id)) {
         if (error) *error = say(Text::UnknownItem, id);
         return false;
@@ -305,7 +306,7 @@ void Shop::advance(Job& job) {
         return;
     }
 
-    const Item* item = catalog_.find(job.item_id);
+    const Item* item = catalog().find(job.item_id);
     if (!item) {
         finish(job, false, say(Text::UnknownItem, job.item_id));
         return;
