@@ -21,6 +21,7 @@ mod live;
 mod look;
 mod made;
 mod mapscan;
+mod meshopt_in;
 mod model;
 mod overview;
 mod ownmodels;
@@ -840,6 +841,8 @@ VodkaEdit --import-model <folder> <file.glb> [name] [--vehicle] [--scale N] [--t
 VodkaEdit --import-world <folder> <file.glb> [name] [--at x,y,z] [--scale N] [--turn deg]
                                           cut a glTF town into cells the 3D view loads as the
                                           camera moves, no window
+VodkaEdit --fly-world <folder> <world> [picture folder]
+                                          fly over it off screen: time of a picture, memory
 VodkaEdit --package info <file.mmgta>     what a package holds and what the mod would do with it
 VodkaEdit --package install <mod folder> <file.mmgta>
 VodkaEdit --package install-delta <mod folder> <file.mmgta>

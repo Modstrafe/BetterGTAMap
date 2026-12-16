@@ -8,6 +8,7 @@
 //! a quarter or an eighth of the memory its pictures would.
 
 use crate::collision::{Solid, ALL_STOP};
+use crate::meshopt_in::Packed;
 use crate::worldscene::{PartOut, Rows, SceneOut};
 use base64::Engine as _;
 use gltf::accessor::{DataType, Dimensions};
@@ -34,9 +35,14 @@ const MAX_SOLID: usize = 400_000;
 const PLAIN: u32 = 128 * 128;
 
 /// What a file may require that is read, or only changes how it looks.
-const KNOWN: [&str; 5] = ["EXT_texture_webp", "KHR_texture_transform", "KHR_mesh_quantization", "KHR_lights_punctual", "EXT_mesh_gpu_instancing"];
+const KNOWN: [&str; 7] =
+    ["EXT_texture_webp", "KHR_texture_transform", "KHR_mesh_quantization", "KHR_lights_punctual", "EXT_mesh_gpu_instancing", MESHOPT[0], MESHOPT[1]];
 /// What packs data in a way that is not read here.
-const PACKED: [&str; 4] = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_avif"];
+const PACKED: [&str; 3] = ["KHR_draco_mesh_compression", "KHR_texture_basisu", "EXT_texture_avif"];
+/// What packs data in the two ways of [`crate::meshopt_in`].
+const MESHOPT: [&str; 2] = ["KHR_meshopt_compression", "EXT_meshopt_compression"];
+/// Bytes a file may have when all of it is unpacked.
+const MAX_UNPACKED: usize = 4 << 30;
 
 /// The parts of a vehicle that the editor can change, as they are numbered in
 /// [`crate::vehicles`].
@@ -143,20 +149,42 @@ pub fn from_bytes(bytes: &[u8], beside: Option<&Path>, o: &Options) -> Result<Im
         beside,
         side: o.side.clamp(64, MAX_SIDE),
         buffers: Vec::new(),
+        unpacked: HashMap::new(),
         images: HashMap::new(),
         textures: Vec::new(),
         made: HashMap::new(),
         notes: BTreeSet::new(),
     };
+    let packed = |v: &gltf::buffer::View| MESHOPT.iter().find_map(|e| v.extension_value(e)).cloned();
     for b in doc.buffers() {
+        // Such a buffer holds the place of what is packed elsewhere.
+        let own = b.index() == 0 && blob.is_some();
+        let told = MESHOPT.iter().any(|e| b.extension_value(e).and_then(|v| v.get("fallback")?.as_bool()) == Some(true));
+        let bare = matches!(b.source(), gltf::buffer::Source::Bin) && doc.views().filter(|v| v.buffer().index() == b.index()).all(|v| packed(&v).is_some());
+        if !own && (told || bare) {
+            r.buffers.push(Vec::new());
+            continue;
+        }
         let data = match b.source() {
-            gltf::buffer::Source::Bin => blob.take().ok_or("the file's own data is missing")?,
+            gltf::buffer::Source::Bin => blob.take().filter(|_| own).ok_or("the file's own data is missing")?,
             gltf::buffer::Source::Uri(uri) => r.fetch(uri)?,
         };
         if data.len() < b.length() {
             return Err(format!("buffer {} is cut short: {} of {} bytes", b.index(), data.len(), b.length()));
         }
         r.buffers.push(data);
+    }
+    let mut room = MAX_UNPACKED;
+    for v in doc.views() {
+        let Some(how) = packed(&v) else { continue };
+        let bad = |e: &str| format!("view {}: {e}", v.index());
+        let p = Packed::from_json(&how).ok_or_else(|| bad("it is packed in a way that is not known"))?;
+        let number = |k: &str| how.get(k).and_then(|n| usize::try_from(n.as_u64()?).ok());
+        let (at, long) = (number("byteOffset").unwrap_or(0), number("byteLength").unwrap_or(0));
+        let data = number("buffer").and_then(|b| r.buffers.get(b)?.get(at..at.checked_add(long)?)).ok_or_else(|| bad("reaches outside its buffer"))?;
+        room = p.bytes().and_then(|n| room.checked_sub(n)).filter(|_| p.count <= MAX_COUNT * 3).ok_or_else(|| bad("is too long"))?;
+        let data = p.unpack(data).map_err(|e| bad(&e))?;
+        r.unpacked.insert(v.index(), data);
     }
     r.build(o)
 }
@@ -240,6 +268,8 @@ struct Reader<'a> {
     doc: &'a Document,
     beside: Option<&'a Path>,
     buffers: Vec<Vec<u8>>,
+    /// Views that were packed, by their number.
+    unpacked: HashMap<usize, Vec<u8>>,
     /// Unpacked pictures of the file.
     images: HashMap<usize, Arc<RgbaImage>>,
     textures: Vec<Arc<TextureData>>,
@@ -286,7 +316,8 @@ impl Reader<'_> {
 
     /// Bytes of a view, from `offset` on.
     fn view(&self, v: &gltf::buffer::View, offset: usize) -> Result<&[u8], String> {
-        let all = self.buffers.get(v.buffer().index()).and_then(|b| b.get(v.offset()..v.offset().checked_add(v.length())?));
+        let unpacked = self.unpacked.get(&v.index()).map(Vec::as_slice);
+        let all = unpacked.or_else(|| self.buffers.get(v.buffer().index()).and_then(|b| b.get(v.offset()..v.offset().checked_add(v.length())?)));
         all.and_then(|b| b.get(offset..)).ok_or_else(|| format!("view {} reaches outside its buffer", v.index()))
     }
 
@@ -1154,9 +1185,50 @@ pub mod tests {
         .contains("without end"));
     }
 
+    /// A triangle whose corners and vertices are packed, in a buffer that only holds their place.
+    fn packed_triangle() -> Vec<u8> {
+        use meshopt_rs::{index, vertex};
+        let corners: Vec<[f32; 3]> = CORNERS.iter().map(|c| [c[0], c[1], c[2]]).collect();
+        let (mut a, mut b) = (vec![0; vertex::buffer::encode_vertex_buffer_bound(3, 12)], vec![0; 64]);
+        let n = vertex::buffer::encode_vertex_buffer(&mut a, &corners, vertex::VertexEncodingVersion::V0).unwrap();
+        let m = index::buffer::encode_index_buffer(&mut b, &[0, 1, 2], index::IndexEncodingVersion::V1).unwrap();
+        a.truncate(n);
+        a.extend(&b[..m]);
+        let view = |at: usize, long: usize, stride: usize, packed: Value| {
+            let mut v = json!({"buffer": 1, "byteOffset": at, "byteLength": long, "extensions": {"EXT_meshopt_compression": packed}});
+            v.as_object_mut().unwrap().extend((stride > 2).then(|| ("byteStride".to_owned(), json!(stride))));
+            v
+        };
+        let v = json!({
+            "asset": {"version": "2.0"},
+            "extensionsUsed": ["EXT_meshopt_compression"], "extensionsRequired": ["EXT_meshopt_compression"],
+            "buffers": [{"byteLength": a.len().next_multiple_of(4)}, {"byteLength": 44, "extensions": {"EXT_meshopt_compression": {"fallback": true}}}],
+            "bufferViews": [
+                view(0, 36, 12, json!({"buffer": 0, "byteOffset": 0, "byteLength": n, "byteStride": 12, "count": 3, "mode": "ATTRIBUTES"})),
+                view(36, 6, 2, json!({"buffer": 0, "byteOffset": n, "byteLength": m, "byteStride": 2, "count": 3, "mode": "TRIANGLES"})),
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0.0, 0.0, 0.0], "max": [2.0, 3.0, 1.0]},
+                {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+            ],
+            "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        });
+        glb(&v, &a)
+    }
+
+    #[test]
+    fn packed_files_show_the_same() {
+        let o = Options::default();
+        let (plain, packed) = (from_bytes(&triangle(), None, &o).unwrap(), from_bytes(&packed_triangle(), None, &o).unwrap());
+        let (a, b) = (&plain.scene.models[0][0].data, &packed.scene.models[0][0].data);
+        let corners = |d: &MeshData| d.indices.iter().map(|i| d.positions[*i as usize]).collect::<Vec<_>>();
+        assert_eq!(corners(a), corners(b));
+    }
+
     #[test]
     fn broken_files_are_refused_and_never_crash() {
-        for (n, good) in [triangle(), rich()].into_iter().enumerate() {
+        for (n, good) in [triangle(), rich(), packed_triangle()].into_iter().enumerate() {
             let o = Options { side: 64, ..Default::default() };
             for cut in (0..good.len()).step_by(if n == 0 { 1 } else { 97 }) {
                 assert!(from_bytes(&good[..cut], None, &o).is_err(), "cut at {cut}");
