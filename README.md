@@ -7,11 +7,11 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **80.9%** | **56.8%** | 45 | 3 | 354 (Rust) |
+| **81.3%** | **57.4%** | 46 | 3 | 368 (Rust) |
 
-State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
+State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 80.9%, verified completion 56.8%](dashboard/history.svg)
+![Progress over time: implementation 81.3%, verified completion 57.4%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -21,6 +21,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-16** Several objects at once: handles in the 3D view, clipboard, rows and curves, and unsaved work that survives a crash
 - **2026-12-16** Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished
 - **2026-12-15** The ground has all its textures: grass, soil, sand and paving, mixed as the game's own models say
 - **2026-12-15** All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph
@@ -35,7 +36,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Blockers
 
-- **ARCH-03** Per-file AES resource decryption: Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11)
+- **ARCH-03** Per-file AES resource decryption: Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed
 - **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
 - **PKG-01** .mmgta package format (manifest, 3-layer, export/import/validate): In-game verification pending
 <!-- /STATUS:AUTO -->

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod arrange;
 mod capability;
 mod checks;
 mod collision;
@@ -19,6 +20,7 @@ mod package;
 mod photo;
 mod preview;
 mod propmodels;
+mod recovery;
 mod rooms;
 mod scene3d;
 mod sceneraster;

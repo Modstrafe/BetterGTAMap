@@ -1,6 +1,6 @@
 {
   "product": "MapMaster GTA",
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "methodology": {
     "implementation": "sum(impl_weight*priority_weight)/sum(priority_weight)",
     "verified": "sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)",
@@ -30,10 +30,10 @@
     }
   },
   "progress": {
-    "implementation_pct": 80.9,
-    "verified_pct": 56.8,
-    "priority_weight_total": 85,
-    "requirements_total": 45
+    "implementation_pct": 81.3,
+    "verified_pct": 57.4,
+    "priority_weight_total": 87,
+    "requirements_total": 46
   },
   "requirements": [
     {
@@ -71,9 +71,10 @@
       "verify": "none",
       "evidence": [],
       "blockers": [
+        "Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed. Missing: a lawfully obtained copy (SECURITY.md). Whether it would work was not tried.",
         "Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought."
       ],
-      "updated": "2026-12-14"
+      "updated": "2026-12-16"
     },
     {
       "id": "GEOM-01",
@@ -245,9 +246,9 @@
         "Open: normal maps (their slots are known now), roughness, the tint and the heights of ground"
       ],
       "blockers": [
-        "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer."
+        "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer."
       ],
-      "updated": "2026-12-15"
+      "updated": "2026-12-16"
     },
     {
       "id": "REND-01",
@@ -411,6 +412,22 @@
       ],
       "blockers": [],
       "updated": "2026-12-15"
+    },
+    {
+      "id": "EDIT-01",
+      "module": "editor",
+      "desc": "Editing several objects: selection, handles, clipboard, contents list, repeat, recovery of unsaved work",
+      "priority": "high",
+      "impl": "implemented",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 42: several props are chosen (Ctrl+click, Ctrl+A, a frame in the plan), moved and turned as one piece by handles in the 3D view, lined up, spread, repeated in rows and curves, and carried between properties through the clipboard. A list of the property's contents finds, hides and fixes them",
+        "Cycle 42: unsaved work is kept aside every 20 s and offered after a crash; the property's own files stay as they were",
+        "VodkaEdit --ui-check does all of it with mouse and keyboard events, off screen, on a synthetic house; unit tests for the arithmetic, the handles and the recovery. No person has used it yet",
+        "Not there: scaling (the mod cannot scale objects), choosing several doors"
+      ],
+      "blockers": [],
+      "updated": "2026-12-16"
     },
     {
       "id": "DOOR-01",

@@ -57,7 +57,9 @@ What the product does not do, or does in a way a user should know about. The per
 
 ## Editor
 
-- One selection. No gizmos, copy/paste of several objects, or autosave.
+- Objects cannot be scaled, because the mod cannot do it. Doors are chosen one at a time.
+- Hidden and fixed objects are so only until the editor is closed.
+- Selection of several objects, the handles, the clipboard and the recovery of unsaved work were tried with simulated input only; no person has used them yet.
 - Orbit (Alt + left drag), pan (middle drag), "Go to…" and F on a selection were added on 14 December and have not been used by a person yet.
 - Edits are written to the opened folder. If that is the installed mod's folder, they are live at the next start of the game.
 - A dragged object follows the height field only when it stands on it. The height field is the roof, so a new object dropped onto a building lands on its roof; to put it inside, lower it (Shift + drag or the height field), after which drags keep that height.
@@ -68,6 +70,6 @@ What the product does not do, or does in a way a user should know about. The per
 - The mod is built for one build of the game and stops on another. It does not check the layer's version.
 - The DLL exports a developer console. A build for players must not.
 
-## Not verified this cycle
+## Not verified
 
 No editor window was opened and the game was not run. Everything new carries at most INTEGRATION TESTED.

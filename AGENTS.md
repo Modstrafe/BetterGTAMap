@@ -90,8 +90,9 @@ criteria being met and recorded in the registry.
   credentials, personal data, machine-specific secrets. See `SECURITY.md`.
 - Keep the GitHub repo **private**. Do not change its visibility, invite users,
   or alter access without explicit maintainer authorization.
-- Do not circumvent DRM/anti-cheat/protected access. Reading the owner's own
-  local files with the owner's keys is authorized; nothing else.
+- Do not circumvent DRM/anti-cheat/protected access. The copy of the game used so
+  far was published without the publisher's consent (`SECURITY.md`): do not read
+  more keys from it, do not open ciphered entries, do not extend the reader on it.
 - Do not launch GTA VI, open visible windows, or take over the desktop unless
   the maintainer has authorized it for that session. Headless build/test and
   offscreen rendering are always allowed.
