@@ -474,13 +474,40 @@ fn read_properties(pkg: &Opened) -> Result<(Vec<Value>, Vec<String>), String> {
     Ok((props, removes))
 }
 
-/// The door plans a package carries (`doors/definitions.json`), each tagged with
-/// its `"property"` so they can be merged per property.
-fn read_doors(pkg: &Opened) -> Vec<Value> {
-    pkg.find("doors/definitions.json")
+/// Where the transitions of a package are (`crate::transitions`).
+const TRANSITIONS: &str = "interiors/transitions.json";
+
+/// What belongs to single properties but lies in an entry of its own: the
+/// entry's path and its list.
+const PER_PROPERTY: [(&str, &str); 2] = [("doors/definitions.json", "doors"), (TRANSITIONS, "transitions")];
+
+/// The list `key` of the entry `path`, each member tagged with its
+/// `"property"` so they can be merged per property.
+fn read_tagged(pkg: &Opened, path: &str, key: &str) -> Vec<Value> {
+    pkg.find(path)
         .and_then(|e| serde_json::from_slice::<Value>(&e.data).ok())
-        .and_then(|v| v.get("doors").and_then(Value::as_array).cloned())
+        .and_then(|v| v.get(key).and_then(Value::as_array).cloned())
         .unwrap_or_default()
+}
+
+/// The members of a package's base and of a change to it as one list: for a
+/// property the change speaks of, only what the change says; for a property
+/// that is gone, nothing.
+fn merge_tagged(base: Vec<Value>, delta: Vec<Value>, there: &std::collections::BTreeSet<String>) -> Vec<Value> {
+    let property = |v: &Value| v.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let changed: std::collections::BTreeSet<String> = delta.iter().map(property).collect();
+    base.into_iter()
+        .filter(|v| !changed.contains(&property(v)))
+        .chain(delta)
+        .filter(|v| there.contains(&property(v)))
+        .collect()
+}
+
+/// The dependencies of both, the change's version where both name one.
+fn union_dependencies(base: &[(String, String)], extra: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out: Vec<_> = base.iter().filter(|b| !extra.iter().any(|e| e.0 == b.0)).cloned().collect();
+    out.extend_from_slice(extra);
+    out
 }
 
 /// Appends items of `extra` to `base` that are not already present.
@@ -557,7 +584,7 @@ pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
     // only pictures whose property still exists in the merged set.
     let mut entries: std::collections::BTreeMap<String, Vec<u8>> = std::collections::BTreeMap::new();
     for e in base.entries.iter().chain(delta.entries.iter()) {
-        if e.path == "commerce/properties.json" || e.path == "doors/definitions.json" {
+        if e.path == "commerce/properties.json" || PER_PROPERTY.iter().any(|(path, _)| *path == e.path) {
             continue;
         }
         entries.insert(e.path.clone(), e.data.clone());
@@ -566,31 +593,20 @@ pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
         path.strip_prefix("photography/").and_then(|p| p.strip_suffix(".png")).map_or(true, |id| merged_ids.contains(&id.to_lowercase()))
     });
 
-    // Doors: per property — the delta's plans replace the base's for the same
-    // property, and removed properties lose theirs.
-    let mut doors: Vec<Value> = Vec::new();
-    let delta_door_props: std::collections::BTreeSet<String> =
-        read_doors(delta).iter().filter_map(|d| d.get("property").and_then(Value::as_str).map(|s| s.to_lowercase())).collect();
-    for d in read_doors(base) {
-        let prop = d.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
-        if merged_ids.contains(&prop) && !delta_door_props.contains(&prop) {
-            doors.push(d);
-        }
-    }
-    for d in read_doors(delta) {
-        let prop = d.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
-        if merged_ids.contains(&prop) {
-            doors.push(d);
-        }
-    }
-
     // Assemble the full, self-contained package.
     let mut out: Vec<Entry> = vec![Entry {
         path: "commerce/properties.json".into(),
         data: model::pretty(&json!({ "properties": properties })).into_bytes(),
     }];
-    if !doors.is_empty() {
-        out.push(Entry { path: "doors/definitions.json".into(), data: model::pretty(&json!({ "format": 1, "doors": doors })).into_bytes() });
+    // Doors and transitions, per property.
+    for (path, key) in PER_PROPERTY {
+        let list = merge_tagged(read_tagged(base, path, key), read_tagged(delta, path, key), &merged_ids);
+        if !list.is_empty() {
+            let mut doc = Map::new();
+            doc.insert("format".into(), 1.into());
+            doc.insert(key.into(), Value::Array(list));
+            out.push(Entry { path: path.into(), data: model::pretty(&Value::Object(doc)).into_bytes() });
+        }
     }
     for (path, data) in entries {
         out.push(Entry { path, data });
@@ -613,7 +629,7 @@ pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
         game_builds: union_strings(bm.game_builds.clone(), &dm.game_builds),
         requires: union_strings(bm.requires.clone(), &dm.requires),
         optional: union_strings(bm.optional.clone(), &dm.optional),
-        dependencies: Vec::new(),
+        dependencies: union_dependencies(&bm.dependencies, &dm.dependencies),
         conflicts: union_strings(bm.conflicts.clone(), &dm.conflicts),
         files: Vec::new(),
         format: FORMAT.to_string(),
@@ -667,6 +683,7 @@ pub struct Summary {
     pub properties: usize,
     pub pictures: usize,
     pub doors: usize,
+    pub transitions: usize,
     pub bytes: usize,
     /// What the package carries that the mod will not act on, and why.
     pub notes: Vec<String>,
@@ -753,6 +770,7 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     let mut summary = Summary { package_id: meta.id.clone(), ..Default::default() };
     let mut properties = Vec::new();
     let mut doors = Vec::new();
+    let mut transitions = Vec::new();
     let mut pictures: Vec<Entry> = Vec::new();
     let mut any_props = false;
     let mut left_out = 0usize;
@@ -791,12 +809,23 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
             d.insert("locked".into(), Value::Bool(door.locked));
             doors.push(Value::Object(d));
         }
+        for t in &p.transitions {
+            left_out += t.extra.len();
+            let mut d = Map::new();
+            d.insert("property".into(), Value::String(p.id.clone()));
+            if let Value::Object(m) = (crate::transitions::Transition { extra: Map::new(), ..t.clone() }).to_json() {
+                d.extend(m);
+            }
+            transitions.push(Value::Object(d));
+        }
         left_out += p.extra.len() + p.props.iter().map(|x| x.extra.len()).sum::<usize>();
         any_props |= !p.props.is_empty();
-        // What stays the creator's own: drafting notes, door plans (they go
-        // into their own entry) and fields this editor does not know.
+        // What stays the creator's own: drafting notes, door plans and
+        // transitions (they go into their own entries) and fields this editor
+        // does not know.
         p.notes.clear();
         p.doors.clear();
+        p.transitions.clear();
         p.extra.clear();
         p.props.iter_mut().for_each(|x| x.extra.clear());
         let mut v = p.to_json();
@@ -832,6 +861,15 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
                 summary.doors
             ));
         }
+    }
+    if !transitions.is_empty() {
+        summary.transitions = transitions.len();
+        entries.push(Entry {
+            path: TRANSITIONS.into(),
+            data: model::pretty(&json!({ "format": 1, "transitions": transitions })).into_bytes(),
+        });
+        optional.push("interior.transition".to_string());
+        summary.notes.push(transition_note(summary.transitions, caps));
     }
     if left_out > 0 {
         summary.notes.push(format!("{left_out} field(s) this editor does not know were left out of the package"));
@@ -877,6 +915,20 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     Ok(summary)
 }
 
+/// What a person should know about the transitions of a package.
+fn transition_note(count: usize, caps: &Table) -> String {
+    match caps.why_not("interior.transition") {
+        Some(why) => format!("the {count} transition(s) in it are not applied: {why}"),
+        None => format!(
+            "{count} entrance(s) move the player to a spot inside and back: a move, not a door to walk through{}",
+            match caps.find("interior.transition").map(|c| c.status) {
+                Some(crate::capability::Status::Verified) => "",
+                _ => ". Implemented, not verified in the game",
+            }
+        ),
+    }
+}
+
 // ---- import into a project, for editing -------------------------------------------------
 
 /// The properties of an opened package as the editor's documents: door plans
@@ -897,9 +949,27 @@ fn properties_of(pkg: &Opened) -> Result<Vec<(Premises, Option<Vec<u8>>)>, Strin
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    let mut transitions: std::collections::BTreeMap<String, Vec<Value>> = std::collections::BTreeMap::new();
+    if let Some(e) = pkg.find(TRANSITIONS) {
+        let doc: Value = serde_json::from_slice(&e.data).map_err(|e| format!("{TRANSITIONS}: {e}"))?;
+        for t in doc.get("transitions").and_then(Value::as_array).ok_or_else(|| format!("{TRANSITIONS} has no \"transitions\" list"))? {
+            let mut t = t.clone();
+            let property = t.as_object_mut().and_then(|m| m.shift_remove("property"));
+            let Some(Value::String(property)) = property else {
+                return Err(format!("{TRANSITIONS} holds one without the \"property\" it belongs to"));
+            };
+            transitions.entry(property).or_default().push(t);
+        }
+    }
     let mut out = Vec::new();
     for v in list {
         let mut p = Premises::from_json(v.clone())?;
+        // In a package they have an entry of their own; here they are not read.
+        p.transitions.clear();
+        p.extra.remove("transitions");
+        if let Some(t) = transitions.remove(&p.id) {
+            p.transitions = crate::transitions::parse(&Value::Array(t)).map_err(|e| format!("{TRANSITIONS} is wrong for {}: {e}", p.id))?;
+        }
         if !model::id_is_valid(&p.id) || p.id.len() > 96 || p.props.len() > MAX_PROPS {
             return Err("a property with an unusable ID or too many objects".into());
         }
@@ -927,6 +997,9 @@ fn properties_of(pkg: &Opened) -> Result<Vec<(Premises, Option<Vec<u8>>)>, Strin
         }
         p.notes.clear();
         out.push((p, cover));
+    }
+    if let Some(id) = transitions.keys().next() {
+        return Err(format!("{TRANSITIONS} names {id}, which is not a property of this package"));
     }
     Ok(out)
 }
@@ -1001,6 +1074,7 @@ pub struct Inspection {
     pub manifest: Manifest,
     pub properties: Vec<String>,
     pub doors: usize,
+    pub transitions: usize,
     pub pictures: usize,
     /// Why the mod would refuse it; `None`: it would take it.
     pub refused: Option<String>,
@@ -1013,7 +1087,9 @@ pub struct Inspection {
 /// asked beforehand.)
 pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
     let pkg = open(bytes)?;
-    let properties: Vec<String> = properties_of(&pkg)?.into_iter().map(|(p, _)| p.id).collect();
+    let documents = properties_of(&pkg)?;
+    let transitions = documents.iter().map(|(p, _)| p.transitions.len()).sum();
+    let properties: Vec<String> = documents.into_iter().map(|(p, _)| p.id).collect();
     let doors = match pkg.find("doors/definitions.json") {
         Some(e) => serde_json::from_slice::<Value>(&e.data)
             .ok()
@@ -1047,6 +1123,9 @@ pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
             notes.push(format!("the {doors} door plan(s) in it are not applied: {why}"));
         }
     }
+    if transitions > 0 {
+        notes.push(transition_note(transitions, caps));
+    }
     for (path, need) in [("vehicles/presets.json", "vehicle.customize"), ("commerce/tuning.json", "tuning.listing")] {
         if pkg.find(path).is_some() {
             let why = caps.why_not(need).unwrap_or_else(|| format!("{need} is not implemented in this version of the mod"));
@@ -1058,6 +1137,7 @@ pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
         manifest: pkg.manifest,
         properties,
         doors,
+        transitions,
         refused,
         notes,
     })

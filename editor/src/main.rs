@@ -27,6 +27,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod transitions;
 mod vehicles;
 mod surroundings;
 mod worldload;

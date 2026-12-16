@@ -200,6 +200,21 @@ pub fn check_premises(
         }
     }
 
+    // Read again as it will be written: what the mod would refuse is refused here.
+    let list = serde_json::Value::Array(p.transitions.iter().map(|t| t.to_json()).collect());
+    if let Err(why) = crate::transitions::parse(p.extra.get("transitions").unwrap_or(&list)) {
+        out.push(err(Target::Field("transitions"), why));
+    }
+    for t in &p.transitions {
+        // What carries the player there: an object of this place, or the game's own ground.
+        if !p.props.iter().any(|x| dist3(x.offset, t.inside) <= 30.0) {
+            out.push(warn(
+                Target::Field("transitions"),
+                format!("{}: no object of this place is within 30 m of where the player arrives; is there a floor?", t.id),
+            ));
+        }
+    }
+
     out.sort_by_key(|i| i.severity);
     out
 }

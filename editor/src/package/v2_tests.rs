@@ -608,3 +608,129 @@ fn install_delta_is_transactional_and_can_be_rolled_back() {
     assert!(install_delta(&mod_folder, &delta_file, &caps).unwrap_err().contains("version"));
     assert!(!has_rollback(&mod_folder, "someone.thing"), "a refused delta leaves no snapshot");
 }
+
+// ---- transitions -------------------------------------------------------------------------
+
+/// The Workshop yard with one way in, and a package of it.
+fn with_transition(root: &Path) -> (Premises, Vec<u8>, Summary) {
+    let mut p = workshop();
+    p.transitions = crate::transitions::parse(&json!([{
+        "id": "front", "label": "Front door", "access": "owner",
+        "entrance": { "offset": [4, 0, 0], "heading": 90, "radius": 1.5 },
+        "inside": { "offset": [0, 0, 20], "heading": 180 },
+        "exit": { "offset": [0, -3, 20], "radius": 1 },
+        "someone_elses_field": 1
+    }]))
+    .unwrap();
+    let store = project(root, vec![p.clone()]);
+    let file = root.join("way.mmgta");
+    let summary = exported(&store, &[0], &file);
+    (p, fs::read(&file).unwrap(), summary)
+}
+
+#[test]
+fn transitions_travel_in_their_own_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let (p, bytes, summary) = with_transition(root.path());
+    assert_eq!(summary.transitions, 1);
+    assert!(summary.notes.iter().any(|n| n.contains("a move, not a door") && n.contains("not verified")), "{:?}", summary.notes);
+    let pkg = open(&bytes).unwrap();
+    assert_eq!(pkg.manifest.optional, ["interior.transition"]);
+    let doc = json_of(&pkg, "interiors/transitions.json");
+    assert_eq!(doc["transitions"][0]["property"], "prop.workshop_yard");
+    assert_eq!(doc["transitions"][0]["entrance"], json!({ "offset": [4, 0, 0], "heading": 90, "radius": 1.5 }));
+    assert!(doc["transitions"][0].get("someone_elses_field").is_none());
+    assert!(json_of(&pkg, "commerce/properties.json")["properties"][0].get("transitions").is_none());
+
+    // What the mod would do with it, with the switch on and off.
+    let mut caps = Table::built_in();
+    let seen = inspect(&bytes, &caps).unwrap();
+    assert_eq!((seen.transitions, seen.refused), (1, None));
+    let c = caps.list.iter_mut().find(|c| c.id == "interior.transition").unwrap();
+    (c.status, c.note) = (Status::Unsupported, "switched off".into());
+    assert!(inspect(&bytes, &caps).unwrap().notes.iter().any(|n| n.contains("not applied") && n.contains("switched off")));
+
+    // And back into a project, as it was but for the stranger's field.
+    let other = tempfile::tempdir().unwrap();
+    let mut store = Store::load(other.path());
+    import(&mut store, &bytes).unwrap();
+    let mut expected = p.transitions.clone();
+    expected[0].extra.clear();
+    assert_eq!(store.premises[0].data.transitions, expected);
+    assert_eq!(Store::load(other.path()).premises[0].data.transitions, expected);
+}
+
+#[test]
+fn a_wrong_transition_is_not_packaged_and_not_taken() {
+    let root = tempfile::tempdir().unwrap();
+    // In a project: kept as it was written, shown as an error, not exported.
+    let mut v = workshop().to_json();
+    v.as_object_mut().unwrap().insert("transitions".into(), json!([{ "id": "front" }]));
+    let p = Premises::from_json(v.clone()).unwrap();
+    assert_eq!(p.to_json()["transitions"], v["transitions"]);
+    let store = project(root.path(), vec![p]);
+    let file = root.path().join("bad.mmgta");
+    let why = export(&store, &[0], &file, &meta("test.pack"), &lib(), &Table::built_in()).unwrap_err();
+    assert!(why.contains("\"entrance\""), "{why}");
+    // In a package of somebody else's.
+    let property = json!({"format": 1, "id": "prop.a", "name": "A", "price": 1, "position": [1, 2, 3]});
+    let pack = |list: Value| {
+        build(
+            plain_manifest(),
+            &[
+                Entry { path: "commerce/properties.json".into(), data: json!({ "properties": [property.clone()] }).to_string().into_bytes() },
+                Entry { path: "interiors/transitions.json".into(), data: list.to_string().into_bytes() },
+            ],
+        )
+    };
+    let way = json!({ "property": "prop.a", "id": "front", "entrance": { "offset": [4, 0, 0] }, "inside": { "offset": [0, 0, 40] } });
+    let mut stranger = way.clone();
+    stranger["property"] = json!("prop.b");
+    let mut homeless = way.clone();
+    homeless.as_object_mut().unwrap().remove("property");
+    let caps = Table::built_in();
+    assert!(inspect(&pack(json!({ "transitions": [way] })), &caps).is_ok());
+    for (list, part) in [
+        (json!({}), "no \"transitions\" list"),
+        (json!({ "transitions": [homeless] }), "\"property\""),
+        (json!({ "transitions": [stranger] }), "not a property of this package"),
+        (json!({ "transitions": [{ "property": "prop.a", "id": "front" }] }), "\"entrance\""),
+    ] {
+        let why = inspect(&pack(list), &caps).unwrap_err();
+        assert!(why.contains(part), "{why}");
+    }
+}
+
+#[test]
+fn a_change_merges_transitions_and_dependencies() {
+    let property = |id: &str| json!({"format": 1, "id": id, "name": id, "price": 1, "position": [1, 2, 3]});
+    let way = |property: &str, id: &str| json!({ "property": property, "id": id, "entrance": { "offset": [4, 0, 0] }, "inside": { "offset": [0, 0, 40] } });
+    let pack = |m: Manifest, properties: Value, ways: Value| {
+        let bytes = build(
+            m,
+            &[
+                Entry { path: "commerce/properties.json".into(), data: properties.to_string().into_bytes() },
+                Entry { path: "interiors/transitions.json".into(), data: json!({ "format": 1, "transitions": ways }).to_string().into_bytes() },
+            ],
+        );
+        open(&bytes).unwrap()
+    };
+    let base_manifest = Manifest { dependencies: vec![("a.kept".into(), "1.0".into()), ("a.raised".into(), "1.0".into())], ..plain_manifest() };
+    let (id, version) = (base_manifest.id.clone(), base_manifest.version.clone());
+    let base = pack(
+        base_manifest,
+        json!({ "properties": [property("prop.a"), property("prop.b"), property("prop.c")] }),
+        json!([way("prop.a", "old1"), way("prop.a", "old2"), way("prop.b", "kept"), way("prop.c", "gone")]),
+    );
+    let delta = pack(
+        Manifest { version: "9.0.0".into(), base: Some((id, version)), dependencies: vec![("a.raised".into(), "2.0".into())], ..plain_manifest() },
+        json!({ "properties": [], "removes": ["prop.c"] }),
+        json!([way("prop.a", "new")]),
+    );
+    let merged = open(&apply_delta(&base, &delta).unwrap()).unwrap();
+    let doc = json_of(&merged, "interiors/transitions.json");
+    let ids: Vec<&str> = doc["transitions"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["kept", "new"]);
+    assert_eq!(merged.manifest.dependencies, [("a.kept".to_string(), "1.0".to_string()), ("a.raised".into(), "2.0".into())]);
+    inspect(&apply_delta(&base, &delta).unwrap(), &Table::built_in()).unwrap();
+}

@@ -22,10 +22,21 @@
 
 namespace {
 
+/// The entrance tools/test-property.ps1 writes into the creator's file: the
+/// editor and the mod must read the same out of it.
+bool way_in_is_right(const shop::Item& item) {
+    if (item.transitions.size() != 1) return false;
+    const transition::Spec& t = item.transitions.front();
+    return t.id == "front" && t.label == "Front door" && t.access == transition::Access::Everyone &&
+           t.entrance == transition::Vec{4, 0, 0.5f} && t.entrance_heading == 90 && t.entrance_radius == 1.5f &&
+           t.inside == transition::Vec{0, 0, 20} && t.inside_heading == 180 && t.exit == transition::Vec{0, -3, 20} &&
+           t.exit_radius == 1;
+}
+
 bool workshop_is_right(const shop::Catalog& catalog) {
     const auto* item = catalog.find("prop.workshop_yard");
     return item && item->price == 4500 && item->props.size() == 11 && item->position[0] == -461 &&
-           item->props.front().model == "prop_am_shelf_tyres_01a" && shop::listed(*item, false) &&
+           item->props.front().model == "prop_am_shelf_tyres_01a" && shop::listed(*item, false) && way_in_is_right(*item) &&
            catalog.apps.at(item->app).item_count() == 1;
 }
 
@@ -91,6 +102,17 @@ int packages(const char* folder_text) {
                                   [](const std::string& n) { return n.find("door") != std::string::npos; });
     if (!said) return fail("no note about the door plan that is not applied");
 
+    // Transitions switched off: the rest is taken, and it is said what is left out.
+    shop::caps::Table standing = table;
+    standing.turn_off("interior.transition", "switched off for the test");
+    shop::Catalog still;
+    const auto rest = shop::package::add_folder(still, folder, options(standing, folder));
+    const auto* plain = still.find("prop.workshop_yard");
+    if (rest.count(shop::package::State::Active) != 1 || !plain || !plain->transitions.empty()) return fail("the transition switch");
+    if (std::none_of(rest.packages.front().notes.begin(), rest.packages.front().notes.end(),
+                     [](const std::string& n) { return n.find("interiors/transitions.json") != std::string::npos; }))
+        return fail("no note about the transition that is not applied");
+
     // The same folder read again into the same catalog: the id is taken, nothing doubles.
     const auto again = shop::package::add_folder(catalog, folder, options(table, folder));
     if (again.count(shop::package::State::Active) != 0 || catalog.items.size() != 1) return fail("a second read doubled the listing");
@@ -102,8 +124,8 @@ int packages(const char* folder_text) {
     const auto refused = shop::package::add_folder(empty, folder, options(without, folder));
     if (refused.count(shop::package::State::Refused) != 1 || !empty.items.empty()) return fail("a missing capability did not refuse the package");
 
-    std::cout << "The editor's package was taken by the mod's loader: listing, price, props, picture, door note,\n"
-                 "duplicate rejection and the capability gate passed.\n";
+    std::cout << "The editor's package was taken by the mod's loader: listing, price, props, picture, transition, door\n"
+                 "note, duplicate rejection and the capability gates passed.\n";
     return 0;
 }
 
@@ -120,7 +142,11 @@ int write(const char* file) {
     const std::string property =
         R"({"properties":[{"format":1,"id":"prop.from_mod","name":"From the mod","kind":"garage","for_sale":true,)"
         R"("price":1200,"place":"Test","picture":"","description":"","position":[10,20,3],"heading":90,"props":[]}]})";
-    const std::string bytes = shop::package::build(m, {{"commerce/properties.json", property}});
+    m.optional_caps = {"interior.transition"};
+    const std::string way =
+        R"({"transitions":[{"property":"prop.from_mod","id":"side","entrance":{"offset":[2,0,0]},"inside":{"offset":[0,0,30]}}]})";
+    const std::string bytes =
+        shop::package::build(m, {{"commerce/properties.json", property}, {"interiors/transitions.json", way}});
     if (!vmod::write_file_atomic(file, bytes)) return fail("could not write the file");
     std::cout << "Wrote " << file << " (" << bytes.size() << " bytes)\n";
     return 0;
