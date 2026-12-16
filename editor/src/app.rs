@@ -208,6 +208,13 @@ pub struct EditorApp {
     models: crate::propmodels::PropModels,
     /// What the project brought in itself.
     bring: bringin::Bring,
+    worlds: worlds::Worlds,
+    /// `world` is one of these, not the game's.
+    world_is_own: bool,
+    /// The one shown last is to come back, once there is a window.
+    world_wanted: bool,
+    /// Its doors were looked for since it changed last.
+    worlds_doors: bool,
     showroom: garage::Showroom,
     /// Whole rooms of the game, for the library.
     rooms: crate::rooms::Rooms,
@@ -252,7 +259,8 @@ mod roombook;
 pub mod snapshot;
 mod studio;
 mod uicheck;
-pub use uicheck::{run as ui_check, run_world as ui_world};
+mod worlds;
+pub use uicheck::{fly_world, run as ui_check, run_world as ui_world};
 
 /// What a click in the 3D view means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,6 +351,10 @@ impl EditorApp {
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             bring: Default::default(),
+            worlds: Default::default(),
+            world_is_own: false,
+            world_wanted: false,
+            worlds_doors: false,
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             sight: None,
             take_picture: None,
@@ -445,6 +457,7 @@ impl EditorApp {
         self.bring = bringin::Bring::default();
         self.bring.shelf = crate::ownmodels::Shelf::load(&folder);
         self.own_models_changed();
+        self.own_worlds_opened(&folder);
         self.group = Default::default();
         self.safety_open(&folder);
         self.cur = if n > 0 { Some(0) } else { None };
@@ -2162,7 +2175,7 @@ impl EditorApp {
             }
             let tip = "A model in the open glTF format (.glb, .gltf), with its materials. The game does not have it: it is seen here only.";
             if ui.add_enabled(self.store.is_some(), egui::Button::new("Import a model...")).on_hover_text(tip).clicked() {
-                self.bring_in(None, false, &ui.ctx().clone());
+                self.bring_in(None, bringin::What::Model, &ui.ctx().clone());
             }
             if ui
                 .add_enabled(self.cur.is_some(), egui::Button::new("Build a room..."))
@@ -2546,14 +2559,16 @@ impl EditorApp {
                         ui.close();
                     }
                     ui.separator();
-                    let busy = self.world_loader.busy();
+                    self.own_worlds_menu(ui, place_pos);
+                    ui.separator();
+                    let busy = self.world_loader.busy() || self.world_is_own;
                     if ui
                         .add_enabled(!busy && place_pos.is_some(), egui::Button::new("Load the world at the camera"))
                         .on_hover_text(
                             "Read the game's own buildings, roads, terrain and objects around the camera from the installed game. \
                              The first time takes about a minute; a place seen before comes from the cache.",
                         )
-                        .on_disabled_hover_text("A part of the world is being loaded")
+                        .on_disabled_hover_text("A part of the world is being loaded, or one of your own is shown")
                         .clicked()
                     {
                         load_click = true;
@@ -2581,7 +2596,7 @@ impl EditorApp {
                         ui.label("Full detail within");
                         let (lo, hi) = (*settings::DETAIL_RADIUS_RANGE.start(), *settings::DETAIL_RADIUS_RANGE.end());
                         ui.add(egui::DragValue::new(&mut radius).range(lo..=hi).speed(5.0).suffix(" m"))
-                            .on_hover_text("Map tiles this close to the camera are drawn in full detail; the rest of the map is coarse");
+                            .on_hover_text("Map tiles and parts of your own world this close to the camera are drawn in full detail; the rest is coarse");
                     });
                 });
                 if scanning && ui.button("Stop").on_hover_text("Stop the map scan").clicked() {
@@ -2818,6 +2833,9 @@ impl EditorApp {
             ui.separator();
             ui.colored_label(color, text).on_hover_text(hover);
         };
+        if self.own_world_state(ui) {
+            return;
+        }
         if self.world_loader.busy() {
             say(ui, AMBER, "Loading the world…".into(), self.world_loader.says());
             return;
@@ -2844,6 +2862,16 @@ impl EditorApp {
     /// Take a world that finished loading, and ask for the surroundings of the
     /// open place when they are not there yet.
     fn load_world_around(&mut self, place: [f64; 3], ctx: &egui::Context) {
+        if self.world_wanted {
+            self.world_wanted = false;
+            self.own_world_again(ctx);
+        }
+        if self.world_is_own {
+            // One asked for before this was chosen comes too late.
+            let _ = self.world_loader.poll();
+            self.follow_own_world(place, ctx);
+            return;
+        }
         if let Some(w) = self.world_loader.poll() {
             self.say(format!("Loaded the game's own geometry: {} objects, {} with textures", w.scene.instances.len(), w.scene.textured));
             self.around.start(&w.scene, &w.source, ctx);
@@ -2918,6 +2946,10 @@ impl EditorApp {
         let detail = self.map.detail_keys();
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
+        if self.world_is_own {
+            // The scan is of the game's world.
+            meshes.clear();
+        }
         if self.world_placed.as_ref().is_none_or(|p| p.0 != pos) {
             self.world_placed = self.world.as_ref().map(|w| {
                 let mut all = w.scene.placed(pos);

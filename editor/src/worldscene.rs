@@ -13,6 +13,8 @@
 //! u32 texture_count
 //!   per texture: u32 byte_len, then an .mmtx blob
 //!                ("MMTX", 1, u32 w, u32 h, w*h*4 RGBA8)
+//!                or, in a file that lies among others of one world: "MMTXREF1"
+//!                and the u64 number of a texture kept once for all of them
 //! u32 mesh_count
 //!   per mesh: u32 vcount, vcount * (f32 x, y, z, u, v),
 //!             u32 icount, icount * u32 index,
@@ -215,6 +217,9 @@ pub struct PartOut {
 /// Where a model stands: the rows of model to world.
 pub type Rows = [[f32; 4]; 3];
 
+/// In place of a texture: its number, where several files share them.
+pub const SHARED: &[u8; 8] = b"MMTXREF1";
+
 /// A scene to be written as version 2, each model once.
 #[derive(Clone, Debug, Default)]
 pub struct SceneOut {
@@ -226,12 +231,17 @@ pub struct SceneOut {
 
 impl SceneOut {
     pub fn to_bytes(&self) -> Vec<u8> {
+        self.written(|t| t.to_mmtx())
+    }
+
+    /// As [`SceneOut::to_bytes`], with what `texture` says in place of each texture.
+    pub fn written(&self, texture: impl Fn(&Arc<TextureData>) -> Vec<u8>) -> Vec<u8> {
         let mut b = b"MMSCENE2".to_vec();
         let num = |b: &mut Vec<u8>, v: usize| b.extend((v as u32).to_le_bytes());
         let map = |b: &mut Vec<u8>, t: Option<u32>| b.extend(t.map_or(-1, |t| t as i32).to_le_bytes());
         num(&mut b, self.textures.len());
         for t in &self.textures {
-            let t = t.to_mmtx();
+            let t = texture(t);
             num(&mut b, t.len());
             b.extend(t);
         }
@@ -285,6 +295,12 @@ impl SceneOut {
 /// field and every built mesh; returns an error string on any malformed input
 /// rather than panicking.
 pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
+    load_with(bytes, &|_| Err("it lies in another file".into()))
+}
+
+/// The same for a file that shares textures with others; `shared` finds one by
+/// its number.
+pub fn load_with(bytes: &[u8], shared: &dyn Fn(u64) -> Result<Arc<TextureData>, String>) -> Result<WorldScene, String> {
     let mut c = Cursor::new(bytes);
     let version = match c.take(8)? {
         b"MMSCENE1" => 1,
@@ -301,8 +317,9 @@ pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
     for i in 0..tex_count {
         let len = c.u32()? as usize;
         let blob = c.take(len)?;
-        let t = TextureData::from_mmtx(blob).map_err(|e| format!("texture {i}: {e}"))?;
-        textures.push(Arc::new(t));
+        let number = blob.strip_prefix(SHARED).and_then(|n| n.try_into().ok()).map(u64::from_le_bytes);
+        let t = number.map_or_else(|| TextureData::from_mmtx(blob).map(Arc::new), shared);
+        textures.push(t.map_err(|e| format!("texture {i}: {e}"))?);
     }
     if version == 2 {
         return load_placed(c, textures);

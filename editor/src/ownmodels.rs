@@ -39,7 +39,7 @@ impl Own {
         format!("{}, {}", or(&self.author, "maker not named"), or(&self.license, "no licence named"))
     }
 
-    fn parse(name: &str, v: &Value) -> Own {
+    pub fn parse(name: &str, v: &Value) -> Own {
         let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
         Own {
             name: name.to_owned(),
@@ -53,7 +53,13 @@ impl Own {
         }
     }
 
-    fn to_json(&self) -> Value {
+    /// What a file says of itself, to be kept under `name`.
+    pub fn told(name: String, file: &Path, a: &gltf_in::About) -> Own {
+        let source = if a.source.is_empty() { file.file_name().unwrap_or_default().to_string_lossy().into_owned() } else { a.source.clone() };
+        Own { name, title: a.title.clone(), author: a.author.clone(), license: a.license.clone(), source, ..Default::default() }
+    }
+
+    pub fn to_json(&self) -> Value {
         let size = self.size.map(|v| (f64::from(v) * 1000.0).round() / 1000.0);
         json!({
             "title": self.title, "author": self.author, "license": self.license, "source": self.source,
@@ -172,15 +178,7 @@ pub fn command(args: &[String]) -> Result<Vec<String>, String> {
     }
     let model = gltf_in::read(Path::new(file), &o)?;
     let a = &model.about;
-    let own = Own {
-        name,
-        title: a.title.clone(),
-        author: a.author.clone(),
-        license: a.license.clone(),
-        source: if a.source.is_empty() { Path::new(file).file_name().unwrap_or_default().to_string_lossy().into_owned() } else { a.source.clone() },
-        vehicle: o.vehicle,
-        ..Default::default()
-    };
+    let own = Own { vehicle: o.vehicle, ..Own::told(name, Path::new(file), a) };
     let mut out = vec![
         format!("{}: {:.2} x {:.2} x {:.2} m, {} triangles, {} textures", own.name, a.size[0], a.size[1], a.size[2], a.triangles, a.textures),
         format!("by {}", own.credit()),

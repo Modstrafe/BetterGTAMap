@@ -20,6 +20,9 @@ pub struct Settings {
     /// How far around it, metres (`None`: [`DEFAULT_WORLD_RADIUS`]).
     #[serde(default)]
     pub world_radius: Option<u32>,
+    /// The project's own world that is shown instead of the game's.
+    #[serde(default)]
+    pub own_world: Option<String>,
     /// The mod folder of the Packages screen. It may be another one than the
     /// open project.
     #[serde(default)]
@@ -35,7 +38,16 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None, packages_folder: None, studio: None }
+        Settings {
+            mod_folder: None,
+            plan_view: false,
+            map_detail_radius: None,
+            load_world: true,
+            world_radius: None,
+            own_world: None,
+            packages_folder: None,
+            studio: None,
+        }
     }
 }
 

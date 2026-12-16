@@ -36,6 +36,7 @@ glow = "0.17"
 glutin = "0.32"
 raw-window-handle = "0.6"
 gltf = { version = "1.4.1", default-features = false, features = ["allow_empty_texture", "names", "extensions", "extras", "KHR_texture_transform", "KHR_materials_emissive_strength", "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_pbrSpecularGlossiness"] }
+meshopt-rs = { version = "0.1.2", features = ["experimental"] }
 texpresso = { version = "2.0.2", features = ["rayon"] }
 
 [target.'cfg(windows)'.dependencies]

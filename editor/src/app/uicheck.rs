@@ -391,6 +391,87 @@ pub fn run(out: Option<&Path>) -> i32 {
     with_editor(PLACE, 0.0, |app| app.world = Some(world()), out, steps)
 }
 
+/// `--fly-world <project> <name> [picture folder]`: fly over one of the project's
+/// own worlds, from corner to corner at 60 metres a second, and say how long the
+/// frames took while its parts came and went.
+pub fn fly_world(project: &Path, name: &str, out: Option<&Path>) -> i32 {
+    std::env::set_var(WORLD_SCENE_ENV, "none.mmscene");
+    std::env::remove_var(mapscan::MAP_DIR_ENV);
+    let atlas = crate::ownworlds::Atlas::load(project);
+    let Some(world) = atlas.find(name).cloned() else {
+        println!("there is no world {name} in {}", project.display());
+        return 1;
+    };
+    let mut place = world.at;
+    place[2] += 1.0;
+    let steps = |s: &mut Stage, out: Option<&Path>| {
+        s.app.worlds.atlas = atlas;
+        s.app.show_world(Some(name), &s.ctx.clone());
+        let (lo, hi) = world
+            .cells
+            .iter()
+            .fold((world.cells[0].lo, world.cells[0].hi), |(lo, hi), c| ([0, 1, 2].map(|k| lo[k].min(c.lo[k])), [0, 1, 2].map(|k| hi[k].max(c.hi[k]))));
+        let at = |share: f32| vodka_view3d::Vec3::new(lo[0] + (hi[0] - lo[0]) * share, lo[1] + (hi[1] - lo[1]) * share, lo[2] + 60.0);
+        let way = (at(1.0) - at(0.0)).length();
+        let begin = Instant::now();
+        let (mut frames, mut seen, mut flown, mut whole) = (Vec::new(), None, 0.0f32, None);
+        let mut pictures = [0.0, 0.5, 0.9].into_iter().peekable();
+        while flown < way {
+            let camera = &mut s.app.view3d.camera;
+            camera.look_from(at(flown / way), -45.0);
+            camera.pitch = -18.0;
+            let f = Instant::now();
+            s.frame(Vec::new());
+            // SAFETY: the context is current; the GPU's work is to count as well.
+            unsafe { s.gl.finish() };
+            let took = f.elapsed().as_secs_f32();
+            frames.push(took * 1e3);
+            let state = s.app.worlds.stream.as_ref().ok_or("the world is gone")?.state.clone();
+            if let Some(e) = state.error {
+                return Err(e);
+            }
+            if state.near > 0 && seen.is_none() {
+                seen = Some(begin.elapsed().as_secs_f32());
+            }
+            // Once the first frame has put the camera where it is to be.
+            if frames.len() > 3 && state.coming == 0 && s.app.view3d.waiting() == 0 && whole.is_none() {
+                whole = Some(begin.elapsed().as_secs_f32());
+            }
+            // One sees the start whole, and flies when it is.
+            if whole.is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            }
+            if pictures.next_if(|p| *p * way <= flown).is_some() {
+                s.save(out, &format!("fly-{:02.0}.png", flown / way * 100.0))?;
+            }
+            std::thread::sleep(Duration::from_secs_f32((1.0 / 60.0 - took).max(0.0)));
+            flown += f.elapsed().as_secs_f32().min(0.2) * 60.0;
+        }
+        let state = s.app.worlds.stream.as_ref().ok_or("the world is gone")?.state.clone();
+        frames.sort_by(f32::total_cmp);
+        let share = |p: f32| frames[((frames.len() - 1) as f32 * p) as usize];
+        println!(
+            "{} parts; the first in full after {:.1} s, all that is to be there after {:.1} s",
+            state.all,
+            seen.unwrap_or_default(),
+            whole.unwrap_or_default()
+        );
+        println!(
+            "{:.0} m flown, {} frames: half of them within {:.1} ms, 95 % within {:.1} ms, 99 % within {:.1} ms, the longest {:.1} ms",
+            way,
+            frames.len(),
+            share(0.5),
+            share(0.95),
+            share(0.99),
+            share(1.0)
+        );
+        println!("at the end: {} parts in full, {} simplified, {} on their way, {} over the budget", state.near, state.far, state.coming, state.over);
+        Ok(())
+    };
+    with_editor(place, 0.0, |_| (), out, steps)
+}
+
 /// How far the top surfaces of the loaded world are from the heights the mod
 /// measured in the running game, when there is a map scan of the place: the
 /// share of points within 0.25 m and the median distance. Two sources that know
@@ -964,6 +1045,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     built_room(s, out)?;
     several(s, out)?;
     brought_in(s, out)?;
+    own_world(s, out)?;
     garage(s, out)?;
     // The mod's folder lasts for both.
     let _folder = packages(s, out)?;
@@ -1768,7 +1850,7 @@ fn open_model(boxes: &[(&str, [f32; 3], [f32; 3], [f32; 3])]) -> String {
 }
 
 /// Brings a file into the project through the window that asks about it.
-fn bring(s: &mut Stage, file: &Path, vehicle: bool, out: Option<(&Path, &str)>) -> Result<(), String> {
+fn bring(s: &mut Stage, file: &Path, what: bringin::What, out: Option<(&Path, &str)>) -> Result<(), String> {
     let ready = |s: &mut Stage| -> Result<(), String> {
         let t = Instant::now();
         s.settle();
@@ -1781,16 +1863,17 @@ fn bring(s: &mut Stage, file: &Path, vehicle: bool, out: Option<(&Path, &str)>) 
         Ok(())
     };
     let ctx = s.ctx.clone();
-    s.app.bring_in(Some(file.to_owned()), vehicle, &ctx);
+    s.app.bring_in(Some(file.to_owned()), what, &ctx);
     ready(s)?;
-    ensure(s.sees("The game does not have this model"), "nothing says that the game does not have it")?;
+    let told = if what == bringin::What::World { "The game does not have this world" } else { "The game does not have this model" };
+    ensure(s.sees(told), "nothing says that the game does not have it")?;
     ensure(s.sees("CC0"), "the licence in the file is not shown")?;
     if let Some((dir, name)) = out {
         s.save(Some(dir), name)?;
     }
     s.click("Import")?;
     ready(s)?;
-    ensure(!s.sees("The game does not have this model"), "the window stays open")
+    ensure(!s.sees(told), "the window stays open")
 }
 
 /// A model in the open format is brought in, shown in the library and put into
@@ -1801,7 +1884,7 @@ fn brought_in(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     // Blue below, yellow above.
     let sofa = open_model(&[("cloth", [-1.0, -0.5, 0.0], [1.0, 0.5, 1.0], [0.0, 0.05, 0.9]), ("wood", [-1.0, -0.5, 1.0], [1.0, 0.5, 2.0], [0.9, 0.7, 0.0])]);
     std::fs::write(&file, sofa).map_err(|e| e.to_string())?;
-    bring(s, &file, false, out.map(|o| (o, "20-import.png")))?;
+    bring(s, &file, bringin::What::Model, out.map(|o| (o, "20-import.png")))?;
     ensure(s.app.lib_cat == Some(bringin::YOURS) && s.sees("old_sofa"), "the model is not in the library")?;
     let before = s.app.store.as_ref().map_or(0, |st| st.premises[0].data.props.len());
     // High above the house, where nothing hides it.
@@ -1830,6 +1913,81 @@ fn brought_in(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.settle();
     ensure(s.app.models.get("old_sofa").is_none(), "what was deleted is still there")?;
     println!("ok  a glTF model is brought in with its licence, offered in the library, put into the place in its colours and deleted");
+    Ok(())
+}
+
+/// A town in the open format is cut into parts; what is near the camera is there
+/// in full and to stand on, the rest simplified, and that moves with the camera.
+fn own_world(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("Little Town.gltf");
+    let mut boxes = Vec::new();
+    for k in 0..400 {
+        let (x, y) = ((k % 20) as f32 * 60.0 - 570.0, (k / 20) as f32 * 60.0 - 570.0);
+        // The place is free, and every house has its own yard and a step too small to be seen from afar.
+        if x.hypot(y) > 50.0 {
+            boxes.push(("brick", [x - 6.0, y - 6.0, 0.0], [x + 6.0, y + 6.0, 7.0 + (k % 7) as f32 * 2.0], [0.75, 0.1, 0.05]));
+            boxes.push(("stone", [x - 0.6, y - 7.0, 0.0], [x + 0.6, y - 6.0, 0.3], [0.05, 0.1, 0.8]));
+        }
+        boxes.push(("grass", [x - 30.0, y - 30.0, -0.5], [x + 30.0, y + 30.0, 0.0], [0.1, 0.35, 0.08]));
+    }
+    std::fs::write(&file, open_model(&boxes)).map_err(|e| e.to_string())?;
+    let house = s.app.world.take();
+    bring(s, &file, bringin::What::World, out.map(|o| (o, "24-import-world.png")))?;
+    let mut longest = 0.0f64;
+    let mut ready = |s: &mut Stage| -> Result<(), String> {
+        let t = Instant::now();
+        s.settle();
+        while s.app.worlds.stream.as_ref().is_some_and(|w| w.busy()) || s.app.around.busy() {
+            ensure(t.elapsed() < Duration::from_secs(60), "the parts of the world did not come in time")?;
+            let f = Instant::now();
+            s.frame(Vec::new());
+            longest = longest.max(f.elapsed().as_secs_f64());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        s.settle();
+        Ok(())
+    };
+    ready(s)?;
+    let state = |s: &Stage| s.app.worlds.stream.as_ref().map(|w| w.state.clone()).ok_or("no world of one's own is shown");
+    let first = state(s)?;
+    ensure(first.error.is_none() && first.near > 0 && first.far > 0 && first.near + first.far == first.all, &format!("{first:?}"))?;
+    ensure(s.sees(&format!("World: little_town, {} of {} parts in full", first.near, first.all)), "the editor does not say what is loaded")?;
+    s.save(out, "25-own-world.png")?;
+
+    // From the street: a house stands where it was put, and one can stand on it.
+    let place = PLACE;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(30.0, 10.0, 3.0), 0.0);
+    ready(s)?;
+    let wall = s.in_view([30.0, 84.0, 4.0])?;
+    let c = s.pixels()[(wall.x as usize, wall.y as usize)];
+    ensure(i32::from(c.r()) > 60 + i32::from(c.g().max(c.b())), &format!("the house is not there in its colour: {c:?}"))?;
+    let down = |x: f32, y: f32| vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(x, y, 80.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+    let stands = |s: &Stage, x: f32, y: f32| s.app.world.as_ref().and_then(|w| w.collision.cast(&down(x, y), place)).map(|m| m.0.z);
+    ensure(stands(s, 30.0, 90.0).is_some_and(|z| z > 6.0) && stands(s, 0.0, 0.0).is_some_and(|z| (z - 0.5).abs() < 0.01), "one cannot stand on it")?;
+    ensure(stands(s, 0.0, 560.0).is_none(), "what is far away is loaded in full")?;
+
+    // Half a kilometre on, other parts are in full, and these no more.
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, 540.0, 30.0), 180.0);
+    ready(s)?;
+    let then = state(s)?;
+    ensure(stands(s, 0.0, 560.0).is_some() && then.near < then.all, "the world does not follow the camera")?;
+    s.save(out, "26-own-world-far.png")?;
+    let name = "little_town";
+    s.app.show_world(None, &s.ctx.clone());
+    s.settle();
+    ensure(s.app.world.is_none() && !s.sees("parts in full"), "the game's world does not come back")?;
+    s.app.worlds.atlas.delete(name)?;
+    s.app.world = house;
+    (s.app.world_placed, s.app.around) = (None, Default::default());
+    s.settle();
+    println!(
+        "ok  a town of {} parts is brought in and follows the camera: {} and then {} in full, the longest frame {:.0} ms",
+        first.all,
+        first.near,
+        then.near,
+        longest * 1e3
+    );
     Ok(())
 }
 
@@ -1910,7 +2068,7 @@ fn tuning(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     {
         let file = dir.path().join(format!("{name}.gltf"));
         std::fs::write(&file, open_model(&[("gold", lo, hi, gold)])).map_err(|e| e.to_string())?;
-        bring(s, &file, false, None)?;
+        bring(s, &file, bringin::What::Model, None)?;
     }
     // The n-th of the fields for a model gets this one.
     let model = |s: &mut Stage, n: usize, name: &str| -> Result<(), String> {
@@ -1977,7 +2135,7 @@ fn tuning(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
         vec![("Car Paint", [-0.8, -2.0, 0.3], [0.8, 2.0, 1.5], [0.02, 0.5, 0.03]), ("Window glass", [-0.7, 0.2, 1.5], [0.7, 1.2, 1.9], [0.1, 0.1, 0.12])];
     boxes.extend([(-0.9, -1.2), (0.9, -1.2), (-0.9, 1.2), (0.9, 1.2)].map(|(x, y)| ("Tyre", [x - 0.1, y - 0.35, 0.0], [x + 0.1, y + 0.35, 0.7], [0.02; 3])));
     std::fs::write(&file, open_model(&boxes)).map_err(|e| e.to_string())?;
-    bring(s, &file, true, out.map(|o| (o, "22-import-vehicle.png")))?;
+    bring(s, &file, bringin::What::Vehicle, out.map(|o| (o, "22-import-vehicle.png")))?;
     garage_is_ready(s, 20)?;
     ensure(s.sees("my_pickup") && s.sees("Yours") && s.sees("4.00 x 2.00 x 1.90 m"), "the vehicle is not shown")?;
     let middle = |s: &Stage| {

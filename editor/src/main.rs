@@ -24,6 +24,7 @@ mod mapscan;
 mod model;
 mod overview;
 mod ownmodels;
+mod ownworlds;
 mod package;
 mod photo;
 mod places;
@@ -50,6 +51,7 @@ mod worldmap;
 mod worldobj;
 mod worldregion;
 mod worldscene;
+mod worldstream;
 
 // The parts of MapMasterSetup.exe (src/setup_main.rs), here for their tests.
 #[cfg(test)]
@@ -835,6 +837,9 @@ VodkaEdit --export <folder> <id[,id...]> <file.mmgta> <creator>
 VodkaEdit --import <folder> <file.mmgta>  unpack a package into a project for editing, no window
 VodkaEdit --import-model <folder> <file.glb> [name] [--vehicle] [--scale N] [--turn deg]
                                           bring a glTF model into a project, no window
+VodkaEdit --import-world <folder> <file.glb> [name] [--at x,y,z] [--scale N] [--turn deg]
+                                          cut a glTF town into cells the 3D view loads as the
+                                          camera moves, no window
 VodkaEdit --package info <file.mmgta>     what a package holds and what the mod would do with it
 VodkaEdit --package install <mod folder> <file.mmgta>
 VodkaEdit --package install-delta <mod folder> <file.mmgta>
@@ -981,6 +986,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
         }
         ["--packages", ..] => out = installed::command(&args[1..])?,
         ["--import-model", ..] => out = ownmodels::command(&args[1..])?,
+        ["--import-world", ..] => out = ownworlds::command(&args[1..])?,
         _ => return Err(PACKAGE_USAGE.to_string()),
     }
     Ok(out)
@@ -989,7 +995,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--export" | "--import" | "--import-model" | "--capabilities" | "--package" | "--packages") => {
+        Some("--export" | "--import" | "--import-model" | "--import-world" | "--capabilities" | "--package" | "--packages") => {
             attach_parent_console();
             match package_command(&args) {
                 Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
@@ -1067,6 +1073,18 @@ fn main() {
                 std::process::exit(2);
             };
             std::process::exit(app::ui_world([x, y, z], n(4).unwrap_or(0.0), args.get(5).map(std::path::Path::new)));
+        }
+        Some("--fly-world") => {
+            attach_parent_console();
+            let (Some(project), Some(name)) = (args.get(1), args.get(2)) else {
+                println!("VodkaEdit --fly-world <project folder> <world> [picture folder]");
+                std::process::exit(2);
+            };
+            let code = app::fly_world(std::path::Path::new(project), name, args.get(3).map(std::path::Path::new));
+            if let Some(mb) = peak_memory_mb() {
+                println!("Peak memory of this run: {mb:.0} MB");
+            }
+            std::process::exit(code);
         }
         Some("--ui-check") => {
             attach_parent_console();
