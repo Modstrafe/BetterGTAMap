@@ -18,6 +18,11 @@ For Windows 10 and 11, 64-bit. Contents: MapMaster Studio (the editor) 0.2.0, th
 
 - "Export..." takes several properties, offers the next version, says what a package needs and what it cannot be used with, and can write only the changes.
 
+**For everybody**
+
+- Screen readers can read the Studio and the setup.
+- F12 saves a picture of the Studio's window, for a report of a problem.
+
 ## What to know before you use it
 
 - Nothing that is new here was seen in the running game. What was, and what was not, is in [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).

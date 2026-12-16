@@ -459,7 +459,7 @@ fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &m
     ui.horizontal(|ui| {
         ui.add_sized([46.0, 18.0], egui::Label::new(what));
         let now = lib.find(&m.model).map_or("none".to_owned(), name);
-        egui::ComboBox::from_id_salt(("material", what))
+        let list = egui::ComboBox::from_id_salt(("material", what))
             .width(230.0)
             .selected_text(now)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -482,6 +482,7 @@ fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &m
                     ui.close();
                 }
             });
+        ui.ctx().accesskit_node_builder(list.response.id, |n| n.set_label(what));
     });
     if m.model.is_empty() {
         return;

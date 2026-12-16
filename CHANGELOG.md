@@ -10,6 +10,8 @@ What is new for who uses it is in [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 - Doors of one's own (`"swing"` of a prop, capability `door.leaf`, switch `door_leaves`), in the mod, the packages and the Studio.
 - "Build a room": doors, walls left out, doorways and the room dragged on the plan.
 - Photo studio with sizes, lens, light, lamps and series; colours for white surfaces; the export window with versions, needs and changes.
+- The Studio and the setup can be read by a screen reader; F12 saves a picture of the Studio's window.
+- `tools/window-check.ps1`: a release used in its real windows, on a desktop nobody sees.
 ### Changed
 - The plan's grid is faint, as it was meant; it was drawn in plain white.
 - A package made with this Studio needs the Runtime 0.3.0.

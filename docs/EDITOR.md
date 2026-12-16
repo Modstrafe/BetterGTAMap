@@ -48,6 +48,12 @@ The editor is built from third-party Rust libraries (eframe/egui, serde, serde_j
 
 A property that is not for sale is not listed, unless the player already owns it.
 
+## Keyboard, screen readers, and a picture for a report
+
+The Studio tells screen readers the names of its buttons, switches and lists. Tab moves between them, the space bar presses. The 3D view and the plan can only be used with a mouse, and some fields have no name yet.
+
+**F12** saves a picture of the Studio's window in `%APPDATA%\VodkaEdit\pictures`, to go with a report of a problem. It shows the Studio only, never the rest of the screen. Look at it before you send it: the path of your mod folder is in it.
+
 ## Without the window
 
 ```

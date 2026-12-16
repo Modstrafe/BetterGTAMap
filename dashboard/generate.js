@@ -232,6 +232,7 @@ const requirements = [
     ['Two private mirrors, issues, milestones and a project board; CI builds and tests the Rust crates and the dashboard on every push',
      'Cycle 31: CI also builds the C++ mods and runs vmod_unit. They were left out before, and a stale check had gone unnoticed since cycle 4',
      'Cycle 45: tools/release.ps1 makes one zip from a commit, the same every time, checks what is in it, installs it on a made-up computer and removes it again. A CI job does the same and keeps the zip with the run',
+     'Cycle 51: tools/window-check.ps1 uses the setup and the Studio of a release in their real windows, on a desktop nobody sees: install, a place from a template, a room, save, package, install the package as a player, remove. Buttons are pressed by a program through the screen-reader interface; no person has done it yet',
      'Open: publishing. None is published: the licence is the owner\'s decision, the programs are unsigned']),
   R('INFRA-03', 'infra', 'Independent external backups (git bundle + checksums)', 'medium', 'implemented', 'unit_tested',
     ['tools/backup.ps1 produces a checksummed git bundle outside the working tree']),
@@ -296,7 +297,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 286 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 287 },
 };
 
 const milestones = {

@@ -57,7 +57,7 @@ What the product does not do, or does in a way a user should know about. The per
 - A package states the builds of the game it was checked with. On another build the mod refuses it; a package that states none is taken with a note.
 - One package holds at most 16 properties of at most 256 objects each; a file is at most 32 MiB.
 - Only models marked "tried" in the creator's library can be exported, because a model the game does not have costs it a script task until restart.
-- The export window was clicked through off screen only; no person has used it. The Studio knows only versions that were written on this project (`packages_made.json`), not what was shared from elsewhere under the same ID.
+- The export window was used by a program only, in its real window; no person has used it. The Studio knows only versions that were written on this project (`packages_made.json`), not what was shared from elsewhere under the same ID.
 
 - "Packages" in the Studio says what the mod of this version would do with each package, by the mod's own rules and its built-in capability table. What a run of the game really took is in the mod's report, shown beside it.
 
@@ -65,7 +65,8 @@ What the product does not do, or does in a way a user should know about. The per
 
 - The programs are not signed, so Windows may warn about them. The SHA-256 of a release shows damage, not who made it.
 - The game's build is told by the size of its program. The mod checks it again by its own id when it starts.
-- The setup was tested in made-up folders, with a registry in a file. Nobody has installed a release on a real computer yet, and its window was only clicked off screen.
+- The setup was tested in made-up folders, with a registry in a file. Nobody has installed a release on a real computer yet, and its real window was only used by a program.
+- The 3D view and the plan cannot be used without a mouse, and some fields do not tell a screen reader their names.
 - The program that reads the game's archives is in no release. Without it the world in the editor is the height field and props are boxes.
 
 ## Editor

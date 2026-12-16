@@ -18,7 +18,7 @@ migration).
 
 Source of truth for status is the machine-readable registry, never prose:
 
-- `docs/requirements.json` — 45 requirements, each `{id, module, desc, priority, impl, verify, evidence, blockers}`.
+- `docs/requirements.json` — the requirements, each `{id, module, desc, priority, impl, verify, evidence, blockers}`.
 - `docs/metrics.json`, `docs/milestones.json`, `docs/compatibility.json`, `docs/capabilities.json`.
 - `dashboard/generate.js` is the **generator** — it writes all of the above JSON, the dashboard, and the README `STATUS:AUTO` / `CONTRIB:AUTO` blocks. Edit the `R(...)` entries in `generate.js`, then run it; never hand-edit the generated JSON or the generated README blocks.
 

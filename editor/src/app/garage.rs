@@ -233,6 +233,7 @@ impl EditorApp {
                         if let Some((w, c)) = edge {
                             p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(w, c), StrokeKind::Inside);
                         }
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), v.name()));
                         let r = r.on_hover_text(format!("{}\n{}\n{l:.2} x {w:.2} x {h:.2} m", list.kinds[v.kind], v.name()));
                         if r.clicked() {
                             pick = Some(v.name());
@@ -308,7 +309,7 @@ impl EditorApp {
                 });
                 ui.end_row();
                 ui.label("For sale");
-                toggle(ui, &mut v2.for_sale);
+                toggle(ui, &mut v2.for_sale, "For sale");
                 ui.end_row();
                 ui.label("Price");
                 ui.vertical(|ui| {

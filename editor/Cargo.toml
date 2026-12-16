@@ -18,7 +18,7 @@ path = "src/setup_main.rs"
 test = false
 
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard", "accesskit"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 rfd = "0.18"

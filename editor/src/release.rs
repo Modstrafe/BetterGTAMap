@@ -33,7 +33,7 @@ pub const LICENCE: &str = "LICENCE-NOTICE.txt";
 
 const CAPABILITIES: &str = "sdk/data/capabilities.json";
 const LARGEST: u64 = 64 << 20;
-const DOCS: [&str; 6] = ["INSTALL.md", "CAPABILITY_MATRIX.md", "EDITOR.md", "RUNTIME.md", "MODDING.md", "KNOWN_LIMITATIONS.md"];
+const DOCS: [&str; 7] = ["RELEASE_NOTES.md", "INSTALL.md", "CAPABILITY_MATRIX.md", "EDITOR.md", "RUNTIME.md", "MODDING.md", "KNOWN_LIMITATIONS.md"];
 /// How the mod is used in the game, and how it is copied in by hand.
 const MOD_README: &str = "runtime/CITAJ-MA.txt";
 
@@ -311,6 +311,7 @@ pub mod testing {
             "runtime/mods/VodkaShop/builds/b99f876b74d4a77f.json",
             "sdk/include/vmod/call.h",
             "docs/EDITOR.md",
+            "docs/RELEASE_NOTES.md",
         ]) {
             put(dir, p, format!("{p} of {mark}").as_bytes());
         }

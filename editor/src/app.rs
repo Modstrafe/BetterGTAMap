@@ -128,6 +128,7 @@ pub struct EditorApp {
     inspection: scene3d::Inspection,
     geom: scene3d::GeomInspect,
     settings: Settings,
+    picture_of_window: Option<picture::Saved>,
     lib: Library,
     store: Option<Store>,
     tab: Tab,
@@ -237,6 +238,7 @@ mod roombook;
 pub mod snapshot;
 mod export;
 mod paint;
+mod picture;
 mod studio;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
@@ -364,6 +366,7 @@ impl EditorApp {
             focus_field: None,
             entrances: Default::default(),
             site: Default::default(),
+            picture_of_window: None,
             title: String::new(),
             welcome_text: String::new(),
         };
@@ -1173,6 +1176,7 @@ impl EditorApp {
             self.shortcuts(&ctx);
         }
         self.update_title(&ctx);
+        self.window_picture(&ctx);
 
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
@@ -1345,7 +1349,7 @@ impl EditorApp {
         let usable = self.cur.is_some() || self.preview_on;
         let mut on = self.preview_on;
         ui.add_enabled_ui(usable, |ui| {
-            let r = toggle(ui, &mut on);
+            let r = toggle(ui, &mut on, "Live preview");
             if usable {
                 r.on_hover_text(ABOUT);
             } else {
@@ -1445,6 +1449,7 @@ impl EditorApp {
                 let w = 460.0f32.min(ui.available_width() - 200.0);
                 ui.add_space(((ui.available_width() - w - 180.0) / 2.0).max(0.0));
                 let r = ui.add(egui::TextEdit::singleline(&mut self.welcome_text).desired_width(w).hint_text("Folder path"));
+                ui.ctx().accesskit_node_builder(r.id, |n| n.set_label("Folder of the mod"));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 if ui.button("Browse...").clicked() {
                     if let Some(f) = rfd::FileDialog::new().pick_folder() {
@@ -1477,7 +1482,8 @@ impl EditorApp {
             ui.selectable_value(&mut self.tab, Tab::Premises, format!("Premises ({np})"));
             ui.selectable_value(&mut self.tab, Tab::Vehicles, format!("Vehicles ({nv})"));
         });
-        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(f32::INFINITY));
+        let r = ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(f32::INFINITY));
+        ui.ctx().accesskit_node_builder(r.id, |n| n.set_label("Search"));
         ui.horizontal_wrapped(|ui| match self.tab {
             Tab::Premises => {
                 if ui.button("New").on_hover_text("An empty place (at the player's position when the game runs)").clicked() {
@@ -1722,7 +1728,7 @@ impl EditorApp {
 
             ui.label("For sale");
             ui.horizontal(|ui| {
-                toggle(ui, &mut p2.for_sale);
+                toggle(ui, &mut p2.for_sale, "For sale");
                 ui.label(egui::RichText::new(if p2.for_sale { "Request Real Estate listing" } else { "Not for sale" }).color(WEAK));
             });
             ui.end_row();
@@ -4176,14 +4182,15 @@ fn section(ui: &mut Ui, title: &str, right: Option<&str>) {
     ui.separator();
 }
 
-/// An on/off switch.
-fn toggle(ui: &mut Ui, on: &mut bool) -> egui::Response {
+/// An on/off switch. `name` is what a screen reader says.
+fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> egui::Response {
     let size = Vec2::new(36.0, 20.0);
     let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, name));
     let t = ui.ctx().animate_bool(resp.id, *on);
     let bg = if *on { Color32::from_rgb(44, 120, 110) } else { Color32::from_rgb(60, 65, 74) };
     ui.painter().rect_filled(rect, CornerRadius::same(10), bg);
@@ -4196,6 +4203,7 @@ fn toggle(ui: &mut Ui, on: &mut bool) -> egui::Response {
 fn list_row(ui: &mut Ui, selected: bool, title: &str, sub: &str, for_sale: bool, dirty: bool, errors: usize, warnings: usize) -> egui::Response {
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 42.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title));
     let p = ui.painter();
     let bg = if selected {
         Color32::from_rgb(40, 74, 71)
@@ -4245,6 +4253,7 @@ fn library_row(ui: &mut Ui, p: &LibProp, user: bool, models: &mut crate::propmod
         painter.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(40, 44, 52));
     }
     let label = if p.label.is_empty() { &p.model } else { &p.label };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     painter.text(rect.left_top() + Vec2::new(6.0, 3.0), Align2::LEFT_TOP, label, FontId::proportional(13.5), Color32::from_rgb(226, 230, 236));
     painter.text(rect.left_top() + Vec2::new(6.0, 21.0), Align2::LEFT_TOP, &p.model, FontId::monospace(11.0), WEAK);
     let mut x = rect.right() - 6.0;

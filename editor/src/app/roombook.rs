@@ -111,6 +111,7 @@ impl EditorApp {
                             p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
                         }
                         let way = room.doorway().map_or("closed all round".to_owned(), |o| format!("doorway {:.1} x {:.1} m", o.width, o.height));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), format!("{way}, {:.0} m²", room.area)));
                         let r = r.on_hover_text(format!("{:.0} m² of floor, {:.2} m high, {way}\n{}\nNot tried in the game. Click to add, or drag onto the view.", room.area, room.height, room.name()));
                         if r.clicked() {
                             pick = Some(room.name());

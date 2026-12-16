@@ -78,6 +78,16 @@ VodkaEdit --ui-check [folder]
 VodkaEdit --ui-world <x> <y> <z> [heading] [folder]
 ```
 
+A release is tried in its real windows, on a desktop that nobody sees, so it disturbs
+no one. It finds the buttons by name, through the interface for screen readers, and
+needs a GPU but no game. Windows remembers the folders that were picked, as after any
+use of its file dialogs.
+
+```sh
+powershell -File tools/window-check.ps1            # the release in dist/
+powershell -File tools/window-check.ps1 -Release <folder> -Keep
+```
+
 `--world-region` streams a view-sized slice through the spatial grid + LOD and writes a
 wireframe OBJ you can open in any viewer. Prefer offscreen artifacts as test
 evidence; opening visible windows / launching the game is maintainer-gated.

@@ -2,6 +2,26 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 51 — 16 December 2026 — the released programs in their real windows (INFRA-02)
+
+EVIDENCE: the programs of a release, in real windows of Windows, with Windows' own file dialogs;
+driven by a program on a desktop nobody sees, in a made-up computer. No person has done it, and
+the game was not run.
+
+- **`tools/window-check.ps1`** installs a release by the window of the setup, picks the mod folder,
+  makes a place from a template, adds a thing, takes it back, builds a room, saves, and checks the
+  file. It writes a package, sees it refused where the place itself is, puts it in as a player,
+  switches it off and on and takes it out. Closing with changes asks; "Cancel" and "Discard" do what
+  they say. The setup then removes the programs and leaves the place that was made.
+- **The Studio and the setup can be read by a screen reader.** They could not be before. Switches,
+  rows of lists and the choices of "Build a room" say their names.
+- **F12 saves a picture of the Studio's window** for a report. It is read from what the Studio drew,
+  never from the screen.
+- A release could not be packed with the new release notes: the list of files it may hold did not
+  know them. Found by making the release.
+
+Editor 282 unit tests, 4 of the setup program, 1 of the interface; view3d 114.
+
 ## Cycle 50 — 16 December 2026 — rooms that meet, lamps, release 0.2.0 (INT-02, PHOTO-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen; the lamps also by a picture of the GPU whose colours

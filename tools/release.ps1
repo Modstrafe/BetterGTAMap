@@ -18,6 +18,8 @@
 #   tools\release.ps1 -SkipTests       without the unit tests
 #   tools\release.ps1 -Jobs 5          how many compilers run at once
 #
+# tools\window-check.ps1 then uses it in its real windows (that needs a GPU).
+#
 # Needs git, cargo, node, CMake, Ninja and MSVC. Publishes nothing.
 param(
     [switch]$SkipTests,

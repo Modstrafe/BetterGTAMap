@@ -326,6 +326,7 @@ fn no_folder(ui: &mut Ui, s: &Screen, what: &mut Option<Do>) {
 
 fn row(ui: &mut Ui, selected: bool, title: &str, sub: &str, state: &str, color: Color32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title));
     let p = ui.painter();
     let bg = if selected {
         Color32::from_rgb(40, 74, 71)
