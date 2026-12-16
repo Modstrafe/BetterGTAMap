@@ -44,4 +44,4 @@ $systemDll = '^(kernel32|user32|gdi32|gdiplus|ole32|psapi|advapi32|ucrtbase|msvc
 
 # The same for the programs with a window (the Studio and the setup): also parts of
 # every Windows.
-$systemDllForWindows = '^(kernel32|user32|gdi32|ole32|oleaut32|advapi32|shell32|shlwapi|comctl32|comdlg32|dwmapi|uxtheme|imm32|opengl32|ntdll|ws2_32|userenv|version|uiautomationcore|bcrypt|bcryptprimitives|msvcrt|api-ms-win-(crt|core)-[a-z0-9-]+)\.dll$'
+$systemDllForWindows = '^(kernel32|user32|gdi32|ole32|oleaut32|combase|advapi32|shell32|shlwapi|comctl32|comdlg32|dwmapi|uxtheme|imm32|opengl32|ntdll|ws2_32|userenv|version|uiautomationcore|bcrypt|bcryptprimitives|msvcrt|api-ms-win-(crt|core)-[a-z0-9-]+)\.dll$'
