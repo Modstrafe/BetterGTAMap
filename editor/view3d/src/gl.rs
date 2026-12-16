@@ -15,7 +15,7 @@ use crate::cache::MeshCache;
 use crate::frame::{FrameData, LineDepth, GRID_HALF, GRID_MAJOR, MAJOR_FADE, MINOR_FADE};
 use crate::math::{Mat4, Vec3};
 use crate::mesh::{self, f32_bytes, line_floats, u32_bytes};
-use crate::scene::{MeshId, Shine, Surface, TextureData, TextureFormat, Wires};
+use crate::scene::{Material, MeshId, Shine, Surface, TextureData, TextureFormat, Wires};
 use crate::shadow::{self, Quality, SunMap, LAMP_COLUMNS, LAMP_ROWS, SUN_MAPS};
 use crate::style::Body;
 use egui::Color32;
@@ -83,6 +83,10 @@ uniform vec3 u_shine;
 uniform vec4 u_turn;
 uniform float u_bumpy;
 uniform sampler2D u_bumps;
+uniform float u_worn_on;
+uniform sampler2D u_worn;
+uniform vec4 u_glow;
+uniform sampler2D u_glow_map;
 uniform vec3 u_sky;
 uniform vec3 u_ground;
 //SHADOWS
@@ -143,6 +147,19 @@ void main() {
     float diffuse = max(dot(n, u_light), 0.0);
     float sun = diffuse > 0.0 ? 1.0 : 0.0;
     float open = 1.0;
+    vec3 shine = u_shine;
+    // How much of the light from all around gets here, and what glows by itself.
+    float shade = 1.0;
+    vec3 glow = u_glow.rgb;
+#ifdef SLOPES
+    if (u_worn_on > 0.5) {
+        vec3 w = TEX(u_worn, v_uv).rgb;
+        shade = w.r;
+        shine.x = clamp(shine.x * w.g, 0.04, 1.0);
+        shine.y *= w.b;
+    }
+    if (u_glow.a > 0.5) { glow *= pow(TEX(u_glow_map, v_uv).rgb, vec3(2.2)); }
+#endif
     // Diffuse texture (sRGB) modulates the colour when one is bound. 1: its
     // alpha is not looked at; 2: it cuts holes; 3: it is how solid this is;
     // 4: ground, of four textures by their share.
@@ -166,12 +183,13 @@ void main() {
     vec3 lin = pow(albedo, vec3(2.2));
 #ifdef SHADOWS
     if (diffuse > 0.0 && u_sun_maps > 0) { sun = sun_part(v_world, n, diffuse); diffuse *= sun; }
-    open = open_part(v_world, n, gl_FragCoord.xy);
+    open = open_part(v_world, n, gl_FragCoord.xy) * shade;
     // The sky is above: without the sun walls, floor and ceiling still differ.
     float sky = u_ambient * (0.94 + 0.08 * n.z + 0.05 * n.x - 0.03 * n.y) * open;
     vec3 light = u_light_color * (sky + (1.0 - u_ambient) * diffuse);
 #else
-    vec3 light = u_light_color * (u_ambient + (1.0 - u_ambient) * diffuse);
+    open = shade;
+    vec3 light = u_light_color * (u_ambient * shade + (1.0 - u_ambient) * diffuse);
 #endif
     // What it throws back: the sun, all around it, and below the lamps.
     vec3 v = normalize(u_camera - v_world);
@@ -180,11 +198,11 @@ void main() {
     if (u_shiny > 0.5) {
         float side = 1.0 - max(dot(n, v), 0.0);
         lin = mix(lin, pow(u_turn.rgb, vec3(2.2)), u_turn.a * side * side);
-        straight = mix(straight, lin, u_shine.y);
-        lin *= 1.0 - u_shine.y;
+        straight = mix(straight, lin, shine.y);
+        lin *= 1.0 - shine.y;
         vec3 sunlight = u_light_color * (1.0 - u_ambient) * sun;
-        back = glint(n, v, u_light, u_shine.x, straight) * sunlight + mirrored(n, v, u_shine.x, straight) * open;
-        back += u_shine.z * (glint(n, v, u_light, 0.12, vec3(0.04)) * sunlight + mirrored(n, v, 0.04, vec3(0.04)) * open);
+        back = glint(n, v, u_light, shine.x, straight) * sunlight + mirrored(n, v, shine.x, straight) * open;
+        back += shine.z * (glint(n, v, u_light, 0.12, vec3(0.04)) * sunlight + mirrored(n, v, 0.04, vec3(0.04)) * open);
     }
     for (int i = 0; i < 16; i++) {
         if (i >= u_lamps) break;
@@ -202,10 +220,10 @@ void main() {
         light += u_lamp_color[i] * part * part * arrives * (0.2 + 0.8 * facing);
         if (u_shiny > 0.5 && facing > 0.0) {
             vec3 l = to / max(far, 0.001);
-            back += u_lamp_color[i] * part * part * arrives * (glint(n, v, l, u_shine.x, straight) + u_shine.z * glint(n, v, l, 0.12, vec3(0.04)));
+            back += u_lamp_color[i] * part * part * arrives * (glint(n, v, l, shine.x, straight) + shine.z * glint(n, v, l, 0.12, vec3(0.04)));
         }
     }
-    vec3 c = min(pow(lin * light + back, vec3(1.0 / 2.2)), vec3(1.0));
+    vec3 c = min(pow(lin * light + back + glow, vec3(1.0 / 2.2)), vec3(1.0));
     // Far away, fade into the horizon.
     if (u_fog.y > 0.0) {
         c = mix(c, u_fog_color, smoothstep(u_fog.x, u_fog.y, length(v_world - u_camera)));
@@ -379,12 +397,14 @@ struct GpuTexture {
 fn block_format(f: TextureFormat) -> Option<(u32, &'static [&'static str])> {
     const S3TC: &[&str] = &["GL_EXT_texture_compression_s3tc", "WEBGL_compressed_texture_s3tc"];
     const BPTC: &[&str] = &["GL_ARB_texture_compression_bptc", "GL_EXT_texture_compression_bptc"];
+    const RGTC: &[&str] = &["GL_ARB_texture_compression_rgtc", "GL_EXT_texture_compression_rgtc"];
     match f {
         TextureFormat::Rgba8 => None,
         TextureFormat::Bc1 => Some((glow::COMPRESSED_RGBA_S3TC_DXT1_EXT, S3TC)),
         TextureFormat::Bc2 => Some((glow::COMPRESSED_RGBA_S3TC_DXT3_EXT, S3TC)),
         TextureFormat::Bc3 => Some((glow::COMPRESSED_RGBA_S3TC_DXT5_EXT, S3TC)),
         TextureFormat::Bc7 => Some((glow::COMPRESSED_RGBA_BPTC_UNORM, BPTC)),
+        TextureFormat::Bc5 => Some((glow::COMPRESSED_RG_RGTC2, RGTC)),
     }
 }
 
@@ -395,7 +415,12 @@ impl GpuTexture {
         let modern = gl.version().major >= 3;
         let format = block_format(tex.format);
         if let Some((_, any)) = format {
-            let core = tex.format == TextureFormat::Bc7 && !gl.version().is_embedded && (gl.version().major, gl.version().minor) >= (4, 2);
+            let since = match tex.format {
+                TextureFormat::Bc5 => (3, 0),
+                TextureFormat::Bc7 => (4, 2),
+                _ => (u32::MAX, 0),
+            };
+            let core = !gl.version().is_embedded && (gl.version().major, gl.version().minor) >= since;
             if !core && !any.iter().any(|e| gl.supported_extensions().contains(*e)) {
                 return Err(format!("this graphics driver has no {:?} textures", tex.format));
             }
@@ -480,6 +505,9 @@ impl Textures {
     }
 }
 
+/// A mesh's normal map, how worn it is, and what of it glows.
+type Maps = [Option<Arc<GpuTexture>>; 3];
+
 /// One uploaded triangle mesh, optionally with a diffuse texture. A textured
 /// mesh uses the 11-float layout (adds `a_uv` at offset 36) and binds its
 /// texture when drawn; a plain mesh uses the 9-float layout and `u_textured` 0.
@@ -493,8 +521,7 @@ pub struct GpuMesh {
     tex: Option<Arc<GpuTexture>>,
     /// The second, third and fourth texture of ground.
     more: Option<[Arc<GpuTexture>; 3]>,
-    /// Its normal map.
-    bumps: Option<Arc<GpuTexture>>,
+    maps: Maps,
     /// In the mesh's own frame, for leaving out what is not in view.
     bounds: ([f32; 3], [f32; 3]),
 }
@@ -502,7 +529,7 @@ pub struct GpuMesh {
 impl GpuMesh {
     /// `gl` must be the context that made it. A page goes with its last mesh.
     unsafe fn destroy(self, gl: &glow::Context) {
-        let GpuMesh { page, verts, indices, tex, more, bumps, .. } = self;
+        let GpuMesh { page, verts, indices, tex, more, maps, .. } = self;
         let empty = {
             let mut room = page.room.lock().unwrap_or_else(PoisonError::into_inner);
             room.verts.give(verts);
@@ -516,7 +543,7 @@ impl GpuMesh {
                 gl.delete_buffer(page.ibo);
             }
             // With the last mesh that uses it.
-            for t in tex.into_iter().chain(more.into_iter().flatten()).chain(bumps) {
+            for t in tex.into_iter().chain(more.into_iter().flatten()).chain(maps.into_iter().flatten()) {
                 if let Some(t) = Arc::into_inner(t) {
                     gl.delete_texture(t.texture);
                 }
@@ -603,7 +630,7 @@ impl Pages {
                 bounds.1[k] = bounds.1[k].max(v[k]);
             }
         }
-        Ok(GpuMesh { page, verts, indices: places, tex, more: None, bumps: None, bounds })
+        Ok(GpuMesh { page, verts, indices: places, tex, more: None, maps: Maps::default(), bounds })
     }
 }
 
@@ -723,7 +750,7 @@ impl LineBuffer {
 
 const SOLID_ATTRIBS: [&str; 5] = ["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"];
 /// The last 11 are only in the program with shadows.
-const SOLID_UNIFORMS: [&str; 42] = [
+const SOLID_UNIFORMS: [&str; 46] = [
     "u_mvp",
     "u_model",
     "u_normal_mat",
@@ -753,6 +780,10 @@ const SOLID_UNIFORMS: [&str; 42] = [
     "u_turn",
     "u_bumpy",
     "u_bumps",
+    "u_worn_on",
+    "u_worn",
+    "u_glow",
+    "u_glow_map",
     "u_sky",
     "u_ground",
     "u_sun_map",
@@ -774,6 +805,10 @@ const BUMP_UNIT: u32 = 4;
 const SUN_UNIT: u32 = 5;
 const LAMP_UNIT: u32 = 6;
 const DEPTH_UNIT: u32 = 7;
+const WORN_UNIT: u32 = 8;
+const GLOW_UNIT: u32 = 9;
+/// Where each of [`Maps`] is read from.
+const MAP_UNITS: [u32; 3] = [BUMP_UNIT, WORN_UNIT, GLOW_UNIT];
 
 /// A texture that holds how far things are, and what draws into it.
 struct DepthMap {
@@ -1299,7 +1334,12 @@ impl Renderer {
             // A texture is used only when it is valid and the mesh has one UV
             // per vertex; otherwise the mesh draws untextured.
             let has_uvs = d.uvs.len() == d.positions.len();
-            let bumps = m.material.bumps.as_ref().filter(|_| has_uvs && d.validate().is_ok()).and_then(|t| self.textures.get(gl, t));
+            let s = &m.material;
+            let maps: Maps = if has_uvs && d.validate().is_ok() {
+                [s.bumps.as_ref(), s.worn.as_ref(), s.glow.as_ref().and_then(|g| g.texture.as_ref())].map(|t| self.textures.get(gl, t?))
+            } else {
+                Maps::default()
+            };
             let textured = || mesh::textured_floats((0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])));
             let gpu = match m.data.validate() {
                 Ok(()) if !m.data.indices.is_empty() => {
@@ -1322,7 +1362,7 @@ impl Renderer {
                                 None => unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok(),
                             }
                         }
-                        None if bumps.is_some() => unsafe { self.pages.upload(gl, &textured(), &d.indices, mesh::TEXTURED_FLOATS, None) }.ok(),
+                        None if maps.iter().any(Option::is_some) => unsafe { self.pages.upload(gl, &textured(), &d.indices, mesh::TEXTURED_FLOATS, None) }.ok(),
                         None => {
                             let floats = mesh::solid_floats(d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))));
                             unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::SOLID_FLOATS, None) }.ok()
@@ -1331,7 +1371,7 @@ impl Renderer {
                 }
                 _ => None,
             };
-            cache.insert(id, version, gpu.map(|g| GpuMesh { bumps, ..g }));
+            cache.insert(id, version, gpu.map(|g| GpuMesh { maps, ..g }));
         }
         0
     }
@@ -1396,7 +1436,9 @@ impl Renderer {
             self.solid().vec3(gl, "u_fog_color", frame.horizon);
             self.solid().vec3(gl, "u_sky", frame.sky);
             self.solid().vec3(gl, "u_ground", frame.ground);
-            gl.uniform_1_i32(self.solid().loc("u_bumps"), BUMP_UNIT as i32);
+            for (unit, name) in MAP_UNITS.into_iter().zip(["u_bumps", "u_worn", "u_glow_map"]) {
+                gl.uniform_1_i32(self.solid().loc(name), unit as i32);
+            }
             // The diffuse sampler reads from texture unit 0 for the whole pass.
             gl.uniform_1_i32(self.solid().loc("u_tex"), 0);
             // The others of ground from the three after it.
@@ -1523,7 +1565,7 @@ impl Renderer {
                 }
             }
 
-            for unit in 1..=DEPTH_UNIT {
+            for unit in 1..=GLOW_UNIT {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(glow::TEXTURE_2D, None);
             }
@@ -1615,7 +1657,7 @@ impl Renderer {
             if wires != Wires::Only {
                 for (m, gpu) in seen {
                     set_hole(m.surface);
-                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color, m.surface, m.material.shine);
+                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, m.color, m.surface, &m.material);
                 }
             }
             if wires != Wires::Off {
@@ -1627,7 +1669,7 @@ impl Renderer {
                     set_hole(m.surface);
                     let c = m.color;
                     let edge = if wires == Wires::Over { [0.05, 0.07, 0.10, 1.0] } else { [c[0], c[1], c[2], 1.0] };
-                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge, Surface::Solid, None);
+                    self.draw_after(gl, &mut last, gpu, &frame.view_proj, &m.model, &m.normal_mat, edge, Surface::Solid, &Material::default());
                 }
                 gl.enable(glow::POLYGON_OFFSET_FILL);
                 gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
@@ -1648,7 +1690,7 @@ impl Renderer {
     }
 
     unsafe fn draw_solid(&self, gl: &glow::Context, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4], surface: Surface) {
-        unsafe { self.draw_after(gl, &mut None, mesh, view_proj, model, normal_mat, color, surface, None) }
+        unsafe { self.draw_after(gl, &mut None, mesh, view_proj, model, normal_mat, color, surface, &Material::default()) }
     }
 
     /// Draws one mesh and sets only what differs from `last`, the draw before it.
@@ -1663,7 +1705,7 @@ impl Renderer {
         normal_mat: &Mat4,
         color: [f32; 4],
         surface: Surface,
-        shine: Option<Shine>,
+        material: &Material,
     ) {
         let now = Drawn {
             vao: mesh.page.vao,
@@ -1671,8 +1713,9 @@ impl Renderer {
             more: mesh.more.as_ref().map(|m| [m[0].texture, m[1].texture, m[2].texture]),
             depth: !(color[3] < 0.999 || surface.blends()),
             color,
-            shine: shine.map(Shine::clamped),
-            bumps: mesh.bumps.as_ref().map(|t| t.texture),
+            shine: material.shine.map(Shine::clamped),
+            maps: [0, 1, 2].map(|k| mesh.maps[k].as_ref().map(|t| t.texture)),
+            glow: material.glow.as_ref().map(|g| g.color),
             // Whether and how the shader samples the diffuse texture.
             textured: match (&mesh.tex, surface) {
                 (None, _) => 0.0,
@@ -1703,13 +1746,17 @@ impl Renderer {
                     gl.uniform_4_f32(at.turn.as_ref(), r, g, b, f32::from(u8::from(s.turn.is_some())));
                 }
             }
-            if !same(|a, b| a.bumps == b.bumps) {
-                gl.uniform_1_f32(at.bumpy.as_ref(), f32::from(u8::from(now.bumps.is_some())));
-                if let Some(t) = now.bumps {
-                    gl.active_texture(glow::TEXTURE0 + BUMP_UNIT);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t));
-                    gl.active_texture(glow::TEXTURE0);
+            if !same(|a, b| a.maps == b.maps && a.glow == b.glow) {
+                let there = now.maps.map(|t| f32::from(u8::from(t.is_some())));
+                gl.uniform_1_f32(at.bumpy.as_ref(), there[0]);
+                gl.uniform_1_f32(at.worn.as_ref(), there[1]);
+                let [r, g, b] = now.glow.unwrap_or_default();
+                gl.uniform_4_f32(at.glow.as_ref(), r, g, b, there[2]);
+                for (unit, t) in MAP_UNITS.into_iter().zip(now.maps).filter(|(_, t)| t.is_some()) {
+                    gl.active_texture(glow::TEXTURE0 + unit);
+                    gl.bind_texture(glow::TEXTURE_2D, t);
                 }
+                gl.active_texture(glow::TEXTURE0);
             }
             if !same(|a, b| a.textured == b.textured) {
                 gl.uniform_1_f32(at.textured.as_ref(), now.textured);
@@ -1744,7 +1791,8 @@ struct Drawn {
     depth: bool,
     color: [f32; 4],
     shine: Option<Shine>,
-    bumps: Option<glow::Texture>,
+    maps: [Option<glow::Texture>; 3],
+    glow: Option<[f32; 3]>,
     textured: f32,
 }
 
@@ -1759,6 +1807,8 @@ struct Hot {
     shine: Option<glow::UniformLocation>,
     turn: Option<glow::UniformLocation>,
     bumpy: Option<glow::UniformLocation>,
+    worn: Option<glow::UniformLocation>,
+    glow: Option<glow::UniformLocation>,
 }
 
 impl Hot {
@@ -1774,6 +1824,8 @@ impl Hot {
             shine: at("u_shine"),
             turn: at("u_turn"),
             bumpy: at("u_bumpy"),
+            worn: at("u_worn_on"),
+            glow: at("u_glow"),
         }
     }
 }

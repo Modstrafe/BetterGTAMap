@@ -31,10 +31,15 @@
 //!               u32 icount, icount * u32 index, i32 texture_index,
 //!               u32 surface (low byte: 0 solid, 1 cut out, 2 decal, 3 glass; the
 //!               two bytes above: 0, or 1 + the number of the vehicle's part it is;
-//!               highest byte: 1 for ground of four textures), RGBA8 colour;
+//!               highest byte, a sum: 1 for ground of four textures, 2 for a
+//!               material, 4 for a colour at each vertex), RGBA8 colour;
 //!               ground only: 3 * i32 further texture_index, then
 //!               vcount * u8[4]: shares of the first three textures in 255ths, 0;
 //!               the rest is the fourth
+//!               with vertex colours: vcount * u8[4]: RGB, 0
+//!               with a material: f32 roughness (below 0: it does not shine),
+//!               metal, lacquer; 3 * i32 texture_index (-1: none): normal map,
+//!               occlusion/roughness/metal, glow; f32 glow[3], linear
 //! u32 placement_count
 //!   per placement: u32 model, 3 rows of 4 f32: model to world
 //! then, when the reader knows interiors:
@@ -56,8 +61,8 @@
 
 use eframe::egui;
 use std::sync::Arc;
-use vodka_view3d::scene::TextureData;
-use vodka_view3d::{MeshData, MeshInstance, Surface};
+use vodka_view3d::scene::{Glow, TextureData};
+use vodka_view3d::{Material, MeshData, MeshInstance, Shine, Surface};
 
 /// A parsed `.mmscene`, ready to hand to the viewport.
 pub struct WorldScene {
@@ -186,6 +191,95 @@ impl<'a> Cursor<'a> {
 /// cannot make the loader allocate wildly. Authentic region drawables are well
 /// under this.
 const MAX_ELEMS: u32 = 8_000_000;
+
+/// What a part of version 2 has besides, in the highest byte of its surface.
+const LAYERED: u32 = 1;
+const WITH_MATERIAL: u32 = 2;
+const WITH_COLORS: u32 = 4;
+
+/// One part of a model to be written.
+#[derive(Clone, Debug, Default)]
+pub struct PartOut {
+    /// Its layers are not written.
+    pub data: MeshData,
+    pub texture: Option<u32>,
+    pub surface: Surface,
+    pub piece: Option<u8>,
+    pub color: [u8; 4],
+    pub shine: Option<Shine>,
+    /// Normal map, occlusion/roughness/metal, glow: numbers of textures.
+    pub maps: [Option<u32>; 3],
+    pub glow: [f32; 3],
+}
+
+/// Where a model stands: the rows of model to world.
+pub type Rows = [[f32; 4]; 3];
+
+/// A scene to be written as version 2, each model once.
+#[derive(Clone, Debug, Default)]
+pub struct SceneOut {
+    pub textures: Vec<Arc<TextureData>>,
+    pub models: Vec<Vec<PartOut>>,
+    pub placements: Vec<(u32, Rows)>,
+    pub solids: Vec<crate::collision::Solid>,
+}
+
+impl SceneOut {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut b = b"MMSCENE2".to_vec();
+        let num = |b: &mut Vec<u8>, v: usize| b.extend((v as u32).to_le_bytes());
+        let map = |b: &mut Vec<u8>, t: Option<u32>| b.extend(t.map_or(-1, |t| t as i32).to_le_bytes());
+        num(&mut b, self.textures.len());
+        for t in &self.textures {
+            let t = t.to_mmtx();
+            num(&mut b, t.len());
+            b.extend(t);
+        }
+        num(&mut b, self.models.len());
+        for (k, parts) in self.models.iter().enumerate() {
+            b.extend((k as u64).to_le_bytes());
+            num(&mut b, parts.len());
+            for p in parts {
+                let d = &p.data;
+                num(&mut b, d.positions.len());
+                for (i, (at, n)) in d.positions.iter().zip(&d.normals).enumerate() {
+                    let uv = d.uvs.get(i).copied().unwrap_or_default();
+                    b.extend(at.iter().chain(n).chain(&uv).flat_map(|v| v.to_le_bytes()));
+                }
+                num(&mut b, d.indices.len());
+                b.extend(d.indices.iter().flat_map(|i| i.to_le_bytes()));
+                map(&mut b, p.texture);
+                let with_material = p.shine.is_some() || p.maps.iter().any(Option::is_some) || p.glow != [0.0; 3];
+                let with_colors = !d.colors.is_empty();
+                let has = if with_material { WITH_MATERIAL } else { 0 } | if with_colors { WITH_COLORS } else { 0 };
+                let surface = Surface::ALL.iter().position(|s| *s == p.surface).unwrap_or(0) as u32;
+                b.extend((has << 24 | p.piece.map_or(0, |p| u32::from(p) + 1) << 8 | surface).to_le_bytes());
+                b.extend(p.color);
+                for c in &d.colors {
+                    b.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8));
+                    b.push(0);
+                }
+                if with_material {
+                    let s = p.shine.map_or([-1.0, 0.0, 0.0], |s| [s.rough.max(0.0), s.metal, s.coat]);
+                    b.extend(s.iter().flat_map(|v| v.to_le_bytes()));
+                    p.maps.iter().for_each(|t| map(&mut b, *t));
+                    b.extend(p.glow.iter().flat_map(|v| v.to_le_bytes()));
+                }
+            }
+        }
+        num(&mut b, self.placements.len());
+        for (m, rows) in &self.placements {
+            b.extend(m.to_le_bytes());
+            b.extend(rows.iter().flatten().flat_map(|v| v.to_le_bytes()));
+        }
+        if !self.solids.is_empty() {
+            b.extend(b"MMINSIDE");
+            num(&mut b, 0);
+            b.extend(crate::collision::to_bytes(&self.solids));
+        }
+        b
+    }
+}
 
 /// Parse a `.mmscene` buffer into renderer scene instances. Validates every
 /// field and every built mesh; returns an error string on any malformed input
@@ -352,6 +446,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
         surface: Surface,
         piece: Option<u8>,
         color: egui::Color32,
+        material: Material,
         corners: ([f32; 3], [f32; 3]),
     }
     let mut models: Vec<Vec<Part>> = Vec::new();
@@ -384,15 +479,12 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 t if t < 0 => None,
                 t => Some(textures.get(t as usize).ok_or_else(|| format!("model {m}: texture index {t} out of range ({})", textures.len()))?.clone()),
             };
-            if texture.is_none() {
-                data.uvs.clear();
-            }
             let surface = c.u32()?;
-            let layered = match surface >> 24 {
-                0 => false,
-                1 => true,
-                _ => return Err(format!("model {m}: unknown surface {surface}")),
-            };
+            let has = |what: u32| surface >> 24 & what != 0;
+            let (layered, with_material, with_colors) = (has(LAYERED), has(WITH_MATERIAL), has(WITH_COLORS));
+            if surface >> 24 > LAYERED | WITH_MATERIAL | WITH_COLORS {
+                return Err(format!("model {m}: unknown surface {surface}"));
+            }
             let piece = (surface >> 8 & 0xffff).checked_sub(1).map(u8::try_from).transpose().map_err(|_| format!("model {m}: unknown part in {surface}"))?;
             let surface = *Surface::ALL.get(surface as usize & 0xff).ok_or_else(|| format!("model {m}: unknown surface {surface}"))?;
             let k = c.take(4)?;
@@ -406,10 +498,33 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 let weights = c.take(vcount as usize * 4)?.chunks_exact(4).map(|w| [w[0], w[1], w[2]]).collect();
                 data.layers = Some(vodka_view3d::scene::Layers { textures: further, weights });
             }
+            if with_colors {
+                data.colors = c.take(vcount as usize * 4)?.chunks_exact(4).map(|k| [k[0], k[1], k[2]].map(|v| f32::from(v) / 255.0)).collect();
+            }
+            let mut material = Material::default();
+            if with_material {
+                let [rough, metal, coat] = [c.f32()?, c.f32()?, c.f32()?];
+                material.shine = (rough >= 0.0).then_some(Shine { rough, metal, coat, turn: None });
+                let mut map = || -> Result<_, String> {
+                    match c.i32()? {
+                        t if t < 0 => Ok(None),
+                        t => {
+                            Ok(Some(textures.get(t as usize).ok_or_else(|| format!("model {m}: texture index {t} out of range ({})", textures.len()))?.clone()))
+                        }
+                    }
+                };
+                (material.bumps, material.worn) = (map()?, map()?);
+                let (texture, color) = (map()?, [c.f32()?, c.f32()?, c.f32()?]);
+                material.glow = (color.iter().all(|v| v.is_finite()) && color.iter().any(|v| *v > 0.0)).then_some(Glow { color, texture });
+            }
+            let mapped = material.bumps.is_some() || material.worn.is_some() || material.glow.as_ref().is_some_and(|g| g.texture.is_some());
+            if texture.is_none() && !mapped {
+                data.uvs.clear();
+            }
             data.validate().map_err(|e| format!("model {m}: {e}"))?;
             next_id += 1;
             if let (Some(corners), false) = (data.bounds(), data.indices.is_empty()) {
-                model.push(Part { id: next_id - 1, data: Arc::new(data), texture, surface, piece, color, corners });
+                model.push(Part { id: next_id - 1, data: Arc::new(data), texture, surface, piece, color, material, corners });
             }
         }
         models.push(model);
@@ -458,7 +573,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 surface: part.surface,
                 color: part.color,
                 texture: part.texture.clone(),
-                material: Default::default(),
+                material: part.material.clone(),
             });
         }
         first.push(instances.len());

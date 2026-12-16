@@ -411,10 +411,12 @@ pub enum TextureFormat {
     Bc2,
     Bc3,
     Bc7,
+    /// Red and green only: for normal maps.
+    Bc5,
 }
 
 impl TextureFormat {
-    const ALL: [TextureFormat; 5] = [TextureFormat::Rgba8, TextureFormat::Bc1, TextureFormat::Bc2, TextureFormat::Bc3, TextureFormat::Bc7];
+    const ALL: [TextureFormat; 6] = [TextureFormat::Rgba8, TextureFormat::Bc1, TextureFormat::Bc2, TextureFormat::Bc3, TextureFormat::Bc7, TextureFormat::Bc5];
 
     /// Bytes of one level of this size.
     pub fn level_bytes(self, width: u32, height: u32) -> usize {
@@ -422,7 +424,7 @@ impl TextureFormat {
         match self {
             TextureFormat::Rgba8 => width as usize * height as usize * 4,
             TextureFormat::Bc1 => blocks * 8,
-            TextureFormat::Bc2 | TextureFormat::Bc3 | TextureFormat::Bc7 => blocks * 16,
+            TextureFormat::Bc2 | TextureFormat::Bc3 | TextureFormat::Bc7 | TextureFormat::Bc5 => blocks * 16,
         }
     }
 }
@@ -631,6 +633,16 @@ impl Shine {
     }
 }
 
+/// Light that a surface gives off by itself: a lit sign, a lamp, a screen. It
+/// is seen, but lights nothing around it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glow {
+    /// Linear; over 1 for what is brighter than white.
+    pub color: [f32; 3],
+    /// Multiplies the colour. Needs texture coordinates.
+    pub texture: Option<Arc<TextureData>>,
+}
+
 /// What a surface is like besides its colour. Empty: evenly dull, as light
 /// falls on paper.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -639,6 +651,11 @@ pub struct Material {
     /// A normal map: red and green say how far the surface leans to the right
     /// and up in the texture, 128 is not at all. Needs texture coordinates.
     pub bumps: Option<Arc<TextureData>>,
+    /// What differs from place to place: red says how much of the light from all
+    /// around gets there, green multiplies how rough it is, blue how much metal.
+    /// The last two count only with a [`Shine`]. Needs texture coordinates.
+    pub worn: Option<Arc<TextureData>>,
+    pub glow: Option<Glow>,
 }
 
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
@@ -665,7 +682,7 @@ pub struct MeshInstance {
     /// samples it; otherwise the mesh renders with its colour alone. Meshes that
     /// hold the same `Arc` share the one copy on the GPU.
     pub texture: Option<Arc<TextureData>>,
-    /// Instances of one mesh share the normal map; the shine is each one's own.
+    /// Instances of one mesh share the textures; shine and glow are each one's own.
     pub material: Material,
 }
 

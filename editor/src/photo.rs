@@ -427,7 +427,7 @@ mod tests {
             data: ball.clone(),
             offset: [x, 0.0, 0.5],
             color: red,
-            material: Material { shine, bumps: None },
+            material: Material { shine, ..Default::default() },
             ..boxes(1, &[])
         };
         let shine = |rough, metal, coat, turn| Some(Shine { rough, metal, coat, turn });
@@ -472,7 +472,7 @@ mod tests {
             ..Default::default()
         };
         let shot = |bumps: Option<std::sync::Arc<TextureData>>, from: Vec3| {
-            let wall = MeshInstance { data: std::sync::Arc::new(wall.clone()), material: Material { shine: None, bumps }, ..boxes(7, &[]) };
+            let wall = MeshInstance { data: std::sync::Arc::new(wall.clone()), material: Material { bumps, ..Default::default() }, ..boxes(7, &[]) };
             let scene = Scene { meshes: vec![wall], hide_grid: true, ..Default::default() };
             let camera = Camera { position: Vec3::new(0.0, -3.0, 0.5), pitch: 0.0, fov_y: 30.0, ..Camera::default() };
             let light = Light { from, shade: 0.1, color: [1.0; 3] };

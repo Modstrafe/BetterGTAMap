@@ -19,6 +19,8 @@ use vodka_view3d::{Bvh, MeshData, MeshInstance, Ray, Surface, Vec3};
 const BULLETS: u32 = 1 << 1;
 const PEOPLE: u32 = 1 << 2;
 const VEHICLES: u32 = 1 << 5;
+/// What an ordinary wall stops.
+pub const ALL_STOP: u32 = BULLETS | PEOPLE | VEHICLES;
 
 /// Triangles of what is the same thing and of the same material.
 #[derive(Clone, Debug, PartialEq)]
@@ -301,6 +303,21 @@ impl Collision {
         }
         self.made.as_ref().map_or(&[], |m| &m.1)
     }
+}
+
+/// The groups with the magic, as [`parse`] reads them.
+pub fn to_bytes(solids: &[Solid]) -> Vec<u8> {
+    let mut b = b"MMSOLIDS".to_vec();
+    b.extend((solids.len() as u32).to_le_bytes());
+    for s in solids {
+        b.extend(s.flags.to_le_bytes());
+        b.extend((s.material & !(1 << 31) | u32::from(s.thing) << 31).to_le_bytes());
+        b.extend((s.verts.len() as u32).to_le_bytes());
+        b.extend(s.verts.iter().flatten().flat_map(|v| v.to_le_bytes()));
+        b.extend((s.indices.len() as u32).to_le_bytes());
+        b.extend(s.indices.iter().flat_map(|i| i.to_le_bytes()));
+    }
+    b
 }
 
 /// Reads the groups after the magic. `None`: the data ends too early or says
