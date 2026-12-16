@@ -2,6 +2,7 @@
 #
 #   dist\VodkaShop-<version>.zip      mods\VodkaShop.dll + mods\VodkaShop\ (settings, catalog, theme,
 #                                     build files, the shops' own pictures)
+#   dist\VodkaBrakes-<version>.zip    mods\VodkaBrakes.dll + mods\VodkaBrakes\settings.json
 #   dist\HelloVodka-<version>.zip     mods\HelloVodka.dll
 #   dist\SHA256SUMS.txt               so whoever gets a zip can check it
 #
@@ -87,6 +88,7 @@ if (Test-Path $imageRoot) {
 }
 $zips = @()
 $zips += New-ModPackage 'VodkaShop' $shopFiles $shopData (Join-Path $root 'mods\shop\CITAJ-MA.txt')
+$zips += New-ModPackage 'VodkaBrakes' @('settings.json') (Join-Path $root 'mods\brakes\data') (Join-Path $root 'mods\brakes\CITAJ-MA.txt')
 $zips += New-ModPackage 'HelloVodka' @() '' (Join-Path $root 'mods\hello\CITAJ-MA.txt')
 
 $sums = foreach ($zip in $zips) { "{0}  {1}" -f (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(), (Split-Path -Leaf $zip) }

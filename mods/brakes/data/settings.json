@@ -1,0 +1,30 @@
+{
+  // Read again within a second after you save it, also while the game runs.
+  "enabled": true,
+
+  // The brakes of every vehicle:
+  //   "stock"    the game's own, unchanged
+  //   "street"   a third stronger, fades after several hard stops
+  //   "race"     the strongest once it is hot, hardly helps cold
+  //   "drag"     one very strong stop, then it needs a rest
+  //   "carbon"   strong at once and does not fade
+  "kit": "street",
+
+  // Other brakes for some vehicles: the model's name, or its 0x number as the
+  // log shows it when you get in.  "dominator": "race"
+  "vehicles": {
+  },
+
+  // The keys you brake with: letters, "SPACE", "CTRL", "Mouse1" to "Mouse3".
+  // The left trigger of an Xbox pad always counts when "gamepad" is true.
+  "brake_keys": ["S"],
+  "gamepad": true,
+
+  // The most a vehicle may slow down, the game's braking and the kit's
+  // together, in g. Road tyres hold about 1, racing tyres about 1.4.
+  "strongest_g": 1.05,
+
+  // Seconds between the game's start and the mod's. Leave it when VodkaShop
+  // is installed too.
+  "start_after_s": 45
+}

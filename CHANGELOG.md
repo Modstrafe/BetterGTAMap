@@ -4,6 +4,7 @@ All notable changes. Versions are MapMaster GTA product versions (independent of
 
 ## [Unreleased]
 ### Added
+- **VodkaBrakes**, a mod of its own that makes vehicles stop sooner (`mods/brakes/`). Never tried in the game. See docs/BRAKES.md.
 - **Brake kits (VEH-02), not in the game yet:** street, race, drag and carbon ceramic brakes with their own data, stopping model and procedural models; a brake choice and view in the Vehicles screen; `VodkaEdit --brakes <folder>`; a brake meter in the mod (`"brake_meter"`, off). See docs/BRAKES.md.
 - **World entity parse (WORLD-02):** reliable AABB-gated, stride-locked CMapData (type-73) parse — position at record+0, gated on the engine's entities-extents AABB (+0x110). 94,475 entity records across 3,882 resources; four-angle validation incl. 100.0% inside the independently-derived type-6 world extent. Documented as a validated representative set, not a complete census.
 - **Offscreen visual verification (REND-03):** `editor::worldmap` renders a world region to a top-down PNG on the CPU (no GL window), via `VodkaEdit --world-region <csv> [x y r] [out.png]`. The 94k-entity world renders to coherent clusters/streets/voids — not noise.

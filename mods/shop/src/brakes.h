@@ -136,6 +136,8 @@ Stop stop(const Table& table, const Kit& kit, const Vehicle& vehicle, double fro
 
 /// The discs after `seconds` of driving at `speed` without braking.
 void cool(const Kit& kit, double scale, double speed, double seconds, Heat& heat);
+/// The discs after braking has put this much heat into each axle's pair.
+void warm(const Kit& kit, double scale, double front_joules, double rear_joules, Heat& heat);
 
 // ---- measuring the game's own braking ----------------------------------------------
 

@@ -288,11 +288,17 @@ Stop stop(const Table& table, const Kit& kit, const Vehicle& v, double from, dou
 }
 
 void cool(const Kit& kit, double scale, double speed, double seconds, Heat& heat) {
-    constexpr double dt = 0.05;
-    for (double t = 0; t < seconds; t += dt) {
+    for (double left = seconds; left > 1e-9;) {
+        const double dt = std::min(0.05, left);
+        left -= dt;
         heat.front -= dt * loss(kit.front.rotor, scale, kit.cooling, speed, heat.front) / capacity(kit.front.rotor, scale);
         heat.rear -= dt * loss(kit.rear.rotor, scale, kit.cooling, speed, heat.rear) / capacity(kit.rear.rotor, scale);
     }
+}
+
+void warm(const Kit& kit, double scale, double front_joules, double rear_joules, Heat& heat) {
+    heat.front += front_joules / capacity(kit.front.rotor, scale);
+    heat.rear += rear_joules / capacity(kit.rear.rotor, scale);
 }
 
 // ---- measuring ---------------------------------------------------------------------

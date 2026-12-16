@@ -266,6 +266,18 @@ $code = Stop-Game $game $offMods (Join-Path $stage 'serve-off.log')
 Test-Step 'and the game kept the mod it had' ($code -eq 0)
 Test-Step 'the save file is unchanged after all of it' ((Get-FileHash $save -Algorithm SHA256).Hash -eq $saveHash)
 
+Write-Host '== VodkaBrakes in a made-up game with one car'
+if (Test-Path (Join-Path $build 'brakes_host.exe')) {
+    $brakes = Join-Path $stage 'brakes'
+    New-Item -ItemType Directory -Force (Join-Path $brakes 'mods\VodkaBrakes'), (Join-Path $brakes 'game') | Out-Null
+    Copy-Item (Join-Path $build 'VodkaBrakes.dll') (Join-Path $brakes 'mods')
+    Copy-Item (Join-Path $build 'larp-image-00000000b4a4e500.dll') (Join-Path $brakes 'game')
+    & (Join-Path $build 'brakes_host.exe') (Join-Path $brakes 'mods') (Join-Path $brakes 'game')
+    Test-Step 'the car stops sooner, and only when it should' ($LASTEXITCODE -eq 0)
+} else {
+    Write-Host '  left out: built without MSVC'
+}
+
 $shots = @(Get-ChildItem $stage -Recurse -Filter 'phone*.png')
 Test-Step 'the phone''s screens were saved as pictures' ($shots.Count -ge 10)
 Write-Host "  pictures of the phone: $stage"

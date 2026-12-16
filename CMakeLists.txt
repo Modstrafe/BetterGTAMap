@@ -90,6 +90,18 @@ add_library(HelloVodka SHARED mods/hello/hello.cpp)
 target_link_libraries(HelloVodka PRIVATE vmodsdk)
 set_target_properties(HelloVodka PROPERTIES PREFIX "")
 
+# ---- Brakes: stronger brakes as a mod of its own (docs/BRAKES.md)
+add_library(brakesmod STATIC
+  mods/brakes/src/assist.cpp
+  mods/brakes/src/handlers.cpp
+  mods/brakes/src/settings.cpp
+)
+target_include_directories(brakesmod PUBLIC mods/brakes/src)
+target_link_libraries(brakesmod PUBLIC shopcore)
+add_library(VodkaBrakes SHARED mods/brakes/src/dllmain.cpp)
+target_link_libraries(VodkaBrakes PRIVATE brakesmod)
+set_target_properties(VodkaBrakes PROPERTIES PREFIX "")
+
 # ---- Probe: a developer's look into the running title (reads, never writes).
 # Not part of any package.
 add_library(probecore STATIC
@@ -140,6 +152,16 @@ target_link_libraries(vmod_host PRIVATE vmodsdk probecore)
 add_executable(brakes_table tools/brakes/main.cpp)
 target_link_libraries(brakes_table PRIVATE shopcore)
 target_include_directories(vmod_unit PRIVATE tools/brakes)
+
+# VodkaBrakes against a made-up game: a car that the game's commands drive.
+target_sources(vmod_unit PRIVATE tests/unit/assist_tests.cpp)
+target_link_libraries(vmod_unit PRIVATE brakesmod)
+if(MSVC)  # its hand-made code needs a section of its own
+  add_library(fake_car SHARED tests/brakes/fake_car.cpp)
+  set_target_properties(fake_car PROPERTIES PREFIX "" OUTPUT_NAME "larp-image-00000000b4a4e500")
+  add_executable(brakes_host tests/brakes/host.cpp)
+  target_link_libraries(brakes_host PRIVATE vmodsdk)
+endif()
 
 # ---- The probe's commands over a recording, with the game closed (tools\snap.ps1)
 add_executable(vmod_snap tools/snap/main.cpp)

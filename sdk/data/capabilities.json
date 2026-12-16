@@ -256,7 +256,7 @@
       "title": "Engine, brakes, grip and other handling of a vehicle",
       "status": "unknown",
       "evidence": "docs/BRAKES.md",
-      "note": "Sources are silent. Brake kits are ready in the mod but reach no vehicle: where the game keeps its brakes is not known. The mod can measure hard stops (shop.json \"brake_meter\")."
+      "note": "Sources are silent. Where the game keeps a vehicle's brakes is not known. The separate mod VodkaBrakes takes speed off while the driver brakes; it was never tried in the game. VodkaShop can measure hard stops (shop.json \"brake_meter\")."
     },
     {
       "id": "vehicle.persist",

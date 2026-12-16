@@ -28,7 +28,7 @@ What the product does not do, or does in a way a user should know about. The per
 - It was not tried in the game. Two things can go wrong there: the floor of a room made of objects may not carry the player (who is then put back and the entrance is closed for that run), and whether the player sits in a vehicle cannot be asked, so one that stops in an entrance is taken for a person.
 - The editor shows the entrances of a property in the 3D view only, not in the plan. Whether the floor where the player arrives is solid in the game is not known to it; it says when no object of the property is near.
 - A vehicle in the editor is a draft and is never delivered.
-- Brake kits work in the project's own calculation and in the editor only. In the game none is sold and no vehicle brakes better. Why the game's own brakes feel weak was not found out; a meter for it is in the mod, switched off ([BRAKES.md](BRAKES.md)).
+- Brake kits: the mod VodkaBrakes should make vehicles stop sooner, and was never tried in the game. No kit is sold there or seen on a car. Why the game's own brakes feel weak was not found out; a meter for it is in the mod, switched off ([BRAKES.md](BRAKES.md)).
 - The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
 - The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.
 

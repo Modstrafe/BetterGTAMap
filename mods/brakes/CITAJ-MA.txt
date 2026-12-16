@@ -1,0 +1,84 @@
+VodkaBrakes - stronger brakes
+=============================
+(Slovensky nižšie - Slovak below)
+
+A mod of its own: it needs no other one and works beside VodkaShop.
+
+NOT TRIED IN THE GAME YET. It was tested against a made-up game only. Copy
+your saves somewhere safe before the first start.
+
+Install: close the game and copy the folder "mods" from this package over the
+"mods" folder beside vodka.exe (or larp.exe). Then start the game.
+
+Which brakes: open mods\VodkaBrakes\settings.json in Notepad and change "kit":
+
+    "stock"    the game's own, unchanged
+    "street"   a third stronger, fades after several hard stops (as shipped)
+    "race"     the strongest once it is hot, hardly helps cold
+    "drag"     one very strong stop, then it needs a rest
+    "carbon"   strong at once and does not fade
+
+Save the file: the change counts within a second, also while you drive.
+You brake with S or the left trigger of an Xbox pad. If you use another key,
+write it into "brake_keys".
+
+The mod begins 45 seconds after the game starts. Then drive for a few
+seconds: it first checks that it reads the vehicle's speed rightly, and
+changes nothing until it does.
+
+Does it work? Look into mods\VodkaBrakes\VodkaBrakes.log. It should say
+
+    the game's velocity agrees with how the vehicle moves: the brakes are on
+    braking: street: 120 to 10 km/h in ... m; the game ... g, the kit +... g
+
+Anything else there, such as "lacks a command the mod needs", means that the
+mod does nothing. Send the log to the author.
+
+What it cannot do: the kits are not sold in the game, the discs and calipers
+of the cars look as before, and the mod does not know what you paid for.
+
+Remove: delete mods\VodkaBrakes.dll and the folder mods\VodkaBrakes.
+
+
+==========================================================================
+
+VodkaBrakes - silnejšie brzdy
+=============================
+(English above)
+
+Samostatný mód: nepotrebuje žiadny iný a funguje aj popri VodkaShop.
+
+V HRE EŠTE NEBOL VYSKÚŠANÝ. Testovaný bol len na vymyslenej hre. Pred prvým
+spustením si niekam skopíruj uložené pozície.
+
+Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
+priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.
+
+Ktoré brzdy: otvor mods\VodkaBrakes\settings.json v Poznámkovom bloku
+a zmeň „kit“:
+
+    "stock"    brzdy hry, bez zmeny
+    "street"   o tretinu silnejšie, po viacerých brzdeniach slabnú (predvolené)
+    "race"     najsilnejšie po zahriatí, za studena skoro nepomôžu
+    "drag"     jedno veľmi silné brzdenie, potom si musia oddýchnuť
+    "carbon"   silné hneď a neslabnú
+
+Súbor ulož: zmena platí do sekundy, aj počas jazdy. Brzdí sa klávesom S
+alebo ľavou spúšťou Xbox ovládača. Ak používaš iný kláves, dopíš ho do
+„brake_keys“.
+
+Mód začína 45 sekúnd po spustení hry. Potom chvíľu jazdi: najprv si overí,
+že správne číta rýchlosť vozidla, a dovtedy nič nemení.
+
+Funguje to? Pozri mods\VodkaBrakes\VodkaBrakes.log. Má tam byť
+
+    the game's velocity agrees with how the vehicle moves: the brakes are on
+    braking: street: 120 to 10 km/h in ... m; the game ... g, the kit +... g
+
+Čokoľvek iné, napríklad „lacks a command the mod needs“, znamená, že mód
+nič nerobí. Pošli log autorovi.
+
+Čo nevie: sady sa v hre nepredávajú, kotúče a strmene na autách vyzerajú ako
+predtým a mód nevie, čo máš kúpené.
+
+Odinštalovanie: zmaž mods\VodkaBrakes.dll a priečinok mods\VodkaBrakes.

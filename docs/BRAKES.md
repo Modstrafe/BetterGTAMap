@@ -3,10 +3,11 @@
 Four brake kits besides the stock brakes: what each does to a vehicle, what it looks like, and
 what is still missing before any of it works in the game.
 
-**State: nothing of this reaches the game.** Where the game keeps a vehicle's brakes is not
-known (`vehicle.handling` is "unknown"), so no kit is sold, no money is taken and no vehicle
-changes. The data, the arithmetic, the purchase logic and the models are done and tested
-without the game (UNIT TESTED; the models and the editor's screen VERIFIED IN EDITOR, off screen).
+**State: nothing of this was tried in the game.** There is a mod of its own,
+[VodkaBrakes](#the-mod-vodkabrakes), that should make vehicles stop sooner; it is INTEGRATION
+TESTED against a made-up game. Kits are not sold and not seen on the cars. The data, the
+purchase logic and the models are UNIT TESTED; the models and the editor's screen VERIFIED IN
+EDITOR, off screen.
 
 ## The kits
 
@@ -19,6 +20,39 @@ without the game (UNIT TESTED; the models and the editor's screen VERIFIED IN ED
 | Carbon Ceramic | $18,500 | Strong at once, next to no fade, lighter than stock | Price; race brakes must be owned first; needs large wheels |
 
 Prices stay under $20,000 because the pocket the mod charges holds no more.
+
+## The mod VodkaBrakes
+
+`mods\VodkaBrakes.dll` with `mods\VodkaBrakes\settings.json` (`mods/brakes/` here;
+`tools\package.ps1` makes the zip). It needs no other mod. How to use it is in
+[CITAJ-MA.txt](../mods/brakes/CITAJ-MA.txt).
+
+Where the game keeps a vehicle's brakes is not known, so the mod works from outside. About once
+a frame, while the driver brakes, it looks how hard the game itself slows the vehicle down and
+takes off the rest of what the kit would: `torque * friction - 1` times the game's braking, up to
+`strongest_g` in all. From that follows:
+
+- **On ice little is added**, because the game brakes little there.
+- **Only the speed changes, never the direction.** The mod does not steer and does not stop a slide.
+- **No kit is worse than the game's brakes.** One that is too hot or too cold adds nothing.
+- The weight, the brake balance and the pedal's feel of a kit do not reach the game. Every
+  vehicle is taken for 1,500 kg when its discs heat up.
+
+It uses eight script commands of the game, from the public list of ViceHook and ScriptHook VI.
+**This project has called only two of them in the game so far**, so the mod is careful:
+
+- Commands are found by the id in their code, not by an address. When one is missing, nothing is done.
+- The velocity must agree with how the vehicle moves for two seconds before anything is written.
+- A collision, wheels in the air, reversing and being on foot add nothing.
+- A command that faults is never called again, nor is any other.
+- It hooks `GET_GAME_TIMER`, which VodkaShop does not use, and waits 45 seconds so that the two
+  do not put hooks in at once.
+
+The log has a line for each hard braking: how much the game did and how much the kit added. That
+also answers how weak the game's own brakes are.
+
+Open: whether `SET_ENTITY_VELOCITY` works on a driven vehicle, whether scripts ask for the time
+every frame, and how it feels. Pads that Windows does not know as Xbox ones are not read.
 
 ## Why the game's own brakes feel weak
 
