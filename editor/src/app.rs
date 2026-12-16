@@ -2163,7 +2163,7 @@ impl EditorApp {
             }
         });
         let rooms = self.lib_cat == Some(roombook::ROOMS);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if rooms {
                 return;
             }
