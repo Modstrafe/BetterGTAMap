@@ -10,6 +10,7 @@ mod folder;
 mod gamedetect;
 mod geom;
 mod headless;
+mod installed;
 mod library;
 mod live;
 mod mapscan;
@@ -17,6 +18,7 @@ mod model;
 mod overview;
 mod package;
 mod photo;
+mod places;
 mod preview;
 mod propmodels;
 mod rooms;
@@ -27,6 +29,7 @@ mod settings;
 mod store;
 mod templates;
 mod terrain;
+mod txn;
 mod vehicles;
 mod surroundings;
 mod worldload;
@@ -959,6 +962,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
             out = table.to_lines();
             out.extend(note);
         }
+        ["--packages", ..] => out = installed::command(&args[1..])?,
         _ => return Err(PACKAGE_USAGE.to_string()),
     }
     Ok(out)
@@ -967,7 +971,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--export" | "--import" | "--capabilities" | "--package") => {
+        Some("--export" | "--import" | "--capabilities" | "--package" | "--packages") => {
             attach_parent_console();
             match package_command(&args) {
                 Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
@@ -1072,6 +1076,7 @@ fn main() {
             for line in PACKAGE_USAGE.lines() {
                 println!("{line}");
             }
+            println!("{}", installed::USAGE);
             println!("VodkaEdit --check [mod folder]            check the files without opening a window");
             println!("VodkaEdit --template <name> <mod folder>  write a template as a new premises file, no window");
             println!("VodkaEdit --fake-map <folder> [x y z] [--tiles N]");

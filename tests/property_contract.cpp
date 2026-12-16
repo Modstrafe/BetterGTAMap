@@ -5,6 +5,10 @@
 //   property_contract --packages <packages folder>
 //       a package the editor exported and installed, as the mod's own loader
 //       takes it at the start of the game
+//   property_contract --mod-folder <folder of the mod>
+//       what the mod does with everything in that folder's packages, as it
+//       writes it into packages-state.json: the editor's package manager has to
+//       say the same (editor/src/installed_tests.rs)
 //   property_contract --write <file.vodka>
 //       a package written by the mod's code, for the editor to read back
 #include <algorithm>
@@ -17,6 +21,7 @@
 #include "capabilities.h"
 #include "catalog.h"
 #include "package.h"
+#include "vmod/json.h"
 #include "vmod/native.h"
 #include "vmod/util.h"
 
@@ -107,6 +112,23 @@ int packages(const char* folder_text) {
     return 0;
 }
 
+int mod_folder(const char* folder_text) {
+    const std::filesystem::path folder = folder_text;
+    // As the mod starts: the catalog, the premises, then the packages.
+    vmod::json::Value doc;
+    if (const auto text = vmod::read_file(folder / "catalog.json")) {
+        const auto parsed = vmod::json::parse(*text);
+        if (!parsed.ok()) return fail(("catalog.json: " + parsed.error).c_str());
+        doc = parsed.value;
+    }
+    shop::Catalog catalog = shop::Catalog::parse(doc);
+    catalog.add_premises_folder(folder / "premises");
+    const shop::caps::Table table = shop::caps::built_in();
+    const auto report = shop::package::add_folder(catalog, folder / "packages", options(table, folder / "packages"));
+    std::cout << shop::package::state_text(report, "in a test");
+    return 0;
+}
+
 int write(const char* file) {
     shop::package::Manifest m;
     m.schema = shop::package::kSchema;
@@ -132,5 +154,6 @@ int main(int argc, char** argv) {
     if (argc == 2) return premises(argv[1]);
     if (argc == 3 && std::string(argv[1]) == "--packages") return packages(argv[2]);
     if (argc == 3 && std::string(argv[1]) == "--write") return write(argv[2]);
+    if (argc == 3 && std::string(argv[1]) == "--mod-folder") return mod_folder(argv[2]);
     return 2;
 }
