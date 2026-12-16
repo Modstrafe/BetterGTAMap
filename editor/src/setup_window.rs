@@ -93,7 +93,10 @@ impl Face {
     fn look(&mut self) {
         match setup::installed(&self.c, self.wish.app.as_deref()) {
             Ok(i) => self.installed = i,
-            Err(e) => return self.finish(Err(e)),
+            Err(e) => {
+                self.plan = Some(Err(e));
+                return;
+            }
         }
         let plan = match (self.page, &self.installed, &self.release) {
             (Page::Done, ..) => return,
@@ -440,6 +443,13 @@ pub fn check(out: Option<&Path>) -> Result<(Vec<String>, bool), String> {
         s.settle(&mut |ui| f.ui(ui));
         s.must_see("the Runtime will not")?;
         s.save(out, "setup-1-no-layer.png")?;
+
+        // A folder that will not do is said where it was typed.
+        f.wish.app = Some(r"\\server\share".into());
+        f.look();
+        s.settle(&mut |ui| f.ui(ui));
+        s.must_see("has to be a folder on a drive")?;
+        f.wish.app = None;
 
         // The layer is put there and picked by hand.
         let layer = drive.join("A layer");

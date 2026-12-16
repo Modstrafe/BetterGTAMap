@@ -354,7 +354,7 @@ impl Draft {
 /// or in the usual place.
 pub fn installed(c: &Computer, app: Option<&Path>) -> Result<Option<Installed>, String> {
     if let Some(app) = app {
-        return Installed::in_folder(app);
+        return Installed::in_folder(&place(app)?);
     }
     let listed = c.registry.read()?.and_then(|e| e.get("InstallLocation").and_then(Value::as_str).map(PathBuf::from));
     for dir in listed.into_iter().chain([c.default_folder()]) {
@@ -429,6 +429,20 @@ fn runtime(c: &Computer, r: &Release, wish: &Wish, old: &Record) -> Result<(Runt
     ))
 }
 
+/// The whole path of a folder the Studio can be in. Nothing is looked at: a
+/// computer in the network that does not answer would hold the setup up.
+fn place(app: &Path) -> Result<PathBuf, String> {
+    let app = std::path::absolute(app).map_err(|e| format!("{}: {e}", app.display()))?;
+    let why = if app.to_string_lossy().starts_with(r"\\") {
+        "it has to be a folder on a drive of this computer."
+    } else if app.parent().is_none() {
+        "it is a whole drive."
+    } else {
+        return Ok(app);
+    };
+    Err(format!("MapMaster cannot be installed into {}: {why}", app.display()))
+}
+
 /// Whether the Studio may go into this folder.
 fn fits(app: &Path, r: &Release, game: Option<&Path>, mods: Option<&Path>) -> Result<(), String> {
     let no = |why: &str| Err(format!("MapMaster cannot be installed into {}: {why}", app.display()));
@@ -436,12 +450,6 @@ fn fits(app: &Path, r: &Release, game: Option<&Path>, mods: Option<&Path>) -> Re
         let low = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
         low(a).starts_with(low(b))
     };
-    if !app.is_absolute() || app.to_string_lossy().starts_with(r"\\") {
-        return no("it has to be a folder on a drive of this computer.");
-    }
-    if app.parent().is_none() {
-        return no("it is a whole drive.");
-    }
     if within(app, &r.dir) {
         return no("the files to be installed are in it.");
     }
@@ -463,7 +471,7 @@ pub fn plan(c: &Computer, r: &Release, wish: &Wish) -> Result<Plan, String> {
     let there = installed(c, wish.app.as_deref())?;
     let app = match (&there, &wish.app) {
         (Some(i), _) => i.app.clone(),
-        (None, Some(p)) => std::path::absolute(p).map_err(|e| format!("{}: {e}", p.display()))?,
+        (None, Some(p)) => place(p)?,
         (None, None) => c.default_folder(),
     };
     let old = there.as_ref().map(|i| i.record.clone()).unwrap_or_default();
