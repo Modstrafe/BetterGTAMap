@@ -79,6 +79,19 @@ VodkaEdit.exe --capabilities [mod folder]
 
 Only models marked as tried can be exported. A door plan is exported and the mod ignores it for now; the export says so.
 
+### Making a package and its next version
+
+**Export...** under "Property packages" opens the window:
+
+1. Tick the properties that belong in it. One package holds up to 16.
+2. **Version**: numbers with dots. The mod takes only a higher one, so the window offers the next by itself and refuses one that went out already. The **ID** stays the same in every version.
+3. **Needs these packages** and **Does not go with**: the arrow lists the packages of this project and those in the mod's folder. The mod refuses a package whose need is missing or too old, and says why.
+4. **Write the file...**, then **Look at it in "Packages"** to put it into the mod's folder.
+
+**Only these, as a change to ...** writes just the ticked properties for those who have the last version. It is put in through "Packages", which makes a whole package of both; the mod itself does not read a change. It cannot take a property away: that needs a whole version.
+
+What went out is kept in `packages_made.json` in the project's folder. Without that file the window starts again at 1.0.0. `--export` on the command line always writes 1.0.0 and does not look at it.
+
 ## Several objects at once
 
 | To do this | Do that |

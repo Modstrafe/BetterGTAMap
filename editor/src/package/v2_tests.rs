@@ -28,7 +28,7 @@ fn project(root: &Path, list: Vec<Premises>) -> Store {
 }
 
 fn meta(id: &str) -> Meta {
-    Meta { id: id.into(), name: "Test package".into(), version: "1.2.0".into(), creator: "Test".into(), description: "For tests".into(), base: None }
+    Meta { id: id.into(), name: "Test package".into(), version: "1.2.0".into(), creator: "Test".into(), description: "For tests".into(), ..Default::default() }
 }
 
 fn exported(store: &Store, indices: &[usize], file: &Path) -> Summary {
@@ -37,6 +37,19 @@ fn exported(store: &Store, indices: &[usize], file: &Path) -> Summary {
 
 fn json_of(pkg: &Opened, path: &str) -> Value {
     serde_json::from_slice(&pkg.find(path).unwrap().data).unwrap()
+}
+
+#[test]
+fn what_a_package_needs_and_refuses_goes_out_with_it() {
+    let d = tempfile::tempdir().unwrap();
+    let store = project(d.path(), vec![workshop()]);
+    let file = d.path().join("a.mmgta");
+    let m = Meta { dependencies: vec![("x.y".into(), "2.0".into()), ("z".into(), String::new())], conflicts: vec!["w".into()], ..meta("test.pack") };
+    export(&store, &[0], &file, &m, &lib(), &Table::built_in()).unwrap();
+    let back = open(&std::fs::read(&file).unwrap()).unwrap().manifest;
+    assert_eq!((back.dependencies, back.conflicts), (m.dependencies.clone(), m.conflicts.clone()));
+    let bad = Meta { conflicts: vec!["X.Y".into()], ..m };
+    assert!(export(&store, &[0], &file, &bad, &lib(), &Table::built_in()).unwrap_err().contains("both"));
 }
 
 #[test]

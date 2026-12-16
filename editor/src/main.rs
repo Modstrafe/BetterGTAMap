@@ -17,6 +17,7 @@ mod installed;
 mod library;
 mod live;
 mod mapscan;
+mod made;
 mod model;
 mod overview;
 mod package;

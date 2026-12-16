@@ -189,11 +189,12 @@ const requirements = [
      'Ownership after a restart was seen in the game with the earlier purchase order (F-0038). The present order has not been seen there yet']),
   R('COMM-03', 'commerce', 'Native tuning marketplace via in-game smartphone', 'low', 'not_started', 'none'),
   // --- Packages / product ---
-  R('PKG-01', 'packages', '.mmgta package format (manifest, 3-layer, export/import/validate)', 'high', 'implemented', 'integration_tested',
+  R('PKG-01', 'packages', '.mmgta package format (manifest, 3-layer, export/import/validate)', 'high', 'implemented', 'verified_in_editor',
     ['.mmgta is the MapMaster package extension, a SUPERSET of schema-2 .vodka (editor/src/package/v2.rs). export()/install() accept and write .mmgta; .vodka stays readable/writable (dual-extension, case-insensitive). Manifest carries a "format" marker and an optional "base" {id,version}; from_json tolerates a legacy manifest with neither (schema stays 2)',
      'DELTA PIPELINE complete and wired into the CLI (VodkaEdit --package install-delta / rollback / list): apply_delta merges a delta onto the base it patches (same id, exact from-version) — delta properties override by id, new ones added, a "removes" list dropped, pictures and per-property door plans merged, result is a full package carrying no base. Base dependency resolution + version-compatibility + conflict detection (wrong version, absent remove target, switched-off base). install_delta is TRANSACTIONAL: snapshot-then-atomic-replace, a failed replace leaves the base untouched; rollback_delta restores the pre-patch bytes; remove cleans the snapshot. 7 package tests cover merge/install/rollback (151 editor tests pass)',
      'Cycle 31: the mod itself reads .mmgta as well as .vodka and refuses a delta with the reason (mods/shop/src/package.cpp, vmod_unit). Before this the editor installed .mmgta files that the mod never looked at. tools/test-property.ps1 takes a .mmgta from the editor through the mod\'s loader and back',
-     'Open: seen in the game; installing a delta from the window (the command line does it); a third local-override layer'],
+     'Cycle 47: the export window makes a package of several properties with a version, what it needs and refuses, or only the changes to the last version; what went out is remembered (editor/src/made.rs). `--ui-check` makes one, puts it into a mod\'s folder and updates it with a change, off screen',
+     'Open: seen in the game; a third local-override layer'],
     ['In-game verification pending']),
   R('PKG-02', 'packages', 'Legacy .vodka package compatibility', 'high', 'implemented', 'integration_tested',
     ['schema 1 package import into the mod premises reader']),
@@ -292,7 +293,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 267 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 272 },
 };
 
 const milestones = {

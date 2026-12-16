@@ -55,7 +55,7 @@ What the product does not do, or does in a way a user should know about. The per
 - A package states the builds of the game it was checked with. On another build the mod refuses it; a package that states none is taken with a note.
 - One package holds at most 16 properties of at most 256 objects each; a file is at most 32 MiB.
 - Only models marked "tried" in the creator's library can be exported, because a model the game does not have costs it a script task until restart.
-- The editor's buttons for export and import were changed this cycle and have not been clicked by a person since.
+- The export window was clicked through off screen only; no person has used it. The Studio knows only versions that were written on this project (`packages_made.json`), not what was shared from elsewhere under the same ID.
 
 - "Packages" in the Studio says what the mod of this version would do with each package, by the mod's own rules and its built-in capability table. What a run of the game really took is in the mod's report, shown beside it.
 

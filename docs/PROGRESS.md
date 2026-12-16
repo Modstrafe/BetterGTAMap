@@ -2,6 +2,23 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 47 — 16 December 2026 — packages with versions, needs and changes, made in the Studio (PKG-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic project. No person has used it yet.
+
+- **The Studio could not make an update.** "Export" always wrote version 1.0.0 with one
+  property, and the mod takes only a higher version. The new window takes several properties
+  and offers the next version; one that went out already is refused.
+- **What a package needs and refuses** is chosen from the packages that are known. The mod and
+  the Packages screen understood it before; nothing in the Studio could say it.
+- **Only the changes** can be written, and are put in through "Packages".
+- It says when a property would go from the game with the update, and when two packages of the
+  project hold the same one.
+- The check makes a package, puts it into a mod's folder, makes the next version as a change
+  and updates it.
+
+Editor 267 unit tests, 4 of the setup program, 1 of the interface.
+
 ## Cycle 46 — 16 December 2026 — the photo studio (PHOTO-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet.

@@ -99,6 +99,11 @@ impl Screen {
         }
     }
 
+    /// The packages in the mod's folder that can be read, with their versions.
+    pub fn known(&self) -> Vec<(String, String)> {
+        self.all.packages.iter().filter(|p| p.contents.is_some() && !p.id().is_empty()).map(|p| (p.id().to_string(), p.version().to_string())).collect()
+    }
+
     /// Looks at a package before it is put in.
     pub fn look_at(&mut self, file: &Path) {
         let Some(m) = &self.manager else { return };

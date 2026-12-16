@@ -122,7 +122,7 @@ pub struct EditorApp {
     /// Where `caps` comes from, for the Capabilities window.
     caps_note: Option<String>,
     /// What the last export said (kept until the next one).
-    export_notes: Vec<String>,
+    export: export::Export,
     /// The text of "Go to…" in the 3D view: a position in the world.
     goto_text: String,
     inspection: scene3d::Inspection,
@@ -231,6 +231,7 @@ mod packages;
 mod group;
 mod roombook;
 pub mod snapshot;
+mod export;
 mod studio;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
@@ -286,7 +287,7 @@ impl EditorApp {
             creator: "Anonymous".into(),
             caps: crate::capability::Table::built_in(),
             caps_note: None,
-            export_notes: Vec::new(),
+            export: Default::default(),
             goto_text: String::new(),
             inspection: Default::default(),
             geom: Default::default(),
@@ -385,33 +386,6 @@ impl EditorApp {
 
     fn say_error(&mut self, text: impl Into<String>) {
         self.status = Some((text.into(), true, Instant::now()));
-    }
-
-    /// "Export…": the selected property as a package of schema 2.
-    fn export_package(&mut self) {
-        let (Some(store), Some(index)) = (self.store.as_ref(), self.cur) else { return };
-        let Some(doc) = store.premises.get(index) else { return };
-        let meta = crate::package::v2::Meta::for_property(&doc.data, &self.creator);
-        let name = format!("{}.mmgta", if meta.id.is_empty() { "property" } else { meta.id.as_str() });
-        let Some(path) = rfd::FileDialog::new().add_filter("MapMaster package", &["mmgta", "vodka"]).set_file_name(name).save_file() else {
-            return;
-        };
-        match crate::package::export(store, &[index], &path, &meta, &self.lib, &self.caps) {
-            Ok(summary) => {
-                self.export_notes = summary.notes.clone();
-                self.say(format!(
-                    "Exported {} ({} picture(s), {} door plan(s), {} KB)",
-                    path.display(),
-                    summary.pictures,
-                    summary.doors,
-                    summary.bytes.div_ceil(1024)
-                ));
-            }
-            Err(e) => {
-                self.export_notes.clear();
-                self.say_error(e);
-            }
-        }
     }
 
     fn open_folder(&mut self, picked: PathBuf, remember: bool) {
@@ -1239,6 +1213,7 @@ impl EditorApp {
         self.dialogs(&ctx);
         self.site_window(&ctx);
         self.studio_window(&ctx);
+        self.export_window(&ctx);
         self.safety_question(&ctx);
         self.safety_tick(Instant::now());
 
@@ -1530,8 +1505,6 @@ impl EditorApp {
 
         if self.tab == Tab::Premises {
             egui::CollapsingHeader::new("Property packages").default_open(true).show(ui, |ui| {
-                ui.label("Creator name");
-                ui.text_edit_singleline(&mut self.creator);
                 let (text, color) = match self.caps.find("package.v2").map(|c| c.status) {
                     Some(Status::Verified) => ("The mod reads packages itself: verified in the game.", GREEN),
                     _ if self.caps.usable("package.v2") => ("The mod reads packages itself. Tested without the game; not yet seen in the game.", AMBER),
@@ -1541,10 +1514,10 @@ impl EditorApp {
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(self.cur.is_some(), egui::Button::new("Export…"))
-                        .on_hover_text("Writes the selected property, its picture and its door plans as one .mmgta file")
+                        .on_hover_text("Makes one .mmgta file of one or more properties, or the next version of it")
                         .clicked()
                     {
-                        self.export_package();
+                        self.open_export();
                     }
                     if ui.add_enabled(!self.preview_on, egui::Button::new("Import…"))
                         .on_disabled_hover_text("Turn off live preview before importing")
@@ -1568,9 +1541,6 @@ impl EditorApp {
                         }
                     }
                 });
-                for note in &self.export_notes {
-                    ui.label(egui::RichText::new(note).small().color(AMBER));
-                }
             });
         }
         let needle = self.search.trim().to_lowercase();

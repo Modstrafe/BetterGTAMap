@@ -655,6 +655,10 @@ pub struct Meta {
     pub version: String,
     pub creator: String,
     pub description: String,
+    /// `(id, least version or "")` of the packages it needs.
+    pub dependencies: Vec<(String, String)>,
+    /// Packages it does not go with.
+    pub conflicts: Vec<String>,
     /// Set to make a **delta** package: the `(id, version)` of the base it is
     /// built on top of. `None` writes a full, self-contained package.
     pub base: Option<(String, String)>,
@@ -671,8 +675,31 @@ impl Meta {
             version: "1.0.0".into(),
             creator: creator.trim().to_string(),
             description: p.description.clone(),
-            base: None,
+            ..Default::default()
         }
+    }
+
+    /// Why no package can bear it.
+    pub fn wrong(&self) -> Option<String> {
+        let creator = self.creator.trim();
+        let is_self = |id: &str| id.eq_ignore_ascii_case(&self.id);
+        let needs = |id: &str| self.dependencies.iter().any(|(d, _)| d.eq_ignore_ascii_case(id));
+        let why = if creator.is_empty() || creator.len() > 100 {
+            "Enter a creator name (1 to 100 bytes)".into()
+        } else if !package_id_is_valid(&self.id) {
+            "The package ID must be 1 to 96 letters, digits, '.', '_' or '-'".into()
+        } else if self.version.is_empty() || self.version.len() > 32 || self.name.len() > 100 {
+            "Check the package's version and name".into()
+        } else if let Some(id) = self.dependencies.iter().map(|d| &d.0).chain(&self.conflicts).find(|id| !package_id_is_valid(id)) {
+            format!("\"{id}\" is not a package ID")
+        } else if self.dependencies.iter().map(|d| &d.0).chain(&self.conflicts).any(|id| is_self(id)) {
+            "A package cannot need or refuse itself".into()
+        } else if let Some(id) = self.conflicts.iter().find(|id| needs(id)) {
+            format!("{id} is both needed and refused")
+        } else {
+            return None;
+        };
+        Some(why)
     }
 }
 
@@ -756,15 +783,8 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     if indices.len() > MAX_PROPERTIES {
         return Err(format!("A package holds at most {MAX_PROPERTIES} properties"));
     }
-    let creator = meta.creator.trim();
-    if creator.is_empty() || creator.len() > 100 {
-        return Err("Enter a creator name (1 to 100 bytes)".into());
-    }
-    if !package_id_is_valid(&meta.id) {
-        return Err("The package ID must be 1 to 96 letters, digits, '.', '_' or '-'".into());
-    }
-    if meta.version.is_empty() || meta.version.len() > 32 || meta.name.len() > 100 {
-        return Err("Check the package's version and name".into());
+    if let Some(why) = meta.wrong() {
+        return Err(why);
     }
 
     let mut summary = Summary { package_id: meta.id.clone(), ..Default::default() };
@@ -886,7 +906,7 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         id: meta.id.clone(),
         name: if meta.name.is_empty() { meta.id.clone() } else { meta.name.clone() },
         version: meta.version.clone(),
-        creator: creator.to_string(),
+        creator: meta.creator.trim().to_string(),
         description: meta.description.clone(),
         runtime: caps.runtime.clone(),
         // The models come from the library of tried models, and those were
@@ -894,8 +914,8 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         game_builds: caps.builds.iter().map(|b| b.id.clone()).collect(),
         requires,
         optional,
-        dependencies: Vec::new(),
-        conflicts: Vec::new(),
+        dependencies: meta.dependencies.clone(),
+        conflicts: meta.conflicts.clone(),
         files: Vec::new(),
         format: FORMAT.to_string(),
         base: meta.base.clone(),

@@ -871,7 +871,9 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     built_room(s, out)?;
     several(s, out)?;
     garage(s, out)?;
-    packages(s, out)
+    // The mod's folder lasts for both.
+    let _folder = packages(s, out)?;
+    export(s, out)
 }
 
 /// An entrance that moves the player into the house, made by two clicks.
@@ -1308,7 +1310,7 @@ fn package(id: &str, version: &str, name: &str, property: &str, change: impl FnO
 
 /// "Packages": the mod is found by itself, and a package goes in, off, on, up,
 /// back, out and back again.
-fn packages(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+fn packages(s: &mut Stage, out: Option<&Path>) -> Result<tempfile::TempDir, String> {
     let err = |e: std::io::Error| e.to_string();
     let dir = tempfile::tempdir().map_err(err)?;
     let layer = dir.path().join("drive").join("A layer");
@@ -1374,6 +1376,48 @@ fn packages(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Back to the editor")?;
     ensure(!s.app.packages.open && s.sees("Premises ("), "the editor is not back")?;
     println!("ok  a package is put in, switched off and on, updated, rolled back, removed and put back");
+    Ok(dir)
+}
+
+/// A package made in the Studio goes into the mod's folder, and then its next
+/// version as a change.
+fn export(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    s.click_start("Premises (")?;
+    s.click("Export\u{2026}")?;
+    s.rest();
+    s.app.export.need = ("a.yard".into(), "1.0".into());
+    s.settle();
+    s.click("Needs it")?;
+    ensure(s.sees("a.yard, 1.0 or newer"), "what the package needs is not shown")?;
+    s.save(out, "18-export.png")?;
+    let first = dir.path().join("first.mmgta");
+    s.app.export_to(&first);
+    s.rest();
+    ensure(first.is_file() && s.sees("1.0.0 is written: 1 property"), &format!("no package: {:?}", s.app.status))?;
+    s.click_start("Look at it in")?;
+    s.rest();
+    s.save(out, "20-export-offer.png")?;
+    ensure(s.app.packages.open && s.sees("the mod will take it"), "the package is not offered to the mod")?;
+    s.click("Install")?;
+    s.click("Back to the editor")?;
+
+    s.click("Export\u{2026}")?;
+    s.rest();
+    ensure(s.sees("1.0.0 went out last") && s.app.export.draft.meta.version == "1.0.1" && s.sees("a.yard, 1.0 or newer"), "the next version does not go on from the last")?;
+    s.click_start("Only these, as a change")?;
+    let second = dir.path().join("second.mmgta");
+    s.app.export_to(&second);
+    s.rest();
+    ensure(second.is_file(), &format!("no second package: {:?}", s.app.status))?;
+    s.save(out, "19-export-next.png")?;
+    s.click_start("Look at it in")?;
+    s.rest();
+    s.save(out, "20-export-offer.png")?;
+    s.click("Update")?;
+    ensure(s.sees("updated from 1.0.0 to 1.0.1"), "the change was not put in")?;
+    s.click("Back to the editor")?;
+    println!("ok  a package made here needs another, goes into the mod's folder and is followed by its next version");
     Ok(())
 }
 
