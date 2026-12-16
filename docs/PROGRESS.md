@@ -2,6 +2,18 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 44 — 16 December 2026 — entrances are drawn in the editor (INT-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet,
+and nothing was tried in the game.
+
+- **An entrance is made by two clicks** in the 3D view: where one goes in, then the floor
+  where the player arrives. Circles, arrows and labels show it; a form beside the doors
+  changes every part. What the mod would refuse is refused at the click.
+- A list under the fold now scrolls into view when it is opened.
+
+Editor 212 tests, view3d 114; `--ui-check` passed whole.
+
 ## Cycle 43 — 16 December 2026 — the mod: transitions, changing packages, objects by distance (INT-03, PKG-03, RUN-01)
 
 EVIDENCE: UNIT TESTED and INTEGRATION TESTED without the game. Nothing was tried in it.
@@ -21,8 +33,6 @@ EVIDENCE: UNIT TESTED and INTEGRATION TESTED without the game. Nothing was tried
 **Assumed about the running game:** objects can be deleted and made again many times; turning
 the player works; a floor made of objects carries the player; `LARP_DATA_DIR` does what its
 documentation says.
-
-**Open:** a way to draw an entrance in the editor.
 
 C++ 5,772 checks (2,600 before), editor 209 tests, session script 56 checks on made-up folders.
 

@@ -25,7 +25,7 @@ What the product does not do, or does in a way a user should know about. The per
 - Nothing is known yet about opening the game's doors, about using its interiors while it runs, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
 - A transition moves the player from an entrance to a spot elsewhere and back. It is not an interior one walks into, and the door it stands for does not open.
 - It was not tried in the game. Two things can go wrong there: the floor of a room made of objects may not carry the player (who is then put back and the entrance is closed for that run), and whether the player sits in a vehicle cannot be asked, so one that stops in an entrance is taken for a person.
-- Transitions are written by hand into the property's file. The editor checks, exports and imports them and shows nothing of them in the 3D view.
+- The editor shows the entrances of a property in the 3D view only, not in the plan. Whether the floor where the player arrives is solid in the game is not known to it; it says when no object of the property is near.
 - A vehicle in the editor is a draft and is never delivered.
 - The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
 - The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.

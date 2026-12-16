@@ -495,9 +495,10 @@
       "impl": "implemented",
       "verify": "integration_tested",
       "evidence": [
+        "Cycle 44: made in the editor by two clicks in the 3D view, with circles, arrows and labels there and a form beside the doors; what the mod would refuse is refused at the click. Unit tests, and `--ui-check` through the real interface",
         "Cycle 43: in the package format, both readers, the exporter and the mod. Only a player who stands still is moved, once the objects at the other end are there; after a fall, a removed package or a save made inside the player is put back outside. Unit tests, and a contract test from the editor through a package into the mod",
         "It is called a transition everywhere: it is a move, not a door to walk through",
-        "Open: no way to draw one in the editor yet (written into the property's file); a player in a vehicle cannot be told"
+        "Open: any of it in the running game; a player in a vehicle cannot be told"
       ],
       "blockers": [],
       "updated": "2026-12-16"

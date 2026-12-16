@@ -105,6 +105,18 @@ Things added, dropped or clicked into place stand on the game's own floors, shel
 
 Props are drawn as the game's own models, at their true sizes, once the reader has got them from the installed game (a few seconds the first time). Until then, and for a model it does not find, you see a box of an approximate size; the library says which it is.
 
+## Entrances that move the player
+
+An entrance takes whoever stands in its circle to a spot inside, and back the same way. It is a move: no door opens, and nobody has seen it in the game yet.
+
+1. On the right, open "Entrances" and press "Add an entrance".
+2. Click where one stands to go in.
+3. Fly to the room (W A S D, right mouse button) and click the floor where the player arrives. The player will look the way you look.
+
+The circles, arrows and the line between them are in the 3D view. In the list: "Place" and a click puts a spot elsewhere, "Look" shows what the player sees from it, "Here" takes the player's place from the running game. "For" says who may go in; the way out is open to everyone. "The way out is elsewhere" gives it a circle of its own.
+
+The editor refuses what the mod would refuse: both circles in one place, a way out more than 200 m from where the player arrives, more than 8 entrances. Undo takes back each step.
+
 ## Rooms
 
 The library's category **rooms** has whole rooms of the game in one piece: floor, walls and ceiling, 6 m² and up, in pictures. They are solid and can be furnished like any other place. Finding them takes about half a minute the first time.

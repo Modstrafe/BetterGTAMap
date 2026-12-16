@@ -101,6 +101,13 @@ impl Stage<'_> {
         }
     }
 
+    /// Half a second: what opens or scrolls has come to rest.
+    fn rest(&mut self) {
+        for _ in 0..30 {
+            self.frame(Vec::new());
+        }
+    }
+
     fn click_at(&mut self, pos: Pos2) {
         let modifiers = self.held;
         let button = |pressed| egui::Event::PointerButton {
@@ -859,8 +866,61 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Undo")?;
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
+    entrance(s, out)?;
     several(s, out)?;
     garage(s, out)
+}
+
+/// An entrance that moves the player into the house, made by two clicks.
+fn entrance(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let list = |s: &Stage| s.app.store.as_ref().and_then(|st| st.premises.first()).map(|d| d.data.transitions.clone()).unwrap_or_default();
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(1.5, -9.0, 2.2), 0.0);
+    s.app.view3d.camera.pitch = -14.0;
+    s.settle();
+    s.click_start("Entrances (")?;
+    s.rest();
+    s.click("Add an entrance")?;
+    let at = s.in_view([1.5, -4.0, 0.0])?;
+    s.click_at(at);
+    ensure(list(s).is_empty() && s.app.tool == Tool::Spot(None, entrances::Spot::Inside), "the first click did not ask for the inside")?;
+    // The same spot again is refused, and the tool stays in hand.
+    s.click_at(at);
+    ensure(list(s).is_empty() && s.app.tool != Tool::Select, "an entrance into itself was made")?;
+    // In the house, looking at its floor.
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, 0.8, 1.8), 0.0);
+    s.app.view3d.camera.pitch = -40.0;
+    s.settle();
+    let at = s.in_view([0.0, 2.6, 0.1])?;
+    s.click_at(at);
+    let made = list(s);
+    let t = made.first().ok_or("the second click made no entrance")?;
+    ensure(dist2(t.entrance, [1.5, -4.0]) < 0.1 && t.entrance[2].abs() < 0.1, &format!("the way in is at {:?}", t.entrance))?;
+    ensure(dist2(t.inside, [0.0, 2.6]) < 0.2 && (-0.05..0.3).contains(&t.inside[2]), &format!("the player arrives at {:?}", t.inside))?;
+    ensure((t.entrance_heading, t.inside_heading, s.app.tool) == (180.0, 0.0, Tool::Select), "the player would look the wrong way")?;
+    s.rest();
+    s.save(out, "8-entrance-inside.png")?;
+    s.click("everyone")?;
+    ensure(list(s)[0].everyone, "\"everyone\" was not taken")?;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(5.0, -10.0, 3.5), 25.0);
+    s.app.view3d.camera.pitch = -16.0;
+    s.settle();
+    s.save(out, "8-entrance.png")?;
+    // It is in the file, and the steps back take it away again.
+    let store = s.app.store.as_mut().ok_or("no folder is open")?;
+    store.save_premises(0)?;
+    let again = Store::load(&store.folder);
+    ensure(again.premises.first().is_some_and(|d| d.data.transitions == list(s)), "the entrance is not in the saved file")?;
+    s.click("Undo")?;
+    ensure(!list(s)[0].everyone, "\"Undo\" did not take back who may go in")?;
+    s.click("Undo")?;
+    ensure(list(s).is_empty(), "\"Undo\" did not take the entrance away")?;
+    s.click_start("Entrances (")?;
+    println!("ok  an entrance is made by two clicks, saved and taken back");
+    Ok(())
+}
+
+fn dist2(a: [f64; 3], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
 /// Several props at once, with the handles, the clipboard, the list and the

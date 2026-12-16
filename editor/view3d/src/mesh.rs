@@ -180,6 +180,7 @@ pub fn marker_lines(m: &Marker, out: &mut Vec<LineVertex>) {
             let eye = p + Vec3::Z * 1.65;
             seg(eye, eye + f * 0.6);
         }
+        MarkerKind::Spot => {}
         MarkerKind::Door => {
             let (w, hgt) = (0.45, 2.1);
             let a = p - Vec3::X * w;

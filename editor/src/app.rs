@@ -180,6 +180,7 @@ pub struct EditorApp {
     pictures: HashMap<PathBuf, PicCache>,
     close_ok: bool,
     focus_field: Option<&'static str>,
+    entrances: entrances::Entrances,
     title: String,
     welcome_text: String,
     /// The "Live preview" switch.
@@ -253,6 +254,7 @@ pub struct EditorApp {
     safety: group::Safety,
 }
 
+mod entrances;
 mod garage;
 mod group;
 mod roombook;
@@ -268,6 +270,8 @@ enum Tool {
     Door,
     /// Put the probe of "Geometry inspection" above the surface clicked.
     Probe,
+    /// Say where a spot of an entrance is; of a new one without a number.
+    Spot(Option<usize>, entrances::Spot),
 }
 
 /// What was chosen under "Doors and rooms".
@@ -373,6 +377,7 @@ impl EditorApp {
             pictures: HashMap::new(),
             close_ok: false,
             focus_field: None,
+            entrances: Default::default(),
             title: String::new(),
             welcome_text: String::new(),
         };
@@ -1697,6 +1702,7 @@ impl EditorApp {
                 self.selected_properties(ui);
                 self.preview_problems(ui);
                 ui.add_space(4.0);
+                self.entrances_panel(ui);
                 self.doors_panel(ui);
                 ui.add_space(8.0);
             });
@@ -2978,6 +2984,11 @@ impl EditorApp {
         if self.geom.marker && self.geom.result.is_some() {
             scene.markers.push(scene3d::probe_marker(self.geom.probe));
         }
+        if let Some(p) = self.store.as_ref().and_then(|s| s.premises.get(ci)) {
+            let (lines, marks) = entrances::overlay(&p.data.transitions);
+            scene.lines.extend(lines);
+            scene.markers.extend(marks);
+        }
         scene.lines.extend(self.geom.lines());
         if self.door.as_ref().is_some_and(|d| d.place != pos) {
             self.door = None;
@@ -3098,6 +3109,8 @@ impl EditorApp {
                     Some(h) => self.move_place_to(ci, h),
                     None => self.say_error("Click on the ground to move the place there"),
                 }
+            } else if let Tool::Spot(n, spot) = self.tool {
+                self.place_spot(n, spot, hit);
             } else if self.tool != Tool::Select {
                 if let Some(at) = pointer {
                     self.use_tool(&world, self.view3d.ray(at), pos);
@@ -3197,6 +3210,8 @@ impl EditorApp {
             Some("Click a door or a wall to see what it is and what is behind it   (Esc: done)")
         } else if self.tool == Tool::Probe {
             Some("Click a floor or the ground: the probe goes 1.2 m above it   (Esc: cancel)")
+        } else if let Tool::Spot(_, spot) = self.tool {
+            Some(spot.banner())
         } else if self.top_view.is_some() {
             Some("Top view: click the ground to go there   W/S: lower/higher   T: back")
         } else {
@@ -3214,7 +3229,7 @@ impl EditorApp {
     /// geometry in the scene of the place at `place`.
     fn use_tool(&mut self, world: &[vodka_view3d::MeshInstance], ray: vodka_view3d::Ray, place: [f64; 3]) {
         match self.tool {
-            Tool::Select => {}
+            Tool::Select | Tool::Spot(..) => {}
             Tool::Door => match crate::doors::inspect(world, &ray) {
                 Ok((survey, at)) => {
                     let source = self.world.as_ref().map_or("", |w| w.source.as_str());

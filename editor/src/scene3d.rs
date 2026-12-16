@@ -310,7 +310,9 @@ pub fn build_scene(input: &SceneInput) -> Scene {
 pub fn framing_scene(scene: &Scene) -> Scene {
     let mut s = scene.clone();
     s.boxes.retain(|b| b.id != GHOST_ID);
-    s.markers.retain(|m| m.kind != vodka_view3d::MarkerKind::Player);
+    // Where an entrance leads may be kilometres away.
+    use vodka_view3d::MarkerKind::{Player, Spot};
+    s.markers.retain(|m| !matches!(m.kind, Player | Spot));
     s.meshes.clear();
     s
 }
