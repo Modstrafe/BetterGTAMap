@@ -22,12 +22,12 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 .blk b{color:var(--red)}
 </style></head><body><div class="wrap">
 <h1>MapMaster GTA — Development Dashboard</h1>
-<p class="sub">Generated 2026-12-15 from docs/requirements.json · implementation vs verified completion tracked separately</p>
+<p class="sub">Generated 2026-12-16 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">80.9%</div><div class="bar"><span class="impl" style="width:80.9%"></span><em>80.9%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">56.8%</div><div class="bar"><span class="ver" style="width:56.8%"></span><em>56.8%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">45</div><div class="v">27 implemented · 1 not_implemented · 4 not_started · 13 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">354 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">84.7%</div><div class="bar"><span class="impl" style="width:84.7%"></span><em>84.7%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">59.5%</div><div class="bar"><span class="ver" style="width:59.5%"></span><em>59.5%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">50</div><div class="v">35 implemented · 1 not_implemented · 4 not_started · 10 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">428 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -44,25 +44,27 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:88.9%"></span><em>88.9%</em></div></td><td><div class="bar"><span class="ver" style="width:76.7%"></span><em>76.7%</em></div></td></tr>
 <tr><td>inspector</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:85%"></span><em>85%</em></div></td></tr>
+<tr><td>editor</td><td>1</td>
+  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:85%"></span><em>85%</em></div></td></tr>
 <tr><td>doors</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
-<tr><td>interiors</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:16.7%"></span><em>16.7%</em></div></td><td><div class="bar"><span class="ver" style="width:9.2%"></span><em>9.2%</em></div></td></tr>
+<tr><td>interiors</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:37.5%"></span><em>37.5%</em></div></td><td><div class="bar"><span class="ver" style="width:20.6%"></span><em>20.6%</em></div></td></tr>
 <tr><td>vehicles</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
 <tr><td>photography</td><td>1</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr>
 <tr><td>commerce</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:66.7%"></span><em>66.7%</em></div></td><td><div class="bar"><span class="ver" style="width:45.6%"></span><em>45.6%</em></div></td></tr>
-<tr><td>packages</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:55%"></span><em>55%</em></div></td></tr>
+<tr><td>packages</td><td>5</td>
+  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:60%"></span><em>60%</em></div></td></tr>
 <tr><td>product</td><td>3</td>
-  <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:15%"></span><em>15%</em></div></td></tr>
+  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:55%"></span><em>55%</em></div></td></tr>
 <tr><td>infra</td><td>4</td>
   <td><div class="bar"><span class="impl" style="width:87.5%"></span><em>87.5%</em></div></td><td><div class="bar"><span class="ver" style="width:41.9%"></span><em>41.9%</em></div></td></tr></table>
 <h2>Blockers</h2>
-<div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
-<div class="blk"><b>MAT-04</b> — Normal maps, transparency, material properties<br><span class="v">Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.</span></div>
+<div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed. Missing: a lawfully obtained copy (SECURITY.md). Whether it would work was not tried. Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
+<div class="blk"><b>MAT-04</b> — Normal maps, transparency, material properties<br><span class="v">Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer.</span></div>
 <div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">In-game verification pending</span></div>
 <h2>Requirements</h2>
 <table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr><tr>
@@ -196,6 +198,11 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">verified_in_editor</span></td>
   <td></td></tr>
 <tr>
+  <td class="mono">EDIT-01</td><td>editor</td><td>Editing several objects: selection, handles, clipboard, contents list, repeat, recovery of unsaved work</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_editor</span></td>
+  <td></td></tr>
+<tr>
   <td class="mono">DOOR-01</td><td>doors</td><td>Door discovery + capability classification</td>
   <td>high</td><td><span class="s s-implemented">implemented</span></td>
   <td><span class="v">verified_in_editor</span></td>
@@ -213,6 +220,11 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <tr>
   <td class="mono">INT-02</td><td>interiors</td><td>Custom interior construction (rooms/floors/props/collision)</td>
   <td>medium</td><td><span class="s s-partial">partial</span></td>
+  <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">INT-03</td><td>interiors</td><td>Transition interiors: an entrance that moves the player to a place inside, and back</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
   <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
@@ -256,19 +268,34 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
+  <td class="mono">PKG-03</td><td>packages</td><td>Package life in the mod: picked up while the game runs, updates, roll-back, conflicts and dependencies</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PKG-04</td><td>packages</td><td>Package manager in the Studio: install, check, switch, update, roll back, remove</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_editor</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">RUN-01</td><td>packages</td><td>Objects of properties made near the player and taken away far from them</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">unit_tested</span></td>
+  <td></td></tr>
+<tr>
   <td class="mono">PROD-01</td><td>product</td><td>MapMaster GTA product identity (naming, independent product layer)</td>
-  <td>medium</td><td><span class="s s-partial">partial</span></td>
-  <td><span class="v">none</span></td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">PROD-02</td><td>product</td><td>Independence from game install path + build (auto-discovery, adapters)</td>
-  <td>high</td><td><span class="s s-partial">partial</span></td>
-  <td><span class="v">unit_tested</span></td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">PROD-03</td><td>product</td><td>Multi-build compatibility profiles + capability manifests</td>
-  <td>medium</td><td><span class="s s-partial">partial</span></td>
-  <td><span class="v">unit_tested</span></td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">INFRA-01</td><td>infra</td><td>Machine-readable requirements registry + auto dashboard</td>

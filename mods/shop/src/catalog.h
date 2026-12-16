@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "transition.h"
 #include "vmod/json.h"
 
 namespace shop {
@@ -53,6 +54,8 @@ struct Item {
     std::array<float, 3> position{0, 0, 0};
     float heading = 0;        // degrees
     std::vector<PropSpec> props;
+    /// Entrances that move the player to a spot inside, and back (transition.h).
+    std::vector<transition::Spec> transitions;
     /// False (a premises file's "for_sale"): known, kept when owned, not offered.
     bool for_sale = true;
 

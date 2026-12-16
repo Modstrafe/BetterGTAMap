@@ -34,8 +34,11 @@
 #include "premises.h"
 #include "preview.h"
 #include "purchases.h"
+#include "reload.h"
 #include "scan.h"
+#include "features.h"
 #include "shop.h"
+#include "transition.h"
 #include "vmod/gamephone.h"
 #include "vmod/hook.h"
 #include "vmod/json.h"
@@ -113,6 +116,9 @@ bool in_test_host() {
 }
 /// shop.json: a purchase is recorded when the money cannot be read.
 std::atomic<bool> g_buy_without_money{false};
+/// shop.json: what no session of the game has shown to work yet (features.h).
+/// Read before the threads start, then not changed.
+shop::features::Features g_features;
 /// shop.json: live.json for the premises editor.
 std::atomic<bool> g_live_position{true};
 /// shop.json: the editor's place shown in the world (preview.json).
@@ -207,6 +213,9 @@ Settings load_settings() {
     s.language = doc["language"].as_str(s.language);
     s.slot = doc["slot"].as_str(s.slot);
     g_buy_without_money = doc["buy_without_money"].as_bool(false);
+    std::vector<std::string> switch_warnings;
+    g_features = shop::features::read(doc, &switch_warnings);
+    for (const std::string& warning : switch_warnings) VWARN("settings: %s", warning.c_str());
     g_live_position = doc["live_position"].as_bool(true);
     g_live_preview = doc["live_preview"].as_bool(true);
     g_map_scan = doc["map_scan"].as_bool(true);
@@ -531,6 +540,10 @@ DWORD WINAPI ui_thread(void*) {
 /// for and owned on this mod's own thread, in that order.
 shop::Purchases g_purchases(g_shop);
 
+/// The packages folder (reload.h). Made by the main thread before the estate
+/// thread starts, then only that thread's.
+std::optional<shop::package::Packages> g_packages;
+
 /// The catalog's properties as the Real Estate app shows them: those for
 /// sale, and those owned.
 std::vector<gamebridge::Listing> make_listings() {
@@ -572,6 +585,7 @@ void tell_purchases(const std::vector<shop::Purchases::Event>& events) {
                 VLOG("estate: %s bought for %s (%s): %s", event.id.c_str(), price.c_str(),
                      event.charged ? "charged" : "NOT charged", event.note.c_str());
                 premises::bought(event.id);
+                transition::bought(event.id);
                 changed = true;
                 break;
             case Kind::Recovered:
@@ -593,6 +607,72 @@ void tell_purchases(const std::vector<shop::Purchases::Event>& events) {
     if (changed) gamebridge::set_listings(make_listings());
 }
 
+/// What the catalog and the ownership record say about the world.
+struct Estate {
+    std::vector<shop::Item> properties;
+    std::set<std::string> owned;
+    std::vector<transition::Gate> gates;
+};
+
+Estate estate_now() {
+    Estate out;
+    for (const shop::Item& item : g_shop.catalog().items) {
+        if (item.type != "property") continue;
+        const bool owned = g_shop.owns(item.id);
+        if (owned) out.owned.insert(item.id);
+        for (const transition::Spec& spec : item.transitions) {
+            out.gates.push_back(transition::gate_of(item.id, item.position, owned, spec));
+        }
+        out.properties.push_back(item);
+    }
+    return out;
+}
+
+/// Says what was done with every package, and writes packages-state.json.
+void tell_packages(const shop::package::Packages::News& news) {
+    namespace package = shop::package;
+    const package::Report& report = news.report;
+    for (const package::Result& r : report.packages) {
+        const std::string who = r.id.empty() ? r.file : r.file + " (" + r.id + " " + r.version + " by " + r.creator + ")";
+        if (r.state == package::State::Active) {
+            VLOG("packages: %s is in: %zu property(ies)", who.c_str(), r.properties.size());
+        } else if (r.state == package::State::Refused) {
+            VWARN("packages: %s was refused: %s", who.c_str(), r.reason.c_str());
+        } else {
+            VLOG("packages: %s is switched off (it is in the disabled folder)", who.c_str());
+        }
+        for (const std::string& note : r.notes) VWARN("packages: %s: %s", r.file.c_str(), note.c_str());
+    }
+    VLOG("packages: %zu in %s: %zu in, %zu refused, %zu switched off", report.packages.size(),
+         vmod::narrow((g_data / "packages").wstring()).c_str(), report.count(package::State::Active),
+         report.count(package::State::Refused), report.count(package::State::Disabled));
+    if (!news.problem.empty()) VWARN("packages: %s", news.problem.c_str());
+    // Written only where there is something to say, so that a mod without
+    // packages leaves no file behind.
+    std::error_code ec;
+    if (!report.packages.empty() || fs::exists(g_data / "packages-state.json", ec)) {
+        vmod::write_file_atomic(g_data / "packages-state.json", package::state_text(report, vmod::timestamp_iso()));
+    }
+}
+
+/// A package that came, changed or went while the game runs: the catalog, the
+/// app and the world follow. The ownership record and the money do not.
+void look_at_packages() {
+    if (!g_packages) return;
+    auto news = g_packages->look(GetTickCount64(), g_purchases.in_flight() > 0);
+    if (!news) return;
+    VLOG("packages: the folder changed: %zu property(ies) new, %zu changed, %zu gone", news->changes.added.size(),
+         news->changes.changed.size(), news->changes.removed.size());
+    tell_packages(*news);
+    if (news->changes.none()) return;
+    g_shop.set_catalog(std::move(news->catalog));
+    Estate estate = estate_now();
+    // First the entrances: whoever is in a room that goes is moved out of it.
+    transition::configure(std::move(estate.gates));
+    premises::update(std::move(estate.properties), estate.owned);
+    gamebridge::set_listings(make_listings());
+}
+
 /// The purchases asked for since the last look, each taken as far as it can
 /// go now: written down, then paid for, then owned.
 void take_purchases() { tell_purchases(g_purchases.step()); }
@@ -610,6 +690,11 @@ void write_capabilities(const vmod::world::Init* init, bool runner, bool bridged
         if (!runner) table.turn_off("", "the mod could not attach to the game's scripts in this run");
         if (!bridged) table.turn_off("estate.", "the game's Real Estate app was not as expected in this run");
         if (!init->can_spawn) table.turn_off("world.props", "the native that makes objects was not as expected in this run");
+        shop::features::apply(g_features, table);
+        if (!init->can_spawn || !init->can_delete) {
+            table.turn_off("world.prop_streaming", "objects cannot be made and taken away in this run");
+        }
+        if (!init->can_teleport) table.turn_off("interior.transition", "the player cannot be moved in this run");
         if (!init->can_turn) table.turn_off("world.prop_heading", "the native that turns objects was not as expected in this run");
         if (!init->can_ground) table.turn_off("world.heightmap", "the native that reads ground height was not as expected in this run");
         if (!init->can_spawn || !g_live_preview.load()) {
@@ -662,14 +747,17 @@ DWORD WINAPI estate_thread(void*) {
         VWARN("estate: %s (%s): %s", event.id.c_str(), shop::format_money(event.price, "$").c_str(), event.note.c_str());
     }
 
-    std::vector<shop::Item> properties;
-    std::set<std::string> owned;
-    for (const shop::Item& item : g_shop.catalog().items) {
-        if (item.type != "property") continue;
-        properties.push_back(item);
-        if (g_shop.owns(item.id)) owned.insert(item.id);
+    // Objects that could not be taken away again are made once and stay.
+    if (init.can_delete) premises::stream_by(g_features.streaming);
+    Estate estate = estate_now();
+    premises::configure(std::move(estate.properties), estate.owned);
+    if (g_features.transitions && init.can_teleport) {
+        transition::start();
+        transition::configure(std::move(estate.gates));
+    } else if (!estate.gates.empty()) {
+        VLOG("transition: %zu entrance(s) are not used: %s", estate.gates.size(),
+             g_features.transitions ? "the player cannot be moved in this run" : "switched off in shop.json");
     }
-    premises::configure(std::move(properties), owned);
 
     gamebridge::set_listings(make_listings());
     gamebridge::Callbacks callbacks;
@@ -686,7 +774,9 @@ DWORD WINAPI estate_thread(void*) {
         if (bridged) gamebridge::poll();
         take_purchases();
         wallet::report();
+        look_at_packages();
         premises::tick();
+        transition::tick();
         live::tick();
         preview::tick();
         scan::tick();
@@ -694,6 +784,7 @@ DWORD WINAPI estate_thread(void*) {
     // A scan puts the player back and unfreezes them while the runner still runs jobs.
     scan::stop(8000);
     live::stop();
+    transition::stop();
     // Its props go while the runner still runs jobs (it stops after this thread).
     preview::stop(3000);
     native::flush_trace();
@@ -727,37 +818,24 @@ DWORD WINAPI main_thread(void*) {
     for (const std::string& warning : premises_load.warnings) VWARN("premises: %s", warning.c_str());
     VLOG("premises: %zu file(s) in %s: %zu loaded, %zu skipped", premises_load.files,
          vmod::narrow(premises_folder.wstring()).c_str(), premises_load.loaded, premises_load.skipped());
-    // What creators share: one .vodka file each, read by the mod itself.
+    // What creators share: one package file each, read by the mod itself.
     {
-        namespace package = shop::package;
-        const fs::path packages_folder = g_data / "packages";
-        package::Options options;
-        options.runtime_version = VMOD_VERSION;
-        options.game_build = vmod::native::kBuild;
-        options.cache = packages_folder / ".cache";
-        const package::Report report = package::add_folder(catalog, packages_folder, options);
-        for (const package::Result& r : report.packages) {
-            const std::string who = r.id.empty() ? r.file : r.file + " (" + r.id + " " + r.version + " by " + r.creator + ")";
-            if (r.state == package::State::Active) {
-                VLOG("packages: %s is in: %zu property(ies)", who.c_str(), r.properties.size());
-            } else if (r.state == package::State::Refused) {
-                VWARN("packages: %s was refused: %s", who.c_str(), r.reason.c_str());
-            } else {
-                VLOG("packages: %s is switched off (it is in the disabled folder)", who.c_str());
-            }
-            for (const std::string& note : r.notes) VWARN("packages: %s: %s", r.file.c_str(), note.c_str());
-        }
-        VLOG("packages: %zu in %s: %zu in, %zu refused, %zu switched off", report.packages.size(),
-             vmod::narrow(packages_folder.wstring()).c_str(), report.count(package::State::Active),
-             report.count(package::State::Refused), report.count(package::State::Disabled));
-        // Written only where there is something to say, so that a mod without
-        // packages leaves no file behind.
-        std::error_code ec;
-        if (!report.packages.empty() || fs::exists(g_data / "packages-state.json", ec)) {
-            vmod::write_file_atomic(g_data / "packages-state.json", package::state_text(report, vmod::timestamp_iso()));
-        }
+        static shop::caps::Table table = shop::caps::built_in();  // the packages look into it as long as the mod is there
+        shop::features::apply(g_features, table);
+        shop::package::Setup setup;
+        setup.base = std::move(catalog);
+        setup.folder = g_data / "packages";
+        setup.options.runtime_version = VMOD_VERSION;
+        setup.options.game_build = vmod::native::kBuild;
+        setup.options.capabilities = &table;
+        setup.options.cache = setup.folder / ".cache";
+        setup.live = g_features.live_reload;
+        setup.updates = g_features.updates;
+        g_packages.emplace(std::move(setup));
+        shop::package::Packages::News news = g_packages->load();
+        tell_packages(news);
+        g_shop.set_catalog(std::move(news.catalog));
     }
-    g_shop.set_catalog(std::move(catalog));
     if (!g_shop.open_store(g_data / "saves", settings.slot)) {
         g_shop.add_problem("the ownership record of slot \"" + settings.slot + "\" is unreadable");
     }
@@ -1027,7 +1105,15 @@ extern "C" __declspec(dllexport) int vmod_shutdown() {
 ///
 /// Returns 1 and the answer in `out`, or 0 and the reason. Once the mod was
 /// asked to stop (`vmod_shutdown`) only `status` and `version` are answered.
-extern "C" __declspec(dllexport) int VodkaShop_Exec(const char* command, char* out, unsigned out_size) {
+///
+/// It buys things for whoever calls it, so a build for players
+/// (tools/release.ps1, VMOD_PLAYER_BUILD) does not offer it.
+#ifdef VMOD_PLAYER_BUILD
+#define VMOD_CONSOLE_EXPORT
+#else
+#define VMOD_CONSOLE_EXPORT __declspec(dllexport)
+#endif
+extern "C" VMOD_CONSOLE_EXPORT int VodkaShop_Exec(const char* command, char* out, unsigned out_size) {
     // `vmod_shutdown` waits until nobody is in here.
     struct Call {
         Call() { ++g_exec_calls; }

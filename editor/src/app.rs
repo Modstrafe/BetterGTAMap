@@ -147,6 +147,8 @@ pub struct EditorApp {
     pictures: HashMap<PathBuf, PicCache>,
     close_ok: bool,
     focus_field: Option<&'static str>,
+    entrances: entrances::Entrances,
+    site: build::Site,
     title: String,
     welcome_text: String,
     /// The "Live preview" switch.
@@ -217,10 +219,15 @@ pub struct EditorApp {
     /// The interior of the loaded world whose rooms are drawn.
     interior: Option<usize>,
     packages: packages::Screen,
+    group: group::Group,
+    safety: group::Safety,
 }
 
+mod build;
+mod entrances;
 mod garage;
 mod packages;
+mod group;
 mod roombook;
 pub mod snapshot;
 mod uicheck;
@@ -234,6 +241,8 @@ enum Tool {
     Door,
     /// Put the probe of "Geometry inspection" above the surface clicked.
     Probe,
+    /// Say where a spot of an entrance is; of a new one without a number.
+    Spot(Option<usize>, entrances::Spot),
 }
 
 /// What was chosen under "Doors and rooms".
@@ -288,6 +297,8 @@ impl EditorApp {
             view3d: View3d::new(),
             frame3d_pending: true,
             drag3d: None,
+            group: Default::default(),
+            safety: Default::default(),
             shown_prop: None,
             view3d_focus: None,
             map: {
@@ -338,6 +349,8 @@ impl EditorApp {
             pictures: HashMap::new(),
             close_ok: false,
             focus_field: None,
+            entrances: Default::default(),
+            site: Default::default(),
             title: String::new(),
             welcome_text: String::new(),
         };
@@ -425,6 +438,8 @@ impl EditorApp {
         let v = store.vehicles.len();
         let broken = store.broken.len();
         self.store = Some(store);
+        self.group = Default::default();
+        self.safety_open(&folder);
         self.cur = if n > 0 { Some(0) } else { None };
         self.cur_vehicle = if v > 0 { Some(0) } else { None };
         self.sel = Sel::None;
@@ -469,6 +484,8 @@ impl EditorApp {
     }
 
     fn do_pending(&mut self, action: Pending, ctx: Option<&egui::Context>) {
+        // Everything is saved by now, or was thrown away on purpose.
+        self.safety_forget();
         match action {
             Pending::Close => {
                 self.close_ok = true;
@@ -919,9 +936,7 @@ impl EditorApp {
         let sel = self.sel;
         let Some(d) = self.cur_doc() else { return };
         match sel {
-            Sel::Prop(i) if i < d.data.props.len() => {
-                d.data.props.remove(i);
-            }
+            Sel::Prop(_) => return self.delete_chosen(),
             Sel::Door(i) if i < d.data.doors.len() => {
                 d.data.doors.remove(i);
             }
@@ -934,13 +949,7 @@ impl EditorApp {
         let sel = self.sel;
         let Some(d) = self.cur_doc() else { return };
         match sel {
-            Sel::Prop(i) if i < d.data.props.len() => {
-                let mut p = d.data.props[i].duplicate();
-                p.offset[0] = geom::snap(p.offset[0] + 0.5, 0.1);
-                p.offset[1] = geom::snap(p.offset[1] - 0.5, 0.1);
-                d.data.props.push(p);
-                self.sel = Sel::Prop(d.data.props.len() - 1);
-            }
+            Sel::Prop(_) => self.duplicate_chosen(),
             Sel::Door(i) if i < d.data.doors.len() => {
                 let mut p = d.data.doors[i].clone();
                 p.offset[0] = geom::snap(p.offset[0] + 0.5, 0.1);
@@ -953,6 +962,9 @@ impl EditorApp {
 
     fn nudge_selected(&mut self, dx: f64, dy: f64) {
         let sel = self.sel;
+        if matches!(sel, Sel::Prop(_)) {
+            return self.shift_chosen([dx, dy, 0.0]);
+        }
         if let Some(d) = self.cur_doc() {
             if let Some(o) = offset_of(&mut d.data, sel) {
                 o[0] = geom::snap(o[0] + dx, 0.01);
@@ -962,14 +974,7 @@ impl EditorApp {
     }
 
     fn rotate_selected(&mut self, deg: f64) {
-        let sel = self.sel;
-        if let Some(d) = self.cur_doc() {
-            if let Sel::Prop(i) = sel {
-                if let Some(p) = d.data.props.get_mut(i) {
-                    p.heading = geom::wrap_heading(geom::snap(p.heading + deg, 0.1));
-                }
-            }
-        }
+        self.turn_chosen(deg);
     }
 
     fn fit_view(&mut self, size: Vec2) {
@@ -1038,6 +1043,22 @@ impl EditorApp {
         if dup {
             self.duplicate_selected();
         }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
+            self.choose_all();
+        }
+        // The clipboard comes as events of its own, not as keys.
+        let clipboard: Vec<egui::Event> = ctx.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))).cloned().collect());
+        for e in clipboard {
+            match e {
+                egui::Event::Paste(text) => self.paste(&text, ctx),
+                cut => {
+                    self.copy(ctx);
+                    if cut == egui::Event::Cut {
+                        self.delete_selected();
+                    }
+                }
+            }
+        }
         let (shift, cmd, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.command, i.modifiers.alt));
         if cmd || alt {
             return;
@@ -1099,6 +1120,9 @@ impl eframe::App for EditorApp {
     }
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if self.safety.found.is_none() && self.store.as_ref().is_some_and(|s| s.dirty_count() == 0) {
+            self.safety_forget();
+        }
         self.preview_finish();
         self.scan_stop();
         if let Some(gl) = gl {
@@ -1176,7 +1200,12 @@ impl EditorApp {
                 .resizable(true)
                 .default_size(250.0)
                 .size_range(200.0..=420.0)
-                .show(ui, |ui| self.left_panel(ui));
+                .show(ui, |ui| {
+                    if self.tab == Tab::Premises && !self.cur_props().is_empty() {
+                        egui::Panel::bottom("contents").resizable(true).default_size(280.0).size_range(110.0..=600.0).show(ui, |ui| self.contents_panel(ui));
+                    }
+                    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.left_panel(ui));
+                });
             match self.tab {
                 Tab::Premises if self.cur.is_some() => {
                     egui::Panel::right("props")
@@ -1205,6 +1234,9 @@ impl EditorApp {
         }
 
         self.dialogs(&ctx);
+        self.site_window(&ctx);
+        self.safety_question(&ctx);
+        self.safety_tick(Instant::now());
 
         // Undo steps are recorded once an edit has settled.
         if !ctx.egui_is_using_pointer() && !ctx.text_edit_focused() && self.drag.is_none() && self.drag3d.is_none() {
@@ -1651,6 +1683,7 @@ impl EditorApp {
                 self.selected_properties(ui);
                 self.preview_problems(ui);
                 ui.add_space(4.0);
+                self.entrances_panel(ui);
                 self.doors_panel(ui);
                 ui.add_space(8.0);
             });
@@ -1844,6 +1877,10 @@ impl EditorApp {
         let preview_current = self.preview_is_current();
         let sel = self.sel;
         let Some(i) = self.cur else { return };
+        if self.group_panel(ui) {
+            self.shown_prop = None;
+            return;
+        }
         let top = ui.cursor().min;
         let room = self.room_fit();
         let mut look_in = false;
@@ -2024,6 +2061,7 @@ impl EditorApp {
         if delete {
             self.delete_selected();
         }
+        self.repeat_panel(ui);
     }
 
     fn doors_panel(&mut self, ui: &mut Ui) {
@@ -2148,6 +2186,9 @@ impl EditorApp {
             }
             if ui.button("Import names...").on_hover_text("One model per line; a line may be: name | what it is | anything").clicked() {
                 self.dialog = Some(Dialog::Import { text: String::new() });
+            }
+            if ui.add_enabled(self.cur.is_some(), egui::Button::new("Build a room...")).on_hover_text("Walls, floor and ceiling of your own size, or stairs, from models of this library").clicked() {
+                self.open_site();
             }
         });
         ui.separator();
@@ -2722,7 +2763,16 @@ impl EditorApp {
     /// Lets the selected prop down, or up out of what it is sunk into by less
     /// than a step, on what stops people there.
     fn put_down(&mut self) {
-        let Sel::Prop(i) = self.sel else { return };
+        // The lowest first: what stands on it comes down after it.
+        let mut all = self.chosen();
+        let props = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).map_or(&[][..], |d| &d.data.props);
+        all.sort_by(|a, b| props[*a].offset[2].total_cmp(&props[*b].offset[2]));
+        for i in all {
+            self.put_one_down(i);
+        }
+    }
+
+    fn put_one_down(&mut self, i: usize) {
         let Some(d) = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)) else { return };
         let Some(p) = d.data.props.get(i) else { return };
         let own = vodka_view3d::Vec3::from(self.anchor(&p.model)).rotated_z(p.heading as f32);
@@ -2844,18 +2894,20 @@ impl EditorApp {
         let player = self.live.player().cloned();
         let marks = self.preview_marks();
         let Some(ci) = self.cur else { return };
-        let (selected_prop, selected_door) = match self.sel {
-            Sel::Prop(i) => (Some(i), None),
-            Sel::Door(i) => (None, Some(i)),
-            Sel::None => (None, None),
+        let selected_props = self.chosen();
+        let selected_door = match self.sel {
+            Sel::Door(i) => Some(i),
+            _ => None,
         };
+        self.view3d.gizmo = self.handles();
         let Some(place) = self.store.as_ref().and_then(|s| s.premises.get(ci)).map(|d| &d.data) else { return };
         let no_props = place.props.is_empty();
         let mut scene = scene3d::build_scene(&scene3d::SceneInput {
             place,
             lib: &self.lib,
             models: &self.models,
-            selected_prop,
+            selected_props: &selected_props,
+            hidden: &self.group.hidden,
             selected_door,
             marks: &marks,
             player: player.as_ref(),
@@ -2916,6 +2968,12 @@ impl EditorApp {
         if self.geom.marker && self.geom.result.is_some() {
             scene.markers.push(scene3d::probe_marker(self.geom.probe));
         }
+        if let Some(p) = self.store.as_ref().and_then(|s| s.premises.get(ci)) {
+            let (lines, marks) = entrances::overlay(&p.data.transitions);
+            scene.lines.extend(lines);
+            scene.markers.extend(marks);
+        }
+        scene.lines.extend(self.site_lines());
         scene.lines.extend(self.geom.lines());
         if self.door.as_ref().is_some_and(|d| d.place != pos) {
             self.door = None;
@@ -3013,11 +3071,20 @@ impl EditorApp {
         // Selecting: a press on a prop selects it at once, so it can be
         // dragged straight away; a click on nothing clears the selection.
         // "Move place here" and the top view use the click on the ground.
-        let is_prop = |id: u64| id != scene3d::GHOST_ID;
-        let alt = ctx.input(|i| i.modifiers.alt);
+        let free: Vec<bool> = (0..self.cur_doc().map_or(0, |d| d.data.props.len())).map(|i| self.can_click(i)).collect();
+        let is_prop = |id: u64| id != scene3d::GHOST_ID && free.get(id as usize) == Some(&true);
+        let (alt, also, fine) = ctx.input(|i| (i.modifiers.alt, i.modifiers.command, i.modifiers.shift));
+        if let Some(g) = ev.grip {
+            self.follow_handle(g, fine);
+        }
         if primary_pressed && in_view && !self.move_place && self.tool == Tool::Select && !(alt && self.view3d.navigation) {
-            if let Some(id) = ev.hovered.filter(|id| is_prop(*id)) {
-                self.sel = Sel::Prop(id as usize);
+            if let Some(i) = ev.hovered.filter(|id| is_prop(*id)).map(|id| id as usize) {
+                // One of several already chosen may be the start of a drag.
+                if also {
+                    self.choose_also(i);
+                } else if !self.chosen().contains(&i) {
+                    self.choose(&[i]);
+                }
             }
         }
         if let Some(c) = ev.clicked {
@@ -3027,6 +3094,8 @@ impl EditorApp {
                     Some(h) => self.move_place_to(ci, h),
                     None => self.say_error("Click on the ground to move the place there"),
                 }
+            } else if let Tool::Spot(n, spot) = self.tool {
+                self.place_spot(n, spot, hit);
             } else if self.tool != Tool::Select {
                 if let Some(at) = pointer {
                     self.use_tool(&world, self.view3d.ray(at), pos);
@@ -3038,11 +3107,11 @@ impl EditorApp {
                 cam.position = p.into();
                 cam.heading = heading;
                 cam.pitch = pitch;
-            } else {
-                self.sel = match c {
-                    Click::Box(id) if is_prop(id) => Sel::Prop(id as usize),
-                    _ => Sel::None,
-                };
+            } else if !also {
+                match c {
+                    Click::Box(id) if is_prop(id) => self.choose(&[id as usize]),
+                    _ => self.sel = Sel::None,
+                }
             }
         }
 
@@ -3056,10 +3125,14 @@ impl EditorApp {
                         self.drag3d = Some(i);
                     }
                     DragPhase::Moved | DragPhase::Finished => {
+                        let mut by = [0.0; 3];
                         if let Some(p) = doc.data.props.get_mut(i) {
                             let shape = scene3d::prop_shape(&self.lib, &self.models, &p.model);
+                            let old = p.offset;
                             p.offset = scene3d::drag_to_offset(p.offset, shape.shift(p.heading as f32), d.center);
+                            by = [0, 1, 2].map(|k| p.offset[k] - old[k]);
                         }
+                        self.drag_along(i, by);
                         if d.phase == DragPhase::Finished {
                             self.drag3d = None;
                         }
@@ -3122,6 +3195,8 @@ impl EditorApp {
             Some("Click a door or a wall to see what it is and what is behind it   (Esc: done)")
         } else if self.tool == Tool::Probe {
             Some("Click a floor or the ground: the probe goes 1.2 m above it   (Esc: cancel)")
+        } else if let Tool::Spot(_, spot) = self.tool {
+            Some(spot.banner())
         } else if self.top_view.is_some() {
             Some("Top view: click the ground to go there   W/S: lower/higher   T: back")
         } else {
@@ -3139,7 +3214,7 @@ impl EditorApp {
     /// geometry in the scene of the place at `place`.
     fn use_tool(&mut self, world: &[vodka_view3d::MeshInstance], ray: vodka_view3d::Ray, place: [f64; 3]) {
         match self.tool {
-            Tool::Select => {}
+            Tool::Select | Tool::Spot(..) => {}
             Tool::Door => match crate::doors::inspect(world, &ray) {
                 Ok((survey, at)) => {
                     let source = self.world.as_ref().map_or("", |w| w.source.as_str());
@@ -3421,6 +3496,11 @@ impl EditorApp {
             let shift = s.shift(heading as f32);
             ([at[0] + shift[0] as f64, at[1] + shift[1] as f64], [s.size[0] as f64, s.size[1] as f64])
         };
+        let free: Vec<bool> = (0..self.store.as_ref().and_then(|s| s.premises.get(ci)).map_or(0, |d| d.data.props.len())).map(|i| self.can_click(i)).collect();
+        let (chosen, loose) = (self.chosen(), self.loose());
+        let also = ui.input(|i| i.modifiers.command);
+        let mut toggle = None;
+        let mut framed = None;
         let hit = |data: &Premises, p: Pos2| -> Sel {
             for (i, d) in data.doors.iter().enumerate().rev() {
                 if to_s([d.offset[0], d.offset[1]]).distance(p) <= 9.0 {
@@ -3429,7 +3509,7 @@ impl EditorApp {
             }
             let w = to_w(p);
             let min = 10.0 / view.scale;
-            for (i, pr) in data.props.iter().enumerate().rev() {
+            for (i, pr) in data.props.iter().enumerate().rev().filter(|(i, _)| free.get(*i) == Some(&true)) {
                 let (middle, size) = footprint(&pr.model, [pr.offset[0], pr.offset[1]], pr.heading);
                 let size = [size[0].max(min), size[1].max(min)];
                 if geom::point_in_rotated_rect(w, middle, size, pr.heading) {
@@ -3444,7 +3524,12 @@ impl EditorApp {
         if resp.drag_started_by(egui::PointerButton::Primary) {
             if let Some(origin) = ui.input(|i| i.pointer.press_origin()) {
                 let h = hit(&doc.data, origin);
-                self.sel = h;
+                // One of several chosen takes the others along; a drag that begins
+                // on nothing draws a frame.
+                if !matches!(h, Sel::Prop(i) if chosen.contains(&i)) {
+                    self.sel = h;
+                    self.group.frame = (h == Sel::None).then(|| to_w(origin));
+                }
                 self.drag = offset_of(&mut doc.data, h).map(|o| {
                     let w = to_w(origin);
                     Drag { what: h, grab: [w[0] - o[0], w[1] - o[1]] }
@@ -3453,7 +3538,7 @@ impl EditorApp {
         }
         if resp.clicked_by(egui::PointerButton::Primary) {
             if let Some(p) = resp.interact_pointer_pos() {
-                self.sel = hit(&doc.data, p);
+                toggle = Some(hit(&doc.data, p));
             }
         }
         if let (Some(drag), true) = (&self.drag, resp.dragged_by(egui::PointerButton::Primary)) {
@@ -3469,13 +3554,20 @@ impl EditorApp {
                     ny = geom::snap(ny, 0.01);
                 }
                 if let Some(o) = offset_of(&mut doc.data, drag.what) {
-                    o[0] = nx;
-                    o[1] = ny;
+                    let by = [nx - o[0], ny - o[1], 0.0];
+                    (o[0], o[1]) = (nx, ny);
+                    if let Sel::Prop(i) = drag.what {
+                        let with: Vec<usize> = loose.iter().copied().filter(|k| *k != i && loose.contains(&i)).collect();
+                        crate::arrange::shift(&mut doc.data.props, &with, by);
+                    }
                 }
             }
         }
         if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
             self.drag = None;
+            if let (Some(a), Some(p)) = (self.group.frame.take(), resp.interact_pointer_pos().filter(|_| resp.drag_stopped())) {
+                framed = Some((a, to_w(p)));
+            }
         }
 
         // A library item dropped onto the plan.
@@ -3515,12 +3607,12 @@ impl EditorApp {
 
         let data = &doc.data;
         let font = FontId::proportional(12.0);
-        for (i, pr) in data.props.iter().enumerate() {
+        for (i, pr) in data.props.iter().enumerate().filter(|(_, p)| !self.group.hidden.contains(&p.key)) {
             let entry = self.lib.find(&pr.model);
             let (middle, size) = footprint(&pr.model, [pr.offset[0], pr.offset[1]], pr.heading);
             let corners = geom::rect_corners(middle, size, pr.heading);
             let pts: Vec<Pos2> = corners.iter().map(|c| to_s(*c)).collect();
-            let selected = self.sel == Sel::Prop(i);
+            let selected = chosen.contains(&i);
             let ok = entry.map(|e| e.tried).unwrap_or(false);
             let game = marks.get(&pr.key).map(|r| &r.state);
             let (fill, stroke) = if selected {
@@ -3600,6 +3692,11 @@ impl EditorApp {
             painter.text(c + Vec2::new(12.0, -12.0), Align2::LEFT_BOTTOM, "player", FontId::proportional(11.5), GREEN);
         }
 
+        if let (Some(a), Some(p)) = (self.group.frame, resp.interact_pointer_pos()) {
+            let r = Rect::from_two_pos(to_s(a), p);
+            painter.rect(r, CornerRadius::ZERO, Color32::from_rgba_premultiplied(20, 48, 45, 60), Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+        }
+
         // A library item being dragged over the plan.
         // While something else is dragged the plan is not "hovered", so use
         // the raw pointer position.
@@ -3652,7 +3749,7 @@ impl EditorApp {
         painter.text(
             rect.right_bottom() + Vec2::new(-10.0, -8.0),
             Align2::RIGHT_BOTTOM,
-            "drag: move (Shift: no snap)   wheel: zoom   right/middle drag: pan   R: rotate   Del: delete   F: fit",
+            "drag: move (Shift: no snap)   drag on nothing: choose several   wheel: zoom   right/middle drag: pan   R: rotate   Del: delete   F: fit",
             FontId::proportional(11.0),
             WEAK,
         );
@@ -3670,6 +3767,24 @@ impl EditorApp {
             }
         });
 
+        // Those whose middle is in the frame; with Ctrl beside those chosen before.
+        if let Some((a, b)) = framed {
+            let within = |v: f64, k: usize| v >= a[k].min(b[k]) && v <= a[k].max(b[k]);
+            let inside = data.props.iter().enumerate().filter(|(i, p)| {
+                let (m, _) = footprint(&p.model, [p.offset[0], p.offset[1]], p.heading);
+                free.get(*i) == Some(&true) && within(m[0], 0) && within(m[1], 1) && !(also && chosen.contains(i))
+            });
+            let inside: Vec<usize> = inside.map(|(i, _)| i).collect();
+            let mut all = if also { chosen } else { Vec::new() };
+            all.extend(inside);
+            self.choose(&all);
+        } else if let Some(h) = toggle {
+            match h {
+                Sel::Prop(i) if also => self.choose_also(i),
+                Sel::None if also => {}
+                h => self.choose_one(h),
+            }
+        }
         if let Some(payload) = drop {
             if let Some(hp) = pointer {
                 let w = to_w(hp);

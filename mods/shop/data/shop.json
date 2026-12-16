@@ -17,6 +17,29 @@
   // balance could not be read. Set it to true only for a test in the game.
   "buy_without_money": false,
 
+  // The four switches below are for what was built and tested without the game
+  // and has not been seen to work in it. "false" (or leaving a line out) gives
+  // back what earlier versions did.
+  //
+  // The objects of an owned property are made when the player comes nearer
+  // than "make_within" metres and taken away beyond "remove_beyond", at most
+  // "max_live" at once. Off until it was seen in the game: with "on": false all
+  // of them are made at the start of the game, which is what was seen to work.
+  "prop_streaming": { "on": false, "make_within": 120, "remove_beyond": 160, "max_live": 256 },
+
+  // Entrances a package describes: who stands in one is moved to its spot
+  // inside, and back at the way out. It is a move, not a door to walk through.
+  "interior_transitions": true,
+
+  // A package that is put into the packages folder, changed or taken away
+  // while the game runs is noticed within a few seconds.
+  "package_live_reload": true,
+
+  // Of two files with the same package the higher version is used, and the
+  // last copy of a package that worked is kept in packages\.previous and used
+  // when its file cannot be. False: the first file by name, and no copies.
+  "package_updates": true,
+
   // For the premises editor: live.json in this folder holds where the player is.
   "live_position": true,
 

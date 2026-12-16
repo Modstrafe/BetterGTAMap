@@ -24,6 +24,10 @@ struct Stage<'a> {
     ctx: egui::Context,
     app: EditorApp,
     time: f64,
+    /// The keys held down.
+    held: Modifiers,
+    /// What was last put on the clipboard.
+    clipboard: String,
     /// Every text on the screen after the last frame, with its place.
     texts: Vec<(String, Rect)>,
 }
@@ -51,12 +55,13 @@ impl Stage<'_> {
         let painter = egui_glow::Painter::new(gl.clone(), "", None, true).map_err(|e| e.to_string())?;
         let ctx = egui::Context::default();
         apply_theme(&ctx);
-        Ok(Stage { gl, target, painter, ctx, app, time: 0.0, texts: Vec::new() })
+        Ok(Stage { gl, target, painter, ctx, app, time: 0.0, held: Modifiers::NONE, clipboard: String::new(), texts: Vec::new() })
     }
 
     /// One frame with these events, drawn.
-    fn frame(&mut self, events: Vec<egui::Event>) {
+    fn frame(&mut self, mut events: Vec<egui::Event>) {
         self.time += 1.0 / 60.0;
+        events.insert(0, egui::Event::ModifiersChanged(self.held));
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(SIZE[0] as f32, SIZE[1] as f32))),
             time: Some(self.time),
@@ -66,6 +71,11 @@ impl Stage<'_> {
         };
         let app = &mut self.app;
         let mut out = self.ctx.run_ui(input, |ui| app.frame_ui(ui));
+        for c in &out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = c {
+                self.clipboard = t.clone();
+            }
+        }
         self.texts.clear();
         for s in &out.shapes {
             collect_texts(&s.shape, s.clip_rect, &mut self.texts);
@@ -91,17 +101,38 @@ impl Stage<'_> {
         }
     }
 
+    /// Half a second: what opens or scrolls has come to rest.
+    fn rest(&mut self) {
+        for _ in 0..30 {
+            self.frame(Vec::new());
+        }
+    }
+
     fn click_at(&mut self, pos: Pos2) {
+        let modifiers = self.held;
         let button = |pressed| egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
             pressed,
-            modifiers: Modifiers::NONE,
+            modifiers,
         };
         self.frame(vec![egui::Event::PointerMoved(pos)]);
         self.frame(vec![button(true)]);
         self.frame(vec![button(false)]);
         // Clicks far enough apart not to be one double click.
+        self.time += 1.0;
+        self.settle();
+    }
+
+    /// The left button held from `a` to `b`.
+    fn drag(&mut self, a: Pos2, b: Pos2) {
+        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        self.frame(vec![egui::Event::PointerMoved(a)]);
+        self.frame(vec![button(a, true)]);
+        for k in 1..=10 {
+            self.frame(vec![egui::Event::PointerMoved(a.lerp(b, k as f32 / 10.0))]);
+        }
+        self.frame(vec![button(b, false)]);
         self.time += 1.0;
         self.settle();
     }
@@ -835,8 +866,220 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Undo")?;
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
+    entrance(s, out)?;
+    built_room(s, out)?;
+    several(s, out)?;
     garage(s, out)?;
     packages(s, out)
+}
+
+/// An entrance that moves the player into the house, made by two clicks.
+fn entrance(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let list = |s: &Stage| s.app.store.as_ref().and_then(|st| st.premises.first()).map(|d| d.data.transitions.clone()).unwrap_or_default();
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(1.5, -9.0, 2.2), 0.0);
+    s.app.view3d.camera.pitch = -14.0;
+    s.settle();
+    s.click_start("Entrances (")?;
+    s.rest();
+    s.click("Add an entrance")?;
+    let at = s.in_view([1.5, -4.0, 0.0])?;
+    s.click_at(at);
+    ensure(list(s).is_empty() && s.app.tool == Tool::Spot(None, entrances::Spot::Inside), "the first click did not ask for the inside")?;
+    // The same spot again is refused, and the tool stays in hand.
+    s.click_at(at);
+    ensure(list(s).is_empty() && s.app.tool != Tool::Select, "an entrance into itself was made")?;
+    // In the house, looking at its floor.
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, 0.8, 1.8), 0.0);
+    s.app.view3d.camera.pitch = -40.0;
+    s.settle();
+    let at = s.in_view([0.0, 2.6, 0.1])?;
+    s.click_at(at);
+    let made = list(s);
+    let t = made.first().ok_or("the second click made no entrance")?;
+    ensure(dist2(t.entrance, [1.5, -4.0]) < 0.1 && t.entrance[2].abs() < 0.1, &format!("the way in is at {:?}", t.entrance))?;
+    ensure(dist2(t.inside, [0.0, 2.6]) < 0.2 && (-0.05..0.3).contains(&t.inside[2]), &format!("the player arrives at {:?}", t.inside))?;
+    ensure((t.entrance_heading, t.inside_heading, s.app.tool) == (180.0, 0.0, Tool::Select), "the player would look the wrong way")?;
+    s.rest();
+    s.save(out, "8-entrance-inside.png")?;
+    s.click("everyone")?;
+    ensure(list(s)[0].everyone, "\"everyone\" was not taken")?;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(5.0, -10.0, 3.5), 25.0);
+    s.app.view3d.camera.pitch = -16.0;
+    s.settle();
+    s.save(out, "8-entrance.png")?;
+    // It is in the file, and the steps back take it away again.
+    let store = s.app.store.as_mut().ok_or("no folder is open")?;
+    store.save_premises(0)?;
+    let again = Store::load(&store.folder);
+    ensure(again.premises.first().is_some_and(|d| d.data.transitions == list(s)), "the entrance is not in the saved file")?;
+    s.click("Undo")?;
+    ensure(!list(s)[0].everyone, "\"Undo\" did not take back who may go in")?;
+    s.click("Undo")?;
+    ensure(list(s).is_empty(), "\"Undo\" did not take the entrance away")?;
+    s.click_start("Entrances (")?;
+    println!("ok  an entrance is made by two clicks, saved and taken back");
+    Ok(())
+}
+
+/// A room of one's own size from made-up pieces, beside the house.
+fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let props = |s: &Stage| s.app.cur_props().to_vec();
+    let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, tried: false };
+    let before = s.app.lib.user.clone();
+    s.app.lib.user.extend([piece("made_up_wall", "Made-up wall", [1.0, 0.2]), piece("made_up_floor", "Made-up floor", [1.5, 1.5])]);
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.click("Build a room...")?;
+    s.rest();
+    ensure(s.sees("Choose a piece for the walls, the floor or the ceiling"), "the window does not say what is missing")?;
+    ensure(s.app.site_lines().is_empty(), "a room without pieces is drawn")?;
+    let empty = s.pixels();
+    for label in ["Made-up wall", "Made-up floor"] {
+        // The first choice that is still open.
+        let at = s.texts.iter().find(|(t, _)| t == "none").map(|(_, r)| r.center()).ok_or("no piece can be chosen")?;
+        s.click_at(at);
+        s.rest();
+        let left = s.app.view3d.rect().left();
+        let at = s.texts.iter().find(|(t, r)| t == "Search" && r.left() > left).map(|(_, r)| r.center()).ok_or("the choice cannot be searched")?;
+        s.click_at(at);
+        s.frame(vec![egui::Event::Text(label[8..].into())]);
+        s.rest();
+        let window = s.app.view3d.rect().right();
+        let at = s.texts.iter().find(|(t, r)| t == label && r.right() < window).map(|(_, r)| r.center()).ok_or("the piece is not in the choice")?;
+        s.click_at(at);
+        s.rest();
+    }
+    ensure(s.changed_in_view(&empty) > 1000, "what would be built is not drawn")?;
+    s.save(out, "8-build.png")?;
+    ensure(props(s).is_empty(), "something was built before it was asked for")?;
+    s.click_start("Build it: ")?;
+    let made = props(s);
+    let walls = made.iter().filter(|p| p.label == "Wall").count();
+    ensure(walls > 40 && made.len() - walls == 12, &format!("{walls} walls and {} floors were built", made.len() - walls))?;
+    ensure(s.app.chosen().len() == made.len() && !s.app.site.open, "what was built is not chosen")?;
+    s.save(out, "8-built.png")?;
+    s.click("Undo")?;
+    ensure(props(s).is_empty(), "\"Undo\" did not take the room away in one step")?;
+    s.app.lib.user = before;
+    s.settle();
+    println!("ok  a room of one's own size is drawn, built from pieces and taken back");
+    Ok(())
+}
+
+fn dist2(a: [f64; 3], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Several props at once, with the handles, the clipboard, the list and the
+/// plan; and what is left of it when the program ends without saving.
+fn several(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let props = |s: &Stage| s.app.store.as_ref().and_then(|st| st.premises.first()).map(|d| d.data.props.clone()).unwrap_or_default();
+    let xs = |s: &Stage| props(s).iter().map(|p| geom::snap(p.offset[0], 0.01)).collect::<Vec<_>>();
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props = [("One", -2.0), ("Two", 0.0), ("Three", 2.0)].map(|(n, x)| Prop::new("prop_check", n, [x, -4.0, -1.0])).to_vec();
+    doc.commit();
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -11.0, 3.0), 0.0);
+    s.app.view3d.camera.pitch = -18.0;
+    s.settle();
+
+    let at = s.in_view([-2.0, -4.0, 0.6])?;
+    s.click_at(at);
+    s.held = Modifiers::COMMAND;
+    let at = s.in_view([2.0, -4.0, 0.6])?;
+    s.click_at(at);
+    s.held = Modifiers::NONE;
+    ensure(s.app.chosen() == [0, 2] && s.sees("2 props chosen"), "Ctrl and a click did not add a prop")?;
+    s.save(out, "8-several.png")?;
+
+    // The red arrow, 3 m to the east. One step back undoes it for both.
+    let (a, b) = (s.in_view([0.4, -4.0, 0.0])?, s.in_view([3.4, -4.0, 0.0])?);
+    s.drag(a, b);
+    ensure(xs(s) == [1.0, 0.0, 5.0], &format!("the arrow moved them to {:?}", xs(s)))?;
+    ensure(props(s).iter().all(|p| p.offset[1] == -4.0 && p.offset[2] == -1.0), "the arrow moved them off its axis")?;
+    ensure(s.app.chosen() == [0, 2], "moving them let go of them")?;
+    s.click("Undo")?;
+    ensure(xs(s) == [-2.0, 0.0, 2.0], "\"Undo\" did not take the move back in one step")?;
+    s.click("+90")?;
+    ensure(xs(s) == [0.0, 0.0, 0.0], "they do not turn as one piece")?;
+    s.click("Undo")?;
+    println!("ok  several props are chosen, moved by a handle and turned together");
+
+    let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    s.held = Modifiers::COMMAND;
+    let from = s.app.view3d.camera.position;
+    s.frame(vec![key(Key::A, true)]);
+    s.frame(Vec::new());
+    s.frame(vec![key(Key::A, false)]);
+    ensure(s.app.view3d.camera.position == from, "Ctrl+A moved the camera")?;
+    s.held = Modifiers::NONE;
+    ensure(s.app.chosen().len() == 3, "Ctrl+A did not choose all")?;
+    s.frame(vec![egui::Event::Cut]);
+    s.settle();
+    ensure(props(s).is_empty(), "Ctrl+X left props behind")?;
+    let text = s.clipboard.clone();
+    s.frame(vec![egui::Event::Paste(text)]);
+    s.settle();
+    let back = props(s);
+    ensure(back.len() == 3 && back[2].label == "Three", "Ctrl+V did not bring them back")?;
+    ensure((back[2].offset[0] - back[0].offset[0] - 4.0).abs() < 0.01, "Ctrl+V did not keep their places to each other")?;
+    s.click("Undo")?;
+    s.click("Undo")?;
+    ensure(xs(s) == [-2.0, 0.0, 2.0], "two steps back do not lead before the cut")?;
+    println!("ok  props go through the clipboard");
+
+    // The list: one that is hidden is not there for the mouse.
+    s.app.sel = Sel::None;
+    s.settle();
+    ensure(s.sees("Contents (3)"), "the list of contents is not there")?;
+    // Its label is in the view as well.
+    let left = s.app.view3d.rect().left();
+    let row = s.texts.iter().find(|(t, r)| t == "Two" && r.right() < left).map(|(_, r)| r.center()).ok_or("\"Two\" is not in the list")?;
+    s.click_at(row);
+    ensure(s.app.sel == Sel::Prop(1), "the list does not choose")?;
+    let full = s.pixels();
+    s.click("Hide chosen")?;
+    s.app.sel = Sel::None;
+    s.settle();
+    ensure(s.changed_in_view(&full) > 500, "the hidden prop is still drawn")?;
+    let at = s.in_view([0.0, -4.0, 0.6])?;
+    s.click_at(at);
+    ensure(s.app.sel == Sel::None, "a hidden prop was clicked")?;
+    s.save(out, "9-contents.png")?;
+    s.click("Show all")?;
+    println!("ok  the list of contents finds, hides and shows");
+
+    s.app.settings.plan_view = true;
+    s.app.request_fit();
+    s.settle();
+    // The word stands beside the place's own point.
+    let origin = s.texts.iter().find(|(t, _)| t == "position").map(|(_, r)| r.left_top() - Vec2::new(9.0, 9.0)).ok_or("the plan is not shown")?;
+    let scale = s.app.view.scale as f32;
+    let on = |x: f32, y: f32| origin + Vec2::new(x, -y) * scale;
+    s.drag(on(-3.2, -5.2), on(0.9, -2.8));
+    ensure(s.app.chosen() == [0, 1], &format!("the frame in the plan chose {:?}", s.app.chosen()))?;
+    s.save(out, "10-plan.png")?;
+    s.app.settings.plan_view = false;
+    s.settle();
+    println!("ok  a frame in the plan chooses what is in it");
+
+    // The program is gone before anything was saved.
+    let folder = s.app.store.as_ref().map(|st| st.folder.clone()).ok_or("no folder is open")?;
+    s.app.safety_tick(Instant::now() + crate::recovery::EVERY);
+    s.app.open_folder(folder, false);
+    s.settle();
+    ensure(props(s).is_empty() && s.sees("Unsaved work was found"), "the unsaved work is not offered")?;
+    s.save(out, "11-recovery.png")?;
+    s.click("Restore it")?;
+    ensure(xs(s) == [-2.0, 0.0, 2.0] && s.sees("unsaved"), "the unsaved work did not come back")?;
+    println!("ok  unsaved work survives a crash");
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.clear();
+    s.app.sel = Sel::None;
+    s.settle();
+    Ok(())
 }
 
 /// "Take" in the property's form. Returns how far the picture is from the

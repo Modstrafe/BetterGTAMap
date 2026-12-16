@@ -20,9 +20,13 @@ What the product does not do, or does in a way a user should know about. The per
 - "Doors and rooms" lists doors that are objects of their own. A door that is part of a wall's mesh is found only by clicking it with "Inspect door". Some listed objects are gates, cupboards or boards of the same shape.
 - The interiors of the game are shown as the game describes them, without the furniture it switches on only at times. Garages, halls and shops that are part of a building are not in the list of interiors; their doors are in the list of doors.
 - Rooms for new interiors are whole models of the game (59, of which 44 have a way in). The game has hardly any single walls, floors or ceilings to build with, so their sizes are what they are. None was put up in the running game: whether they load anywhere, how they are lit and whether it rains in them is unknown.
+- A room of your own size is put together from models you choose. The library brings none for walls or floors, pieces are never scaled or cut, walls stand at right angles only, and whether such a floor carries the player was not tried in the game.
 - A room behind a door of a building is a plan. Of 37 door-like objects looked at, none has both an opening in the wall and free space behind it inside the building.
 - "Nothing of the world is in it" is said of what is loaded around the place. Cars, people and what the game adds only at times are not looked at.
 - Nothing is known yet about opening the game's doors, about using its interiors while it runs, or about spawning and changing vehicles. "Unknown" means untried, not impossible.
+- A transition moves the player from an entrance to a spot elsewhere and back. It is not an interior one walks into, and the door it stands for does not open.
+- It was not tried in the game. Two things can go wrong there: the floor of a room made of objects may not carry the player (who is then put back and the entrance is closed for that run), and whether the player sits in a vehicle cannot be asked, so one that stops in an entrance is taken for a person.
+- The editor shows the entrances of a property in the 3D view only, not in the plan. Whether the floor where the player arrives is solid in the game is not known to it; it says when no object of the property is near.
 - A vehicle in the editor is a draft and is never delivered.
 - The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
 - The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.
@@ -40,8 +44,12 @@ What the product does not do, or does in a way a user should know about. The per
 
 ## Packages
 
-- A package is read when the game starts. Adding, switching off or removing one takes effect at the next start.
-- Objects already placed in a run stay until the game is restarted.
+- With `package_live_reload` on, a package that is added, changed, switched off or removed takes effect within a few seconds, and never while a purchase is under way. Off: at the next start. Files in `premises\` are read at the start either way.
+- A property that stays but gets a new picture shows it at the next start.
+- With `prop_streaming` on, the objects of a property that is gone are taken away. Off: they stay until the game is restarted. An object the game will not delete after three tries stays too, and the log says so.
+- The copy kept for a roll-back is the last one that worked. Older ones are not kept, and it goes when the player removes the package.
+- What a package needs or excludes is written into its manifest by hand: the editor has no field for it.
+- None of this was seen in the game yet ([IN_GAME_TEST_PLAN.md](IN_GAME_TEST_PLAN.md)).
 - The SHA-256 in a manifest shows damage and casual edits. It does not prove who made a package.
 - A package states the builds of the game it was checked with. On another build the mod refuses it; a package that states none is taken with a note.
 - One package holds at most 16 properties of at most 256 objects each; a file is at most 32 MiB.
@@ -59,17 +67,19 @@ What the product does not do, or does in a way a user should know about. The per
 
 ## Editor
 
-- One selection. No gizmos, copy/paste of several objects, or autosave.
+- Objects cannot be scaled, because the mod cannot do it. Doors are chosen one at a time.
+- Hidden and fixed objects are so only until the editor is closed.
+- Selection of several objects, the handles, the clipboard and the recovery of unsaved work were tried with simulated input only; no person has used them yet.
 - Orbit (Alt + left drag), pan (middle drag), "Go to…" and F on a selection were added on 14 December and have not been used by a person yet.
 - Edits are written to the opened folder. If that is the installed mod's folder, they are live at the next start of the game.
 - A dragged object follows the height field only when it stands on it. The height field is the roof, so a new object dropped onto a building lands on its roof; to put it inside, lower it (Shift + drag or the height field), after which drags keep that height.
 
 ## Safety of test runs
 
-- There is no separate game profile yet. A run of the game uses the owner's save.
+- There is no separate game profile yet. The layer names `LARP_DATA_DIR` for one; it was never tried. `tools\session-prepare.ps1` prepares it, locks the primary save and refuses when it cannot prove that the save is out of reach. It was tested on made-up folders only.
 - The mod is built for one build of the game and stops on another. It does not check the layer's version.
-- The DLL exports a developer console. A build for players must not.
+- The DLL built by `tools\build.ps1` and `tools\package.ps1` exports a developer console that can buy things. The one in a release (`tools\release.ps1`) does not.
 
-## Not verified this cycle
+## Not verified
 
 No editor window was opened and the game was not run. Everything new carries at most INTEGRATION TESTED.

@@ -70,7 +70,8 @@ if (Test-Path $build) { Remove-Item -Recurse -Force -Confirm:$false $build }
 $shell = (Get-Process -Id $PID).Path
 $before = @{ CL = $env:CL; LINK = $env:LINK }
 try {
-    $env:CL = "/Brepro /experimental:deterministic `"/pathmap:$root=mapmaster`" $env:CL"
+    # A build for players offers no developer console (mods\shop\src\dllmain.cpp).
+    $env:CL = "/DVMOD_PLAYER_BUILD /Brepro /experimental:deterministic `"/pathmap:$root=mapmaster`" $env:CL"
     $env:LINK = "/Brepro $env:LINK"
     & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build.ps1') -Compiler msvc -BuildDir build-dist | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'the Runtime could not be built' }
@@ -142,6 +143,11 @@ foreach ($file in 'MapMasterSetup.exe', 'VodkaEdit.exe') {
 }
 $foreign = @(Get-PeImports (Join-Path $stage 'runtime\mods\VodkaShop.dll') | Where-Object { $_ -notmatch $systemDll })
 if ($foreign.Count -gt 0) { throw "VodkaShop.dll needs DLLs that are not part of Windows: $($foreign -join ', ')" }
+
+# The export table names what other programs may call.
+$runtimeText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes((Join-Path $stage 'runtime\mods\VodkaShop.dll')))
+if ($runtimeText.Contains('VodkaShop_Exec')) { throw 'VodkaShop.dll offers the developer console' }
+if (-not $runtimeText.Contains('vmod_shutdown')) { throw 'VodkaShop.dll does not offer vmod_shutdown' }
 
 # Folders of this computer, with either slash, as bytes and as Windows' wide text.
 $private = @($root, $cargoHome, $rustHome, $env:USERPROFILE) | Where-Object { $_ } | ForEach-Object { $_; $_.Replace('\', '/'); $_.Replace('\', '\\') } | Select-Object -Unique

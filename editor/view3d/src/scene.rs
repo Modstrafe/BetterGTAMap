@@ -168,6 +168,8 @@ pub enum MarkerKind {
     Player,
     /// A door: a tall thin frame.
     Door,
+    /// Only the label: what is there is drawn by lines of the scene.
+    Spot,
 }
 
 /// A point of interest. `position` is the point it stands on (its feet).

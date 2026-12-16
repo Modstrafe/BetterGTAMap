@@ -4,13 +4,14 @@
 //!
 //! The mod decides for itself (`mods/shop/src/package.cpp`, `add_folder`). The
 //! same rules are followed here step by step, so that the answer is known before
-//! the game is started; `tests/property_contract.cpp --mod-folder` lets the
+//! the mod reads the folder; `tests/property_contract.cpp --mod-folder` lets the
 //! mod's own code judge the same folders (see the tests).
 //!
 //! ```text
 //! packages\*.mmgta, *.vodka     read by the mod
 //! packages\disabled\            switched off: named by the mod and left alone
 //! packages\.cache\              the mod's: unpacked pictures
+//! packages\.previous\           the mod's: the last copy of each that worked
 //! packages\.manager\kept\       ours: replaced versions and removed packages
 //! packages\.manager\work\       ours: a change under way (see `txn`)
 //! ```
@@ -55,6 +56,10 @@ pub enum State {
     OtherGameBuild,
     /// It requires something this version of the mod cannot do.
     CannotDo,
+    /// Not itself: the mod uses the last copy of it that worked.
+    LastCopy,
+    /// Another file holds a higher version of the same package.
+    Older,
     /// Another file holds the same package.
     Twice,
     PackageMissing,
@@ -76,6 +81,8 @@ impl State {
             State::NewerModNeeded => "Newer mod needed",
             State::OtherGameBuild => "Wrong game build",
             State::CannotDo => "Not supported",
+            State::LastCopy => "Last copy used",
+            State::Older => "Older version",
             State::Twice => "There twice",
             State::PackageMissing => "Package missing",
             State::Incompatible => "Incompatible",
@@ -168,6 +175,7 @@ pub struct Overview {
     /// The newest first.
     pub kept: Vec<Kept>,
     pub warnings: Vec<String>,
+    pub switches: Switches,
     /// When the mod last read the folder, as it wrote it down.
     pub last_run: String,
 }
@@ -398,6 +406,9 @@ struct Base {
     ids: HashMap<String, String>,
     listings: usize,
     warnings: Vec<String>,
+    switches: Switches,
+    /// The mod's own copies of what worked.
+    copies: Vec<Found>,
 }
 
 fn base_of(folder: &Path) -> Base {
@@ -448,15 +459,47 @@ fn base_of(folder: &Path) -> Base {
     base
 }
 
+/// What the mod's `shop.json` says about packages. Left out means no, as in
+/// `features.cpp`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Switches {
+    /// The folder is looked at while the game runs.
+    pub live: bool,
+    /// The higher version wins, and the last copy that worked stands in.
+    pub updates: bool,
+}
+
+impl Switches {
+    fn of(folder: &Path) -> Switches {
+        let doc = fs::read(folder.join("shop.json")).ok().and_then(|t| lenient(&t).ok()).unwrap_or_default();
+        let on = |key: &str| doc.get(key).and_then(|v| v.as_bool().or_else(|| v.get("on")?.as_bool())).unwrap_or(false);
+        Switches { live: on("package_live_reload"), updates: on("package_updates") }
+    }
+
+    /// When the mod reads a change.
+    pub fn when(self) -> &'static str {
+        if self.live {
+            "within seconds while the game runs, else at its next start"
+        } else {
+            "at the next start of the game"
+        }
+    }
+}
+
 /// A file as [`judge`] sees it.
+#[derive(Clone, Copy)]
 struct Candidate<'a> {
     file: &'a str,
     contents: Result<&'a Contents, &'a str>,
+    sha256: &'a str,
 }
 
 impl Candidate<'_> {
     fn id(&self) -> &str {
         self.contents.map_or("", |c| &c.manifest.id)
+    }
+    fn version(&self) -> &str {
+        self.contents.map_or("", |c| &c.manifest.version)
     }
     fn is_at_least(&self, version: &str) -> bool {
         self.contents.is_ok_and(|c| version.is_empty() || v2::compare_versions(&c.manifest.version, version) != Ordering::Less)
@@ -469,21 +512,32 @@ fn is_on(said: &Said) -> bool {
     matches!(said, Some((State::On, _)))
 }
 
+/// Something of this package is used in the game.
+fn is_used(state: State) -> bool {
+    matches!(state, State::On | State::LastCopy)
+}
+
 /// What the mod decides about the files of the `packages` folder: `add_folder`
 /// in `package.cpp`, in its order. `runtime` is the version of the mod there.
-fn judge(files: &[Candidate], taken: &HashMap<String, String>, caps: &Table, runtime: &str) -> Vec<(State, String)> {
+fn judge(files: &[Candidate], newest: bool, taken: &HashMap<String, String>, caps: &Table, runtime: &str) -> Vec<(State, String)> {
     let mut order: Vec<usize> = (0..files.len()).collect();
     order.sort_by(|a, b| files[*a].file.encode_utf16().cmp(files[*b].file.encode_utf16()));
     let mut said: Vec<Said> = files.iter().map(|f| alone(f, caps, runtime)).collect();
 
-    // Of two files with one package, the first by name.
-    for (k, &i) in order.iter().enumerate() {
-        if said[i].is_some() {
+    // Of two files with one package the first by name, or the higher version.
+    let sound: Vec<usize> = order.iter().copied().filter(|i| said[*i].is_none()).collect();
+    for &i in &sound {
+        let higher = |a: usize, b: usize| newest && v2::compare_versions(files[a].version(), files[b].version()) == Ordering::Greater;
+        let same = sound.iter().copied().filter(|o| files[*o].id() == files[i].id());
+        let best = same.reduce(|best, o| if higher(o, best) { o } else { best }).unwrap_or(i);
+        if best == i {
             continue;
         }
-        if let Some(&first) = order[..k].iter().find(|o| said[**o].is_none() && files[**o].id() == files[i].id()) {
-            said[i] = Some((State::Twice, format!("{} holds the same package ({}); one file is enough.", files[first].file, files[i].id())));
-        }
+        said[i] = Some(if higher(best, i) {
+            (State::Older, format!("{} holds version {} of this package ({}), which is used.", files[best].file, files[best].version(), files[i].id()))
+        } else {
+            (State::Twice, format!("{} holds the same package ({}); one file is enough.", files[best].file, files[i].id()))
+        });
     }
     // In rounds: a package after those it depends on.
     let mut taken = taken.clone();
@@ -535,6 +589,70 @@ fn judge(files: &[Candidate], taken: &HashMap<String, String>, caps: &Table, run
             (Some(s), _) => s.clone(),
             (None, Ok(c)) => (State::PackageMissing, format!("It needs a package that is not there, is off or is not taken: {}.", missing(c).join(", "))),
             (None, Err(e)) => (State::Damaged, e.to_string()),
+        })
+        .collect()
+}
+
+/// [`judge`] with what stands in for a file that cannot be used: another file of
+/// the package, or its copy among `copies`. The loop at the end of `add_folder`.
+fn settle(files: &[Candidate], copies: &[Candidate], newest: bool, taken: &HashMap<String, String>, caps: &Table, runtime: &str) -> Vec<(State, String)> {
+    struct Row<'a> {
+        of: usize,
+        copy: bool,
+        it: Candidate<'a>,
+        struck: bool,
+        said: (State, String),
+    }
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by(|a, b| files[*a].file.encode_utf16().cmp(files[*b].file.encode_utf16()));
+    let row = |of: usize, copy: bool, it| Row { of, copy, it, struck: false, said: (State::Damaged, String::new()) };
+    let mut all: Vec<Row> = order.iter().map(|i| row(*i, false, files[*i])).collect();
+    let second = |s: State| matches!(s, State::Twice | State::Older);
+    let for_others = |s: State| matches!(s, State::PackageMissing | State::Incompatible | State::IdTaken);
+    let copy_for = |r: &Row| -> Option<Candidate> {
+        if r.copy {
+            return None;
+        }
+        let usable = |c: &&Candidate| c.sha256 != r.it.sha256 && c.contents.is_ok() && (r.it.contents.is_err() || c.id() == r.it.id());
+        if let Some(same) = copies.iter().find(|c| c.file == r.it.file) {
+            return Some(same).filter(usable).copied();
+        }
+        // A file with a new name: the copy of the same package whose file is gone.
+        r.it.contents.ok()?;
+        copies.iter().filter(|c| files.iter().all(|f| f.file != c.file)).find(usable).copied()
+    };
+    loop {
+        let on: Vec<usize> = (0..all.len()).filter(|k| !all[*k].struck).collect();
+        let now: Vec<Candidate> = on.iter().map(|k| all[*k].it).collect();
+        for (k, said) in on.iter().zip(judge(&now, newest, taken, caps, runtime)) {
+            all[*k].said = said;
+        }
+        // What is wrong in a package itself comes first: those that need it may
+        // be content with what takes its place.
+        let next = [false, true].into_iter().flat_map(|others| on.iter().map(move |k| (others, *k))).find_map(|(others, k)| {
+            let r = &all[k];
+            if r.said.0 == State::On || second(r.said.0) || for_others(r.said.0) != others {
+                return None;
+            }
+            let copy = copy_for(r);
+            let another = newest && r.it.contents.is_ok() && on.iter().any(|o| second(all[*o].said.0) && all[*o].it.id() == r.it.id());
+            (copy.is_some() || another).then_some((k, copy))
+        });
+        let Some((k, copy)) = next else { break };
+        all[k].struck = true;
+        if let Some(c) = copy {
+            let of = all[k].of;
+            all.insert(k + 1, row(of, true, c));
+        }
+    }
+    let one = |i: usize, copy: bool| all.iter().find(|r| r.of == i && r.copy == copy);
+    (0..files.len())
+        .map(|i| {
+            let said = one(i, false).map(|r| r.said.clone()).unwrap_or((State::Damaged, String::new()));
+            match one(i, true) {
+                Some(c) if c.said.0 == State::On => (State::LastCopy, format!("{} The last copy that worked, version {}, is used instead.", said.1, c.it.version())),
+                _ => said,
+            }
         })
         .collect()
 }
@@ -683,17 +801,20 @@ impl Manager {
     }
 
     fn found(&self) -> Vec<Found> {
-        let mut out = Vec::new();
-        for (dir, prefix) in [(self.packages(), ""), (self.packages().join("disabled"), OFF)] {
-            let mut files: Vec<PathBuf> =
-                fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && v2::is_package_path(p)).collect();
-            files.sort();
-            for path in files {
-                let (contents, size, sha256) = load(&path, &self.caps);
-                out.push(Found { file: format!("{prefix}{}", path.file_name().unwrap_or_default().to_string_lossy()), contents, size, sha256 });
-            }
-        }
+        let mut out = self.found_in(&self.packages(), "");
+        out.extend(self.found_in(&self.packages().join("disabled"), OFF));
         out
+    }
+
+    fn found_in(&self, dir: &Path, prefix: &str) -> Vec<Found> {
+        let mut files: Vec<PathBuf> =
+            fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && v2::is_package_path(p)).collect();
+        files.sort();
+        let found = |path: PathBuf| {
+            let (contents, size, sha256) = load(&path, &self.caps);
+            Found { file: format!("{prefix}{}", path.file_name().unwrap_or_default().to_string_lossy()), contents, size, sha256 }
+        };
+        files.into_iter().map(found).collect()
     }
 
     fn kept(&self) -> Vec<Kept> {
@@ -724,13 +845,27 @@ impl Manager {
 
     /// What the mod would do with these files, each taken as switched on.
     fn judged(&self, files: &[&Found], base: &Base) -> Vec<(State, String)> {
-        let c: Vec<Candidate> = files.iter().map(|f| Candidate { file: f.name(), contents: f.contents.as_ref().map_err(String::as_str) }).collect();
-        judge(&c, &base.ids, &self.caps, &self.runtime)
+        fn seen(f: &Found) -> Candidate<'_> {
+            Candidate { file: f.name(), contents: f.contents.as_ref().map_err(String::as_str), sha256: &f.sha256 }
+        }
+        let c: Vec<Candidate> = files.iter().map(|f| seen(f)).collect();
+        let copies: Vec<Candidate> = base.copies.iter().map(seen).collect();
+        settle(&c, &copies, base.switches.updates, &base.ids, &self.caps, &self.runtime)
+    }
+
+    /// What the mod knows before it reads a package.
+    fn base(&self) -> Base {
+        let mut base = base_of(&self.folder);
+        base.switches = Switches::of(&self.folder);
+        if base.switches.updates {
+            base.copies = self.found_in(&self.packages().join(".previous"), "");
+        }
+        base
     }
 
     pub fn overview(&self) -> Overview {
         let found = self.found();
-        let base = base_of(&self.folder);
+        let base = self.base();
         let on: Vec<&Found> = found.iter().filter(|f| f.on()).collect();
         let mut said = self.judged(&on, &base).into_iter();
         let report = fs::read(self.folder.join("packages-state.json")).ok().and_then(|t| lenient(&t).ok()).unwrap_or_default();
@@ -743,6 +878,7 @@ impl Manager {
             })
         };
         let mut listings = base.listings;
+        let switches = base.switches;
         let mut packages = Vec::new();
         for f in &found {
             let (state, reason) = if f.on() {
@@ -751,15 +887,15 @@ impl Manager {
                 // As if it were switched on.
                 let with: Vec<&Found> = on.iter().copied().chain([f]).collect();
                 let (state, reason) = self.judged(&with, &base).pop().unwrap_or((State::Damaged, String::new()));
-                (State::Off, if state == State::On { String::new() } else { reason })
+                (State::Off, if is_used(state) { String::new() } else { reason })
             };
             let contents = f.contents.as_ref().ok().cloned();
-            if state == State::On {
+            if is_used(state) {
                 listings += contents.iter().flat_map(|c| &c.properties).filter(|p| p.for_sale).count();
             }
             packages.push(Package { file: f.file.clone(), on: f.on(), contents, state, reason, size: f.size, last_run: told(&f.file) });
         }
-        let mut warnings = base.warnings;
+        let mut warnings = base.warnings.clone();
         if listings > LISTINGS {
             warnings.push(format!("There are {listings} properties for sale; the game's app shows at most {LISTINGS} of the mod's."));
         }
@@ -769,16 +905,16 @@ impl Manager {
                 self.runtime, self.caps.runtime
             ));
         }
-        Overview { packages, kept: self.kept(), warnings, last_run: str_of(&report, "time").to_string() }
+        Overview { packages, kept: self.kept(), warnings, switches, last_run: str_of(&report, "time").to_string() }
     }
 
     /// Packages that are taken now and would not be with `after` in the folder.
     fn lost(&self, now: &[Found], after: &[&Found], except: &str) -> Vec<String> {
-        let base = base_of(&self.folder);
+        let base = self.base();
         let before: Vec<&Found> = now.iter().filter(|f| f.on()).collect();
-        let was: Vec<&str> = before.iter().zip(self.judged(&before, &base)).filter(|(_, s)| s.0 == State::On).map(|(f, _)| f.id()).collect();
+        let was: Vec<&str> = before.iter().zip(self.judged(&before, &base)).filter(|(_, s)| is_used(s.0)).map(|(f, _)| f.id()).collect();
         let then = after.iter().zip(self.judged(after, &base));
-        then.filter(|(f, s)| s.0 != State::On && f.id() != except && was.contains(&f.id()))
+        then.filter(|(f, s)| !is_used(s.0) && f.id() != except && was.contains(&f.id()))
             .map(|(f, s)| format!("{} would no longer be taken. {}", f.id(), s.1))
             .collect()
     }
@@ -827,7 +963,7 @@ impl Manager {
         };
         let new = Found { file: self.place_for(&m.id, true, &now), contents: Ok(contents.clone()), size: bytes.len() as u64, sha256: String::new() };
         let after: Vec<&Found> = now.iter().filter(|f| f.on() && f.id() != m.id).chain([&new]).collect();
-        let (state, reason) = self.judged(&after, &base_of(&self.folder)).pop().ok_or("nothing was judged")?;
+        let (state, reason) = self.judged(&after, &self.base()).pop().ok_or("nothing was judged")?;
         let others = self.lost(&now, &after, &m.id);
         Ok(Offer { bytes, file: file.to_path_buf(), contents, kind, change_to, state, reason, others })
     }
@@ -1015,7 +1151,7 @@ pub fn command(args: &[String]) -> Result<Vec<String>, String> {
             out.extend(c.notes.iter().chain(&o.others).cloned());
         }
         ["install", file] | ["install", file, "off"] => out.push(m.install(&m.offer(Path::new(file))?, rest.len() == 2)?),
-        [verb @ ("on" | "off"), what] => out.push(format!("{} is now {verb}. The mod reads this when the game starts.", m.switch(&file_of(what)?, verb == "on")?)),
+        [verb @ ("on" | "off"), what] => out.push(format!("{} is now {verb}. The mod reads this {}.", m.switch(&file_of(what)?, verb == "on")?, all.switches.when())),
         ["remove", what] => {
             m.remove(&file_of(what)?)?;
             out.push(format!("{what} is out. It can be put back; what was bought from it stays in the ownership record."));

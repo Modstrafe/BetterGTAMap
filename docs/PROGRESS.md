@@ -2,6 +2,88 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 45 — 16 December 2026 — a release with a setup, and the package manager (PROD-01..03, PKG-04, INFRA-02)
+
+EVIDENCE: INTEGRATION TESTED on made-up computers; the Packages screen VERIFIED IN EDITOR, off
+screen. Nobody has installed it for real yet, and nothing was published.
+
+- **`MapMasterSetup.exe`** installs, updates, repairs and removes, with a window or from a
+  command line. It needs no administrator's rights. A cut-short setup is taken back at the next
+  start. What a player changed is kept beside the new file, and purchases are never touched.
+  Beside a game build the release does not know, only the Studio is installed.
+- **`tools\release.ps1`** makes one zip from a commit, the same every time. The archive reader
+  is not in it, and neither is the mod's developer console.
+- **"Packages" in the Studio**: what the mod will do with each package and why; install, switch
+  off and on, update, roll back, remove, put back.
+- The package manager and cycle 43's mod were made side by side and disagreed: the mod already
+  took the higher of two versions and fell back on the last copy that worked. They agree now,
+  with the mod's updates off and on, and a test asks the mod's own code.
+
+Editor 259 unit tests, 4 of the setup program, 1 of the interface; C++ 5,772 checks.
+
+## Cycle 44 — 16 December 2026 — entrances and rooms of one's own size (INT-02, INT-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet,
+and nothing was tried in the game.
+
+- **An entrance is made by two clicks** in the 3D view: where one goes in, then the floor
+  where the player arrives. Circles, arrows and labels show it; a form beside the doors
+  changes every part. What the mod would refuse is refused at the click.
+- **"Build a room"**: a rectangle, a corridor or an L with doorways, floor and ceiling, or
+  stairs, of any size, from models of the library. It is drawn before it is built, and says
+  where pieces overlap, stick out, do not fit or are not solid. The library itself brings no
+  wall or floor pieces.
+- A model that was not tried is warned about once, not once for each object.
+- A list under the fold now scrolls into view when it is opened.
+
+Editor 219 tests, view3d 114; `--ui-check` passed whole.
+
+## Cycle 43 — 16 December 2026 — the mod: transitions, changing packages, objects by distance (INT-03, PKG-03, RUN-01)
+
+EVIDENCE: UNIT TESTED and INTEGRATION TESTED without the game. Nothing was tried in it.
+
+- **An entrance can move the player inside and back** (`interiors/transitions.json` in a
+  package). It asks who may enter, waits for the objects at the other end, and puts the
+  player back outside after a fall or when the package goes. It is a move and is called that.
+- **Packages are picked up while the game runs.** The higher version replaces the lower one;
+  when a file goes bad, the last copy that worked is used. Purchases are not touched.
+- **A refused package says why**, and which other package is the reason.
+- **Objects near the player only**: ready, and shipped off. Making all of them at the start
+  is what was seen to work, so it stays until the new way was seen too.
+- **A session in the game is prepared, not run** ([IN_GAME_TEST_PLAN.md](IN_GAME_TEST_PLAN.md),
+  `tools/session-prepare.ps1`). Its first condition is a lawfully obtained copy of the game.
+  The script never starts the game and refuses unless the player's own save is proven safe.
+
+**Assumed about the running game:** objects can be deleted and made again many times; turning
+the player works; a floor made of objects carries the player; `LARP_DATA_DIR` does what its
+documentation says.
+
+C++ 5,772 checks (2,600 before), editor 209 tests, session script 56 checks on made-up folders.
+
+## Cycle 42 — 16 December 2026 — several objects at once, and where the game copy comes from (EDIT-01, ARCH-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet.
+
+- **Several props are one selection**: Ctrl+click, Ctrl+A, or a frame drawn in the plan.
+  They are moved, turned as one piece, lined up, spread evenly, put down, duplicated and
+  deleted together. "Repeat" makes rows and curves of copies.
+- **Handles in the 3D view**: three arrows, a square for the ground, a ring. Steps of 10 cm
+  and 15°; with Shift 1 cm and 1°. One drag is one undo step.
+- **The clipboard** carries props with their arrangement, also to another property.
+- **"Contents"** lists what is in the property, to find, hide and fix it. Hiding and fixing
+  are for the editor only and are not saved.
+- **Unsaved work is kept aside** every 20 s and offered at the next start. The property's
+  files do not change until one saves.
+
+**Work on the game's archives has stopped.** The release note in the game folder says that a
+group published this build and its executable without the publisher's consent. Until now the
+project called it the owner's own copy; nobody had checked. No further keys are read from it,
+entries with a cipher of their own stay closed, and the reader is not extended or shipped.
+ARCH-03 is therefore open and not pursued. Whether it would have worked was not tried.
+[SECURITY.md](../SECURITY.md) has the rule. The white surfaces of MAT-04 stay white for the same reason.
+
+Editor 204 tests with the GPU ones, view3d 114 (2 asset-dependent ones ignored).
+
 ## Cycle 41 — 16 December 2026 — a property photographed in the editor (PHOTO-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at two real places. Not seen

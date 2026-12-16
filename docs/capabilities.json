@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-15",
+  "generated": "2026-12-16",
   "product": "MapMaster GTA",
-  "implementation_pct": 80.9,
-  "verified_pct": 56.8,
+  "implementation_pct": 84.7,
+  "verified_pct": 59.5,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -116,6 +116,15 @@
       ],
       "open": []
     },
+    "editor": {
+      "requirements": 1,
+      "implementation_pct": 100,
+      "verified_pct": 85,
+      "done": [
+        "EDIT-01"
+      ],
+      "open": []
+    },
     "doors": {
       "requirements": 2,
       "implementation_pct": 50,
@@ -132,10 +141,12 @@
       ]
     },
     "interiors": {
-      "requirements": 2,
-      "implementation_pct": 16.7,
-      "verified_pct": 9.2,
-      "done": [],
+      "requirements": 3,
+      "implementation_pct": 37.5,
+      "verified_pct": 20.6,
+      "done": [
+        "INT-03"
+      ],
       "open": [
         {
           "id": "INT-01",
@@ -201,37 +212,28 @@
       ]
     },
     "packages": {
-      "requirements": 2,
+      "requirements": 5,
       "implementation_pct": 100,
-      "verified_pct": 55,
+      "verified_pct": 60,
       "done": [
         "PKG-01",
-        "PKG-02"
+        "PKG-02",
+        "PKG-03",
+        "PKG-04",
+        "RUN-01"
       ],
       "open": []
     },
     "product": {
       "requirements": 3,
-      "implementation_pct": 50,
-      "verified_pct": 15,
-      "done": [],
-      "open": [
-        {
-          "id": "PROD-01",
-          "impl": "partial",
-          "blocked": false
-        },
-        {
-          "id": "PROD-02",
-          "impl": "partial",
-          "blocked": false
-        },
-        {
-          "id": "PROD-03",
-          "impl": "partial",
-          "blocked": false
-        }
-      ]
+      "implementation_pct": 100,
+      "verified_pct": 55,
+      "done": [
+        "PROD-01",
+        "PROD-02",
+        "PROD-03"
+      ],
+      "open": []
     },
     "infra": {
       "requirements": 4,

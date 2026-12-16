@@ -79,6 +79,20 @@ VodkaEdit.exe --capabilities [mod folder]
 
 Only models marked as tried can be exported. A door plan is exported and the mod ignores it for now; the export says so.
 
+## Several objects at once
+
+| To do this | Do that |
+|---|---|
+| Choose several | Ctrl+click; Ctrl+A for all; in the plan, drag a frame starting on empty ground |
+| Move or turn them | Drag an arrow, the square or the ring. Steps of 10 cm and 15°; Shift: 1 cm and 1° |
+| Line them up | "Same x", "Same y", "Same height", "Same heading": like the first one chosen |
+| Make a row or a curve | "Repeat": how many copies, and the step and turn from one to the next |
+| Carry them elsewhere | Ctrl+C or Ctrl+X, open another property, Ctrl+V |
+
+"Contents", at the bottom left, lists everything in the property. The box shows or hides an object, "Fix" keeps it from being clicked or moved, a double click goes there. Both last until the editor is closed.
+
+Unsaved work is kept aside every 20 seconds. If the editor ends without saving, it offers the work when the folder is opened again. It is written to the property's file only when you save.
+
 ## Doors and what is behind them
 
 This needs the world's own geometry, which loads around the open place by itself (see "The map"); the height map has no walls to measure.
@@ -95,6 +109,18 @@ Things added, dropped or clicked into place stand on the game's own floors, shel
 
 Props are drawn as the game's own models, at their true sizes, once the reader has got them from the installed game (a few seconds the first time). Until then, and for a model it does not find, you see a box of an approximate size; the library says which it is.
 
+## Entrances that move the player
+
+An entrance takes whoever stands in its circle to a spot inside, and back the same way. It is a move: no door opens, and nobody has seen it in the game yet.
+
+1. On the right, open "Entrances" and press "Add an entrance".
+2. Click where one stands to go in.
+3. Fly to the room (W A S D, right mouse button) and click the floor where the player arrives. The player will look the way you look.
+
+The circles, arrows and the line between them are in the 3D view. In the list: "Place" and a click puts a spot elsewhere, "Look" shows what the player sees from it, "Here" takes the player's place from the running game. "For" says who may go in; the way out is open to everyone. "The way out is elsewhere" gives it a circle of its own.
+
+The editor refuses what the mod would refuse: both circles in one place, a way out more than 200 m from where the player arrives, more than 8 entrances. Undo takes back each step.
+
 ## Rooms
 
 The library's category **rooms** has whole rooms of the game in one piece: floor, walls and ceiling, 6 m² and up, in pictures. They are solid and can be furnished like any other place. Finding them takes about half a minute the first time.
@@ -109,6 +135,16 @@ The library's category **rooms** has whole rooms of the game in one piece: floor
 Behind a door of a building the properties also say whether the room sticks out of the building and whether the wall has an opening there. Many doors of the game are stuck on a closed wall. The mod cannot open a door or a wall yet.
 
 A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
+
+### A room of your own size
+
+"Build a room..." above the library puts walls, floor, ceiling and doorways together from models you choose, or straight stairs. Look at the ground where the room should start, open the window, choose the pieces and the numbers; the 3D view draws every piece before anything is added. "Build it" adds them as ordinary props, all chosen, so that they can be moved and turned together. One Undo takes the whole room away.
+
+- The library that comes with the editor has no walls or floors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
+- The mod cannot scale objects. When a wall is not a whole number of pieces long, they overlap; a piece that is too long sticks out of the room, never into it. The window says so.
+- "up" lifts the whole room: for a second storey, give the height of the first.
+- A property holds at most 256 objects.
+- Wall 1 is the front, then they are counted to the right and round. With a corner left out there are six.
 
 ## A picture for the listing
 

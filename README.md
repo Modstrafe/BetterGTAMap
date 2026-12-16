@@ -7,11 +7,11 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **80.9%** | **56.8%** | 45 | 3 | 354 (Rust) |
+| **84.7%** | **59.5%** | 50 | 3 | 428 (Rust) |
 
-State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
+State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 80.9%, verified completion 56.8%](dashboard/history.svg)
+![Progress over time: implementation 84.7%, verified completion 59.5%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -21,6 +21,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-16** Several objects at once: handles in the 3D view, clipboard, rows and curves, and unsaved work that survives a crash
 - **2026-12-16** Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished
 - **2026-12-15** The ground has all its textures: grass, soil, sand and paving, mixed as the game's own models say
 - **2026-12-15** All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph
@@ -35,7 +36,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 
 ### Blockers
 
-- **ARCH-03** Per-file AES resource decryption: Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11)
+- **ARCH-03** Per-file AES resource decryption: Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed
 - **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
 - **PKG-01** .mmgta package format (manifest, 3-layer, export/import/validate): In-game verification pending
 <!-- /STATUS:AUTO -->
@@ -43,7 +44,7 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**18** open tasks · **13** contributor-ready without GTA VI. Jump in:
+**15** open tasks · **10** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -61,15 +62,12 @@ State of 2026-12-15. "Verified" counts only what was shown to work, and weighs a
 | DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
 | INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | blocked | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
-| PROD-02 — Independence from game install path + build (auto-discovery, adapters) | product | beginner | high | no | in progress | [#25](https://github.com/SamoM225/map_masterGTA/issues/25) |
 | REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
 | GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | available | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | in progress | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | in progress | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
-| PROD-01 — MapMaster GTA product identity (naming, independent product layer) | product | beginner | medium | no | in progress | [#24](https://github.com/SamoM225/map_masterGTA/issues/24) |
-| PROD-03 — Multi-build compatibility profiles + capability manifests | product | beginner | medium | no | in progress | [#26](https://github.com/SamoM225/map_masterGTA/issues/26) |
 | VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | in progress | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
 | VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | in progress | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
 | COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | available | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
@@ -92,7 +90,7 @@ What the mod and the editor can do, one by one and with the evidence: [capabilit
 
 ## Releases
 
-None yet. Publishing and the licence are not decided, so for now it has to be built from the source.
+None is published: the licence is not decided yet. `tools\release.ps1` builds one from a commit: a zip with the Studio, the mod and `MapMasterSetup.exe`, which installs, updates, repairs and removes them. Each CI run keeps the same zip for 14 days. [How to install it](docs/INSTALL.md).
 
 ## Install
 

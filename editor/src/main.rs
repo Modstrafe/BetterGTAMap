@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod arrange;
 mod capability;
+mod builder;
 mod checks;
 mod collision;
 mod console;
@@ -22,6 +24,7 @@ mod photo;
 mod places;
 mod preview;
 mod propmodels;
+mod recovery;
 mod rooms;
 mod scene3d;
 mod sceneraster;
@@ -32,6 +35,7 @@ mod templates;
 mod theme;
 mod terrain;
 mod txn;
+mod transitions;
 mod vehicles;
 mod surroundings;
 mod worldload;
@@ -946,7 +950,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
         }
         ["--package", verb @ ("enable" | "disable"), folder, id] => {
             let file = v2::set_enabled(Path::new(folder), id, *verb == "enable")?;
-            out.push(format!("{id} is {}d ({file}); the game reads this when it starts.", verb));
+            out.push(format!("{id} is {}d ({file}); the game reads this when it starts, or within seconds when it is running.", verb));
         }
         ["--capabilities", "--markdown"] => out.push(capability::Table::built_in().to_markdown().trim_end().to_string()),
         ["--capabilities"] => out = capabilities_for(None).0.to_lines(),

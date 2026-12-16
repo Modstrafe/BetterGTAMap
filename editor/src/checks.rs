@@ -129,7 +129,12 @@ pub fn check_premises(
             out.push(err(Target::Prop(i), format!("{name} has no model")));
             continue;
         }
+        // A wall of fifty equal pieces is one thing to look at, not fifty.
+        let first = p.props[..i].iter().all(|o| o.model != prop.model);
+        let alike = p.props[i..].iter().filter(|o| o.model == prop.model).count();
+        let name = if first && alike > 1 { format!("{name} and {} more", alike - 1) } else { name };
         match lib.find(&prop.model) {
+            _ if !first => {}
             None if prop.model.starts_with("0x") => out.push(warn(
                 Target::Prop(i),
                 format!("{name}: a model known by its number only, not tried in the game"),
@@ -197,6 +202,21 @@ pub fn check_premises(
     for (i, d) in p.doors.iter().enumerate() {
         if d.label.trim().is_empty() {
             out.push(warn(Target::Door(i), format!("Door {} has no label", i + 1)));
+        }
+    }
+
+    // Read again as it will be written: what the mod would refuse is refused here.
+    let list = serde_json::Value::Array(p.transitions.iter().map(|t| t.to_json()).collect());
+    if let Err(why) = crate::transitions::parse(p.extra.get("transitions").unwrap_or(&list)) {
+        out.push(err(Target::Field("transitions"), why));
+    }
+    for t in &p.transitions {
+        // What carries the player there: an object of this place, or the game's own ground.
+        if !p.props.iter().any(|x| dist3(x.offset, t.inside) <= 30.0) {
+            out.push(warn(
+                Target::Field("transitions"),
+                format!("{}: no object of this place is within 30 m of where the player arrives; is there a floor?", t.id),
+            ));
         }
     }
 
@@ -347,6 +367,11 @@ mod tests {
         let i = check_premises(&p, &[], &lib(), Some(Picture::Size(1, 1)));
         assert!(has(&i, "not in the library"));
         assert!(has(&i, "not tried in the game"));
+        // Once for a model, however many there are.
+        p.props.extend((0..9).map(|k| Prop::new("prop_bed_01", "Bed", [f64::from(k), 8.0, -1.0])));
+        let i = check_premises(&p, &[], &lib(), Some(Picture::Size(1, 1)));
+        let told: Vec<_> = i.iter().filter(|i| i.text.contains("not tried")).collect();
+        assert!(told.len() == 1 && told[0].text.contains("and 9 more"), "{told:?}");
     }
 
     #[test]

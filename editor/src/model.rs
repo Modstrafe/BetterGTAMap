@@ -141,6 +141,9 @@ pub struct Premises {
     pub heading: f64,
     pub props: Vec<Prop>,
     pub doors: Vec<Door>,
+    /// Entrances that move the player inside and back; written only when there
+    /// are any. A list this version cannot read stays in `extra` as it was.
+    pub transitions: Vec<crate::transitions::Transition>,
     pub notes: String,
     pub extra: Map<String, Value>,
 }
@@ -161,6 +164,7 @@ impl Default for Premises {
             heading: 0.0,
             props: Vec::new(),
             doors: Vec::new(),
+            transitions: Vec::new(),
             notes: String::new(),
             extra: Map::new(),
         }
@@ -306,6 +310,10 @@ impl Premises {
         let mut m = object_of(v, "the file")?;
         let props = list_of(m.shift_remove("props"), Prop::from_json).map_err(|e| format!("props: {e}"))?;
         let doors = list_of(m.shift_remove("doors"), Door::from_json).map_err(|e| format!("doors: {e}"))?;
+        let transitions = m.get("transitions").and_then(|v| crate::transitions::parse(v).ok());
+        if transitions.is_some() {
+            m.shift_remove("transitions");
+        }
         Ok(Premises {
             format: take_i64(&mut m, "format", FORMAT),
             id: take_str(&mut m, "id"),
@@ -327,6 +335,7 @@ impl Premises {
             heading: take_f64(&mut m, "heading", 0.0),
             props,
             doors,
+            transitions: transitions.unwrap_or_default(),
             notes: take_str(&mut m, "notes"),
             extra: m,
         })
@@ -449,6 +458,9 @@ impl Premises {
             "doors".into(),
             Value::Array(self.doors.iter().map(Door::to_json).collect()),
         );
+        if !self.transitions.is_empty() {
+            m.insert("transitions".into(), Value::Array(self.transitions.iter().map(|t| t.to_json()).collect()));
+        }
         m.insert("notes".into(), Value::String(self.notes.clone()));
         append_extra(&mut m, &self.extra);
         Value::Object(m)

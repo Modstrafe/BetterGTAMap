@@ -251,7 +251,9 @@ pub struct SceneInput<'a> {
     pub place: &'a Premises,
     pub lib: &'a Library,
     pub models: &'a PropModels,
-    pub selected_prop: Option<usize>,
+    pub selected_props: &'a [usize],
+    /// Keys of props that are not drawn.
+    pub hidden: &'a std::collections::HashSet<u64>,
     pub selected_door: Option<usize>,
     /// The live preview's report per prop key (empty when not current).
     pub marks: &'a HashMap<u64, PropReport>,
@@ -265,7 +267,7 @@ pub struct SceneInput<'a> {
 pub fn build_scene(input: &SceneInput) -> Scene {
     let place = input.place;
     let mut scene = Scene::default();
-    for (i, pr) in place.props.iter().enumerate() {
+    for (i, pr) in place.props.iter().enumerate().filter(|(_, p)| !input.hidden.contains(&p.key)) {
         let shape = prop_shape(input.lib, input.models, &pr.model);
         let heading = pr.heading as f32;
         let mut b = BoxItem::standing(i as u64, [0.0, 0.0], 0.0, shape.size, heading);
@@ -275,7 +277,11 @@ pub fn build_scene(input: &SceneInput) -> Scene {
             scene.meshes.extend(m.placed(prop_origin(pr.offset), heading));
         }
         b.label = if pr.label.is_empty() { pr.model.clone() } else { pr.label.clone() };
-        b.selected = input.selected_prop == Some(i);
+        b.selected = input.selected_props.contains(&i);
+        // Many names over each other say nothing.
+        if b.selected && input.selected_props.len() > 8 && input.selected_props[0] != i {
+            b.label.clear();
+        }
         b.color = match input.lib.find(&pr.model) {
             Some(l) if l.tried => KNOWN,
             _ => NOT_TRIED,
@@ -308,7 +314,9 @@ pub fn build_scene(input: &SceneInput) -> Scene {
 pub fn framing_scene(scene: &Scene) -> Scene {
     let mut s = scene.clone();
     s.boxes.retain(|b| b.id != GHOST_ID);
-    s.markers.retain(|m| m.kind != vodka_view3d::MarkerKind::Player);
+    // Where an entrance leads may be kilometres away.
+    use vodka_view3d::MarkerKind::{Player, Spot};
+    s.markers.retain(|m| !matches!(m.kind, Player | Spot));
     s.meshes.clear();
     s
 }
@@ -653,7 +661,7 @@ mod tests {
         let p = place();
         let mut marks = HashMap::new();
         marks.insert(p.props[1].key, PropReport { key: p.props[1].key.to_string(), state: PropState::Failed, error: "x".into() });
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: Some(1), selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[1], hidden: &Default::default(), selected_door: None, marks: &marks, player: None });
         assert_eq!(s.boxes.len(), 2);
         let sofa = &s.boxes[0];
         let lsize = lib.find("prop_am_sofa_01a_3s").unwrap().size;
@@ -675,7 +683,7 @@ mod tests {
         assert!((other.center[2] - (0.5 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-6);
         // Loading too.
         marks.get_mut(&p.props[1].key).unwrap().state = PropState::Loading;
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: None, marks: &marks, player: None });
         assert_eq!(s.boxes[1].state, BoxState::Loading);
         assert!(s.boxes.iter().all(|b| !b.selected));
     }
@@ -685,7 +693,7 @@ mod tests {
         let (lib, _) = Library::load(None);
         let p = place();
         let marks = HashMap::new();
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: Some(0), marks: &marks, player: None });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: Some(0), marks: &marks, player: None });
         assert_eq!(s.markers.len(), 2);
         assert_eq!(s.markers[0].kind, MarkerKind::Origin);
         assert_eq!(s.markers[0].position, [0.0, 0.0, 0.0]);
@@ -693,7 +701,7 @@ mod tests {
         assert_eq!(s.markers[1].position, [0.0, -4.0, 0.0]);
         assert_eq!(s.markers[1].label, "Front");
         let pl = Live { time: String::new(), in_world: true, position: [103.0, 196.0, 31.5], heading: 45.0 };
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_prop: None, selected_door: None, marks: &marks, player: Some(&pl) });
+        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: None, marks: &marks, player: Some(&pl) });
         let m = s.markers.iter().find(|m| m.kind == MarkerKind::Player).unwrap();
         // Relative to the place; the player's feet 1.5 m above the place's ground.
         assert_eq!(m.position, [3.0, -4.0, 1.5]);

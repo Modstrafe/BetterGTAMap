@@ -8,8 +8,8 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 |---|---|---|
 | VERIFIED IN GAME | Seen working in the game at least twice, once after a restart of the game. | 3 |
 | EXPERIMENTAL | Seen working in the game once, or only through a developer tool. May fail. | 11 |
-| IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 4 |
-| UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 9 |
+| IMPLEMENTED, NOT VERIFIED IN GAME | Implemented and tested without the game. Not yet seen in the game in this form. | 8 |
+| UNSUPPORTED | Not implemented, or tried in the game and it did not work. | 6 |
 | BLOCKED | Cannot be done until a named decision or permission is given. | 1 |
 | UNKNOWN | Nobody has tried it in this build of the game. | 11 |
 
@@ -35,7 +35,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 |---|---|---|---|
 | Objects of the game placed at a property (`world.props`) | VERIFIED IN GAME | F-0033, F-0036 | 18 object models were seen to appear. Other model names are untried and may not exist. |
 | Turning a placed object (`world.prop_heading`) | EXPERIMENTAL | F-0039 | Turned about the vertical axis only. Seen in one run. |
-| Objects appear and disappear with distance (`world.prop_streaming`) | UNSUPPORTED | none | Not implemented: all objects of all owned properties are made at the start of the game. |
+| Objects appear and disappear with distance (`world.prop_streaming`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (stream, premises against stand-ins); F-0033 | Implemented, not verified in game. Made within 120 m, taken away beyond 160 m, nearest first, a few at a time, 256 at once. Making an object is proven; deleting one only from the script that made it, and that script may have ended: the object then stays and is not made twice. Switch: prop_streaming. |
 | Hiding, moving or changing objects the game placed itself (`world.entity_override`) | UNKNOWN | none | The natives are in the lab module with public names only; none was ever called in the game. |
 | New models and textures that are not in the game (`world.custom_models`) | BLOCKED | D-019 | Needs rebuilt game archives and a patched signature check. Outside the project's rules. |
 | Ground heights measured through the running game (`world.heightmap`) | EXPERIMENTAL | F-0040, F-0041, F-0042 | The top surface only: roofs, no walls, nothing under a roof. Not the game's own geometry. |
@@ -63,7 +63,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Using an interior the game already has (`interior.existing`) | UNKNOWN | none | Interior natives have public names only. Where the game's interiors are is known from its files (2,590 places); none was used through the running game. |
 | A new interior built from objects of the game (`interior.custom`) | UNSUPPORTED | none | Not implemented behind a door of the game. A room that stands by itself is interior.room. The game has hardly any single walls or floors to build with, and no way to open its doors is proven. |
 | A whole room of the game placed as one object and furnished (`interior.room`) | IMPLEMENTED, NOT VERIFIED IN GAME | VodkaEdit --ui-world at three places, docs/PROGRESS.md cycles 39 and 40 (16 Dec 2026) | In the editor 59 rooms, 44 with a way in, each solid; placed, joined, checked against the world and furnished there. The mod takes their numbers in place of names. None was put up in the running game: whether it loads them, lights them and hides the rain in them is unknown. |
-| An entrance that moves the player to an interior elsewhere (`interior.transition`) | UNSUPPORTED | F-0033 | Not implemented. Moving the player works; a trigger at a door and a way back do not exist. A fallback, not the goal. |
+| An entrance that moves the player to an interior elsewhere (`interior.transition`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (transition, premises against stand-ins); F-0033, F-0038 | Implemented, not verified in game. Standing in an entrance a package describes moves the player to its spot inside, and back at the way out: a move, not a door. Moving the player is proven; that the floor of a room made of objects carries them is not, so a fall puts them back. The mod cannot tell whether the player sits in a vehicle. Switch: interior_transitions. |
 
 ## Vehicles
 
@@ -93,8 +93,9 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| One package file (.mmgta or .vodka) read by the mod itself (`package.v2`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit and contract tests | Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game. |
-| Packages picked up without restarting the game (`package.live_reload`) | UNSUPPORTED | none | Not implemented: packages and property files are read once, at the start of the game. |
+| One package file (.mmgta or .vodka) read by the mod itself (`package.v2`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit and contract tests | Since runtime 0.2.0. The file goes into the mod's packages folder; it is read at the start of the game, and with package.live_reload while it runs. |
+| Packages picked up without restarting the game (`package.live_reload`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (reload) | Implemented, not verified in game. The packages folder is looked at every two seconds; a file that cannot be used leaves things as they were. Property files of the premises folder are still read once, and a listing's changed picture shows at the next start. Switch: package_live_reload. |
+| A higher version takes the place of a package, and the last copy that worked is kept (`package.update`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (reload) | Implemented, not verified in game. Of two files with one package the higher version is used. When a file cannot be used, its last copy that worked is, and packages-state.json says so. Switch: package_updates. |
 
 ## Safety
 

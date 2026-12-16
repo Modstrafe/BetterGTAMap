@@ -70,7 +70,7 @@ A copy of the setup named `MapMasterSetup-<number>.exe` stays in the folder for 
 - **update** it: installing a newer version keeps the old one, up to five, and **Roll back** returns to it;
 - **remove** it. It is kept under "Removed" until you delete it, and can be put back.
 
-What you bought stays written down in all of these cases. The game reads packages when it starts.
+What you bought stays written down in all of these cases. The mod looks at the folder every few seconds while the game runs, unless `package_live_reload` in `shop.json` is off; then it reads packages when the game starts. That was not tried in the running game yet.
 
 ## From a command line
 

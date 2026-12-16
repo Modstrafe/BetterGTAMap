@@ -41,7 +41,7 @@ Three things stop most of what is left. They are the owner's to decide and are l
 | Per-run report by the mod, read by the editor | UNIT TESTED (both ends apart) | D1 to see a real report |
 | Package schema 2: mod loader | INTEGRATION TESTED | D1 to verify in game |
 | Package schema 2: editor export, import, inspect, install, disable, remove | INTEGRATION TESTED (command line) | a window session to verify the buttons |
-| Package manager window in the editor (list, switch, remove) | NOT IMPLEMENTED | the commands exist; UI only |
+| Package manager window in the editor (list, switch, remove) | VERIFIED IN EDITOR | "Packages", off screen, cycle 45 |
 | Objects of a removed package disappear within a run | NOT IMPLEMENTED | |
 | Publisher identity (signature) | NOT IMPLEMENTED | a product decision on keys |
 | Layer version in the build check | NOT IMPLEMENTED | D1 |

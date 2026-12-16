@@ -19,11 +19,11 @@ $editor = 'editor/target/debug/VodkaEdit.exe'
 Copy-Item mods/shop/data/catalog.json $target
 Invoke-CheckedProgram $editor @('--template','Workshop yard',$source)
 
-# A picture and a door plan, as a creator would add them in the editor.
+# A picture, a door plan and a way inside, as a creator would add them in the editor.
 $file = (Get-ChildItem "$source/premises/*.json" | Select-Object -First 1).FullName
 $text = [IO.File]::ReadAllText($file)
 if ($text -notmatch '"picture": ""' -or $text -notmatch '"doors": \[\]') { throw 'The template file is not as this test expects' }
-$text = $text.Replace('"picture": ""', '"picture": "cover.png"').Replace('"doors": []', '"doors": [{"label": "Front door", "offset": [1.5, -2, 0], "locked": true}]')
+$text = $text.Replace('"picture": ""', '"picture": "cover.png"').Replace('"doors": []', '"doors": [{"label": "Front door", "offset": [1.5, -2, 0], "locked": true}], "transitions": [{"id": "front", "label": "Front door", "access": "everyone", "entrance": {"offset": [4, 0, 0.5], "heading": 90, "radius": 1.5}, "inside": {"offset": [0, 0, 20], "heading": 180}, "exit": {"offset": [0, -3, 20], "radius": 1}}]')
 [IO.File]::WriteAllText($file, $text)
 Add-Type -AssemblyName System.Drawing
 $bitmap = New-Object System.Drawing.Bitmap 640, 360
@@ -50,6 +50,12 @@ if (Get-ChildItem "$mod/packages" -Include *.mmgta,*.vodka -Recurse) { throw 'A 
 # The mod's code -> package -> the editor.
 Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--write',"$root/from-mod.vodka")
 Invoke-CheckedProgram $editor @('--package','info',"$root/from-mod.vodka")
+if (-not (& $editor --package info "$root/from-mod.vodka" | Select-String -SimpleMatch '1 entrance(s) move the player')) {
+    throw "The editor did not see the mod's transition"
+}
+
+# The packages for a session in the game (docs\IN_GAME_TEST_PLAN.md).
+Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--session',"$root/session-packages")
 
 # Package -> another creator's project -> the mod's premises reader.
 Invoke-CheckedProgram $editor @('--import',$target,$package)

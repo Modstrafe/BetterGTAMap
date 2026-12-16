@@ -251,7 +251,7 @@ called: only a name somebody knows can be hashed and compared.
   found: not in any database under its name, not in a texture dictionary, not as a
   resource. 1,557 different palettes were looked for in every type of resource of all
   archives; there are only references to them, and no pixels beside those. What remains is data with a per-file
-  cipher, which this project does not open (ARCH-03). Such surfaces are shown white.
+  cipher, which this project does not open (ARCH-03, reasons in SECURITY.md). Such surfaces are shown white.
 - **Names of collision materials.** There are 398; only their numbers are known.
 - **The other bits** of what a piece of collision is (below).
 - Grass, water surfaces, and the maps and models in `pack/`.

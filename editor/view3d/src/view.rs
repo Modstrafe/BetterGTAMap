@@ -3,6 +3,7 @@
 use crate::cache::MeshCache;
 use crate::camera::{aspect_of, fly_from_keys, Camera, Fly, Keys, Ray};
 use crate::frame;
+use crate::gizmo::{self, Gizmo, Grip, Handle, Held};
 use crate::gl::{GpuMesh, Renderer};
 use crate::math::Vec3;
 use crate::mesh::box_corners;
@@ -45,6 +46,8 @@ pub struct Events {
     pub hovered: Option<BoxId>,
     pub clicked: Option<Click>,
     pub drag: Option<Drag>,
+    /// A handle of [`View3d::gizmo`] being moved.
+    pub grip: Option<Grip>,
 }
 
 /// GPU objects, shared with the paint callback.
@@ -76,6 +79,10 @@ pub struct View3d {
     /// Alt + left drag and the middle button move the camera (on by
     /// default; the host turns it off while a click means something else).
     pub navigation: bool,
+    /// Handles on the selection; the host sets them every frame and moves the
+    /// things as [`Events::grip`] says.
+    pub gizmo: Option<Gizmo>,
+    held: Option<Held>,
     /// Alt + left or the middle button is moving the camera now.
     navigating: bool,
     rect: Rect,
@@ -98,6 +105,8 @@ impl View3d {
             speed_scale: 1.0,
             pivot: None,
             navigation: true,
+            gizmo: None,
+            held: None,
             navigating: false,
             rect: Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0)),
             hovered: None,
@@ -140,7 +149,7 @@ impl View3d {
         // began as one of the two stays one until the button is let go, so
         // letting go of Alt first does not start moving a box.
         let on_view = response.is_pointer_button_down_on();
-        let orbiting = self.navigation && !looking && on_view && primary_down && (alt || self.navigating) && self.drag.is_none();
+        let orbiting = self.navigation && !looking && on_view && primary_down && (alt || self.navigating) && self.drag.is_none() && self.held.is_none();
         let panning = self.navigation && !looking && on_view && middle_down;
         self.navigating = orbiting || panning;
         if self.navigating {
@@ -203,8 +212,36 @@ impl View3d {
             ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
         }
 
+        // A handle under the mouse comes before the boxes behind it.
+        let free = !looking && !navigating && !(alt && self.navigation);
+        let on_handle = |at: Option<Pos2>| {
+            let g = self.gizmo.as_ref().filter(|_| free)?;
+            gizmo::hit(g, &self.camera, rect, at?)
+        };
+        let pressed_on = on_handle(press_origin).filter(|_| self.drag.is_none());
+        let over = on_handle(response.hover_pos()).filter(|_| self.drag.is_none());
+        let clicked_on = on_handle(response.interact_pointer_pos());
+        if let Some(h) = &mut self.held {
+            if let Some(pos) = latest {
+                h.update(&self.camera.ray(rect, pos));
+            }
+            let stopped = primary_released || !primary_down || self.gizmo.is_none();
+            ev.grip = Some(h.grip(if stopped { DragPhase::Finished } else { DragPhase::Moved }));
+            if stopped {
+                self.held = None;
+            }
+        } else if let (true, Some(g), Some(handle), Some(origin)) =
+            (response.drag_started_by(PointerButton::Primary), self.gizmo, pressed_on, press_origin)
+        {
+            self.held = Held::begin(handle, g.at.into(), &self.camera.ray(rect, origin));
+            ev.grip = self.held.map(|h| h.grip(DragPhase::Started));
+        }
+        let at_handle = self.held.is_some() || ev.grip.is_some() || pressed_on.is_some();
+
         // Dragging a selected box.
-        if response.drag_started_by(PointerButton::Primary) && !navigating && !(alt && self.navigation) {
+        if at_handle {
+            self.drag = None;
+        } else if response.drag_started_by(PointerButton::Primary) && !navigating && !(alt && self.navigation) {
             if let Some(origin) = press_origin {
                 let ray = self.camera.ray(rect, origin);
                 if let Some((i, t)) = pick(&ray, &scene.boxes) {
@@ -237,7 +274,7 @@ impl View3d {
 
         // Clicking picks.
         if response.clicked_by(PointerButton::Primary) && !(alt && self.navigation) {
-            if let Some(pos) = response.interact_pointer_pos() {
+            if let Some(pos) = response.interact_pointer_pos().filter(|_| clicked_on.is_none()) {
                 let ray = self.camera.ray(rect, pos);
                 ev.clicked = Some(match pick(&ray, &scene.boxes) {
                     Some((i, _)) => Click::Box(scene.boxes[i].id),
@@ -249,7 +286,7 @@ impl View3d {
         // Hover.
         self.hovered = if let Some(d) = &self.drag {
             Some(d.id)
-        } else if looking || navigating {
+        } else if looking || navigating || over.is_some() || self.held.is_some() {
             None
         } else {
             response
@@ -286,6 +323,10 @@ impl View3d {
         painter.add(egui::PaintCallback { rect, callback: Arc::new(callback) });
 
         self.draw_overlay(&painter, rect, scene, response.hovered() || response.has_focus());
+        if let Some(g) = self.gizmo {
+            let g = self.held.map_or(g, |h| h.gizmo(g));
+            gizmo::draw(&g, &self.camera, rect, &painter, self.held.map(|h| h.handle).or(over));
+        }
         ev
     }
 
@@ -376,7 +417,12 @@ impl View3d {
     }
 
     pub fn is_dragging(&self) -> bool {
-        self.drag.is_some()
+        self.drag.is_some() || self.held.is_some()
+    }
+
+    /// The handle that is being moved.
+    pub fn held(&self) -> Option<Handle> {
+        self.held.map(|h| h.handle)
     }
 
     /// Alt + left or the middle button was moving the camera last frame.

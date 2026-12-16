@@ -60,7 +60,7 @@ fn signature(dir: &Path) -> u64 {
 fn color(state: State) -> Color32 {
     match state {
         State::On => GREEN,
-        State::Off => WEAK,
+        State::Off | State::Older => WEAK,
         State::Damaged | State::BadContent | State::IdTaken | State::Incompatible => RED,
         _ => AMBER,
     }
@@ -138,7 +138,7 @@ impl Screen {
             Do::Switch(file, on) => m.switch(&file, on).map(|to| {
                 let now = if on { "on" } else { "off" };
                 self.chosen = Some(to);
-                format!("Switched {now}. The mod reads this at the next start of the game.")
+                format!("Switched {now}. The mod reads this {}.", self.all.switches.when())
             }),
             Do::Remove(file) => m.remove(&file).map(|_| format!("{file} is out. It is kept under \"Removed\" and can be put back.")),
             Do::Back(i) => match self.all.kept.get(i) {
@@ -155,7 +155,7 @@ impl Screen {
                         let id = o.contents.manifest.id;
                         self.refresh();
                         self.chosen = self.all.packages.iter().find(|p| p.id() == id && p.on == on).map(|p| p.file.clone());
-                        Ok(format!("{said} The mod reads it at the next start of the game."))
+                        Ok(format!("{said} The mod reads it {}.", self.all.switches.when()))
                     }
                     Err(e) => Err(e),
                 },
@@ -215,7 +215,7 @@ impl EditorApp {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.heading("Packages");
-            ui.label(egui::RichText::new("what the mod reads when the game starts").color(WEAK));
+            ui.label(egui::RichText::new(format!("what the mod reads {}", s.all.switches.when())).color(WEAK));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Back to the editor").clicked() {
                     s.open = false;
@@ -509,7 +509,7 @@ fn details(ui: &mut Ui, s: &mut Screen, what: &mut Option<Do>) {
     }
     if let Some(told) = &p.last_run {
         let when = if s.all.last_run.is_empty() { String::new() } else { format!(" ({})", s.all.last_run) };
-        ui.label(egui::RichText::new(format!("At the last start of the game{when} the mod said: {told}")).color(WEAK).small());
+        ui.label(egui::RichText::new(format!("When it read them last{when} the mod said: {told}")).color(WEAK).small());
     }
     if s.all.older(p.id()).next().is_some() {
         ui.add_space(8.0);
@@ -531,9 +531,10 @@ fn details(ui: &mut Ui, s: &mut Screen, what: &mut Option<Do>) {
 /// What the mod will do with it, in a sentence.
 fn standing(p: &Package) -> String {
     match p.state {
-        State::On => "The mod takes it at the next start of the game.".into(),
+        State::On => "The mod takes it.".into(),
         State::Off if p.reason.is_empty() => "Switched off: the mod leaves it alone.".into(),
         State::Off => format!("Switched off. Switched on, the mod would not take it either. {}", p.reason),
+        State::LastCopy | State::Older => format!("{}. {}", p.state.label(), p.reason),
         s => format!("{}: the mod refuses it. {}", s.label(), p.reason),
     }
 }

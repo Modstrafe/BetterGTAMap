@@ -174,6 +174,65 @@ fn each_package_is_seen_as_what_it_is() {
     assert!(!d.path().join("packages/.manager").exists(), "looking changes nothing");
 }
 
+/// The same folder with the mod's updates on, as it is shipped, and its copies of
+/// what worked. Returns what each file must be.
+fn with_updates(d: &tempfile::TempDir) -> Vec<(&'static str, State)> {
+    fs::write(d.path().join("shop.json"), "{ // as shipped\n \"package_updates\": {\"on\": true}, \"package_live_reload\": true, }").unwrap();
+    let needs = |m: &mut Made, id: &str, version: &str| m.manifest.dependencies = vec![(id.into(), version.into())];
+    let files: Vec<(&str, Vec<u8>, State)> = vec![
+        ("01-one.mmgta", made("a.one", "1.9", &["prop.a"]).bytes(), State::Older),
+        ("02-one.mmgta", made("a.one", "1.10", &["prop.a"]).bytes(), State::On),
+        ("03-one.mmgta", made("a.one", "1.10.0", &["prop.b"]).bytes(), State::Twice),
+        // The higher version cannot be used: the other one is, without a copy.
+        ("04-two.mmgta", made("a.two", "1", &["prop.c"]).bytes(), State::On),
+        ("05-two.mmgta", made("a.two", "2", &["prop.c"]).with(|m| needs(m, "not.there", "")).bytes(), State::PackageMissing),
+        // Damaged, newer than the mod, and needing what is not there: the copy.
+        ("06-cut.mmgta", b"nothing".to_vec(), State::LastCopy),
+        ("07-newer-mod.mmgta", made("a.four", "2", &["prop.e"]).with(|m| m.manifest.runtime = "99.0".into()).bytes(), State::LastCopy),
+        ("08-needs.mmgta", made("a.five", "2", &["prop.f"]).with(|m| needs(m, "a.four", "2")).bytes(), State::LastCopy),
+        // Content with the copy of what it needs.
+        ("09-content.mmgta", made("a.six", "1", &["prop.g"]).with(|m| needs(m, "a.four", "1")).bytes(), State::On),
+        // The copy is of another package, is no better, or takes an ID that is taken.
+        ("10-other.mmgta", made("a.seven", "1", &["prop.own"]).bytes(), State::IdTaken),
+        ("11-bad-copy.mmgta", b"nothing".to_vec(), State::Damaged),
+        ("12-taken.mmgta", b"nothing".to_vec(), State::Damaged),
+        // Another name now; its old file is gone.
+        ("13-renamed.mmgta", made("a.nine", "2", &["prop.own"]).bytes(), State::LastCopy),
+        ("disabled/14-off.mmgta", b"nothing".to_vec(), State::Off),
+    ];
+    for (name, bytes, _) in &files {
+        drop_in(d, name, bytes);
+    }
+    for (name, m) in [
+        ("06-cut.mmgta", made("a.three", "1", &["prop.d"])),
+        ("07-newer-mod.mmgta", made("a.four", "1", &["prop.e"])),
+        ("08-needs.mmgta", made("a.five", "1", &["prop.f"])),
+        ("10-other.mmgta", made("a.eight", "1", &["prop.h"])),
+        ("12-taken.mmgta", made("a.ten", "1", &["prop.own"])),
+        ("old-name.mmgta", made("a.nine", "1", &["prop.i"])),
+    ] {
+        drop_in(d, &format!(".previous/{name}"), &m.bytes());
+    }
+    drop_in(d, ".previous/11-bad-copy.mmgta", b"nothing either");
+    files.iter().map(|(n, _, s)| (*n, *s)).collect()
+}
+
+#[test]
+fn with_updates_on_the_higher_version_or_the_last_copy_is_used() {
+    let d = mod_folder();
+    let want: Vec<(String, State)> = with_updates(&d).into_iter().map(|(n, s)| (n.to_string(), s)).collect();
+    let m = manager(&d);
+    assert_eq!(states(&m), want);
+    let all = m.overview();
+    assert_eq!(all.switches, Switches { live: true, updates: true });
+    let reason = |file: &str| all.packages.iter().find(|p| p.file.starts_with(file)).unwrap().reason.clone();
+    assert!(reason("01").contains("02-one.mmgta holds version 1.10"), "{}", reason("01"));
+    assert!(reason("07").contains("99.0") && reason("07").contains("version 1, is used instead"), "{}", reason("07"));
+    // A damaged update put in by hand: the offer still says no to it.
+    let bad = file(&d, "bad.mmgta", &made("a.one", "3", &["prop.a"]).with(|m| m.manifest.runtime = "99.0".into()).bytes());
+    assert_eq!(m.offer(&bad).unwrap().state, State::NewerModNeeded);
+}
+
 /// The mod's own code judges the same folder. Needs `property_contract` built
 /// from this repository; the release job and tools\release.ps1 give its path.
 #[test]
@@ -182,8 +241,13 @@ fn the_mod_says_the_same() {
         println!("left out: MAPMASTER_CONTRACT does not name property_contract");
         return;
     };
-    let d = mod_folder();
-    let want = one_of_each(&d);
+    for make in [one_of_each, with_updates] {
+        let d = mod_folder();
+        agrees(&program, &d, make(&d));
+    }
+}
+
+fn agrees(program: &std::ffi::OsStr, d: &tempfile::TempDir, want: Vec<(&'static str, State)>) {
     let out = std::process::Command::new(program).arg("--mod-folder").arg(d.path()).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -194,7 +258,7 @@ fn the_mod_says_the_same() {
             (
                 *n,
                 match s {
-                    State::On => "active",
+                    State::On | State::LastCopy => "active",
                     State::Off => "disabled",
                     _ => "refused",
                 },
@@ -202,12 +266,18 @@ fn the_mod_says_the_same() {
         })
         .collect();
     assert_eq!(ours, theirs);
+    let copies: Vec<&str> = report["packages"].as_array().unwrap().iter().filter(|p| p["previous"] == true).map(|p| p["file"].as_str().unwrap()).collect();
+    assert_eq!(copies, want.iter().filter(|w| w.1 == State::LastCopy).map(|w| w.0).collect::<Vec<_>>());
     // And what it wrote down is shown beside.
     fs::write(d.path().join("packages-state.json"), &out.stdout).unwrap();
-    let all = manager(&d).overview();
+    let all = manager(d).overview();
     let told = |file: &str| all.packages.iter().find(|p| p.file.starts_with(file)).unwrap().last_run.clone().unwrap();
-    assert_eq!(told("01"), "taken");
-    assert!(told("15").contains("is taken by the catalog"), "{}", told("15"));
+    if want[0].1 == State::On {
+        assert_eq!(told("01"), "taken");
+        assert!(told("15").contains("is taken by the mod's catalog"), "{}", told("15"));
+    } else {
+        assert!(told("01").contains("an older version"), "{}", told("01"));
+    }
 }
 
 #[test]
