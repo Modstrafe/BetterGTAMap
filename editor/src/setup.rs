@@ -733,6 +733,6 @@ fn version(entry: &Option<Entry>) -> &str {
     entry.as_ref().and_then(|e| e["DisplayVersion"].as_str()).unwrap_or("")
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "setup_tests.rs"]
 mod tests;

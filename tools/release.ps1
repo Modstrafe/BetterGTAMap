@@ -63,13 +63,14 @@ $name = "MapMaster-$version-win64"
 Write-Host "Release $name of $commit (Runtime $runtime)"
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-# ---- The Runtime. /Brepro: the same source gives the same file, without a date in it
+# ---- The Runtime: the same source gives the same file, in whatever folder it is.
+# /Brepro: no date in it; /pathmap: names the compiler makes up do not depend on the folder
 $build = Join-Path $root 'build-dist'
 if (Test-Path $build) { Remove-Item -Recurse -Force -Confirm:$false $build }
 $shell = (Get-Process -Id $PID).Path
 $before = @{ CL = $env:CL; LINK = $env:LINK }
 try {
-    $env:CL = "/Brepro $env:CL"
+    $env:CL = "/Brepro /experimental:deterministic `"/pathmap:$root=mapmaster`" $env:CL"
     $env:LINK = "/Brepro $env:LINK"
     & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build.ps1') -Compiler msvc -BuildDir build-dist | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'the Runtime could not be built' }
