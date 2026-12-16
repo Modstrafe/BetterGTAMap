@@ -2,6 +2,18 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 57 — 16 December 2026 — stairs with a landing, closed corners (INT-02)
+
+EVIDENCE: UNIT TESTED by walking every step, the landing and the floor between two flights, turned
+four ways, with 1.9 m of air over the feet; VERIFIED IN EDITOR, off screen (`--ui-check`), for the
+two switches. Not seen in the game. No archive was read.
+
+- **Landing**: the second half of the stairs comes back beside the first.
+- **Closed corners**: walls reach round the outer corners, where a notch was left. On at first.
+- Not done: slanted and round walls.
+
+Editor 319 unit tests (+11 ignored), view3d 117.
+
 ## Cycle 56 — 16 December 2026 — rooms of any shape, windows, storeys (INT-02)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, through the real controls (`--ui-check`), with made-up
@@ -20,7 +32,7 @@ Not seen in the game. No archive was read.
 - **Found by looking at the pictures:** the window had grown taller than a small screen; a wall
   whose height the user had given was drawn 0.8 m high after it was built; stairs a hand's breadth
   from a wall left a strip no floor piece fits in. All three are corrected and checked.
-- Not done: slanted and round walls, stairs with a landing.
+- Not done then: slanted and round walls, stairs with a landing (cycle 57 has the landing).
 
 Editor 317 unit tests (+11 ignored), view3d 117.
 

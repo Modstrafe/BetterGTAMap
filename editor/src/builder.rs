@@ -103,6 +103,20 @@ pub struct Flight {
     pub length: f64,
     /// A step is at most this high.
     pub rise: f64,
+    /// Half of it comes back beside the other half, on the right of who goes
+    /// up, with a landing as deep as a step is wide between them.
+    pub landing: bool,
+}
+
+/// A flight with a piece for its steps: what it takes from the room.
+struct Climb {
+    stands: Rect,
+    /// What must be open in the floor above.
+    opens: Vec<Rect>,
+    /// The floor one steps on from, and off to.
+    before: Rect,
+    after: Rect,
+    built: Built,
 }
 
 /// Over a step there must be this much air, or the floor above is left open.
@@ -134,6 +148,9 @@ pub struct Plan {
     pub ceiling: Option<Size>,
     /// The other face of the walls looks into the room.
     pub turned: bool,
+    /// The walls reach round the outer corners, where a notch as deep as they
+    /// are thick is left otherwise.
+    pub corners: bool,
     /// Walls that are left out, because another room has one there. The floor
     /// and the ceiling then reach under that wall.
     pub without: Vec<usize>,
@@ -238,33 +255,27 @@ impl Plan {
         o
     }
 
-    /// Where the flight stands, and what must be open in the floor over it.
-    fn flight_place(&self, f: &Flight, step: Size) -> (Rect, Rect) {
-        let n = steps(self.height, f.rise);
-        let (up, on) = (self.height / n as f64, f.length / n as f64);
-        let slab = self.floor.map_or(0.0, |s| s[2]);
-        // The first step one would knock one's head from.
-        let first = (1..=n).find(|k| *k as f64 * up > self.height - slab - HEAD + 1e-9).unwrap_or(n);
-        let half = step[0] / 2.0;
-        (f.rect(half, 0.0, f.length), f.rect(half + BESIDE, (first - 1) as f64 * on, f.length))
+    /// The flight of one storey, where its numbers make sense.
+    fn climb(&self) -> Option<Result<Climb, String>> {
+        let (f, step) = self.flight.as_ref().filter(|_| self.storeys > 1).zip(self.step)?;
+        Some(f.climb(step, self.height, self.floor.map_or(0.0, |s| s[2])))
     }
 
     /// The footprint of the stairs between the storeys.
     pub fn flight_stands(&self) -> Option<Rect> {
-        let (f, step) = self.flight.as_ref().filter(|_| self.storeys > 1).zip(self.step)?;
-        Some(self.flight_place(f, step).0)
+        Some(self.climb()?.ok()?.stands)
     }
 
-    /// What is open over the stairs in the floors above.
-    pub fn flight_opens(&self) -> Option<Rect> {
-        let (f, step) = self.flight.as_ref().filter(|_| self.storeys > 1).zip(self.step)?;
-        Some(self.flight_place(f, step).1)
+    /// The stairs together with what is open over them.
+    pub fn flight_outer(&self) -> Option<Rect> {
+        let c = self.climb()?.ok()?;
+        Some(c.opens.iter().fold(c.stands, |a, b| ([0, 1].map(|k| a.0[k].min(b.0[k])), [0, 1].map(|k| a.1[k].max(b.1[k])))))
     }
 
     /// Whether the stairs and their opening are within the walls.
     pub fn flight_fits(&self) -> bool {
         let o = self.outline();
-        self.flight_stands().into_iter().chain(self.flight_opens()).all(|r| floorplan::holds_all(&o, r))
+        self.climb().is_none_or(|c| c.is_ok_and(|c| c.opens.iter().chain([&c.stands]).all(|r| floorplan::holds_all(&o, *r))))
     }
 
     /// The plan with another outline. `to` names the walls an opening of an old
@@ -382,6 +393,9 @@ impl Plan {
             if f.at.iter().any(|x| !x.is_finite()) || !sound(f.length, 0.5, 100.0) || !sound(f.rise, 0.05, 1.0) {
                 return Err("Stairs are 0.5 to 100 m long, with steps of 0.05 to 1 m".into());
             }
+            if let Some(Err(why)) = self.climb() {
+                return Err(why);
+            }
             if !self.flight_fits() {
                 return Err("The stairs do not fit into the room: move, turn or shorten them".into());
             }
@@ -399,16 +413,13 @@ impl Plan {
                 Plan { ceiling: self.ceiling.filter(|_| top), doorways: self.doorways.iter().filter(|d| d.is_on(storey)).copied().collect(), ..self.clone() };
             let from = b.pieces.len();
             one.storey(storey, &mut b, most)?;
-            if let (Some(f), Some(step), false) = (&self.flight, self.step, top) {
-                if b.pieces.len() + steps(self.height, f.rise) > most {
+            if let Some(c) = self.climb().filter(|_| !top) {
+                let flight = c?.built;
+                if b.pieces.len() + flight.pieces.len() > most {
                     return Err(too_many(most));
                 }
-                let flight = stairs(step, self.height, f.length, f.rise, most)?;
                 b.notes.extend(flight.notes);
-                b.pieces.extend(flight.pieces.iter().map(|p| {
-                    let [x, y] = f.turned([p.middle[0], p.middle[1]]);
-                    Piece { middle: [x, y, p.middle[2]], heading: geom::wrap_heading(p.heading + 90.0 * f64::from(f.turns % 4)), ..*p }
-                }));
+                b.pieces.extend(flight.pieces);
             }
             b.pieces[from..].iter_mut().for_each(|p| p.middle[2] += storey as f64 * self.height);
         }
@@ -435,13 +446,12 @@ impl Plan {
         if self.storeys < 2 {
             return;
         }
-        let Some((f, step)) = self.flight.as_ref().zip(self.step) else {
+        let Some(Ok(c)) = self.climb() else {
             return notes.push("No stairs: nobody gets to the storeys above".into());
         };
         let o = self.outline();
-        let half = (step[0] / 2.0 - 0.05).max(0.01);
-        for (from, what) in [(-LANDING, "before the first step"), (f.length, "after the last step")] {
-            if !floorplan::holds_all(&o, f.rect(half, from, from + LANDING)) {
+        for (r, what) in [(c.before, "before the first step"), (c.after, "after the last step")] {
+            if !floorplan::holds_all(&o, r) {
                 notes.push(format!("There is less than {LANDING} m of floor {what}"));
             }
         }
@@ -456,10 +466,7 @@ impl Plan {
             }
             self.walls(size, b, most)?;
         }
-        let open: Vec<Rect> = match (&self.flight, self.step) {
-            (Some(f), Some(step)) if storey > 0 => vec![self.flight_place(f, step).1],
-            _ => Vec::new(),
-        };
+        let open = self.climb().filter(|_| storey > 0).and_then(Result::ok).map(|c| c.opens).unwrap_or_default();
         if let Some(size) = self.floor {
             self.lay(Part::Floor, size, &open, b, most)?;
         }
@@ -719,7 +726,9 @@ impl Plan {
                 stretches.push((left, right, [d.sill + d.height, self.height], [true, true], d.word()));
                 from = (right, false);
             }
-            stretches.push((from.0, length, [0.0, self.height], [from.1, free[1]], ""));
+            // Round the corner, unless a doorway goes right up to it.
+            let round = if self.corners && free[1] && length - from.0 > 0.01 { thick } else { 0.0 };
+            stretches.push((from.0, length + round, [0.0, self.height], [from.1, free[1]], ""));
             for (a, c, [low, high], ends, opening) in stretches {
                 if c - a < 0.01 || high - low < 0.01 {
                     continue;
@@ -803,7 +812,7 @@ impl Plan {
 }
 
 fn too_many(most: usize) -> String {
-    format!("It would take more than the {most} objects that still fit in the property; use bigger pieces or a smaller room")
+    format!("It would take more than the {most} objects that still fit in the property; use bigger pieces or a smaller room, or leave the corners open")
 }
 
 fn overlap(notes: &mut Vec<String>, name: &str, ways: &[(&Vec<f64>, f64)]) {
@@ -820,10 +829,73 @@ impl Flight {
         [self.at[0] + x, self.at[1] + y]
     }
 
-    /// So far to both sides of its middle, from one place along it to another.
-    fn rect(&self, half: f64, from: f64, to: f64) -> Rect {
-        let (a, c) = (self.turned([-half, from]), self.turned([half, to]));
+    fn rect(&self, [left, right]: [f64; 2], [from, to]: [f64; 2]) -> Rect {
+        let (a, c) = (self.turned([left, from]), self.turned([right, to]));
         ([a[0].min(c[0]), a[1].min(c[1])], [a[0].max(c[0]), a[1].max(c[1])])
+    }
+
+    /// The flight up to `height`, under a floor that is `slab` thick.
+    fn climb(&self, step: Size, height: f64, slab: f64) -> Result<Climb, String> {
+        let [wide, deep, _] = step;
+        let n = steps(height, self.rise);
+        let up = height / n as f64;
+        // Would one knock one's head on the floor above, standing this high?
+        let low = |level: usize| level as f64 * up > height - slab - HEAD + 1e-9;
+        let half = wide / 2.0;
+        let inner = (half - 0.05).max(0.01);
+        let before = self.rect([-inner, inner], [-LANDING, 0.0]);
+        let first = |levels: std::ops::RangeInclusive<usize>| levels.clone().position(low);
+        let mut built;
+        let (stands, opens, after);
+        if !self.landing {
+            built = stairs(step, height, self.length, self.rise, usize::MAX)?;
+            let on = self.length / n as f64;
+            stands = self.rect([-half, half], [0.0, self.length]);
+            let from = first(1..=n).unwrap_or(n - 1) as f64 * on;
+            opens = vec![self.rect([-half - BESIDE, half + BESIDE], [from, self.length])];
+            after = self.rect([-inner, inner], [self.length, self.length + LANDING]);
+        } else {
+            // So many steps to the landing, which is one itself, and after it.
+            let there = n / 2;
+            let back = n.saturating_sub(there + 1);
+            let run = self.length - wide;
+            if there < 1 || back < 1 || run < 0.3 {
+                return Err(format!("Stairs with a landing must be longer than {:.2} m and have three steps", wide + 0.3));
+            }
+            let on = run / there as f64;
+            // The notes are those of a straight one with steps like these.
+            built = stairs(step, height, on * n as f64, self.rise, usize::MAX)?;
+            built.pieces.truncate(there);
+            let level = (there + 1) as f64 * up;
+            for y in spread(wide, deep).unwrap_or_else(|| vec![0.0]) {
+                for x in [0.0, wide] {
+                    built.pieces.push(Piece::plain(Part::Step, [x, run + y + deep / 2.0, level - step[2] / 2.0], 0.0));
+                }
+            }
+            for k in 0..back {
+                let top = level + (k + 1) as f64 * up;
+                built.pieces.push(Piece::plain(Part::Step, [wide, run - k as f64 * on - deep / 2.0, top - step[2] / 2.0], 180.0));
+            }
+            let end = run - back as f64 * on;
+            stands = self.rect([-half, half + wide], [0.0, self.length]);
+            let mut open = Vec::new();
+            if let Some(k) = first(1..=there) {
+                open.push(self.rect([-half - BESIDE, half + BESIDE], [k as f64 * on, run]));
+            }
+            if low(there + 1) {
+                open.push(self.rect([-half - BESIDE, half + wide + BESIDE], [run, self.length]));
+            }
+            let k = first(there + 2..=n).unwrap_or(back - 1);
+            open.push(self.rect([half - BESIDE, half + wide + BESIDE], [end, run - k as f64 * on]));
+            opens = open;
+            after = self.rect([wide - inner, wide + inner], [end - LANDING, end]);
+        }
+        for p in &mut built.pieces {
+            let [x, y] = self.turned([p.middle[0], p.middle[1]]);
+            (p.middle[0], p.middle[1]) = (x, y);
+            p.heading = geom::wrap_heading(p.heading + 90.0 * f64::from(self.turns % 4));
+        }
+        Ok(Climb { stands, opens, before, after, built })
     }
 }
 
@@ -878,6 +950,7 @@ mod tests {
             floor: Some([2.0, 2.0, 0.1]),
             ceiling: None,
             turned: false,
+            corners: false,
             without: vec![],
             leaf: None,
             right: false,
@@ -1185,7 +1258,7 @@ mod tests {
     fn one_walks_up_through_all_storeys() {
         let (step, wall, floor, ceiling): (Size, Size, Size, Size) = ([1.0, 0.4, 0.3], [0.5, 0.2, 0.5], [0.5, 0.5, 0.2], [1.0, 1.0, 0.1]);
         for (turns, at) in [(0, [-1.8, 0.8]), (1, [2.2, 2.0]), (2, [1.8, 5.2]), (3, [-2.2, 4.0])] {
-            let flight = Flight { at, turns, length: 4.0, rise: 0.2 };
+            let flight = Flight { at, turns, length: 4.0, rise: 0.2, landing: false };
             let p = Plan {
                 width: 6.0,
                 storeys: 3,
@@ -1236,7 +1309,7 @@ mod tests {
     fn storeys_that_cannot_be_are_refused() {
         let p = Plan { storeys: 2, floor: Some([0.5, 0.5, 0.2]), ..plan() };
         assert!(p.build(2000).unwrap().notes.iter().any(|n| n.starts_with("No stairs")));
-        let with = Plan { flight: Some(Flight { at: [0.0, 0.8], turns: 0, length: 4.0, rise: 0.2 }), step: Some([1.0, 0.4, 0.3]), ..p };
+        let with = Plan { flight: Some(Flight { at: [0.0, 0.8], turns: 0, length: 4.0, rise: 0.2, landing: false }), step: Some([1.0, 0.4, 0.3]), ..p };
         with.build(2000).unwrap();
         let no = |change: &dyn Fn(&mut Plan), part: &str| {
             let mut q = with.clone();
@@ -1289,5 +1362,76 @@ mod tests {
         near(middle(&back, 2), [0.0, 6.0]);
         // A wall that is left out stays left out in all its parts.
         assert_eq!(p.with_bay(3, 1.0).unwrap().without, [3, 4, 5, 6, 7]);
+    }
+
+    #[test]
+    fn outer_corners_are_closed_when_asked_for() {
+        let wall: Size = [1.0, 0.2, 1.0];
+        for form in [Form::Rectangle, Form::Corner([2.0, 2.0]), Form::Own(floorplan::bay(&plan().outline(), 1, -1.0))] {
+            let p = Plan { form, wall: Some(wall), corners: true, ..plan() };
+            let b = p.build(1000).unwrap();
+            closed(&p, &b);
+            let o = p.outline();
+            let n = o.len();
+            for k in 0..n {
+                let dir = |a: [f64; 2], c: [f64; 2]| [0, 1].map(|i| (c[i] - a[i]) / geom::dist2(a, c));
+                let (a, c) = (dir(o[(k + n - 1) % n], o[k]), dir(o[k], o[(k + 1) % n]));
+                // Outside both walls that meet there.
+                let at = [o[k][0] + (a[1] + c[1]) * 0.1, o[k][1] - (a[0] + c[0]) * 0.1, 1.5];
+                assert!(b.pieces.iter().any(|x| x.part == Part::Wall && covers(x, wall, at)), "a notch at corner {k}");
+            }
+            // Without it there is one.
+            let b = Plan { corners: false, ..p }.build(1000).unwrap();
+            assert!(!b.pieces.iter().any(|x| x.part == Part::Wall && covers(x, wall, [-2.1, -0.1, 1.5])));
+        }
+    }
+
+    #[test]
+    fn stairs_with_a_landing_come_back_beside_themselves() {
+        let (step, wall, floor): (Size, Size, Size) = ([1.0, 0.4, 0.3], [0.5, 0.2, 0.5], [0.5, 0.5, 0.2]);
+        for (turns, at) in [(0, [-2.45, 1.0]), (1, [2.0, 0.55]), (2, [2.45, 5.0]), (3, [-2.0, 5.45])] {
+            let flight = Flight { at, turns, length: 3.8, rise: 0.2, landing: true };
+            let p = Plan { width: 6.0, storeys: 3, flight: Some(flight), step: Some(step), wall: Some(wall), floor: Some(floor), ..plan() };
+            let b = p.build(5000).unwrap();
+            assert!(b.notes.iter().all(|n| n.contains("overlap")), "turn {turns}: {:?}", b.notes);
+            let size = |x: &Piece| match x.part {
+                Part::Wall => wall,
+                Part::Floor => floor,
+                _ => step,
+            };
+            let there = |q: [f64; 2], z: f64| {
+                let [x, y] = flight.turned(q);
+                b.pieces.iter().any(|p| covers(p, size(p), [x, y, z]))
+            };
+            // 15 steps: 7 up, the landing, 7 back; each 0.4 m deep.
+            let mut way = Vec::new();
+            for k in 0..56 {
+                let along = k as f64 * 0.05 + 0.025;
+                let level = (along / 0.4).floor() + 1.0;
+                way.push(([0.0, along], level * 0.2));
+                way.push(([1.0, 2.8 - along], (level + 8.0) * 0.2));
+            }
+            for (x, y) in [(-0.4, 2.85), (0.5, 3.3), (1.4, 3.75)] {
+                way.push(([x, y], 1.6));
+            }
+            for storey in 0..2 {
+                let z = storey as f64 * 3.0;
+                for ([x, y], foot) in &way {
+                    for side in if *y < 2.8 { vec![-0.45, 0.0, 0.45] } else { vec![0.0] } {
+                        let q = [x + side, *y];
+                        assert!(there(q, z + foot - 0.01), "turn {turns}, storey {storey}: nothing to stand on at {q:?}");
+                        for head in 1..20 {
+                            assert!(!there(q, z + foot + head as f64 * 0.1), "turn {turns}, storey {storey}: the head knocks at {q:?}");
+                        }
+                    }
+                }
+                // Off the last step, and from there to where the next flight begins.
+                for x in [1.0, 0.5, 0.0] {
+                    assert!(there([x, -0.3], z + 2.95), "turn {turns}: no floor before the stairs at {x}");
+                }
+            }
+        }
+        let short = Plan { storeys: 2, flight: Some(Flight { at: [0.0, 1.0], turns: 0, length: 1.2, rise: 0.2, landing: true }), step: Some(step), ..plan() };
+        assert!(short.build(5000).unwrap_err().contains("with a landing must be longer than 1.30 m"));
     }
 }

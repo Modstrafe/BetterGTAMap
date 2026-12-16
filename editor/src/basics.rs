@@ -119,12 +119,13 @@ mod tests {
             floor: size(FLOOR),
             ceiling: size(FLOOR),
             turned: false,
+            corners: true,
             without: Vec::new(),
             leaf: size(DOOR),
             right: false,
             pane: size(WINDOW),
             storeys: 2,
-            flight: Some(Flight { at: [-1.45, 0.6], turns: 0, length: 3.4, rise: 0.2 }),
+            flight: Some(Flight { at: [-1.45, 0.6], turns: 0, length: 3.4, rise: 0.2, landing: false }),
             step: size(STEP),
         };
         let b = p.build(crate::package::v2::MAX_PROPS).unwrap();

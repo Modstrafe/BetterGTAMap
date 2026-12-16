@@ -82,6 +82,7 @@ impl Default for Site {
             floor: None,
             ceiling: None,
             turned: false,
+            corners: true,
             without: Vec::new(),
             leaf: None,
             right: false,
@@ -107,7 +108,7 @@ impl Default for Site {
             leaf: Default::default(),
             pane: Default::default(),
             climbs: true,
-            flight: Flight { at: [-1.2, 0.8], turns: 0, length: 3.4, rise: 0.2 },
+            flight: Flight { at: [-1.2, 0.8], turns: 0, length: 3.4, rise: 0.2, landing: false },
             set_for: None,
             moving: None,
             rise: 0.18,
@@ -183,7 +184,7 @@ impl Site {
     /// of floor between them would be too narrow to fill.
     fn snug_to_wall(&mut self, reach: f64) {
         let whole = self.whole();
-        let Some((low, high)) = whole.flight_opens() else { return };
+        let Some((low, high)) = whole.flight_outer() else { return };
         let axis = usize::from(self.flight.turns % 2);
         let (o, along) = (whole.outline(), 1 - axis);
         // Only walls the stairs run beside.
@@ -388,7 +389,11 @@ impl EditorApp {
                                 .clicked();
                         }
                         material(ui, "Walls", &mut s.wall, lib, models);
-                        ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
+                            ui.checkbox(&mut s.plan.corners, "Closed corners")
+                                .on_hover_text("The walls reach round the corners outside. It takes a few more objects");
+                        });
                         let walls = s.corners().len();
                         s.plan.without.retain(|k| *k < walls);
                         ui.horizontal_wrapped(|ui| {
@@ -420,6 +425,10 @@ impl EditorApp {
                                 ui.horizontal(|ui| {
                                     metres(&mut s.flight.length, ui, "long ", 0.5, 100.0);
                                     metres(&mut s.flight.rise, ui, "a step at most ", 0.05, 1.0);
+                                    let tip = "Half of the stairs comes back on the right of the other half";
+                                    if ui.checkbox(&mut s.flight.landing, "Landing").on_hover_text(tip).changed() {
+                                        s.set_for = None;
+                                    }
                                     if ui.small_button("Turn the stairs").clicked() {
                                         s.flight.turns = (s.flight.turns + 1) % 4;
                                     }

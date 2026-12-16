@@ -1324,6 +1324,12 @@ fn built_house(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.drag(on(was[0], was[1] + 1.0), on(was[0] + 0.2, was[1] + 1.2));
     let now = s.app.site.stairs_at();
     ensure((now[0] - was[0]).abs() < 1e-6 && (now[1] - was[1] - 0.2).abs() < 0.06, &format!("the stairs went from {was:?} to {now:?}"))?;
+    // With a landing it is wider and goes to the wall by itself; and back.
+    let plain = s.pixels();
+    s.click("Landing")?;
+    ensure(s.changed_in_view(&plain) > 300 && !s.sees("do not fit"), "a landing changed nothing, or has no room")?;
+    s.save(out, "8-house-landing.png")?;
+    s.click("Landing")?;
     s.save(out, "8-house-plan.png")?;
     s.app.settings.plan_view = false;
     // Seen from the front on the right, beside the window.
