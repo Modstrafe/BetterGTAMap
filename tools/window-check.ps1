@@ -59,7 +59,7 @@ public static class OtherDesktop {
     if (Test-Path $work) { Remove-Item -Recurse -Force -Confirm:$false $work }
     New-Item -ItemType Directory -Force $work | Out-Null
     $shell = (Get-Process -Id $PID).Path
-    $code = [OtherDesktop]::Run("`"$shell`" -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Release `"$Release`" -Inside `"$work`"", 300000)
+    $code = [OtherDesktop]::Run("`"$shell`" -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Release `"$Release`" -Inside `"$work`"", 600000)
     if (Test-Path "$work\log.txt") { Get-Content "$work\log.txt" -Encoding utf8 | Out-Host }
     if ($code -ne 0) { throw "the windows did not do what they should ($code); see $work" }
     if (-not $Keep) { Remove-Item -Recurse -Force -Confirm:$false $work }
@@ -191,6 +191,9 @@ function Save-Picture {
 
 $env:VODKAEDIT_CONFIG_DIR = Join-Path $Inside 'config'
 $env:VODKAEDIT_MAP_DIR = Join-Path $Inside 'map'
+# Nothing that was read from a game on this computer before, so it goes as on a new one.
+$env:VODKA_CACHE_DIR = Join-Path $Inside 'cache'
+foreach ($name in 'VODKA_READER', 'VODKA_GAME_DIR', 'VODKA_PROP_MODELS', 'VODKA_ROOMS', 'VODKA_VEHICLES', 'VODKA_WORLD_SCENE') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
 try {
     # ---- A made-up computer with a game of a size the release knows
     $pc = Join-Path $Inside 'pc'
@@ -271,6 +274,18 @@ try {
     Press 'Cancel'
     Press 'Back to the editor'
     Say "studio: package written ($((Get-Item $package).Length) bytes), refused where the place itself is"
+    # The next version, with one thing more.
+    Press 'Road cone'
+    Wait-For 'one thing more' { (& $things) -eq $all + 1 } | Out-Null
+    Press 'Save all'
+    Wait-For 'a title without "unsaved"' { (Get-Title) -notlike '*unsaved*' } | Out-Null
+    $newer = Join-Path $Inside 'made later.mmgta'
+    Press-Like 'Export*'
+    Wait-Text '1.0.0 went out last'
+    Press 'Write the file...'
+    Answer-File $newer
+    Wait-For 'the newer package' { (Test-Path $newer) -and (Get-Item $newer).Length } | Out-Null
+    Say 'studio: the next version written'
     [Windows]::Close($script:window)
     Wait-Ended
 
@@ -287,15 +302,30 @@ try {
     Save-Picture
     Press 'Install'
     $installed = Wait-For 'the package in the mod' { Get-ChildItem $player -Recurse -Filter *.mmgta | Select-Object -First 1 }
-    if ((Get-FileHash $installed.FullName).Hash -ne (Get-FileHash $package).Hash) { throw 'the package in the mod is not the one that was written' }
+    # What the mod would read: the packages that are switched on, by their content.
+    $read = { @(Get-ChildItem $installed.DirectoryName -File -Filter *.mmgta | ForEach-Object { (Get-FileHash $_.FullName).Hash }) -join ' ' }
+    $first, $second = (Get-FileHash $package).Hash, (Get-FileHash $newer).Hash
+    if ($first -eq $second) { throw 'the newer package is the same file' }
+    if ((& $read) -ne $first) { throw 'the package in the mod is not the one that was written' }
     Press 'Switch off'
-    Wait-For 'the package to be switched off' { -not (Test-Path $installed.FullName) } | Out-Null
+    Wait-For 'the package to be switched off' { (& $read) -eq '' } | Out-Null
     Press 'Switch on'
-    Wait-For 'the package to be switched on' { Test-Path $installed.FullName } | Out-Null
+    Wait-For 'the package to be switched on' { (& $read) -eq $first } | Out-Null
+    Say 'studio: a player put the package in and switched it off and on'
+    Press 'Install...'
+    Answer-File $newer
+    Wait-Text 'It is newer than the installed version 1.0.0*'
+    Press 'Update'
+    Wait-For 'the newer package in the mod, alone' { (& $read) -eq $second } | Out-Null
+    Press 'Roll back to 1.0.0'
+    Wait-For 'the older package in the mod, alone' { (& $read) -eq $first } | Out-Null
+    Say 'studio: the player updated it and went back to the version before'
     Press 'Remove'
     Press 'Yes, take it out'
-    Wait-For 'the package to be gone' { -not (Test-Path $installed.FullName) } | Out-Null
-    Say 'studio: a player put the package in, switched it off and on, and took it out'
+    Wait-For 'the package to be gone' { (& $read) -eq '' } | Out-Null
+    Press 'Put back'
+    Wait-For 'the package to be back' { (& $read) -eq $first } | Out-Null
+    Say 'studio: the player took it out and put it back'
     [Windows]::Close($script:window)
     Wait-Ended
 
@@ -311,6 +341,24 @@ try {
     if (@(Get-ChildItem $places -Filter *.json).Count -ne 1) { throw 'changes that were thrown away were written' }
     Say 'studio: remembers the folder, opens the place again, throws changes away when told to'
 
+    # ---- A vehicle for sale, saved and opened again
+    Start-Window $studio @() 'MapMaster Studio'
+    Press-Like 'Vehicles (*'
+    Press 'New'
+    Wait-For 'a title that says "unsaved"' { (Get-Title) -like '*unsaved*' } | Out-Null
+    Press 'Save all'
+    $vehicle = Wait-For 'the file of the vehicle' { Get-ChildItem (Join-Path $mod 'vehicles') -Filter *.json -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    Wait-For 'a title without "unsaved"' { (Get-Title) -notlike '*unsaved*' } | Out-Null
+    Save-Picture
+    [Windows]::Close($script:window)
+    Wait-Ended
+    Start-Window $studio @() 'MapMaster Studio'
+    Press 'Vehicles (1)'
+    Press (Get-Content $vehicle.FullName -Raw -Encoding utf8 | ConvertFrom-Json).name
+    [Windows]::Close($script:window)
+    Wait-Ended
+    Say "studio: a vehicle saved as $($vehicle.Name) and opened again"
+
     # ---- The setup takes away what it brought, and not what was made
     Start-Window $setup @('--window', '--root', $pc) 'MapMaster'
     Press 'Remove MapMaster...'
@@ -320,8 +368,8 @@ try {
     Press 'Close'
     Wait-Ended
     if (Test-Path (Join-Path $layer 'mods\VodkaShop.dll')) { throw 'the Runtime is still there' }
-    if (-not (Test-Path $saved.FullName)) { throw 'the setup removed a place the user had made' }
-    Say 'setup: removed by its window; the place that was made stayed'
+    if (-not (Test-Path $saved.FullName) -or -not (Test-Path $vehicle.FullName)) { throw 'the setup removed what the user had made' }
+    Say 'setup: removed by its window; what was made stayed'
     Say 'The windows did what they should.'
     exit 0
 } catch {

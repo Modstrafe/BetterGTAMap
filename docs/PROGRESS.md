@@ -11,8 +11,9 @@ the game was not run.
 - **`tools/window-check.ps1`** installs a release by the window of the setup, picks the mod folder,
   makes a place from a template, adds a thing, takes it back, builds a room, saves, and checks the
   file. It writes a package, sees it refused where the place itself is, puts it in as a player,
-  switches it off and on and takes it out. Closing with changes asks; "Cancel" and "Discard" do what
-  they say. The setup then removes the programs and leaves the place that was made.
+  switches it off and on, updates it, goes back to the version before, takes it out and puts it
+  back. A vehicle for sale is saved and opened again. Closing with changes asks; "Cancel" and "Discard" do what
+  they say. The setup then removes the programs and leaves what was made. It goes as on a computer where no game was ever read.
 - **The Studio and the setup can be read by a screen reader.** They could not be before. Switches,
   rows of lists and the choices of "Build a room" say their names.
 - **F12 saves a picture of the Studio's window** for a report. It is read from what the Studio drew,
