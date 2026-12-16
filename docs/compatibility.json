@@ -4,8 +4,8 @@
   "matrix": [
     {
       "game_build": "GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files)",
-      "mapmaster_version": "0.1.0-dev",
-      "adapter_version": "0.1.0",
+      "mapmaster_version": "0.2.0",
+      "adapter_version": "0.3.0",
       "supported": [
         "ARCH-01",
         "ARCH-02",

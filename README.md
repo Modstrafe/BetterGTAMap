@@ -7,7 +7,7 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **84.7%** | **60.2%** | 50 | 3 | 448 (Rust) |
+| **84.7%** | **60.2%** | 50 | 3 | 450 (Rust) |
 
 State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
@@ -81,7 +81,7 @@ _Derived from the requirements registry; issues created by `tools/github-sync.mj
 <!-- COMPAT:AUTO (generated — do not edit by hand) -->
 | Game build | MapMaster | Works | How it was checked | Limits |
 |---|---|---|---|---|
-| GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files) | 0.1.0-dev | ARCH-01, ARCH-02, GEOM-01, GEOM-02, TEX-01, TEX-02, TEX-03, TEX-04 | verified in reader / visually verified, 2026-12-14 | per-file ciphered resources and world material textures not yet resolved |
+| GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files) | 0.2.0 | ARCH-01, ARCH-02, GEOM-01, GEOM-02, TEX-01, TEX-02, TEX-03, TEX-04 | verified in reader / visually verified, 2026-12-14 | per-file ciphered resources and world material textures not yet resolved |
 
 On any other build the mod leaves the game alone, and the editor reads nothing from its archives.
 <!-- /COMPAT:AUTO -->
