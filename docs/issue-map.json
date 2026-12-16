@@ -72,21 +72,6 @@
       "url": "https://github.com/SamoM225/map_masterGTA/issues/22",
       "title": "[COMM-03] Native tuning marketplace via in-game smartphone"
     },
-    "PROD-01": {
-      "number": 24,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/24",
-      "title": "[PROD-01] MapMaster GTA product identity (naming, independent product layer)"
-    },
-    "PROD-02": {
-      "number": 25,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/25",
-      "title": "[PROD-02] Independence from game install path + build (auto-discovery, adapters)"
-    },
-    "PROD-03": {
-      "number": 26,
-      "url": "https://github.com/SamoM225/map_masterGTA/issues/26",
-      "title": "[PROD-03] Multi-build compatibility profiles + capability manifests"
-    },
     "INFRA-02": {
       "number": 27,
       "url": "https://github.com/SamoM225/map_masterGTA/issues/27",
