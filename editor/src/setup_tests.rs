@@ -90,7 +90,7 @@ fn installed_and_removed_without_a_trace() {
     assert_eq!(e["DisplayVersion"], "0.1.0");
     assert_eq!(e["UninstallString"], format!("\"{}\" --uninstall --window", lab.app().join(SETUP).display()));
     let link = fs::read(lab.c.menu.join(LINK)).unwrap();
-    let wide: Vec<u8> = lab.app().join(STUDIO).to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let wide: Vec<u8> = STUDIO.encode_utf16().flat_map(u16::to_le_bytes).collect();
     assert!(link.windows(wide.len()).any(|w| w == wide));
 
     let said = lab.remove(Changed::Keep).unwrap();

@@ -9,7 +9,10 @@ use crate::{
     txn::RealDisk,
 };
 use eframe::egui::{self, Color32, CornerRadius, RichText, ScrollArea, Stroke, Ui};
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 const SIZE: [f32; 2] = [720.0, 640.0];
 
@@ -44,6 +47,8 @@ struct Face {
     lines: Vec<String>,
     failed: bool,
     close: bool,
+    /// `--root` and its folder, for the setup that takes over the removal.
+    root: Vec<OsString>,
 }
 
 fn text(p: Option<&Path>) -> String {
@@ -67,6 +72,7 @@ impl Face {
             lines: Vec::new(),
             failed: false,
             close: false,
+            root: Vec::new(),
         };
         // What an earlier setup left is put right before anything is shown.
         match setup::lock(&f.c).and_then(|_lock| setup::recover(&f.c, &RealDisk)) {
@@ -136,7 +142,7 @@ impl Face {
         let exe = std::env::current_exe().ok();
         let own = self.installed.as_ref().zip(exe.as_ref()).is_some_and(|(i, e)| e.parent() == Some(&i.app));
         if let (true, Some(exe)) = (own, exe) {
-            match std::process::Command::new(exe).args(["--uninstall", "--window"]).spawn() {
+            match std::process::Command::new(exe).args(["--uninstall", "--window"]).args(&self.root).spawn() {
                 Ok(_) => self.close = true,
                 Err(e) => self.finish(Err(format!("The removal could not be started: {e}"))),
             }
@@ -389,7 +395,8 @@ impl eframe::App for Face {
 }
 
 /// Opens the window. `remove`: at the removal.
-pub fn run(c: Computer, release: Option<Release>, wish: Wish, remove: bool) -> Result<(), String> {
+pub fn run(c: Computer, release: Option<Release>, wish: Wish, remove: bool, root: Option<&Path>) -> Result<(), String> {
+    let root = root.map(|r| vec!["--root".into(), r.into()]).unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("MapMaster Setup").with_inner_size(SIZE).with_min_inner_size([560.0, 420.0]),
         // Nothing of the window is written to the user's folders.
@@ -401,7 +408,7 @@ pub fn run(c: Computer, release: Option<Release>, wish: Wish, remove: bool) -> R
         options,
         Box::new(move |cc| {
             apply_theme(&cc.egui_ctx);
-            Ok(Box::new(Face::new(c, release, wish, remove)))
+            Ok(Box::new(Face { root, ..Face::new(c, release, wish, remove) }))
         }),
     )
     .map_err(|e| e.to_string())

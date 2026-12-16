@@ -245,7 +245,7 @@ fn run(a: &Asked, args: &[String]) -> Result<(Vec<String>, bool), String> {
         return Ok((Vec::new(), true));
     }
     if a.window || a.verb == Verb::Window {
-        setup_window::run(c, source(a).ok(), a.wish.clone(), a.verb == Verb::Uninstall).map_err(|e| format!("The window could not be opened: {e}"))?;
+        setup_window::run(c, source(a).ok(), a.wish.clone(), a.verb == Verb::Uninstall, a.root.as_deref()).map_err(|e| format!("The window could not be opened: {e}"))?;
         return Ok((Vec::new(), true));
     }
     let _lock = setup::lock(&c)?;
