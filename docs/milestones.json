@@ -40,7 +40,14 @@
     {
       "id": "M-DOORS",
       "title": "A discovered door unlocked with real player accessibility",
-      "status": "not_started"
+      "status": "out_of_scope",
+      "date": "2026-12-16"
+    },
+    {
+      "id": "M-SHIP",
+      "title": "Lawful product packaged and verified end-to-end offscreen and on a hidden desktop (no game run)",
+      "status": "done",
+      "date": "2026-12-16"
     }
   ]
 }

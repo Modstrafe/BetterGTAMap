@@ -2,6 +2,33 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 55 — 16 December 2026 — lawful product scope + end-to-end verification (SCOPE, M-SHIP)
+
+EVIDENCE: a release built from committed HEAD `a728204`, then its real windows driven through
+the whole user workflow on a desktop nobody sees, in a made-up computer where no game was read.
+The game was not run and no archive was read.
+
+- **Scope decision (maintainer, 2026-12-16).** The authentic-GTA core — extracting the game's
+  world/assets and verifying changes inside a running game — has no lawful source on this machine
+  ([SECURITY.md](../SECURITY.md)) and is **out of scope**. The shipped product is the lawful Studio +
+  Runtime + SDK on own, imported (glTF) and synthetic data. The registry marks the 6 such
+  requirements (ARCH-03, GEOM-03, DOOR-02, INT-01, VEH-02, COMM-03) out of scope — kept in the
+  full-scope denominator so the headline is **not** inflated — and reports a separate lawful-product
+  figure. MAT-04 and PKG-01 stay in scope as "known limitations". Dashboard, README (EN + SK),
+  `docs/requirements.json` and milestones regenerated; M-DOORS retired as out of scope.
+- **Lawful shipped product: 92.8 % implemented / 66.2 % verified over 45 requirements** (full
+  original scope 85 % / 60.7 % over 51).
+- **Release (INFRA-02).** `tools/release.ps1` on a clean worktree built MapMaster 0.2.0
+  (Runtime 0.3.0), packed the zip twice byte-identical (sha256 `8fa55ee7…`), 49 files, 0 not whole,
+  installed and removed on a made-up computer. Setup, ui and editor tests pass.
+- **End-to-end (M-SHIP).** `tools/window-check.ps1` drove the real setup and Studio windows through
+  install → template → a room of 54 pieces → save (66 props) → write a package → install it as a
+  player → off/on → update → roll back → remove → put back → a vehicle saved and reopened →
+  uninstall; what was made stayed. Final line: "The windows did what they should." Off screen,
+  hidden desktop, no game.
+
+Editor 306 unit tests (+11 ignored), view3d 117; setup 4, ui 1 (GPU-gated).
+
 ## Cycle 54 — 16 December 2026 — what of others may be used, and packed glTF (EDIT-02)
 
 EVIDENCE: the list is checked by a program against the crates and the registry. The unpacking is

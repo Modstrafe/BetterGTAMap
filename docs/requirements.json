@@ -5,6 +5,7 @@
     "implementation": "sum(impl_weight*priority_weight)/sum(priority_weight)",
     "verified": "sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)",
     "note": "Blocked and not-started requirements remain in the denominator (full scope). Percentages are computed, never hand-set.",
+    "scope": "Maintainer decision 2026-12-16: the shipped product is the lawful Studio + runtime on own/imported/synthetic data. The 6 requirements that can only advance by extracting from or running GTA VI have no lawful source (SECURITY.md) and are out of scope: kept in the full-scope denominator, excluded from progress_in_scope.",
     "impl_weight": {
       "not_started": 0,
       "not_implemented": 0,
@@ -35,6 +36,13 @@
     "priority_weight_total": 95,
     "requirements_total": 51
   },
+  "progress_in_scope": {
+    "implementation_pct": 92.8,
+    "verified_pct": 66.2,
+    "priority_weight_total": 86.5,
+    "requirements_total": 45
+  },
+  "out_of_scope_count": 6,
   "requirements": [
     {
       "id": "ARCH-01",
@@ -47,7 +55,8 @@
         "appdata0/script/shaders decode byte-exact; all 12 archives inventory plausibly"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "ARCH-02",
@@ -60,7 +69,8 @@
         "400/400 levels.rpf resources decompress to exact size"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "ARCH-03",
@@ -74,6 +84,7 @@
         "Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed. Missing: a lawfully obtained copy (SECURITY.md). Whether it would work was not tried.",
         "Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -87,7 +98,8 @@
         "200 levels.rpf drawables: 2.27M verts, 3.44M tris; positions inside stored bbox; meshlet self-check 7770/7770"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "GEOM-02",
@@ -100,7 +112,8 @@
         "141/200 drawables within +/-16 UV tiling range"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "GEOM-03",
@@ -113,6 +126,7 @@
       "blockers": [
         "AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote. Writing it means new work on the archives of a copy that was published without consent (SECURITY.md). It needs a lawfully obtained one. Independent of it: everything else in geometry."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -126,7 +140,8 @@
         "2364/2629 textures.rpf account for exact stored bytes"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "TEX-02",
@@ -139,7 +154,8 @@
         "Real BC1 character art, BC3 gauge, BC5 normal map decoded and viewed"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "TEX-03",
@@ -152,7 +168,8 @@
         "Tables parsed byte-exact from DirectXTex (MIT); 5 unit tests; real 4096x1024 \"Vice city\" BC7 viewed"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "TEX-04",
@@ -165,7 +182,8 @@
         "Tables (DESC/INFO/MODE_TO_INFO) parsed byte-exact from DirectXTex (MIT); 6 unit tests; real 128x128 BC6H_UF16 (DXGI 95) HDR env map from textures.rpf decoded + viewed (smoothness 0.36); 739 BC6H in textures.rpf; tonemapped preview path"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "TEX-05",
@@ -178,7 +196,8 @@
         "Every level of the world textures is read, with the shared tile of the small levels (RDNA2 mip tail): the expected number of pages is right for 349,838 of 352,417 textures. Volume and array textures are open"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "MAT-01",
@@ -191,7 +210,8 @@
         "Demonstrated end-to-end. World drawables reference shared textures in textures.rpf by global name-hash: core_restofworld 55/60 and story000 drawables resolve against textures.rpf (1972 distinct hashes). textured-export pre-indexes textures.rpf, resolves a drawable's referenced diffuse hash, decodes it, and writes OBJ+MTL+PNG. Verified: a 21244-vertex story000 main-world drawable paired with its 2048x1024 BC7 diffuse (clean decode)."
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "MAT-02",
@@ -207,7 +227,8 @@
         "Open: formats 54, 61, 65 and a few more (about 1,100 textures). 858 of 42,528 colour textures that models name are in no database; what uses them is shown grey"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "MAT-05",
@@ -220,7 +241,8 @@
         "Two fixes: (1) the exact mip-layout gate (layout_matches, 0/217 on pack textures) was too strict - streaming textures pad each mip to a tile boundary so stored elements exceed the exact mip sum; added TextureHeader::decodable() = stored block >= mip chain, level 0 stored last; (2) fixed a usize::MAX overflow in ResourceMap::slice_to_end that wrongly reported 0 available pixel bytes. Default texture-png path now decodes pack textures (BC1/BC3/BC7) without any override. 2 regression unit tests added; 28 passing."
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "MAT-03",
@@ -233,7 +255,8 @@
         "Cycle 32: every geometry has its material by number (model +0x20), and every material its textures by the hash of the slot (shader +0x10 and +0x20). No guessing by size any more. A model is split into parts by texture and kind of surface"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "MAT-04",
@@ -252,6 +275,7 @@
       "blockers": [
         "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer."
       ],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -265,7 +289,8 @@
         "textured-export emits a complete OBJ (positions+normals+UVs) + MTL (map_Kd) + decoded diffuse PNG, with the diffuse resolved from the drawable's own referenced name-hash (authored, not guessed). Verified on a real story000 main-world drawable: 21244 verts / 21244 UVs / 23035 faces, diffuse = 2048x1024 BC7 from textures.rpf, clean decode. Single-shader drawables give a true 1:1 material; multi-shader models take the largest referenced colour texture whole-mesh (per-geometry split is MAT-03). Correct per-texture pixel bounding (tex_pixels: span runs to the next texture pointer) fixed an overshoot that noised multi-texture-dictionary decodes."
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "REND-02",
@@ -283,7 +308,8 @@
         "Authentic .mmscene INTO the live viewport (Cycle 27, UNIT TESTED): editor::worldscene loads a neutral .mmscene into the renderer's OWN scene types (MeshInstance/MeshData/TextureData - flat per-face normals generated, UVs kept, region recentred), 3 unit tests. VODKA_WORLD_SCENE makes the editor draw an authentic region through the SAME glow renderer as the map tiles (the interactive path the software rasteriser does not exercise). `VodkaEdit --scene-info <in.mmscene>` loads + validates a scene through those types headlessly: the authentic billboard/prop region = 5 instances, all valid and renderer-ready. On-screen VERIFIED IN EDITOR is window-gated (maintainer runs it)."
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "REND-03",
@@ -300,7 +326,8 @@
         "Cycle 32: city and market regions rendered through the production renderer, with their textures; `--render-scene-gl … eye=x,y,z,heading,pitch` puts the camera anywhere in the world. `--ui-world` draws the whole editor at a real place"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "WORLD-01",
@@ -316,7 +343,8 @@
         "Type 6 has the bounds of the collision in the world (41,678 of 41,701 read)"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "WORLD-02",
@@ -334,7 +362,8 @@
         "Not part of it: tint palettes (MAT-04), grass, the maps in pack/. Not looked at by a person in an open window"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "WORLD-03",
@@ -354,6 +383,7 @@
         "Open: one region is loaded at a time, around the place or the camera on request; nothing follows the camera. Distance is filled by the height scan, not by the game's own far models"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -367,7 +397,8 @@
         "Whole map scanned 2026-12-14: 9762 tiles, 12.5x17.7 km (shape only, no textures)"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "INSP-01",
@@ -381,7 +412,8 @@
         "Cycle 31: \"View\" menu with X-ray (adjustable), wires over/only, hide walls / floors / ceilings, walkable tint, one storey only, all done in the production shaders. A GPU test compares the pictures of each mode on a SYNTHETIC house; --ui-check switches X-ray and \"Hide walls\" by clicking the real menu off screen and checks that the view changes. Cross-section lines and occupied cells of \"Geometry inspection\" are drawn in the view"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "INSP-02",
@@ -398,7 +430,8 @@
         "Open: furniture that interiors switch on only at times; a person looking at it in an open window"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "INSP-03",
@@ -416,7 +449,8 @@
         "Open: names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "EDIT-01",
@@ -432,6 +466,7 @@
         "Not there: scaling (the mod cannot scale objects), choosing several doors"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -449,6 +484,7 @@
         "Not there: Draco and Basis Universal (said when such a file is opened), animations. The running game does not get these models: no way to bring one's own geometry into it is known"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -466,7 +502,8 @@
         "Open: doors that are part of a wall's mesh are found only by clicking; nothing was compared with the doors of the running game"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "DOOR-02",
@@ -479,6 +516,7 @@
       "blockers": [
         "AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game. There is none. Alternative: doors of one's own that open (INT-02). Independent of it: finding and measuring doors (DOOR-01, done)."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -492,6 +530,7 @@
       "blockers": [
         "AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy. There is none. Alternative: rooms of one's own (INT-02) and entrances that move the player (INT-03)."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -514,6 +553,7 @@
         "Open: no wall, floor or door piece comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -530,6 +570,7 @@
         "Open: any of it in the running game; a player in a vehicle cannot be told"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -546,7 +587,8 @@
         "Open: the game's own paints and materials (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "VEH-02",
@@ -563,6 +605,7 @@
       "blockers": [
         "AUTHORIZATION: the commands that change a vehicle are known from public lists only. Trying them needs a run of a lawfully obtained copy of the game, and there is none. Alternative: looks in the editor, which work. Independent of it: everything in the editor."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -581,6 +624,7 @@
         "Open: pictures by the game's own renderer (true materials and lighting), which needs the game; Cycle 50: lamps of the property shine, checked on the GPU; the editor's light has no shadows"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -594,7 +638,8 @@
         "Properties appear in native Real Estate app; Buy uses pocket cash and places props"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "COMM-02",
@@ -608,7 +653,8 @@
         "Ownership after a restart was seen in the game with the earlier purchase order (F-0038). The present order has not been seen there yet"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "COMM-03",
@@ -621,6 +667,7 @@
       "blockers": [
         "AUTHORIZATION, then an unknown: the game's phone has no app for vehicles, and a tile of one's own was shown once without doing anything (F-0028). Going on needs a run of a lawfully obtained copy and the commands of VEH-02. Independent of it: the catalogue of looks in the editor, which is there."
       ],
+      "scope": "out-of-scope-no-lawful-source",
       "updated": "2026-12-16"
     },
     {
@@ -640,6 +687,7 @@
       "blockers": [
         "In-game verification pending"
       ],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -653,7 +701,8 @@
         "schema 1 package import into the mod premises reader"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "PKG-03",
@@ -666,6 +715,7 @@
         "Cycle 43: the packages folder is looked at every two seconds and settled anew beside the old state, then swapped in one step; purchases and money are not touched. Of two versions the higher one is used, and the last copy that worked when its file goes bad. Every refused package has a code, a reason and the packages that are to blame (missing, too old, circle, same property). Unit tests on real folders"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -680,6 +730,7 @@
         "Open: seen beside the running game"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -693,6 +744,7 @@
         "Cycle 43: nearest first, a few at a time, a border between the two distances, at most 256 at once; tested against stand-ins for the natives. Shipped off, because making all of them at the start is what was seen to work in the game"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -707,6 +759,7 @@
         "Product identity recorded in registry/README; VODKA remains underlying dependency"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -727,6 +780,7 @@
         "The archive reader is part of no release: a released Studio shows places over the height field and props as boxes of their size"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -742,6 +796,7 @@
         "VodkaEdit --detect reports the profile line (supported / SAFE MODE + per-cap flags); VERIFIED on the real machine: scarlett-120181760 -> supported, world_read=true, textures=true. Extend KNOWN_BUILDS as new builds are validated."
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -756,7 +811,8 @@
         "dashboard-first README: the status block (impl/verified %, test count, top open work) and an SVG progress-by-module chart (dashboard/progress.svg) are generated from the registry into README.md between STATUS:AUTO markers, so headline numbers are never hand-set"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "INFRA-02",
@@ -773,6 +829,7 @@
         "Open: publishing. None is published: the licence is the owner's decision, the programs are unsigned"
       ],
       "blockers": [],
+      "scope": "in-scope",
       "updated": "2026-12-16"
     },
     {
@@ -786,7 +843,8 @@
         "tools/backup.ps1 produces a checksummed git bundle outside the working tree"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     },
     {
       "id": "INFRA-04",
@@ -799,7 +857,8 @@
         "local commits since 2026-12-14"
       ],
       "blockers": [],
-      "updated": "2026-12-14"
+      "scope": "in-scope",
+      "updated": "2026-12-16"
     }
   ]
 }

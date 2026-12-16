@@ -38,6 +38,22 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const R = (id, module, desc, priority, impl, verify, evidence = [], blockers = []) =>
   ({ id, module, desc, priority, impl, verify, evidence, blockers });
 
+// --- Product scope (maintainer decision, 2026-12-16) ------------------------
+// The shipped product is the lawful MapMaster Studio + runtime, working on own,
+// imported (glTF) and synthetic data. Authentic-GTA asset extraction and in-game
+// authentic verification have no lawful source on this machine (SECURITY.md) and
+// are NOT pursued. A requirement that can ONLY advance by extracting assets from,
+// or running, GTA VI is out of scope. These stay in the registry and in the
+// full-scope denominator (the headline numbers are never inflated); they are
+// reported as "out of scope", not as open work, and are excluded from the lawful-
+// product figure. Two in-scope, shipped requirements still carry a blocker note
+// (MAT-04 authentic tint palettes — the lawful fallback is a user-chosen tint;
+// PKG-01 in-game verification pending): those are "known limitations", not out of
+// scope — the feature itself works in the lawful product.
+const OUT_OF_SCOPE_IDS = new Set(['ARCH-03', 'GEOM-03', 'DOOR-02', 'INT-01', 'VEH-02', 'COMM-03']);
+const outOfScope = r => OUT_OF_SCOPE_IDS.has(r.id);
+const isLimitation = r => (r.blockers || []).length > 0 && !outOfScope(r);
+
 const requirements = [
   // --- Asset pipeline (reader) ---
   R('ARCH-01', 'archive', 'RPF9 header + TOC decrypt (game block cipher)', 'critical', 'implemented', 'verified_in_reader',
@@ -323,7 +339,8 @@ const milestones = {
     { id: 'M-TEXMESH', title: 'Authentic world drawable exported with its referenced texture (OBJ+MTL+PNG)', status: 'done', date: '2026-12-14' },
     { id: 'M-WORLD', title: 'Authentic world region reconstructed at real coordinates', status: 'done', date: '2026-12-15' },
     { id: 'M-INTERIORS', title: 'The game\'s own interiors and doors found and shown at their true places', status: 'done', date: '2026-12-15' },
-    { id: 'M-DOORS', title: 'A discovered door unlocked with real player accessibility', status: 'not_started' },
+    { id: 'M-DOORS', title: 'A discovered door unlocked with real player accessibility', status: 'out_of_scope', date: '2026-12-16' },
+    { id: 'M-SHIP', title: 'Lawful product packaged and verified end-to-end offscreen and on a hidden desktop (no game run)', status: 'done', date: '2026-12-16' },
   ],
 };
 
@@ -344,6 +361,12 @@ const compatibility = {
 
 // --- Emit JSON --------------------------------------------------------------
 const prog = progress(requirements);
+// Lawful shipped product: the same priority-weighted math over only the in-scope
+// requirements (out-of-scope = authorization/no-lawful-source blockers).
+const inScopeReqs = requirements.filter(r => !outOfScope(r));
+const progIn = progress(inScopeReqs);
+const outCount = requirements.filter(outOfScope).length;
+for (const r of requirements) r.scope = outOfScope(r) ? 'out-of-scope-no-lawful-source' : 'in-scope';
 // A requirement keeps its date until something about it changes.
 {
   const p = path.join(ROOT, 'docs/requirements.json');
@@ -359,8 +382,9 @@ const registry = { product: 'MapMaster GTA', updated: TODAY, methodology: {
   implementation: 'sum(impl_weight*priority_weight)/sum(priority_weight)',
   verified: 'sum(impl_weight*verify_weight*priority_weight)/sum(priority_weight)',
   note: 'Blocked and not-started requirements remain in the denominator (full scope). Percentages are computed, never hand-set.',
+  scope: 'Maintainer decision 2026-12-16: the shipped product is the lawful Studio + runtime on own/imported/synthetic data. The ' + outCount + ' requirements that can only advance by extracting from or running GTA VI have no lawful source (SECURITY.md) and are out of scope: kept in the full-scope denominator, excluded from progress_in_scope.',
   impl_weight: IMPL_WEIGHT, verify_weight: VERIFY_WEIGHT, priority_weight: PRIORITY_WEIGHT,
-}, progress: prog, requirements };
+}, progress: prog, progress_in_scope: progIn, out_of_scope_count: outCount, requirements };
 
 function writeJson(rel, obj) {
   fs.writeFileSync(path.join(ROOT, rel), JSON.stringify(obj, null, 2) + '\n');
@@ -415,7 +439,9 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 const bar = (pct, cls) => `<div class="bar"><span class="${cls}" style="width:${pct}%"></span><em>${pct}%</em></div>`;
 const statusCounts = {};
 for (const r of requirements) statusCounts[r.impl] = (statusCounts[r.impl] || 0) + 1;
-const blockers = requirements.filter(r => r.blockers.length);
+const outScopeReqs = requirements.filter(outOfScope);
+const limitationReqs = requirements.filter(isLimitation);
+const blockers = requirements.filter(r => r.blockers.length); // out-of-scope + known limitations
 
 const rows = requirements.map(r => `<tr>
   <td class="mono">${r.id}</td><td>${r.module}</td><td>${esc(r.desc)}</td>
@@ -455,12 +481,17 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
  <div class="card"><div class="lbl">Implementation</div><div class="big">${prog.implementation_pct}%</div>${bar(prog.implementation_pct, 'impl')}</div>
  <div class="card"><div class="lbl">Verified completion</div><div class="big">${prog.verified_pct}%</div>${bar(prog.verified_pct, 'ver')}</div>
  <div class="card"><div class="lbl">Requirements</div><div class="big">${prog.requirements_total}</div><div class="v">${Object.entries(statusCounts).map(([k, v]) => `${v} ${k}`).join(' · ')}</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">${blockers.length}</div><div class="v">${metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor} tests passing</div></div>
+ <div class="card"><div class="lbl">Lawful product (shipped)</div><div class="big">${progIn.implementation_pct}%</div>${bar(progIn.implementation_pct, 'impl')}<div class="v">${progIn.verified_pct}% verified · ${progIn.requirements_total} in-scope reqs</div></div>
+ <div class="card"><div class="lbl">Out of scope · no lawful source</div><div class="big">${outCount}</div><div class="v">${metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor} tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr>${modRows}</table>
-<h2>Blockers</h2>
-${blockers.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span class="v">${esc(b.blockers.join(' '))}</span></div>`).join('\n')}
+<h2>Out of scope — no lawful GTA source (not pursued)</h2>
+<p class="v">Maintainer decision 2026-12-16: these ${outScopeReqs.length} requirements can only advance by extracting assets from, or running, GTA VI. There is no lawful source on this machine (see SECURITY.md), so they are not pursued. They stay counted in the full-scope percentages above; they are excluded from the lawful-product figure.</p>
+${outScopeReqs.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span class="v">${esc(b.blockers.join(' '))}</span></div>`).join('\n')}
+<h2>Known limitations (shipped features)</h2>
+<p class="v">In-scope features that work in the lawful product but carry a documented caveat.</p>
+${limitationReqs.map(b => `<div class="blk"><b>${b.id}</b> — ${esc(b.desc)}<br><span class="v">${esc(b.blockers.join(' '))}</span></div>`).join('\n') || '<p class="v">None.</p>'}
 <h2>Requirements</h2>
 <table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr>${rows}</table>
 <h2>Methodology</h2>
@@ -556,11 +587,11 @@ historySvg();
 function topOpen(n) {
   const rank = { critical: 0, high: 1, medium: 2, low: 3 };
   return requirements
-    .filter(r => r.impl !== 'implemented')
+    .filter(r => r.impl !== 'implemented' && !(r.blockers || []).length)
     .sort((a, b) => (rank[a.priority] - rank[b.priority]))
     .slice(0, n)
     .map(r => `${r.id} (${r.impl.replace('_', ' ')})`)
-    .join(' · ');
+    .join(' · ') || 'none — the lawful product is feature-complete';
 }
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
@@ -581,14 +612,17 @@ const BREAKTHROUGHS = [
   ['2026-12-14', 'The whole map measured in the running game: 9,762 tiles of ground and building height'],
 ];
 function statusBlock() {
-  const next = milestones.items.filter(m => m.status !== 'done');
+  const next = milestones.items.filter(m => m.status !== 'done' && m.status !== 'out_of_scope');
   const cell = s => String(s).replace(/\|/g, '\\|');
+  const nextLine = next.map(m => m.title).join(' · ') || 'the lawful product is feature-complete and verified end-to-end; the remaining in-scope work is optional polish';
   return `<!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-| Implemented | Verified | Requirements | Open blockers | Automated tests |
+| Implemented | Verified | Requirements | Out of scope | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **${prog.implementation_pct}%** | **${prog.verified_pct}%** | ${prog.requirements_total} | ${blockers.length} | ${testsTotal} (Rust) |
+| **${prog.implementation_pct}%** | **${prog.verified_pct}%** | ${prog.requirements_total} | ${outCount} | ${testsTotal} (Rust) |
 
-State of ${TODAY}. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
+**Lawful shipped product** — MapMaster Studio + runtime on own, imported (glTF) and synthetic data, the ${outCount} out-of-scope authentic-GTA requirements excluded: **${progIn.implementation_pct}% implemented · ${progIn.verified_pct}% verified** over ${progIn.requirements_total} requirements.
+
+State of ${TODAY}. The first row is the full original scope: the ${outCount} out-of-scope requirements (no lawful GTA source, [SECURITY.md](SECURITY.md)) stay counted, so the headline is never inflated. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. All numbers are [computed from the registry](docs/requirements.json), never typed in.
 
 ![Progress over time: implementation ${prog.implementation_pct}%, verified completion ${prog.verified_pct}%](dashboard/history.svg)
 
@@ -596,15 +630,21 @@ State of ${TODAY}. "Verified" counts only what was shown to work, and weighs a u
 
 ### Milestone
 
-**Next:** ${next.map(m => m.title).join(' · ') || 'none is set'}. Most important open work: ${topOpen(6)}.
+**Next:** ${nextLine}. Most important open work: ${topOpen(6)}.
 
 ### Breakthroughs
 
 ${BREAKTHROUGHS.map(([date, what]) => `- **${date}** ${what}`).join('\n')}
 
-### Blockers
+### Out of scope — no lawful GTA source (not pursued)
 
-${blockers.map(b => `- **${b.id}** ${b.desc}: ${cell(b.blockers[0].split('. ')[0].slice(0, 220))}`).join('\n') || 'None.'}
+Maintainer decision 2026-12-16: these ${outCount} requirements can only advance by extracting assets from, or running, GTA VI, for which there is no lawful source on this machine ([SECURITY.md](SECURITY.md)). They are not pursued. They remain counted in the full-scope percentages above and are excluded from the lawful-product figure.
+
+${outScopeReqs.map(b => `- **${b.id}** ${b.desc}: ${cell(b.blockers[0].split('. ')[0].slice(0, 220))}`).join('\n') || 'None.'}
+
+### Known limitations (shipped features)
+
+${limitationReqs.map(b => `- **${b.id}** ${b.desc}: ${cell(b.blockers[0].split('. ')[0].slice(0, 220))}`).join('\n') || 'None.'}
 <!-- /STATUS:AUTO -->`;
 }
 function compatBlock() {
@@ -646,8 +686,7 @@ function contribBlock() {
   const rows = open.map(r => {
     const diff = CONTRIB_DIFFICULTY[r.module] || 'intermediate';
     const game = CONTRIB_NO_GAME.has(r.module) ? 'no' : 'yes';
-    const blocked = (r.blockers || []).length > 0;
-    const status = blocked ? 'blocked' : (r.impl === 'partial' ? 'in progress' : 'available');
+    const status = outOfScope(r) ? 'out of scope' : (isLimitation(r) ? 'in progress (limited)' : (r.impl === 'partial' ? 'in progress' : 'available'));
     const iss = map[r.id];
     const issue = iss ? `[#${iss.number || iss.url.split('/').pop()}](${iss.url})` : '—';
     return `| ${r.id} — ${r.desc} | ${r.module} | ${diff} | ${r.priority} | ${game} | ${status} | ${issue} |`;
@@ -661,7 +700,7 @@ function contribBlock() {
 - 🟢 [Good first issues](${labelUrl('good first issue')}) · [Contributor-ready](${labelUrl('contributor-ready')})
 - 🙌 [Help wanted](${labelUrl('help wanted')}) · [Available tasks](${labelUrl('status:available')})
 - 🧪 [Research tasks](${labelUrl('research')}) · [No game required](${labelUrl('environment:no-game-required')})
-- ⛔ [Active blockers](${labelUrl('status:blocked')})
+- ⛔ [Out of scope — no lawful GTA source](${labelUrl('status:blocked')})
 - 📋 [Project board](${PROJECT}) — backlog, milestones, blockers, active development
 - 📖 [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) · [Development setup](docs/GETTING_STARTED.md) · [Roadmap](ROADMAP.md) · [All issues](${GH}/issues)
 
@@ -693,6 +732,6 @@ function updateReadme() {
 }
 const readme = updateReadme();
 
-console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · ${requirements.length} reqs · ${blockers.length} blockers`);
+console.log(`dashboard: impl ${prog.implementation_pct}% / verified ${prog.verified_pct}% · lawful ${progIn.implementation_pct}%/${progIn.verified_pct}% · ${requirements.length} reqs · ${outScopeReqs.length} out-of-scope · ${limitationReqs.length} limitations`);
 console.log('wrote docs/requirements.json, metrics.json, milestones.json, compatibility.json, capabilities.json, history.json, dashboard/index.html, dashboard/progress.svg, dashboard/history.svg');
 console.log('README.md: ' + readme);

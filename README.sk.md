@@ -6,6 +6,10 @@ Módy pre hru jedného hráča spúšťanú cez VODKA (alebo larp). Každý mód
 
 Prvý mód je **VodkaShop**. Predáva nehnuteľnosti priamo v hernom mobile: jeho inzeráty sú v hernej appke „Real Estate“ za inzerátmi hry a kupujú sa hernou voľbou „Buy“ za hotovosť hráča. Po kúpe mód na mieste postaví objekty (náradie, nábytok) a nehnuteľnosť ostane hráčovi aj po reštarte. Vlastný mobil, okno ani kláves mód v hre nemá.
 
+## Rozsah produktu (rozhodnutie 16. 12. 2026)
+
+Dodávaný produkt (Studio + Runtime + SDK) pracuje s **vlastným a importovaným (glTF 2.0)** obsahom a so syntetickými dátami; **nečíta ani nešíri žiadne assety GTA VI**. Rekonštrukcia pôvodného sveta GTA z archívov hry a overovanie zmien v spustenej hre **nemajú legálny zdroj** (jediná kópia na stroji bola zverejnená bez súhlasu vydavateľa — pozri [SECURITY.md](SECURITY.md)), preto sú **mimo rozsahu** a nepokračuje sa v nich. Celkové percento ich naďalej počíta (nič sa nenafukuje); riadok „Lawful shipped product“ v [README.md](README.md) je skutočný výstup. Podrobný stav: [dashboard](dashboard/index.html) a [docs/requirements.json](docs/requirements.json).
+
 ## Stav
 
 Prečítaj si najprv: **fungujú len nehnuteľnosti.** Autá, zlatníctvo a ďalšie ukážkové obchody z `catalog.json` sa v hre nezobrazujú a kúpiť sa zatiaľ nedajú.

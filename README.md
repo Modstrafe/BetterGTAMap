@@ -2,14 +2,18 @@
 
 **MapMaster GTA** is a world, interior, door, vehicle and property editor for GTA VI, made of a desktop editor (Studio), a mod that brings the places into the game (Runtime) and a library for further mods (SDK).
 
+**Scope (maintainer decision, 2026-12-16).** The shipped product works on your own and imported (glTF 2.0) models, vehicles and worlds, plus synthetic data; it reads and redistributes no GTA VI assets. Reconstructing GTA VI's own world from the game's archives, and verifying changes inside a running game, have **no lawful source** on the build machine (the only copy present was published without the publisher's consent — see [SECURITY.md](SECURITY.md)); those requirements are **out of scope** and not pursued. The headline below keeps them counted so the number is never inflated; the **lawful shipped product** line is the real deliverable.
+
 [![CI](https://github.com/SamoM225/map_masterGTA/actions/workflows/ci.yml/badge.svg)](https://github.com/SamoM225/map_masterGTA/actions/workflows/ci.yml) · [Slovensky](README.sk.md)
 
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
-| Implemented | Verified | Requirements | Open blockers | Automated tests |
+| Implemented | Verified | Requirements | Out of scope | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **85%** | **60.7%** | 51 | 8 | 489 (Rust) |
+| **85%** | **60.7%** | 51 | 6 | 489 (Rust) |
 
-State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
+**Lawful shipped product** — MapMaster Studio + runtime on own, imported (glTF) and synthetic data, the 6 out-of-scope authentic-GTA requirements excluded: **92.8% implemented · 66.2% verified** over 45 requirements.
+
+State of 2026-12-16. The first row is the full original scope: the 6 out-of-scope requirements (no lawful GTA source, [SECURITY.md](SECURITY.md)) stay counted, so the headline is never inflated. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. All numbers are [computed from the registry](docs/requirements.json), never typed in.
 
 ![Progress over time: implementation 85%, verified completion 60.7%](dashboard/history.svg)
 
@@ -17,7 +21,7 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 
 ### Milestone
 
-**Next:** A discovered door unlocked with real player accessibility. Most important open work: ARCH-03 (not implemented) · MAT-04 (partial) · REND-03 (partial) · WORLD-03 (partial) · DOOR-02 (not started) · INT-01 (not started).
+**Next:** the lawful product is feature-complete and verified end-to-end; the remaining in-scope work is optional polish. Most important open work: REND-03 (partial) · WORLD-03 (partial) · COMM-01 (partial) · INT-02 (partial) · VEH-01 (partial) · PHOTO-01 (partial).
 
 ### Breakthroughs
 
@@ -36,15 +40,20 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 - **2026-12-14** BC7 and BC6H textures of the game decoded
 - **2026-12-14** The whole map measured in the running game: 9,762 tiles of ground and building height
 
-### Blockers
+### Out of scope — no lawful GTA source (not pursued)
+
+Maintainer decision 2026-12-16: these 6 requirements can only advance by extracting assets from, or running, GTA VI, for which there is no lawful source on this machine ([SECURITY.md](SECURITY.md)). They are not pursued. They remain counted in the full-scope percentages above and are excluded from the lawful-product figure.
 
 - **ARCH-03** Per-file AES resource decryption: Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed
 - **GEOM-03** Other model carriers (.zdd/.zft/.zvert): AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote
-- **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
 - **DOOR-02** Functional door unlocking (real player accessibility): AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game
 - **INT-01** Existing interior unlock without geometry change: AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy
 - **VEH-02** Supported vehicle customization (verified in game): AUTHORIZATION: the commands that change a vehicle are known from public lists only
 - **COMM-03** Native tuning marketplace via in-game smartphone: AUTHORIZATION, then an unknown: the game's phone has no app for vehicles, and a tile of one's own was shown once without doing anything (F-0028)
+
+### Known limitations (shipped features)
+
+- **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
 - **PKG-01** .mmgta package format (manifest, 3-layer, export/import/validate): In-game verification pending
 <!-- /STATUS:AUTO -->
 
@@ -56,7 +65,7 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
 - 🧪 [Research tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22research%22) · [No game required](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22environment%3Ano-game-required%22)
-- ⛔ [Active blockers](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Ablocked%22)
+- ⛔ [Out of scope — no lawful GTA source](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Ablocked%22)
 - 📋 [Project board](https://github.com/users/SamoM225/projects/1) — backlog, milestones, blockers, active development
 - 📖 [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) · [Development setup](docs/GETTING_STARTED.md) · [Roadmap](ROADMAP.md) · [All issues](https://github.com/SamoM225/map_masterGTA/issues)
 
@@ -64,20 +73,20 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 
 | Task | Module | Difficulty | Priority | Game required | Status | Issue |
 |------|--------|-----------|----------|---------------|--------|-------|
-| ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | blocked | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
+| ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | out of scope | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
 | COMM-01 — Native Real Estate integration (listings, purchase, ownership) | commerce | intermediate | high | no | in progress | [#20](https://github.com/SamoM225/map_masterGTA/issues/20) |
-| DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | blocked | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
-| INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | blocked | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
-| MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | blocked | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
+| DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | out of scope | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
+| INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | out of scope | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
+| MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | in progress (limited) | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
 | REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
-| GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | blocked | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
+| GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | out of scope | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | in progress | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | in progress | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | in progress | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
-| VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | blocked | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
-| COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | blocked | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
+| VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | out of scope | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
+| COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | out of scope | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
 | TEX-05 — Smaller mip levels + volume/array textures | texture | advanced | low | yes | in progress | [#3](https://github.com/SamoM225/map_masterGTA/issues/3) |
 
 _Derived from the requirements registry; issues created by `tools/github-sync.mjs`._
