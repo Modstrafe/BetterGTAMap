@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Brake kits — 16 December 2026 (VEH-02, on the branch `feat/vehicle-brakes`)
+
+EVIDENCE: UNIT TESTED; the models and the form VERIFIED IN EDITOR, off screen. Nothing was
+tried in the game and nothing of it works there.
+
+- **Four kits besides stock** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
+- **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
+  never lock first, and more torque than the tyres hold does not shorten a stop.
+- **Buying and fitting** is written and tested against a made-up game. The door to the real one
+  is closed, so nothing is sold.
+- **Models** of every kit are made from the table, front and rear, in three levels of detail.
+  `VodkaEdit --brakes <folder>` writes them as `.glb`; the Vehicles screen shows them in a rim.
+- **A brake meter** in the mod, off as shipped, measures hard stops from positions alone.
+
+Why the game's own brakes feel weak is still unknown. [BRAKES.md](BRAKES.md) has the details.
+
+Editor 263 unit tests, view3d 114; C++ 6,598 checks; `--ui-check` and `tools\test.ps1 -Quiet` passed.
+
 ## Cycle 45 — 16 December 2026 — a release with a setup, and the package manager (PROD-01..03, PKG-04, INFRA-02)
 
 EVIDENCE: INTEGRATION TESTED on made-up computers; the Packages screen VERIFIED IN EDITOR, off

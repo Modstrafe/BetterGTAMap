@@ -2,6 +2,7 @@
 
 mod app;
 mod arrange;
+mod brakes;
 mod capability;
 mod builder;
 mod checks;
@@ -1047,6 +1048,21 @@ fn main() {
             };
             std::process::exit(app::ui_world([x, y, z], n(4).unwrap_or(0.0), args.get(5).map(std::path::Path::new)));
         }
+        Some("--brakes") => {
+            attach_parent_console();
+            let Some(folder) = args.get(1) else {
+                println!("VodkaEdit --brakes <folder>");
+                std::process::exit(2);
+            };
+            match brakes::command(std::path::Path::new(folder)) {
+                Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
+                Err(e) => {
+                    println!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            std::process::exit(0);
+        }
         Some("--ui-check") => {
             attach_parent_console();
             std::process::exit(app::ui_check(args.get(1).map(std::path::Path::new)));
@@ -1095,6 +1111,7 @@ fn main() {
             println!("VodkaEdit --inspect-door <in.mmscene | synthetic> <x> <y> <z> <heading> [out.png]");
             println!("                                          what a door is, how big, and what is behind it, no window");
             println!("VodkaEdit --ui-world <x> <y> <z> [heading] [folder]   open a place of the real world and see it load, without a window");
+            println!("VodkaEdit --brakes <folder>               write the brake kits as .glb models and pictures");
             println!("VodkaEdit --ui-check [picture folder]      click through the real interface on a made-up house,");
             println!("                                          off screen, and say whether it did what it should");
             println!("VodkaEdit --photo <in.mmscene> <out_prefix> [size]");

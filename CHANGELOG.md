@@ -4,6 +4,7 @@ All notable changes. Versions are MapMaster GTA product versions (independent of
 
 ## [Unreleased]
 ### Added
+- **Brake kits (VEH-02), not in the game yet:** street, race, drag and carbon ceramic brakes with their own data, stopping model and procedural models; a brake choice and view in the Vehicles screen; `VodkaEdit --brakes <folder>`; a brake meter in the mod (`"brake_meter"`, off). See docs/BRAKES.md.
 - **World entity parse (WORLD-02):** reliable AABB-gated, stride-locked CMapData (type-73) parse — position at record+0, gated on the engine's entities-extents AABB (+0x110). 94,475 entity records across 3,882 resources; four-angle validation incl. 100.0% inside the independently-derived type-6 world extent. Documented as a validated representative set, not a complete census.
 - **Offscreen visual verification (REND-03):** `editor::worldmap` renders a world region to a top-down PNG on the CPU (no GL window), via `VodkaEdit --world-region <csv> [x y r] [out.png]`. The 94k-entity world renders to coherent clusters/streets/voids — not noise.
 - **Contributor infrastructure:** AGENTS.md, CODEOWNERS, CODE_OF_CONDUCT.md; `.github/` PR + issue templates and CI (build/test on Windows, advisory fmt, dashboard check); docs GETTING_STARTED/CONTRIBUTOR_GUIDE/TESTING/BUILDING/MODULES; `docs/capabilities.json`; README "Help Build" section + contributor task table. `tools/github-sync.mjs` creates labels, M01–M12 milestones, and one issue per unfinished requirement (idempotent).

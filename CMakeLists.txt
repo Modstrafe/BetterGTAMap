@@ -37,16 +37,20 @@ add_library(vmodsdk STATIC
 target_include_directories(vmodsdk PUBLIC sdk/include)
 target_link_libraries(vmodsdk PUBLIC psapi user32 gdi32 gdiplus ole32 windowscodecs uuid bcrypt)
 
-# ---- The capability table (sdk/data/capabilities.json) as bytes in a header:
-# the mod and the editor are built from the same file.
-set(VODKA_CAPS_JSON "${CMAKE_SOURCE_DIR}/sdk/data/capabilities.json")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VODKA_CAPS_JSON}")
-file(READ "${VODKA_CAPS_JSON}" VODKA_CAPS_HEX HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," VODKA_CAPS_BYTES "${VODKA_CAPS_HEX}")
+# ---- Data the mod is built with, as bytes in a header; the editor is built from
+# the same files. kCapabilitiesData in capabilities_data.h, and so on.
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
-file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/capabilities_data.h"
-     CONTENT "// Generated from sdk/data/capabilities.json. Do not edit.\nstatic const unsigned char kCapabilitiesData[] = {${VODKA_CAPS_BYTES}};\n"
-     @ONLY)
+function(vodka_embed name symbol)
+  set(json "${CMAKE_SOURCE_DIR}/sdk/data/${name}.json")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${json}")
+  file(READ "${json}" hex HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/${name}_data.h"
+       CONTENT "// Generated from sdk/data/${name}.json. Do not edit.\nstatic const unsigned char ${symbol}[] = {${bytes}};\n"
+       @ONLY)
+endfunction()
+vodka_embed(capabilities kCapabilitiesData)
+vodka_embed(brakes kBrakesData)
 
 # ---- Shop: the logic (no window, no DLL entry) so tests can link it
 add_library(shopcore STATIC
@@ -56,6 +60,8 @@ add_library(shopcore STATIC
   mods/shop/src/menu.cpp
   mods/shop/src/wallet.cpp
   mods/shop/src/purchases.cpp
+  mods/shop/src/brakes.cpp
+  mods/shop/src/workshop.cpp
   mods/shop/src/capabilities.cpp
   mods/shop/src/package.cpp
   mods/shop/src/stream.cpp
@@ -124,11 +130,16 @@ set_target_properties(fake_title PROPERTIES PREFIX "" OUTPUT_NAME "larp-image-00
 # The parts of the runtime that decide without a game: streaming, transitions,
 # switches, and packages that change while the game runs.
 target_sources(vmod_unit PRIVATE tests/unit/stream_tests.cpp tests/unit/transition_tests.cpp
-    tests/unit/premises_tests.cpp tests/unit/reload_tests.cpp)
+    tests/unit/premises_tests.cpp tests/unit/reload_tests.cpp tests/unit/brakes_tests.cpp)
 
 # A stand-in for the layer: loads mods\*.dll, then the title, then runs frames.
 add_executable(vmod_host tests/host/host.cpp)
 target_link_libraries(vmod_host PRIVATE vmodsdk probecore)
+
+# ---- What the brake kits do, as tables (docs/BRAKES.md)
+add_executable(brakes_table tools/brakes/main.cpp)
+target_link_libraries(brakes_table PRIVATE shopcore)
+target_include_directories(vmod_unit PRIVATE tools/brakes)
 
 # ---- The probe's commands over a recording, with the game closed (tools\snap.ps1)
 add_executable(vmod_snap tools/snap/main.cpp)

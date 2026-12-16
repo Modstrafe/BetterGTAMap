@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "note": "Brake kits, read by the mod (mods/shop/src/brakes.h) and the editor (editor/src/brakes.rs). What each value means: docs/BRAKES.md. The numbers are this project's own, chosen from general engineering knowledge; none was read from the game.",
+  "materials": {
+    "cast_iron": { "density": 7200, "specific_heat": 490 },
+    "high_carbon_steel": { "density": 7500, "specific_heat": 490 },
+    "stainless_steel": { "density": 7800, "specific_heat": 500 },
+    "carbon_ceramic": { "density": 2400, "specific_heat": 1100 }
+  },
+  "fit": { "clearance_mm": 4, "smallest_scale": 0.78 },
+  "kits": [
+    {
+      "id": "stock",
+      "name": "Stock Brakes",
+      "description": "The brakes the vehicle left the factory with.",
+      "price": 0,
+      "needs": [],
+      "torque": 1.0,
+      "response_s": 0.2,
+      "bias_margin": 0.06,
+      "cooling": 1.0,
+      "friction": [[0, 0.95], [100, 1.0], [300, 1.0], [400, 0.85], [550, 0.55], [700, 0.4]],
+      "front": {
+        "rotor": { "material": "cast_iron", "diameter_mm": 300, "thickness_mm": 24, "face_mm": 52, "fill": 0.62, "hat_kg": 1.6 },
+        "caliper": { "style": "sliding", "pistons": 1, "kg": 4.6, "over_mm": 26, "arc_deg": 58, "width_mm": 92 }
+      },
+      "rear": {
+        "rotor": { "material": "cast_iron", "diameter_mm": 280, "thickness_mm": 12, "face_mm": 46, "fill": 1.0, "hat_kg": 1.4 },
+        "caliper": { "style": "sliding", "pistons": 1, "kg": 3.2, "over_mm": 24, "arc_deg": 48, "width_mm": 80 }
+      },
+      "look": { "surface": "plain", "holes": 0, "slots": 0, "vanes": 36, "wave_mm": 0, "two_piece": false, "caliper_rgb": [122, 124, 122] }
+    },
+    {
+      "id": "street",
+      "name": "Street Sport Brakes",
+      "description": "Drilled steel discs and four-piston calipers. A firmer pedal and more resistance to fade, hot or cold.",
+      "price": 2500,
+      "needs": [],
+      "torque": 1.3,
+      "response_s": 0.14,
+      "bias_margin": 0.04,
+      "cooling": 1.15,
+      "friction": [[0, 0.95], [100, 1.0], [450, 1.0], [550, 0.85], [700, 0.6], [850, 0.45]],
+      "front": {
+        "rotor": { "material": "high_carbon_steel", "diameter_mm": 330, "thickness_mm": 28, "face_mm": 54, "fill": 0.58, "hat_kg": 1.5 },
+        "caliper": { "style": "fixed", "pistons": 4, "kg": 4.2, "over_mm": 28, "arc_deg": 66, "width_mm": 104 }
+      },
+      "rear": {
+        "rotor": { "material": "high_carbon_steel", "diameter_mm": 310, "thickness_mm": 22, "face_mm": 48, "fill": 0.6, "hat_kg": 1.4 },
+        "caliper": { "style": "fixed", "pistons": 4, "kg": 3.1, "over_mm": 26, "arc_deg": 54, "width_mm": 92 }
+      },
+      "look": { "surface": "drilled", "holes": 3, "slots": 0, "vanes": 40, "wave_mm": 0, "two_piece": false, "caliper_rgb": [176, 28, 24] }
+    },
+    {
+      "id": "race",
+      "name": "Race Brakes",
+      "description": "Slotted two-piece discs and six-piston calipers for lap after lap. They want heat: the first stop of the day is their weakest.",
+      "price": 9500,
+      "needs": [],
+      "torque": 1.6,
+      "response_s": 0.1,
+      "bias_margin": 0.015,
+      "cooling": 1.5,
+      "friction": [[0, 0.64], [150, 0.88], [250, 1.0], [650, 1.0], [750, 0.9], [900, 0.7]],
+      "front": {
+        "rotor": { "material": "high_carbon_steel", "diameter_mm": 380, "thickness_mm": 34, "face_mm": 60, "fill": 0.52, "hat_kg": 0.9 },
+        "caliper": { "style": "fixed", "pistons": 6, "kg": 4.4, "over_mm": 33, "arc_deg": 82, "width_mm": 122 }
+      },
+      "rear": {
+        "rotor": { "material": "high_carbon_steel", "diameter_mm": 350, "thickness_mm": 28, "face_mm": 52, "fill": 0.54, "hat_kg": 0.8 },
+        "caliper": { "style": "fixed", "pistons": 4, "kg": 3.2, "over_mm": 29, "arc_deg": 60, "width_mm": 106 }
+      },
+      "look": { "surface": "slotted", "holes": 0, "slots": 12, "vanes": 60, "wave_mm": 0, "two_piece": true, "caliper_rgb": [206, 164, 28] }
+    },
+    {
+      "id": "drag",
+      "name": "Drag Brakes",
+      "description": "Thin skeleton discs and small billet calipers. The least weight to spin up and one strong stop at the end of the strip; a second one right after finds them hot.",
+      "price": 6500,
+      "needs": [],
+      "torque": 1.35,
+      "response_s": 0.11,
+      "bias_margin": 0.03,
+      "cooling": 0.9,
+      "friction": [[0, 1.0], [400, 1.0], [500, 0.85], [650, 0.55], [850, 0.35], [1100, 0.25]],
+      "front": {
+        "rotor": { "material": "stainless_steel", "diameter_mm": 290, "thickness_mm": 12.7, "face_mm": 50, "fill": 0.84, "hat_kg": 0.45 },
+        "caliper": { "style": "billet", "pistons": 2, "kg": 1.5, "over_mm": 20, "arc_deg": 40, "width_mm": 62 }
+      },
+      "rear": {
+        "rotor": { "material": "stainless_steel", "diameter_mm": 290, "thickness_mm": 12.7, "face_mm": 50, "fill": 0.84, "hat_kg": 0.45 },
+        "caliper": { "style": "billet", "pistons": 2, "kg": 1.5, "over_mm": 20, "arc_deg": 40, "width_mm": 62 }
+      },
+      "look": { "surface": "skeleton", "holes": 2, "slots": 0, "vanes": 0, "wave_mm": 7, "two_piece": true, "caliper_rgb": [186, 190, 196] }
+    },
+    {
+      "id": "carbon",
+      "name": "Carbon Ceramic Brakes",
+      "description": "Light carbon ceramic discs under large six-piston calipers. Next to no fade, whatever the speed. Sold to those who already own race brakes.",
+      "price": 18500,
+      "needs": ["race"],
+      "torque": 1.6,
+      "response_s": 0.1,
+      "bias_margin": 0.02,
+      "cooling": 1.4,
+      "friction": [[0, 0.85], [100, 0.97], [200, 1.0], [850, 1.0], [1000, 0.92], [1200, 0.8]],
+      "front": {
+        "rotor": { "material": "carbon_ceramic", "diameter_mm": 400, "thickness_mm": 38, "face_mm": 68, "fill": 0.6, "hat_kg": 0.9 },
+        "caliper": { "style": "monobloc", "pistons": 6, "kg": 4.0, "over_mm": 32, "arc_deg": 88, "width_mm": 126 }
+      },
+      "rear": {
+        "rotor": { "material": "carbon_ceramic", "diameter_mm": 380, "thickness_mm": 32, "face_mm": 60, "fill": 0.6, "hat_kg": 0.8 },
+        "caliper": { "style": "monobloc", "pistons": 4, "kg": 3.0, "over_mm": 30, "arc_deg": 66, "width_mm": 108 }
+      },
+      "look": { "surface": "ceramic", "holes": 4, "slots": 0, "vanes": 48, "wave_mm": 0, "two_piece": true, "caliper_rgb": [86, 90, 98] }
+    }
+  ]
+}

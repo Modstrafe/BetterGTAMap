@@ -235,6 +235,9 @@ pub fn check_vehicle(v: &Vehicle, other_ids: &[&str], picture: Option<Picture>) 
     }
     check_price(v.price, v.for_sale, &mut out);
     check_picture(&v.picture, picture, &mut out);
+    if crate::brakes::table().find(&v.brakes).is_none() {
+        out.push(err(Target::Field("brakes"), format!("There are no brakes called \"{}\"", v.brakes)));
+    }
     out.sort_by_key(|i| i.severity);
     out
 }
@@ -405,6 +408,11 @@ mod tests {
     fn vehicle_checks() {
         let mut v = Vehicle { id: "car.a".into(), name: "A".into(), model: "blista".into(), price: 500, picture: "a.png".into(), ..Default::default() };
         assert!(check_vehicle(&v, &[], Some(Picture::Size(2, 2))).is_empty());
+        v.brakes = "race".into();
+        assert!(!has(&check_vehicle(&v, &[], Some(Picture::Size(2, 2))), "no brakes called"));
+        v.brakes = "warp".into();
+        assert!(has(&check_vehicle(&v, &[], Some(Picture::Size(2, 2))), "no brakes called"));
+        v.brakes.clear();
         v.model.clear();
         v.price = 25_000;
         let i = check_vehicle(&v, &["car.a"], Some(Picture::Size(2, 2)));

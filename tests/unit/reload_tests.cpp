@@ -134,7 +134,7 @@ void test_switches() {
     // Nothing said: what earlier versions did.
     for (const char* text : {"{}", "null", "[]"}) {
         const shop::features::Features f = read(text);
-        CHECK(!f.prop_streaming && !f.streaming.by_distance && !f.transitions && !f.live_reload && !f.updates);
+        CHECK(!f.prop_streaming && !f.streaming.by_distance && !f.transitions && !f.live_reload && !f.updates && !f.brake_meter);
     }
     shop::features::Features f =
         read(R"({"prop_streaming": {"on": true, "make_within": 50, "remove_beyond": 90, "max_live": 10},
@@ -142,6 +142,7 @@ void test_switches() {
     CHECK(f.prop_streaming && f.streaming.by_distance && f.streaming.make_within == 50 && f.streaming.remove_beyond == 90 &&
           f.streaming.max_live == 10);
     CHECK(f.transitions && f.live_reload && !f.updates);
+    CHECK(read(R"({"brake_meter": true})").brake_meter);
     Ids warnings;
     f = read(R"({"prop_streaming": {"on": true, "make_within": "near"}, "interior_transitions": "yes", "package_updates": 1})", &warnings);
     CHECK(f.prop_streaming && f.streaming.make_within == stream::Limits{}.make_within && !f.transitions && !f.updates);

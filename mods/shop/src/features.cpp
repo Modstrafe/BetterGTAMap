@@ -29,6 +29,7 @@ Features read(const Value& settings, std::vector<std::string>* warnings) {
     f.transitions = switch_of(settings, "interior_transitions", warnings);
     f.live_reload = switch_of(settings, "package_live_reload", warnings);
     f.updates = switch_of(settings, "package_updates", warnings);
+    f.brake_meter = switch_of(settings, "brake_meter", warnings);
 
     const Value& streaming = settings["prop_streaming"];
     const auto number = [&](const char* key, double fallback) {

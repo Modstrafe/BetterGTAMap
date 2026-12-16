@@ -184,6 +184,8 @@ pub struct Vehicle {
     pub description: String,
     /// The paint of its body, "#rrggbb" in the file. `None`: the game's choice.
     pub paint: Option<[u8; 3]>,
+    /// The brake kit it comes with ([`crate::brakes`]); empty: the stock one.
+    pub brakes: String,
     pub extra: Map<String, Value>,
 }
 
@@ -200,6 +202,7 @@ impl Default for Vehicle {
             picture: String::new(),
             description: String::new(),
             paint: None,
+            brakes: String::new(),
             extra: Map::new(),
         }
     }
@@ -371,6 +374,7 @@ impl Vehicle {
             price: take_i64(&mut m, "price", 0),
             picture: take_str(&mut m, "picture"),
             description: take_str(&mut m, "description"),
+            brakes: take_str(&mut m, "brakes"),
             extra: m,
         })
     }
@@ -485,6 +489,9 @@ impl Vehicle {
         m.insert("description".into(), Value::String(self.description.clone()));
         if let Some([r, g, b]) = self.paint {
             m.insert("paint".into(), Value::String(format!("#{r:02x}{g:02x}{b:02x}")));
+        }
+        if !self.brakes.is_empty() {
+            m.insert("brakes".into(), Value::String(self.brakes.clone()));
         }
         append_extra(&mut m, &self.extra);
         Value::Object(m)

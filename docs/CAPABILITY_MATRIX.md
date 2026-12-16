@@ -71,7 +71,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 |---|---|---|---|
 | Making a vehicle of the game appear (`vehicle.spawn`) | UNKNOWN | none | The native's address is checked on the file; it was never called by this project. |
 | Paint, wheels, parts and other looks of a vehicle (`vehicle.customize`) | UNKNOWN | docs/research/editor-map-vehicles-doors.md | Public sources say this build has no colour setter; looks are built from part "recipes". Nothing was tried. |
-| Engine, brakes, grip and other handling of a vehicle (`vehicle.handling`) | UNKNOWN | none | Sources are silent. |
+| Engine, brakes, grip and other handling of a vehicle (`vehicle.handling`) | UNKNOWN | docs/BRAKES.md | Sources are silent. Brake kits are ready in the mod but reach no vehicle: where the game keeps its brakes is not known. The mod can measure hard stops (shop.json "brake_meter"). |
 | A vehicle or its tuning kept across restarts of the game (`vehicle.persist`) | UNKNOWN | none | Nothing public about garages or saved vehicles. |
 | The vehicle's real model in the editor (`vehicle.view3d`) | EXPERIMENTAL | docs/world-format.md; VodkaEdit --ui-world (15 Dec 2026) | All 328 vehicles of one build are listed and shown in full detail. Paint is white, wheels are plain discs, and the files hold no names of vehicles. |
 

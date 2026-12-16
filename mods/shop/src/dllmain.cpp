@@ -766,7 +766,7 @@ DWORD WINAPI estate_thread(void*) {
     const bool bridged = !g_stop.load() && gamebridge::start(title, std::move(callbacks), &g_stop);
     write_capabilities(&init, runner, bridged);
 
-    if (g_live_position.load()) live::start(g_data / "live.json");
+    if (g_live_position.load()) live::start(g_data / "live.json", g_features.brake_meter);
     if (g_live_preview.load()) preview::start(g_data);
     if (g_map_scan.load()) scan::start(g_data);
     while (native::wait_trace(g_stop_event, 100)) {

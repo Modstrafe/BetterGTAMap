@@ -2,9 +2,19 @@
 //! game's own model in the middle, all of the game's vehicles below it.
 
 use super::*;
+use crate::brakes::{self, shape};
 use crate::photo;
 use crate::vehicles::{self, Garage};
+use std::sync::Arc;
 use vodka_view3d::{MeshInstance, Scene, Style};
+
+/// What the middle of the screen shows.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Shown {
+    Vehicle,
+    /// The brakes of one wheel, the front or the rear.
+    Brakes { front: bool },
+}
 
 /// What the screen remembers between frames.
 pub struct Showroom {
@@ -16,11 +26,18 @@ pub struct Showroom {
     framed: Option<String>,
     kind: Option<usize>,
     search: String,
+    pub shown: Shown,
+    /// The rim the brakes are shown in, inches.
+    pub rim: f32,
+    spin: bool,
+    with_rim: bool,
+    /// The brakes on the screen, and what they were made for.
+    made: Option<((String, bool, u32), Arc<[MeshInstance]>, u64)>,
 }
 
 impl Showroom {
     pub fn new(game: bool) -> Showroom {
-        Showroom { garage: Garage::new(game), view: View3d::new(), look_at: None, framed: None, kind: None, search: String::new() }
+        Showroom { garage: Garage::new(game), view: View3d::new(), look_at: None, framed: None, kind: None, search: String::new(), shown: Shown::Vehicle, rim: 19.0, spin: false, with_rim: true, made: None }
     }
 }
 
@@ -44,8 +61,81 @@ impl EditorApp {
         egui::Panel::right("vehicle_form").resizable(true).default_size(390.0).size_range(320.0..=560.0).show(ui, |ui| self.vehicle_form(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::bottom("vehicle_list").resizable(true).default_size(250.0).size_range(120.0..=520.0).show(ui, |ui| self.vehicle_browser(ui, file.as_deref()));
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.vehicle_view(ui, shown.as_deref(), file.as_deref()));
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match self.showroom.shown {
+                Shown::Vehicle => self.vehicle_view(ui, shown.as_deref(), file.as_deref()),
+                Shown::Brakes { front } => self.brakes_view(ui, front),
+            });
         });
+    }
+
+    /// The brakes of the vehicle in the file, in a plain rim.
+    fn brakes_view(&mut self, ui: &mut Ui, front: bool) {
+        let id = self.cur_vehicle.and_then(|i| self.store.as_ref()?.vehicles.get(i)).map(|d| d.data.brakes.clone()).unwrap_or_default();
+        let room = &mut self.showroom;
+        let (table, kit) = (brakes::table(), brakes::table().find(&id));
+        let mut fit = false;
+        egui::Panel::top("brakes_bar").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Back to the vehicle").clicked() {
+                    room.shown = Shown::Vehicle;
+                    room.framed = None;
+                }
+                for (text, f) in [("Front", true), ("Rear", false)] {
+                    if ui.selectable_label(front == f, text).clicked() {
+                        room.shown = Shown::Brakes { front: f };
+                        fit = true;
+                    }
+                }
+                ui.separator();
+                ui.add(egui::DragValue::new(&mut room.rim).range(13.0..=24.0).speed(0.1).fixed_decimals(0).suffix(" in rim"))
+                    .on_hover_text("What fits depends on the wheel. The game's own wheel sizes are not known here.");
+                ui.checkbox(&mut room.with_rim, "Rim").on_hover_text("A plain rim of ours, to see the brakes in their place");
+                ui.checkbox(&mut room.spin, "Turn");
+                match (kit, kit.and_then(|k| table.fit(k, brakes::rim_radius(room.rim)))) {
+                    (None, _) => ui.label(egui::RichText::new("There are no brakes by this name").color(RED)),
+                    (Some(_), None) => ui.label(egui::RichText::new("Too large for this rim").color(RED)),
+                    (Some(_), Some(s)) if s < 0.995 => ui.label(egui::RichText::new(format!("Discs at {:.0} % to fit", s * 100.0)).color(AMBER)),
+                    (Some(k), _) => ui.label(egui::RichText::new(&k.name).color(WEAK)),
+                };
+            });
+        });
+        let mut scene = Scene { hide_grid: true, ..Default::default() };
+        let scale = kit.and_then(|k| table.fit(k, brakes::rim_radius(room.rim)));
+        if let (Some(k), Some(scale)) = (kit, scale) {
+            let want = (k.id.clone(), front, (scale * 1000.0) as u32);
+            if room.made.as_ref().is_none_or(|m| m.0 != want) {
+                // The view keeps a mesh until its version changes.
+                let version = room.made.as_ref().map_or(1, |m| m.2 + 1);
+                let mut parts = shape::instances(k, front, scale, 0, 0.0, 0.0);
+                parts.iter_mut().for_each(|p| p.version = version);
+                room.made = Some((want, parts.into(), version));
+            }
+            let angle = if room.spin { (ui.input(|i| i.time) * 1.6 % std::f64::consts::TAU) as f32 } else { 0.0 };
+            if let Some((_, parts, version)) = &room.made {
+                scene.meshes = parts.to_vec();
+                for (m, spins) in scene.meshes.iter_mut().zip(shape::spins(parts)) {
+                    shape::turn(m, if spins { angle } else { 0.0 }, 0.0);
+                }
+                if room.with_rim {
+                    let mut w = shape::wheel(k, front, brakes::rim_radius(room.rim));
+                    w.version = version << 16 | (room.rim * 10.0) as u64;
+                    shape::turn(&mut w, angle, 0.0);
+                    scene.meshes.push(w);
+                }
+            }
+            if room.spin {
+                ui.ctx().request_repaint();
+            }
+            if fit || room.framed.as_deref() != Some("brakes") {
+                let aspect = ui.available_width().max(1.0) / ui.available_height().max(1.0);
+                let c = &mut room.view.camera;
+                (c.heading, c.pitch, c.fov_y) = (64.0, -10.0, 30.0);
+                c.fit_points(photo::corners(&scene.meshes), aspect, 0.86);
+                room.framed = Some("brakes".into());
+            }
+            room.view.pivot = Some([0.0; 3]);
+        }
+        room.view.show(ui, &scene);
     }
 
     /// The vehicle in three dimensions, with what is known of it.
@@ -303,6 +393,32 @@ impl EditorApp {
                         }
                         None => {
                             ui.label(egui::RichText::new("The game's choice").color(WEAK));
+                        }
+                    }
+                });
+                ui.end_row();
+                ui.label("Brakes").on_hover_text("The brakes it comes with. The mod cannot give them to a vehicle in the game yet.");
+                ui.vertical(|ui| {
+                    let table = brakes::table();
+                    let now = table.find(&v2.brakes);
+                    ui.horizontal(|ui| {
+                        egui::ComboBox::from_id_salt("veh_brakes").width(wide - 70.0).selected_text(now.map_or(v2.brakes.clone(), |k| k.name.clone())).show_ui(ui, |ui| {
+                            for k in &table.kits {
+                                let text = if k.price > 0 { format!("{}   ${}", k.name, k.price) } else { k.name.clone() };
+                                if ui.selectable_label(now.is_some_and(|n| n.id == k.id), text).clicked() {
+                                    v2.brakes = if k.id == brakes::STOCK { String::new() } else { k.id.clone() };
+                                }
+                            }
+                        });
+                        if ui.button("Look").on_hover_text("Shows them in the middle").clicked() {
+                            self.showroom.shown = Shown::Brakes { front: true };
+                        }
+                    });
+                    if let Some(k) = now {
+                        ui.label(egui::RichText::new(&k.description).color(WEAK).small());
+                        let first: Vec<_> = k.needs.iter().filter_map(|n| table.find(n)).map(|n| n.name.as_str()).collect();
+                        if !first.is_empty() {
+                            ui.label(egui::RichText::new(format!("Needs: {}", first.join(", "))).color(WEAK).small());
                         }
                     }
                 });

@@ -43,6 +43,11 @@
   // For the premises editor: live.json in this folder holds where the player is.
   "live_position": true,
 
+  // For finding out how hard the game brakes (docs\BRAKES.md): every hard stop
+  // of the player is written into the log as a line that begins with "braking:".
+  // It only reads the position, and needs "live_position".
+  "brake_meter": false,
+
   // For the premises editor: the place being edited (preview.json in this
   // folder) is shown in the world, and preview-state.json says how it went.
   "live_preview": true,

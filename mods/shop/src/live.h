@@ -37,7 +37,9 @@ bool changed(const Pose& written, const Pose& now);
 /// Whether a write is due, `since_ms` after the last (`first`: none yet).
 bool due(bool first, uint64_t since_ms, const Pose& written, const Pose& now);
 
-void start(const std::filesystem::path& file);
+/// `measure_braking`: the position is read more often, and every hard stop of
+/// the player goes into the log with how hard it was (brakes.h, `Meter`).
+void start(const std::filesystem::path& file, bool measure_braking = false);
 void tick();
 /// Removes live.json, so a stale file never looks alive.
 void stop();

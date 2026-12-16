@@ -1408,6 +1408,45 @@ fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     garage_is_ready(s, 20)?;
     ensure(s.sees("Not a vehicle of the game"), "a wrong name is not pointed out")?;
     println!("ok  a vehicle of the game is looked at, taken into the file, found by its name and photographed in its paint");
+    brakes(s, out)
+}
+
+/// The brakes of the vehicle in the file: chosen, looked at, too large for a small rim.
+fn brakes(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    use super::garage::Shown;
+    let kit = |s: &mut Stage, id: &str| {
+        if let Some(d) = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()) {
+            d.data.brakes = id.into();
+        }
+        s.settle();
+    };
+    ensure(s.sees("Stock Brakes"), "the stock brakes are not named in the form")?;
+    s.click("Look")?;
+    ensure(s.app.showroom.shown == Shown::Brakes { front: true }, "\"Look\" does not show the brakes")?;
+    let mut seen: Vec<Vec<egui::Color32>> = Vec::new();
+    for k in &crate::brakes::table().kits {
+        kit(s, &k.id);
+        ensure(s.sees(&k.name), &format!("{} is not named", k.name))?;
+        s.save(out, &format!("8-brakes-{}.png", k.id))?;
+        let (r, p) = (s.app.showroom.view.rect(), s.pixels());
+        let dots: Vec<_> = (0..64 * 64).map(|i| p[((r.left() + r.width() * (i % 64) as f32 / 64.0) as usize, (r.top() + r.height() * (i / 64) as f32 / 64.0) as usize)]).collect();
+        for other in &seen {
+            let differ = dots.iter().zip(other).filter(|(a, b)| a.r().abs_diff(b.r()) as u32 + a.g().abs_diff(b.g()) as u32 + a.b().abs_diff(b.b()) as u32 > 24).count();
+            ensure(differ > 64, &format!("{} looks like another kit: {differ} of 4096 dots differ", k.name))?;
+        }
+        seen.push(dots);
+    }
+    kit(s, "race");
+    s.app.showroom.rim = 14.0;
+    s.settle();
+    ensure(s.sees("Too large for this rim"), "a race disc is shown in a 14 inch rim")?;
+    s.app.showroom.rim = 19.0;
+    kit(s, "warp");
+    ensure(s.sees("There are no brakes by this name"), "a kit that does not exist is not pointed out")?;
+    kit(s, "");
+    s.click("Back to the vehicle")?;
+    ensure(s.app.showroom.shown == Shown::Vehicle, "there is no way back to the vehicle")?;
+    println!("ok  the brakes of a vehicle are chosen and looked at, each kit by its own shape");
     Ok(())
 }
 

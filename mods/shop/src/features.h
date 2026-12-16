@@ -7,6 +7,7 @@
 //   "interior_transitions": true
 //   "package_live_reload":  true
 //   "package_updates":      true
+//   "brake_meter":          false
 //
 // Each may be written as true, false or an object with "on". A switch that is
 // missing is OFF: the mod then does what earlier versions did, which was seen
@@ -28,6 +29,7 @@ struct Features {
     bool transitions = false;
     bool live_reload = false;
     bool updates = false;
+    bool brake_meter = false;  // only reads and logs: it has no capability (live.h)
 };
 
 /// `settings` is the whole of shop.json. One line in `warnings` for each value

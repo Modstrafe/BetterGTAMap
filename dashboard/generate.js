@@ -172,7 +172,8 @@ const requirements = [
      'Open: the game\'s own paints and materials (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window']),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'partial', 'verified_in_editor',
     ['Cycle 37: a paint is chosen in the vehicle\'s form, shown on the model and its picture, and saved with it ("paint": "#rrggbb"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen',
-     'Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels']),
+     'Brake kits (docs/BRAKES.md): four besides stock in one table for the mod and the editor; stopping distances, heat and fade are calculated, buying and fitting is tested against a made-up game, and each kit has its own procedural model in three levels of detail. Unit tests, `--ui-check` and pictures, off screen. The door to the game is closed: nothing is sold and no vehicle changes',
+     'Open: everything in the running game (the mod does not deliver vehicles; where the game keeps brakes is not known), other parts for tuning, wheels']),
   // --- Photography ---
   R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'visually_verified',
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',

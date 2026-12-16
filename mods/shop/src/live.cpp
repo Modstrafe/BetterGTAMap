@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <mutex>
 #include <optional>
+#include <vector>
 
 #include <windows.h>
 
+#include "brakes.h"
 #include "vmod/log.h"
 #include "vmod/native.h"
 #include "vmod/util.h"
@@ -22,15 +24,24 @@ namespace native = vmod::native;
 namespace world = vmod::world;
 
 constexpr uint64_t kReadEveryMs = 250;  // a script job asks where the player is
+constexpr uint64_t kMeasureEveryMs = 100;  // the same, while braking is measured
 constexpr uint64_t kNoAnswerMs = 2000;  // a job not run by then: no script runs, nobody to read
 
 std::filesystem::path g_file;  // the estate thread only
 wchar_t g_exit_file[1024] = {};  // the same, for DllMain
 std::atomic<bool> g_written_once{false};
 
-std::mutex g_mutex;  // guards the two below
+std::mutex g_mutex;  // guards the three below
 Pose g_latest;
 bool g_have = false;
+struct Seen {
+    double seconds;
+    Pose pose;
+};
+std::vector<Seen> g_seen;  // while braking is measured: since the last tick
+
+std::atomic<bool> g_measure{false};
+brakes::Meter g_meter;  // the estate thread only
 
 std::atomic<bool> g_reading{false};
 // The estate thread only.
@@ -41,8 +52,17 @@ Pose g_written;
 bool g_any_written = false;
 bool g_write_failed = false;
 
-void set_latest(Pose pose) {
+/// Finer than GetTickCount64, whose steps of 16 ms would show as speed.
+double seconds_now() {
+    LARGE_INTEGER count, rate;
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&rate);
+    return static_cast<double>(count.QuadPart) / static_cast<double>(rate.QuadPart);
+}
+
+void set_latest(Pose pose, double seconds = 0) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_measure && g_seen.size() < 64) g_seen.push_back({seconds, pose});
     if (!pose.in_world) {
         // The last place stays in the file; "in_world" says it is not current.
         pose.x = g_latest.x;
@@ -67,7 +87,7 @@ void read_player() {
         pose.z = at->z;
         pose.heading = heading ? degrees_of(*heading) : 0.0f;
     }
-    set_latest(pose);
+    set_latest(pose, seconds_now());
     g_reading = false;
 }
 
@@ -79,12 +99,27 @@ void ask() {
         return;
     }
     if (now < g_next_read) return;
-    g_next_read = now + kReadEveryMs;
+    g_next_read = now + (g_measure ? kMeasureEveryMs : kReadEveryMs);
     g_reading = true;
     g_asked_at = now;
     if (!native::runner_started() || !native::run_in_script(read_player)) {
         g_reading = false;
         set_latest(Pose{});
+    }
+}
+
+void measure() {
+    std::vector<Seen> seen;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        seen.swap(g_seen);
+    }
+    for (const Seen& s : seen) {
+        if (!s.pose.in_world) {
+            g_meter.reset();
+        } else if (const auto r = g_meter.add(s.seconds, s.pose.x, s.pose.y, s.pose.z)) {
+            VLOG("braking: %s", brakes::Meter::text_of(*r).c_str());
+        }
     }
 }
 
@@ -124,8 +159,11 @@ bool due(bool first, uint64_t since_ms, const Pose& written, const Pose& now) {
     return since_ms >= kMinGapMs && changed(written, now);
 }
 
-void start(const std::filesystem::path& file) {
+void start(const std::filesystem::path& file, bool measure_braking) {
     g_file = file;
+    g_meter.reset();
+    g_measure = measure_braking;
+    if (measure_braking) VLOG("braking: hard stops are measured (shop.json \"brake_meter\")");
     const std::wstring wide = file.wstring();
     if (wide.size() < std::size(g_exit_file)) std::copy(wide.c_str(), wide.c_str() + wide.size() + 1, g_exit_file);
     VLOG("live: the player's position goes to %s for the editor", vmod::narrow(wide).c_str());
@@ -134,6 +172,7 @@ void start(const std::filesystem::path& file) {
 void tick() {
     if (g_file.empty()) return;
     ask();
+    if (g_measure) measure();
     Pose latest;
     {
         std::lock_guard<std::mutex> lock(g_mutex);

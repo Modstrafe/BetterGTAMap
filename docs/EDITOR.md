@@ -168,6 +168,7 @@ The **Vehicles** tab has the vehicle of the open file in the middle, as the game
 - The list can be narrowed to a kind. A whole model name that you know finds its vehicle; the game's files hold no names, so a chosen vehicle is written as `0x` and 16 digits.
 - **Take picture** photographs the vehicle from the side you see, 512 x 512, and puts the picture into the file. It is made of the game's model: keep it for yourself, do not share it.
 - **Paint** in the form gives the body a colour; the view and the picture show it, the file keeps it. The mod does not use it yet.
+- **Brakes** in the form chooses the kit the vehicle comes with. **Look** shows it in the middle, front or rear, still or turning, in a plain rim of the size you set; it says when the discs must shrink or do not fit. The mod cannot give them to a vehicle in the game yet ([BRAKES.md](BRAKES.md)).
 - The wheels are plain discs, trim and cabin have plain greys: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
 
 The first time takes a few seconds; the list and the pictures then come from the editor's cache. Without the game the tab works as before, with the fields only.

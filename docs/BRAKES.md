@@ -1,0 +1,142 @@
+# Brakes
+
+Four brake kits besides the stock brakes: what each does to a vehicle, what it looks like, and
+what is still missing before any of it works in the game.
+
+**State: nothing of this reaches the game.** Where the game keeps a vehicle's brakes is not
+known (`vehicle.handling` is "unknown"), so no kit is sold, no money is taken and no vehicle
+changes. The data, the arithmetic, the purchase logic and the models are done and tested
+without the game (UNIT TESTED; the models and the editor's screen VERIFIED IN EDITOR, off screen).
+
+## The kits
+
+| Kit | Price | Character | What it costs you |
+|---|---|---|---|
+| Stock | - | The brakes the vehicle came with | Fades from the second hard stop on |
+| Street Sport | $2,500 | Firmer, more resistant to fade, good when cold | A little heavier, fades in the end |
+| Race | $9,500 | Best when hot, the same on the tenth stop | The first stop is its weakest; heaviest; needs large wheels |
+| Drag | $6,500 | Lightest, among the shortest first stops | Overheats on the second: not for a road with corners |
+| Carbon Ceramic | $18,500 | Strong at once, next to no fade, lighter than stock | Price; race brakes must be owned first; needs large wheels |
+
+Prices stay under $20,000 because the pocket the mod charges holds no more.
+
+## Why the game's own brakes feel weak
+
+Not found out. What is known:
+
+- **The controls are not the cause in the layer.** Its source passes the trigger and the key on
+  in full, with no extra dead zone. `S` brakes only with `KeyboardDriving = 1` in
+  `bindings.ini`; without it, only the key bound to `LT` does.
+- **The cause is therefore in the game's own physics or its numbers**, and nobody has measured it.
+
+Measuring comes first. `"brake_meter": true` in `shop.json` (off as shipped) writes every hard
+stop into the mod's log as a line that begins with `braking:` with the speeds, the metres, the
+time and the mean deceleration in g, for the first and the second half of the stop. It only
+reads the player's position, ten times a second. How to read it:
+
+| What it shows | What it means |
+|---|---|
+| About 1 g on a dry road | The brakes already use the tyres. More torque would change nothing; grip would |
+| Well under 1 g, the same in both halves | Too little torque: what a kit is for |
+| The second half weaker than the first | Fade, or the pedal is let go |
+| The first half weaker than the second | A slow pedal, or speed-dependent braking |
+
+## The rules of the model
+
+`mods/shop/src/brakes.h` holds for any numbers in the table:
+
+1. **Tyres stop a vehicle, brakes only use what the tyres have.** Torque beyond that is a margin
+   against fade, not a shorter stop.
+2. **The rear wheels never lock first.** The front share is at least
+   `front_weight + grip * cg_height / wheelbase`, so a kit cannot turn a vehicle round.
+3. **Without ABS** the torque is held to 97 % of what the tyres hold on a dry road. On ice such a
+   vehicle still locks its wheels, the front ones first.
+4. **A kit that does not fit the wheel is not sold.** Discs shrink to 78 % at most.
+
+`stop()` is a straight-line stop of a two-axle vehicle: load transfer, tyre slip, ABS, the
+pedal's delay, air drag, the inertia of the wheels, and discs that heat up and cool down.
+There is no steering, so "no unexpected oversteer" is shown by the order in which the wheels
+lock and by nothing else.
+
+## The values in `sdk/data/brakes.json`
+
+The numbers are this project's own, from general engineering knowledge. None was read from the
+game. The file is built into the mod and the editor; both refuse a table with a mistake.
+
+| Value | Meaning |
+|---|---|
+| `torque` | Times what the vehicle's own brakes can do |
+| `response_s` | Delay of the pedal, seconds (first order) |
+| `bias_margin` | How much more than rule 2 asks the front wheels brake |
+| `cooling` | Times the cooling of a plain vented disc |
+| `friction` | Pairs: disc temperature in Celsius, share of the torque left there |
+| `rotor` | Material, size in mm, `fill` (share of the ring that is not air), weight of the hat |
+| `caliper` | Style, pistons, weight, reach beyond the disc, length in degrees, width |
+| `look` | Surface, holes, slots, vanes, wavy edge, two-piece disc, colour |
+| `needs` | Kits that must be owned first, on any vehicle |
+
+## What comes out
+
+From `build\brakes_table.exe`. **The vehicles are made up** (`tools/brakes/brakes_vehicles.h`):
+these are results of the model, not measurements of the game or of real cars.
+
+100 to 0 km/h, dry, cold discs, metres:
+
+| Vehicle | Stock | Street | Race | Drag | Carbon |
+|---|---|---|---|---|---|
+| compact | 54.3 | 48.2 | does not fit | 44.7 | does not fit |
+| sedan | 53.0 | 44.8 | 49.1 | 42.8 | 43.6 |
+| sports | 50.0 | 41.4 | 42.0 | 39.3 | 38.9 |
+| supercar | 47.9 | 38.7 | 40.1 | 36.5 | 36.1 |
+| muscle | 56.3 | 45.3 | 49.0 | 43.1 | 43.0 |
+| classic, no ABS | 69.0 | 54.6 | 67.9 | 53.0 | 57.0 |
+| van | 59.8 | 49.1 | 54.5 | 46.8 | 47.8 |
+
+Sports car, 200 to 60 km/h every 12 seconds, metres:
+
+| Stop | Stock | Street | Race | Drag | Carbon |
+|---|---|---|---|---|---|
+| 1 | 164.9 | 138.8 | 138.4 | 134.0 | 133.5 |
+| 3 | 249.2 | 138.1 | 133.3 | 203.1 | 132.9 |
+| 5 | 331.6 | 157.4 | 133.0 | 306.2 | 132.9 |
+| 10 | 352.9 | 190.4 | 132.8 | 355.6 | 132.9 |
+
+Supercar, against stock: street +3.5 kg at the wheels, race +9.5, drag -15.8, carbon -5.4.
+
+## The models
+
+Made by `editor/src/brakes/shape.rs` from the numbers in the table. There are no model files and
+nothing in them comes from the game or from anybody else. Each kit has a shape of its own: a
+sliding one-piston caliper on a plain disc; drilled discs with four pistons; slotted two-piece
+discs with six; a thin wavy disc on a spider with a small billet caliper; a dark ceramic disc
+with a pale hat under a long caliper.
+
+- Front and rear, three levels of detail; at most 13,000, 5,000 and 400 triangles for one wheel.
+- The disc, its hat and the bolts turn; the caliper, its pads and the bracket do not.
+- Tests check that the turning parts touch no still part, and that everything stays inside the rim.
+- `VodkaEdit --brakes <folder>` writes every kit as `.glb` and pictures of all sides. It opens no
+  window and needs no game.
+
+In the Studio: **Vehicles**, **Brakes** in the form, **Look**. See [EDITOR.md](EDITOR.md#vehicles).
+
+Nobody knows yet how the game takes new models. The `.glb` files were read by no other program so far.
+
+## What is missing for the game
+
+`mods/shop/src/workshop.h` buys, fits and remembers kits the way properties are bought: the
+record is on the disk before the money is asked for. It reaches the game through `brakes::Port`
+alone, and the only one there is is closed. The mod does not start it yet.
+
+In this order:
+
+1. Measure the game's braking with the meter, at several speeds and with several vehicles.
+2. Find out whether a running vehicle's brakes can be read and changed, and changed back. This
+   gives `vehicle.handling` a status.
+3. Write a `Port` for it. `read` must give the vehicle with its own numbers, and `apply` with
+   `stock` must put back exactly what was there.
+4. Find out how a vehicle is recognised after a restart (`vehicle.persist`).
+5. A place to buy: the game's phone has no tuning app (`tuning.listing` is "unsupported").
+6. Showing the models on a vehicle (`vehicle.customize`).
+
+Steps 1 and 2 need a session in the game that the owner has agreed to, with a lawfully obtained
+copy ([IN_GAME_TEST_PLAN.md](IN_GAME_TEST_PLAN.md)).
