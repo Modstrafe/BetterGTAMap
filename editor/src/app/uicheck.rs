@@ -99,6 +99,30 @@ impl Stage<'_> {
         }
     }
 
+    /// Turns the wheel over the form on the right until `text` is in view.
+    fn scroll_to(&mut self, text: &str) -> Result<(), String> {
+        let over = Pos2::new(SIZE[0] as f32 - 200.0, SIZE[1] as f32 * 0.5);
+        self.frame(vec![egui::Event::PointerMoved(over)]);
+        for turn in std::iter::once(5000.0).chain([-150.0; 30]) {
+            let delta = Vec2::new(0.0, turn);
+            let wheel = egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: self.held,
+            };
+            self.frame(vec![wheel]);
+            self.rest();
+            let low = SIZE[1] as f32 * 0.8;
+            if turn < 0.0 && self.texts.iter().any(|(t, r)| t == text && r.max.y < low) {
+                return Ok(());
+            }
+        }
+        // At the very end of the form it may stay lower.
+        ensure(self.texts.iter().any(|(t, _)| t == text), &format!("\"{text}\" is nowhere in the form"))
+    }
+
     /// Half a second: what opens or scrolls has come to rest.
     fn rest(&mut self) {
         for _ in 0..30 {
@@ -939,6 +963,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     entrance(s, out)?;
     built_room(s, out)?;
     several(s, out)?;
+    brought_in(s, out)?;
     garage(s, out)?;
     // The mod's folder lasts for both.
     let _folder = packages(s, out)?;
@@ -1664,7 +1689,19 @@ fn make_vehicles(dir: &Path) -> std::io::Result<()> {
         (BOAT, 0, [-1.5, -5.0, -1.0], [1.5, 5.0, 1.0], [20, 60, 230, 255]),
     ];
     for (key, _, lo, hi, color) in boxes {
-        let scene = crate::propmodels::box_scene(lo, hi, color, (color[0] == 230).then_some(0));
+        let scene = if key == BOAT {
+            crate::propmodels::box_scene(lo, hi, color, None)
+        } else {
+            // With a block for each of its wheels, reaching out at the sides.
+            let wheel = |x: f32, y: f32| ([x - 0.1, y - 0.4, -0.4], [x + 0.1, y + 0.4, 0.4], [30, 30, 30, 255], 35);
+            crate::propmodels::boxes_scene(&[
+                ([-0.8, lo[1], -0.2], [0.8, hi[1], hi[2]], color, 0),
+                wheel(-0.9, -1.0),
+                wheel(0.9, -1.0),
+                wheel(-0.9, 2.0),
+                wheel(0.9, 2.0),
+            ])
+        };
         std::fs::write(dir.join(format!("0x{key:016x}.mmscene")), &scene)?;
         if key != BOAT {
             std::fs::write(dir.join(format!("{VAN}.mmscene")), &scene)?;
@@ -1697,6 +1734,102 @@ fn garage_is_ready(s: &mut Stage, seconds: u64) -> Result<(), String> {
         }
         s.frame(Vec::new());
     }
+    Ok(())
+}
+
+/// Boxes as a glTF file: material, lowest and highest corner in the editor's
+/// axes, colour.
+fn open_model(boxes: &[(&str, [f32; 3], [f32; 3], [f32; 3])]) -> String {
+    use base64::Engine as _;
+    use serde_json::json;
+    let (mut data, mut views, mut accessors, mut primitives, mut materials) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (k, (name, lo, hi, color)) in boxes.iter().enumerate() {
+        let from = data.len();
+        let mut points = Vec::new();
+        for plate in crate::propmodels::sides(*lo, *hi) {
+            // To the left, up, to the front.
+            points.extend([0, 1, 2, 0, 2, 3].map(|i| [-plate[i][0], plate[i][2], plate[i][1]]));
+        }
+        data.extend(points.iter().flatten().flat_map(|v| v.to_le_bytes()));
+        let end = |f: fn(f32, f32) -> f32| [0, 1, 2].map(|a| points.iter().map(|p| p[a]).reduce(f));
+        views.push(json!({"buffer": 0, "byteOffset": from, "byteLength": data.len() - from}));
+        accessors.push(json!({"bufferView": k, "componentType": 5126, "count": points.len(), "type": "VEC3", "min": end(f32::min), "max": end(f32::max)}));
+        primitives.push(json!({"attributes": {"POSITION": k}, "material": k}));
+        let color = [color[0], color[1], color[2], 1.0];
+        materials.push(json!({"name": name, "pbrMetallicRoughness": {"baseColorFactor": color, "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
+    }
+    let uri = format!("data:application/octet-stream;base64,{}", base64::engine::general_purpose::STANDARD.encode(&data));
+    json!({
+        "asset": {"version": "2.0", "copyright": "The check of the interface, CC0"},
+        "buffers": [{"byteLength": data.len(), "uri": uri}], "bufferViews": views, "accessors": accessors, "materials": materials,
+        "meshes": [{"primitives": primitives}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}]
+    })
+    .to_string()
+}
+
+/// Brings a file into the project through the window that asks about it.
+fn bring(s: &mut Stage, file: &Path, vehicle: bool, out: Option<(&Path, &str)>) -> Result<(), String> {
+    let ready = |s: &mut Stage| -> Result<(), String> {
+        let t = Instant::now();
+        s.settle();
+        while s.app.bringing() {
+            ensure(t.elapsed() < Duration::from_secs(20), "the file was not read in time")?;
+            s.frame(Vec::new());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        s.settle();
+        Ok(())
+    };
+    let ctx = s.ctx.clone();
+    s.app.bring_in(Some(file.to_owned()), vehicle, &ctx);
+    ready(s)?;
+    ensure(s.sees("The game does not have this model"), "nothing says that the game does not have it")?;
+    ensure(s.sees("CC0"), "the licence in the file is not shown")?;
+    if let Some((dir, name)) = out {
+        s.save(Some(dir), name)?;
+    }
+    s.click("Import")?;
+    ready(s)?;
+    ensure(!s.sees("The game does not have this model"), "the window stays open")
+}
+
+/// A model in the open format is brought in, shown in the library and put into
+/// the place in its own colours.
+fn brought_in(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("Old Sofa.gltf");
+    // Blue below, yellow above.
+    let sofa = open_model(&[("cloth", [-1.0, -0.5, 0.0], [1.0, 0.5, 1.0], [0.0, 0.05, 0.9]), ("wood", [-1.0, -0.5, 1.0], [1.0, 0.5, 2.0], [0.9, 0.7, 0.0])]);
+    std::fs::write(&file, sofa).map_err(|e| e.to_string())?;
+    bring(s, &file, false, out.map(|o| (o, "20-import.png")))?;
+    ensure(s.app.lib_cat == Some(bringin::YOURS) && s.sees("old_sofa"), "the model is not in the library")?;
+    let before = s.app.store.as_ref().map_or(0, |st| st.premises[0].data.props.len());
+    // High above the house, where nothing hides it.
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -9.0, 41.0), 0.0);
+    s.app.add_prop_at("old_sofa", [0.0, 0.0, 39.0]);
+    models_are_ready(s, 20)?;
+    let place = &s.app.store.as_ref().ok_or("no folder is open")?.premises[0].data;
+    ensure(place.props.len() == before + 1 && place.props[before].model == "old_sofa", "it was not added to the place")?;
+    let size = s.app.models.shape("old_sofa").ok_or("its size is not known")?.size;
+    ensure(size.iter().zip([2.0, 1.0, 2.0]).all(|(a, b)| (a - b).abs() < 1e-3), &format!("it is {size:?} large"))?;
+    s.app.sel = Sel::None;
+    s.settle();
+    let at = |s: &Stage, z: f32| -> Result<Color32, String> {
+        let p = s.in_view([0.0, -0.5, z])?;
+        Ok(s.pixels()[(p.x as usize, p.y as usize)])
+    };
+    let (low, high) = (at(s, 40.5)?, at(s, 41.5)?);
+    ensure(low.b() > 90 && low.r() < 60 && high.r() > 90 && high.b() < 60, &format!("it is not in its own colours: {low:?} {high:?}"))?;
+    s.save(out, "21-own-model.png")?;
+    let told = s.app.premises_issues(0);
+    ensure(told.iter().any(|i| i.text.contains("is your own: the game does not have it")), "the checks do not say that the game lacks it")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.truncate(before);
+    s.app.delete_own_model("old_sofa");
+    s.app.lib_cat = None;
+    s.settle();
+    ensure(s.app.models.get("old_sofa").is_none(), "what was deleted is still there")?;
+    println!("ok  a glTF model is brought in with its licence, offered in the library, put into the place in its colours and deleted");
     Ok(())
 }
 
@@ -1744,12 +1877,129 @@ fn garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(pink > 512 * 512 / 8, &format!("the van fills {pink} pixels of its picture"))?;
     s.click("Undo")?;
     ensure(file(s)?.picture.is_empty(), "\"Undo\" left the picture in the file")?;
+    tuning(s, out)?;
 
     let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
     doc.data.model = "no_such_car".into();
     garage_is_ready(s, 20)?;
     ensure(s.sees("Not a vehicle of the game"), "a wrong name is not pointed out")?;
     println!("ok  a vehicle of the game is looked at, taken into the file, found by its name and photographed in its paint");
+    Ok(())
+}
+
+/// A look is chosen for the van, kept as a tuning and put on again.
+fn tuning(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    use crate::look::{Finish, Shelf, Slot};
+    let van = |s: &Stage| s.app.store.as_ref().and_then(|st| st.vehicles.first()).map(|d| d.data.clone()).ok_or("there is no vehicle file");
+    let plain = s.app.showroom.view.rect();
+    let plain = s.pixels().region(&plain, Some(1.0));
+    let choose = |s: &mut Stage, what: &str| -> Result<(), String> {
+        s.click(what)?;
+        garage_is_ready(s, 20)
+    };
+    // The form is longer than the window.
+    s.scroll_to("Save this look as a tuning")?;
+    choose(s, "As it is")?;
+    choose(s, "Metallic")?;
+    ensure(van(s)?.look.finish == Some(Finish::Metallic), "the finish is not in the file")?;
+    // The wheels, the spoiler and the rack are models the project brought in.
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let gold = [0.8, 0.5, 0.05];
+    for (name, lo, hi) in
+        [("gold_wheel", [0.0, -0.5, 0.0], [0.4, 0.5, 1.0]), ("gold_lip", [-0.8, -0.1, 0.0], [0.8, 0.1, 0.3]), ("gold_rack", [-0.6, -0.8, 0.0], [0.6, 0.8, 0.2])]
+    {
+        let file = dir.path().join(format!("{name}.gltf"));
+        std::fs::write(&file, open_model(&[("gold", lo, hi, gold)])).map_err(|e| e.to_string())?;
+        bring(s, &file, false, None)?;
+    }
+    // The n-th of the fields for a model gets this one.
+    let model = |s: &mut Stage, n: usize, name: &str| -> Result<(), String> {
+        s.scroll_to("Save this look as a tuning")?;
+        let mut fields: Vec<Rect> = s.texts.iter().filter(|(t, _)| t == "Choose").map(|(_, r)| *r).collect();
+        fields.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
+        let at = fields.get(n).ok_or_else(|| format!("there are {} models to choose, not {}", fields.len(), n + 1))?.center();
+        s.click_at(at);
+        s.click(name)?;
+        garage_is_ready(s, 20)?;
+        models_are_ready(s, 20)
+    };
+    model(s, 0, "gold_wheel")?;
+    choose(s, "Add a part")?;
+    choose(s, "Spoiler")?;
+    ensure(s.sees("until then it is not saved"), "nothing says that the part has no model yet")?;
+    ensure(van(s)?.look.to_json().get("parts").is_none(), "a part without a model would be saved")?;
+    model(s, 1, "gold_lip")?;
+    choose(s, "Add a part")?;
+    choose(s, "Roof")?;
+    model(s, 2, "gold_rack")?;
+    let v = van(s)?;
+    let at = |slot| v.look.parts.iter().find(|p| p.slot == slot).map(|p| (p.model.clone(), p.offset)).ok_or("a part is missing");
+    let ((lip, behind), (rack, above)) = (at(Slot::Spoiler)?, at(Slot::Roof)?);
+    ensure(lip == "gold_lip" && behind[1] < -1.5 && (behind[2] - 1.6).abs() < 0.01, &format!("the spoiler is at {behind:?}"))?;
+    ensure(rack == "gold_rack" && above[1].abs() < 1.0 && (above[2] - 1.6).abs() < 0.01, &format!("the rack is at {above:?}"))?;
+    let rect = s.app.showroom.view.rect();
+    let dressed = s.pixels().region(&rect, Some(1.0));
+    let changed = plain.pixels().iter().zip(dressed.pixels()).filter(|(a, b)| a != b).count();
+    ensure(changed > 3000, &format!("the look changed {changed} pixels of the view"))?;
+    s.save(out, "18-look.png")?;
+
+    s.scroll_to("Save this look as a tuning")?;
+    s.click("Save this look as a tuning")?;
+    ensure(s.sees("paint, part.roof, part.spoiler, wheels"), "the window does not say what the tuning changes")?;
+    let t = s.app.showroom.tunings.open.as_mut().ok_or("no tuning is being written")?;
+    ensure(t.fits == [VAN], "a tuning with parts is not kept for its vehicle")?;
+    (t.name, t.for_sale, t.price) = ("Street".into(), true, 1500);
+    s.settle();
+    ensure(s.sees("today it cannot"), "a tuning for sale does not say that the mod cannot sell it yet")?;
+    s.save(out, "19-tuning.png")?;
+    s.click("Create tuning")?;
+    let folder = s.app.store.as_ref().map(|st| st.folder.clone()).ok_or("no folder")?;
+    let kept = Shelf::load(&folder);
+    ensure(kept.broken.is_empty() && kept.all.len() == 1 && kept.all[0].1.look == v.look, "the tuning is not on the disk")?;
+
+    // Off again, and on by the tuning.
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    (doc.data.look, doc.data.paint) = Default::default();
+    s.settle();
+    s.scroll_to("Save this look as a tuning")?;
+    s.click("Put on")?;
+    ensure(van(s)?.look == v.look && van(s)?.paint == v.paint, "the tuning was not put on")?;
+    s.scroll_to("Save this look as a tuning")?;
+    s.click("Edit")?;
+    s.click("Delete…")?;
+    s.click("Delete for good")?;
+    ensure(Shelf::load(&folder).all.is_empty() && !s.sees("Delete for good"), "the tuning was not deleted")?;
+    println!("ok  a vehicle gets a finish, wheels and parts of its own models, and its look is kept, put on again and deleted as a tuning");
+
+    // A whole vehicle of the open format: its body is found by the name of the material.
+    let file = dir.path().join("My Pickup.gltf");
+    let mut boxes =
+        vec![("Car Paint", [-0.8, -2.0, 0.3], [0.8, 2.0, 1.5], [0.02, 0.5, 0.03]), ("Window glass", [-0.7, 0.2, 1.5], [0.7, 1.2, 1.9], [0.1, 0.1, 0.12])];
+    boxes.extend([(-0.9, -1.2), (0.9, -1.2), (-0.9, 1.2), (0.9, 1.2)].map(|(x, y)| ("Tyre", [x - 0.1, y - 0.35, 0.0], [x + 0.1, y + 0.35, 0.7], [0.02; 3])));
+    std::fs::write(&file, open_model(&boxes)).map_err(|e| e.to_string())?;
+    bring(s, &file, true, out.map(|o| (o, "22-import-vehicle.png")))?;
+    garage_is_ready(s, 20)?;
+    ensure(s.sees("my_pickup") && s.sees("Yours") && s.sees("4.00 x 2.00 x 1.90 m"), "the vehicle is not shown")?;
+    let middle = |s: &Stage| {
+        let r = s.app.showroom.view.rect();
+        s.pixels()[(r.center().x as usize, r.center().y as usize)]
+    };
+    let c = middle(s);
+    ensure(c.g() > c.r() + 40, &format!("it is not in its own green: {c:?}"))?;
+    let was = van(s)?;
+    s.click("Use this vehicle")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    (doc.data.paint, doc.data.look) = (Some([230, 20, 200]), Default::default());
+    garage_is_ready(s, 20)?;
+    let c = middle(s);
+    ensure(c.r() > 90 && c.g() < 80, &format!("it was not painted: {c:?}"))?;
+    let wheels = s.app.showroom.garage.models.get("my_pickup").map(|m| crate::dress::wheels_of(&m.placed([0.0; 3], 0.0).collect::<Vec<_>>(), &m.pieces));
+    ensure(wheels.is_some_and(|w| w.len() == 4), "its four wheels were not found")?;
+    s.save(out, "23-own-vehicle.png")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.vehicles.first_mut()).ok_or("there is no vehicle file")?;
+    doc.data = was;
+    s.settle();
+    println!("ok  a glTF vehicle is brought in, shown in its own colours, painted, and its wheels are found");
     Ok(())
 }
 

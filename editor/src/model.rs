@@ -161,6 +161,8 @@ pub struct Vehicle {
     pub description: String,
     /// The paint of its body, "#rrggbb" in the file. `None`: the game's choice.
     pub paint: Option<[u8; 3]>,
+    /// Finish, trim, wheels and parts.
+    pub look: crate::look::Look,
     pub extra: Map<String, Value>,
 }
 
@@ -177,6 +179,7 @@ impl Default for Vehicle {
             picture: String::new(),
             description: String::new(),
             paint: None,
+            look: Default::default(),
             extra: Map::new(),
         }
     }
@@ -326,7 +329,7 @@ impl Premises {
     }
 }
 
-fn hex_color(text: &str) -> Option<[u8; 3]> {
+pub fn hex_color(text: &str) -> Option<[u8; 3]> {
     let n = text.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok())?;
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
@@ -339,8 +342,14 @@ impl Vehicle {
         if paint.is_some() {
             m.shift_remove("paint");
         }
+        // A look this version does not know stays in `extra`, as it was.
+        let look = m.get("look").and_then(|v| crate::look::Look::parse(v).ok());
+        if look.is_some() {
+            m.shift_remove("look");
+        }
         Ok(Vehicle {
             paint,
+            look: look.unwrap_or_default(),
             format: take_i64(&mut m, "format", FORMAT),
             id: take_str(&mut m, "id"),
             name: take_str(&mut m, "name"),
@@ -461,6 +470,9 @@ impl Vehicle {
         m.insert("description".into(), Value::String(self.description.clone()));
         if let Some([r, g, b]) = self.paint {
             m.insert("paint".into(), Value::String(format!("#{r:02x}{g:02x}{b:02x}")));
+        }
+        if !self.look.is_empty() {
+            m.insert("look".into(), self.look.to_json());
         }
         append_extra(&mut m, &self.extra);
         Value::Object(m)

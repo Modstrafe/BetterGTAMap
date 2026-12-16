@@ -22,7 +22,7 @@ eframe = { version = "0.38", default-features = false, features = ["default_font
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 rfd = "0.18"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 dirs = "6"
 vodka-view3d = { path = "view3d" }
 sha2 = "0.10"
@@ -35,6 +35,8 @@ flate2 = "1"
 glow = "0.17"
 glutin = "0.32"
 raw-window-handle = "0.6"
+gltf = { version = "1.4.1", default-features = false, features = ["allow_empty_texture", "names", "extensions", "extras", "KHR_texture_transform", "KHR_materials_emissive_strength", "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_pbrSpecularGlossiness"] }
+texpresso = { version = "2.0.2", features = ["rayon"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = [
@@ -59,3 +61,15 @@ too_many_arguments = "allow"
 type_complexity = "allow"
 field_reassign_with_default = "allow"
 chunks_exact_to_as_chunks = "allow"    # newer than some toolchains that build this
+
+# Packing textures and reading pictures take minutes without it.
+[profile.dev.package.texpresso]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3

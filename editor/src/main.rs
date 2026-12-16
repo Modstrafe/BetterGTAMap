@@ -9,17 +9,21 @@ mod checks;
 mod collision;
 mod console;
 mod doors;
+mod dress;
 mod folder;
 mod gamedetect;
 mod geom;
+mod gltf_in;
 mod headless;
 mod installed;
 mod library;
 mod live;
+mod look;
 mod made;
 mod mapscan;
 mod model;
 mod overview;
+mod ownmodels;
 mod package;
 mod photo;
 mod places;
@@ -829,6 +833,8 @@ const PACKAGE_USAGE: &str = "\
 VodkaEdit --export <folder> <id[,id...]> <file.mmgta> <creator>
                                           write properties of a project as one package, no window
 VodkaEdit --import <folder> <file.mmgta>  unpack a package into a project for editing, no window
+VodkaEdit --import-model <folder> <file.glb> [name] [--vehicle] [--scale N] [--turn deg]
+                                          bring a glTF model into a project, no window
 VodkaEdit --package info <file.mmgta>     what a package holds and what the mod would do with it
 VodkaEdit --package install <mod folder> <file.mmgta>
 VodkaEdit --package install-delta <mod folder> <file.mmgta>
@@ -974,6 +980,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
             out.extend(note);
         }
         ["--packages", ..] => out = installed::command(&args[1..])?,
+        ["--import-model", ..] => out = ownmodels::command(&args[1..])?,
         _ => return Err(PACKAGE_USAGE.to_string()),
     }
     Ok(out)
@@ -982,7 +989,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--export" | "--import" | "--capabilities" | "--package" | "--packages") => {
+        Some("--export" | "--import" | "--import-model" | "--capabilities" | "--package" | "--packages") => {
             attach_parent_console();
             match package_command(&args) {
                 Ok(lines) => lines.iter().for_each(|l| println!("{l}")),

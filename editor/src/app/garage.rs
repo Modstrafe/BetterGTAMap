@@ -4,7 +4,7 @@
 use super::*;
 use crate::photo;
 use crate::vehicles::{self, Garage};
-use vodka_view3d::{MeshInstance, Scene, Style};
+use vodka_view3d::{MeshInstance, Scene, Shadows, Style};
 
 /// What the screen remembers between frames.
 pub struct Showroom {
@@ -16,20 +16,33 @@ pub struct Showroom {
     framed: Option<String>,
     kind: Option<usize>,
     search: String,
+    pub dressed: looks::Dressed,
+    pub tunings: looks::Tunings,
 }
 
 impl Showroom {
     pub fn new(game: bool) -> Showroom {
-        Showroom { garage: Garage::new(game), view: View3d::new(), look_at: None, framed: None, kind: None, search: String::new() }
+        let mut view = View3d::new();
+        view.style.shadows = Shadows::Quick;
+        Showroom {
+            garage: Garage::new(game),
+            view,
+            look_at: None,
+            framed: None,
+            kind: None,
+            search: String::new(),
+            dressed: Default::default(),
+            tunings: Default::default(),
+        }
     }
 }
 
-/// The parts of a model so that its middle is above the origin and it stands
-/// on the ground, its body in `paint`.
-fn on_the_floor(model: &crate::propmodels::PropModel, shape: crate::propmodels::Shape, paint: [u8; 3]) -> Vec<MeshInstance> {
+/// Moves a vehicle so that its middle is above the origin and it stands on the
+/// ground.
+fn on_the_floor(mut parts: Vec<MeshInstance>, shape: crate::propmodels::Shape) -> Vec<MeshInstance> {
     let [x, y, z] = shape.middle;
-    let mut parts: Vec<MeshInstance> = model.placed([-x, -y, shape.size[2] * 0.5 - z], 0.0).collect();
-    vehicles::paint(&mut parts, &model.pieces, paint);
+    let by = [-x, -y, shape.size[2] * 0.5 - z];
+    parts.iter_mut().for_each(|p| (0..3).for_each(|k| p.offset[k] += by[k]));
     parts
 }
 
@@ -50,15 +63,23 @@ impl EditorApp {
                 .show(ui, |ui| self.vehicle_browser(ui, file.as_deref()));
             egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.vehicle_view(ui, shown.as_deref(), file.as_deref()));
         });
+        self.tuning_window(&ui.ctx().clone());
     }
 
     /// The vehicle in three dimensions, with what is known of it.
     fn vehicle_view(&mut self, ui: &mut Ui, shown: Option<&str>, file: Option<&str>) {
         let own = |a: &str, b: &str| vehicles::model_key(a) == vehicles::model_key(b);
         let same = shown.zip(file).is_some_and(|(a, b)| own(a, b));
-        let paint = self.cur_vehicle.filter(|_| same).and_then(|i| self.store.as_ref()?.vehicles.get(i)?.data.paint).unwrap_or(vehicles::WHITE);
+        let (paint, look) = self
+            .cur_vehicle
+            .filter(|_| same)
+            .and_then(|i| self.store.as_ref()?.vehicles.get(i))
+            .map(|d| (d.data.paint, d.data.look.clone()))
+            .unwrap_or_default();
+        let meshes = shown.map(|n| self.dressed(n, paint, &look)).unwrap_or_default();
+        let credit = shown.and_then(|n| self.bring.shelf.find(n)).map(|o| o.credit());
         let room = &mut self.showroom;
-        let model = shown.and_then(|n| Some((room.garage.models.get(n)?.clone(), room.garage.models.shape(n)?)));
+        let model = shown.and_then(|n| room.garage.models.get(n).and(room.garage.models.shape(n)));
         let listed = shown.and_then(|n| room.garage.of.list.as_ref().and_then(|l| l.find(n).map(|i| (l.kinds[l.all[i].kind].clone(), l.all[i].size))));
         let (mut fit, mut take, mut adopt) = (false, false, false);
         egui::Panel::top("vehicle_bar").show(ui, |ui| {
@@ -71,10 +92,12 @@ impl EditorApp {
                 if let Some((kind, _)) = &listed {
                     ui.label(egui::RichText::new(kind).color(WEAK));
                 }
-                if let Some([w, l, h]) = model.as_ref().map(|m| m.1.size).or(listed.as_ref().map(|l| l.1)) {
+                if let Some([w, l, h]) = model.map(|m| m.size).or(listed.as_ref().map(|l| l.1)) {
                     ui.label(format!("{l:.2} x {w:.2} x {h:.2} m")).on_hover_text("Length, width and height");
                 }
-                let state = if let Some(e) = room.garage.of.error.as_deref().or(room.garage.models.error()) {
+                let state = if let Some(c) = credit.filter(|_| model.is_some()) {
+                    Some((WEAK, "Yours", format!("Brought in: {c}. The game does not have it.")))
+                } else if let Some(e) = room.garage.of.error.as_deref().or(room.garage.models.error()) {
                     Some((RED, "No models", e.to_owned()))
                 } else if room.garage.of.list.is_some() && listed.is_none() {
                     Some((RED, "Not a vehicle of the game", "The installed game has no vehicle by this name".into()))
@@ -89,7 +112,7 @@ impl EditorApp {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add_enabled(same && model.is_some(), egui::Button::new("Take picture"))
-                        .on_hover_text("Photographs the vehicle from this side for the shop, 512 x 512, in the paint chosen on the right. Tyres and trim are in our own greys: the game does not keep their colours in the model. Made of the game's own model: keep it for yourself.")
+                        .on_hover_text("Photographs the vehicle from this side for the shop, 512 x 512, in the look chosen on the right. Tyres, and trim that no colour was chosen for, are in our own greys: the game does not keep their colours in the model. Made of the game's own model: keep it for yourself.")
                         .on_disabled_hover_text("Only of the vehicle in the file, once its model is here")
                         .clicked()
                     {
@@ -105,8 +128,8 @@ impl EditorApp {
             });
         });
         let mut scene = Scene::default();
-        if let Some((m, shape)) = &model {
-            scene.meshes = on_the_floor(m, *shape, paint);
+        if let Some(shape) = model {
+            scene.meshes = on_the_floor(meshes, shape);
             let aspect = ui.available_width().max(1.0) / ui.available_height().max(1.0);
             if fit || room.framed.as_deref() != shown {
                 let c = &mut room.view.camera;
@@ -117,8 +140,8 @@ impl EditorApp {
             room.view.pivot = Some([0.0, 0.0, shape.size[2] * 0.5]);
         }
         room.view.show(ui, &scene);
-        if let (true, Some((m, shape))) = (take, &model) {
-            self.photograph_vehicle(on_the_floor(m, *shape, paint));
+        if take {
+            self.photograph_vehicle(scene.meshes);
         }
         if adopt {
             if let Some(n) = shown {
@@ -148,7 +171,7 @@ impl EditorApp {
         camera.fov_y = photo::LENS;
         camera.fit_points(photo::corners(&meshes), 1.0, 0.86);
         let scene = Scene { meshes, hide_grid: true, ..Default::default() };
-        let taken = photo::picture(&scene, &camera, &Style::default(), [SIDE; 2]).and_then(|img| {
+        let taken = photo::picture(&scene, &camera, &Style { shadows: Shadows::Fine, ..Default::default() }, [SIDE; 2]).and_then(|img| {
             let id = self.store.as_ref().map_or(String::new(), |s| s.vehicles[i].data.id.clone());
             crate::store::save_picture(&img, &dir, &id)
         });
@@ -166,10 +189,11 @@ impl EditorApp {
 
     /// All of the game's vehicles, in pictures.
     fn vehicle_browser(&mut self, ui: &mut Ui, file: Option<&str>) {
-        let room = &mut self.showroom;
         // The panel keeps its height while there is little in it.
         ui.set_min_height(ui.available_height());
         ui.add_space(4.0);
+        self.own_vehicles(ui, file);
+        let room = &mut self.showroom;
         let Some(list) = &room.garage.of.list else {
             let (c, text) = match &room.garage.of.error {
                 Some(e) => (RED, e.as_str()),
@@ -351,6 +375,7 @@ impl EditorApp {
                 });
                 ui.end_row();
             });
+            self.look_form(ui, &mut v2);
             ui.add_space(8.0);
             ui.label(egui::RichText::new("Checks").strong());
             if issues.is_empty() {

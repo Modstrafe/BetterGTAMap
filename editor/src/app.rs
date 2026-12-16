@@ -206,6 +206,8 @@ pub struct EditorApp {
     world_auto: bool,
     /// The game's own models of the props, loaded in the background.
     models: crate::propmodels::PropModels,
+    /// What the project brought in itself.
+    bring: bringin::Bring,
     showroom: garage::Showroom,
     /// Whole rooms of the game, for the library.
     rooms: crate::rooms::Rooms,
@@ -235,12 +237,14 @@ pub struct EditorApp {
     safety: group::Safety,
 }
 
+mod bringin;
 mod build;
 mod entrances;
 mod export;
 mod garage;
 mod group;
 mod leaf;
+mod looks;
 mod packages;
 mod paint;
 mod picture;
@@ -338,6 +342,7 @@ impl EditorApp {
             world_loader: Default::default(),
             world_auto: settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none(),
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
+            bring: Default::default(),
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             sight: None,
             take_picture: None,
@@ -436,6 +441,10 @@ impl EditorApp {
         let v = store.vehicles.len();
         let broken = store.broken.len();
         self.store = Some(store);
+        self.showroom.tunings = Default::default();
+        self.bring = bringin::Bring::default();
+        self.bring.shelf = crate::ownmodels::Shelf::load(&folder);
+        self.own_models_changed();
         self.group = Default::default();
         self.safety_open(&folder);
         self.cur = if n > 0 { Some(0) } else { None };
@@ -553,7 +562,15 @@ impl EditorApp {
         let pic_name = store.premises[i].data.picture.clone();
         let pic = self.picture(&dir, &pic_name);
         let store = self.store.as_ref().unwrap();
-        check_premises(&store.premises[i].data, &store.other_premises_ids(i), &self.lib, pic)
+        let place = &store.premises[i].data;
+        let mut issues = check_premises(place, &store.other_premises_ids(i), &self.lib, pic);
+        for issue in &mut issues {
+            let Target::Prop(k) = issue.target else { continue };
+            if issue.text.ends_with("is not in the library") && place.props.get(k).is_some_and(|p| self.bring.shelf.find(&p.model).is_some()) {
+                issue.text = issue.text.replace("is not in the library", "is your own: the game does not have it");
+            }
+        }
+        issues
     }
 
     fn vehicle_issues(&mut self, i: usize) -> Vec<Issue> {
@@ -883,7 +900,8 @@ impl EditorApp {
 
     fn add_prop_at(&mut self, model: &str, o: [f64; 3]) {
         let at = [o[0], o[1]];
-        let label = self.lib.find(model).map(|l| l.label.clone()).or_else(|| self.rooms.find(model).map(|r| r.label())).unwrap_or_default();
+        let own = self.bring.shelf.find(model).map(|o| o.label().to_owned());
+        let label = self.lib.find(model).map(|l| l.label.clone()).or(own).or_else(|| self.rooms.find(model).map(|r| r.label())).unwrap_or_default();
         let Some(d) = self.cur_doc() else { return };
         let mut x = geom::snap(at[0], 0.1);
         let y = geom::snap(at[1], 0.1);
@@ -1103,7 +1121,10 @@ impl EditorApp {
             // A name being typed is not asked for letter by letter.
             let typed = if ctx.text_edit_focused() { self.sel } else { Sel::None };
             let props = open.into_iter().flat_map(|d| d.data.props.iter().enumerate()).filter(|(i, _)| typed != Sel::Prop(*i)).map(|(_, p)| p.model.as_str());
-            self.models.update(props.chain(dragged.as_ref().map(|d| d.0.as_str())), &ctx);
+            // Wheels and parts of the vehicle on the vehicles screen.
+            let vehicle = self.cur_vehicle.filter(|_| self.tab == Tab::Vehicles && !ctx.text_edit_focused());
+            let worn = vehicle.and_then(|i| self.store.as_ref()?.vehicles.get(i)).into_iter().flat_map(|d| crate::dress::models_of(&d.data.look));
+            self.models.update(props.chain(dragged.as_ref().map(|d| d.0.as_str())).chain(worn), &ctx);
             // Which of a place's models are rooms is asked once there is one
             // known by number only.
             if self.lib_cat == Some(roombook::ROOMS) || open.is_some_and(|d| d.data.props.iter().any(|p| p.model.starts_with("0x"))) {
@@ -1187,6 +1208,7 @@ impl EditorApp {
 
         self.dialogs(&ctx);
         self.site_window(&ctx);
+        self.bring_window(&ctx);
         self.studio_window(&ctx);
         self.export_window(&ctx);
         self.paint_window(&ctx);
@@ -2121,7 +2143,7 @@ impl EditorApp {
             if ui.selectable_label(self.lib_cat.is_none(), "all").clicked() {
                 self.lib_cat = None;
             }
-            for c in CATEGORIES.into_iter().chain([roombook::ROOMS]) {
+            for c in CATEGORIES.into_iter().chain([roombook::ROOMS, bringin::YOURS]) {
                 if ui.selectable_label(self.lib_cat == Some(c), c).clicked() {
                     self.lib_cat = if self.lib_cat == Some(c) { None } else { Some(c) };
                 }
@@ -2137,6 +2159,10 @@ impl EditorApp {
             }
             if ui.button("Import names...").on_hover_text("One model per line; a line may be: name | what it is | anything").clicked() {
                 self.dialog = Some(Dialog::Import { text: String::new() });
+            }
+            let tip = "A model in the open glTF format (.glb, .gltf), with its materials. The game does not have it: it is seen here only.";
+            if ui.add_enabled(self.store.is_some(), egui::Button::new("Import a model...")).on_hover_text(tip).clicked() {
+                self.bring_in(None, false, &ui.ctx().clone());
             }
             if ui
                 .add_enabled(self.cur.is_some(), egui::Button::new("Build a room..."))
@@ -2154,9 +2180,11 @@ impl EditorApp {
             return;
         }
         let needle = self.lib_search.trim().to_lowercase();
-        let items: Vec<(LibProp, bool)> = self
-            .lib
-            .all()
+        let own = self.own_in_library();
+        let items: Vec<(LibProp, bool)> = own
+            .iter()
+            .map(|p| (p, false))
+            .chain(self.lib.all())
             .filter(|(p, _)| self.lib_cat.map(|c| p.category == c).unwrap_or(true))
             .filter(|(p, _)| {
                 needle.is_empty() || p.model.to_lowercase().contains(&needle) || p.label.to_lowercase().contains(&needle) || p.category.contains(&needle)
@@ -2166,6 +2194,7 @@ impl EditorApp {
         let mut add: Option<String> = None;
         let mut remove_user: Option<String> = None;
         let mut toggle_tried: Option<String> = None;
+        let mut delete: Option<String> = None;
         egui::ScrollArea::vertical().id_salt("lib_scroll").auto_shrink([false, false]).show(ui, |ui| {
             if items.is_empty() {
                 ui.label(egui::RichText::new("No model matches.").color(WEAK));
@@ -2178,7 +2207,14 @@ impl EditorApp {
                 if r.drag_started() {
                     r.dnd_set_drag_payload(LibDrag(p.model.clone()));
                 }
-                if *user {
+                if p.category == bringin::YOURS {
+                    r.context_menu(|ui| {
+                        if ui.button("Delete this model").on_hover_text("Its file is deleted from the disk").clicked() {
+                            delete = Some(p.model.clone());
+                            ui.close();
+                        }
+                    });
+                } else if *user {
                     r.context_menu(|ui| {
                         let flip = if p.tried { "Mark as not tried in the game" } else { "Mark as tried in the game" };
                         if ui.button(flip).clicked() {
@@ -2195,6 +2231,9 @@ impl EditorApp {
         });
         if let Some(m) = add {
             self.add_in_view(&m);
+        }
+        if let Some(m) = delete {
+            self.delete_own_model(&m);
         }
         if let Some(m) = toggle_tried {
             if let Some(p) = self.lib.user.iter_mut().find(|p| p.model == m) {
@@ -2528,6 +2567,7 @@ impl EditorApp {
                         self.world_auto = world_auto;
                         self.models = crate::propmodels::PropModels::new(world_auto);
                         self.showroom.garage = crate::vehicles::Garage::new(world_auto);
+                        self.own_models_changed();
                         self.rooms = crate::rooms::Rooms::new(world_auto);
                     }
                     ui.horizontal(|ui| {
