@@ -224,7 +224,7 @@ fn an_export_refuses_what_could_not_work() {
     assert!(go(&[1], &file, &meta("a"), &lib(), &caps).unwrap_err().contains("not marked as tried"));
     // ...until the creator's own library says it was tried.
     let mut own = lib();
-    own.user.push(LibProp { model: "prop_nobody_tried".into(), label: String::new(), category: "other".into(), size: [1.0, 1.0], tried: false });
+    own.user.push(LibProp { model: "prop_nobody_tried".into(), label: String::new(), category: "other".into(), size: [1.0, 1.0], high: None, tried: false });
     assert!(go(&[1], &file, &meta("a"), &own, &caps).is_err());
     own.user[0].tried = true;
     go(&[1], &file, &meta("a"), &own, &caps).unwrap();

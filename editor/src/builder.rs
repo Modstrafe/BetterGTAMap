@@ -8,6 +8,7 @@
 //! Everything here is in the room's own frame, metres: x right, y into the
 //! room, z up from its floor; the front wall is on y = 0, its middle at x = 0.
 
+use crate::floorplan::{self, Corners, Rect};
 use crate::geom;
 
 /// More overlap than this of a piece's length is worth telling.
@@ -23,16 +24,22 @@ pub enum Part {
     Step,
     /// Hangs in a doorway.
     Leaf,
+    /// Stands in a window.
+    Pane,
 }
 
 /// What is built. A corridor is a narrow rectangle.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Form {
     Rectangle,
     /// Without the corner at the back on the right, `[width, depth]` of it.
     Corner([f64; 2]),
+    /// Any corners whose walls meet at right angles, see `floorplan`. Width
+    /// and depth of the plan do not count then.
+    Own(Corners),
 }
 
+/// An opening in a wall: a doorway, or a window when it begins above the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Doorway {
     /// Which wall, counted from the front one to the right and round.
@@ -42,7 +49,74 @@ pub struct Doorway {
     pub at: f64,
     pub width: f64,
     pub height: f64,
+    /// How high over the floor it begins; a doorway at 0.
+    pub sill: f64,
+    /// The only storey that has it, from 0; none: every one.
+    pub storey: Option<usize>,
 }
+
+impl Doorway {
+    /// On the ground.
+    pub fn door(wall: usize, at: f64, width: f64, height: f64) -> Doorway {
+        Doorway { wall, at, width, height, sill: 0.0, storey: Some(0) }
+    }
+
+    /// On every storey.
+    pub fn window(wall: usize, at: f64, width: f64, height: f64, sill: f64) -> Doorway {
+        Doorway { wall, at, width, height, sill, storey: None }
+    }
+
+    pub fn is_window(&self) -> bool {
+        self.sill > 0.0
+    }
+
+    fn word(&self) -> &'static str {
+        if self.is_window() {
+            "window"
+        } else {
+            "doorway"
+        }
+    }
+
+    /// For the beginning of a sentence: "Window 2".
+    fn called(&self, n: usize) -> String {
+        format!("{} {}", if self.is_window() { "Window" } else { "Doorway" }, n + 1)
+    }
+
+    fn is_on(&self, storey: usize) -> bool {
+        self.storey.is_none_or(|s| s == storey)
+    }
+
+    fn overlaps(&self, e: &Doorway) -> bool {
+        let together = e.storey.is_none() || self.storey.is_none() || e.storey == self.storey;
+        together && e.wall == self.wall && (e.at - self.at).abs() < (e.width + self.width) / 2.0 - 1e-9
+    }
+}
+
+/// Stairs from every storey to the one above, at the same place in each.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flight {
+    /// The middle of the front edge of the first step.
+    pub at: [f64; 2],
+    /// Quarter turns against the clock; 0 goes up into the room.
+    pub turns: u8,
+    pub length: f64,
+    /// A step is at most this high.
+    pub rise: f64,
+}
+
+/// Over a step there must be this much air, or the floor above is left open.
+const HEAD: f64 = 2.0;
+/// Between the stairs and the edge of the opening over them.
+const BESIDE: f64 = 0.05;
+/// A strip of floor beside that opening may be too narrow for a piece, which
+/// then reaches this far out through the wall at most.
+const PAST: f64 = 0.6;
+/// A strip narrower than this may also stay open.
+const SLIVER: f64 = 0.5;
+/// So much floor is needed to step on and off.
+const LANDING: f64 = 0.6;
+pub const MOST_STOREYS: usize = 10;
 
 /// The size of a piece as its model stands: `[width, depth, height]`.
 pub type Size = [f64; 3];
@@ -67,6 +141,13 @@ pub struct Plan {
     pub leaf: Option<Size>,
     /// Hinged on the right of who comes in; of a pair both sides are.
     pub right: bool,
+    /// What stands in the windows.
+    pub pane: Option<Size>,
+    /// The same rooms on top of each other, each `height` above the last. The
+    /// floor of one is the ceiling of the one below.
+    pub storeys: usize,
+    pub flight: Option<Flight>,
+    pub step: Option<Size>,
 }
 
 /// One piece: where its middle is, and its heading.
@@ -93,6 +174,16 @@ pub struct Built {
     pub pieces: Vec<Piece>,
     /// What is not as one would expect.
     pub notes: Vec<String>,
+}
+
+/// Pieces side by side over a rectangle: its low corner, where they begin in x
+/// and y, the size they take there, and their heading.
+struct Laid {
+    low: [f64; 2],
+    xs: Vec<f64>,
+    ys: Vec<f64>,
+    size: [f64; 2],
+    heading: f64,
 }
 
 /// Where pieces of `piece` metres begin to fill `length`, evenly. `None`: one
@@ -124,40 +215,143 @@ fn fill(length: f64, piece: f64, free: [bool; 2]) -> Option<(Vec<f64>, f64)> {
 
 impl Plan {
     /// The corners between the walls, against the clock, from the front left.
-    pub fn outline(&self) -> Vec<[f64; 2]> {
+    pub fn outline(&self) -> Corners {
         let (w, d) = (self.width / 2.0, self.depth);
-        match self.form {
+        match &self.form {
             Form::Rectangle => vec![[-w, 0.0], [w, 0.0], [w, d], [-w, d]],
             Form::Corner([cw, cd]) => vec![[-w, 0.0], [w, 0.0], [w, d - cd], [w - cw, d - cd], [w - cw, d], [-w, d]],
+            Form::Own(o) => o.clone(),
         }
     }
 
-    /// The floor as rectangles `(low, high)` that do not overlap, but for the
-    /// strip under the wall of the other room where two meet.
-    fn areas(&self) -> Vec<([f64; 2], [f64; 2])> {
-        let (w, d) = (self.width / 2.0, self.depth);
+    /// What the floor must fill: the outline, and the strip under the wall of
+    /// the other room where two meet.
+    fn ground(&self) -> Corners {
         let thick = self.wall.map_or(0.0, |s| s[0].min(s[1]));
-        let more = |walls: &[usize]| if walls.iter().any(|k| self.without.contains(k)) { thick } else { 0.0 };
-        match self.form {
-            Form::Rectangle => vec![([-w - more(&[3]), -more(&[0])], [w + more(&[1]), d + more(&[2])])],
-            Form::Corner([cw, cd]) => vec![
-                ([-w - more(&[5]), -more(&[0])], [w + more(&[1]), d - cd + more(&[2])]),
-                ([-w - more(&[5]), d - cd], [w - cw + more(&[3]), d + more(&[4])]),
-            ],
+        let mut o = self.outline();
+        for k in self.without.iter().filter(|k| thick > 0.0 && **k < o.len()).copied().collect::<Vec<_>>() {
+            let wider = floorplan::push(&o, k, thick);
+            if floorplan::check(&wider).is_ok() {
+                o = wider;
+            }
         }
+        o
+    }
+
+    /// Where the flight stands, and what must be open in the floor over it.
+    fn flight_place(&self, f: &Flight, step: Size) -> (Rect, Rect) {
+        let n = steps(self.height, f.rise);
+        let (up, on) = (self.height / n as f64, f.length / n as f64);
+        let slab = self.floor.map_or(0.0, |s| s[2]);
+        // The first step one would knock one's head from.
+        let first = (1..=n).find(|k| *k as f64 * up > self.height - slab - HEAD + 1e-9).unwrap_or(n);
+        let half = step[0] / 2.0;
+        (f.rect(half, 0.0, f.length), f.rect(half + BESIDE, (first - 1) as f64 * on, f.length))
+    }
+
+    /// The footprint of the stairs between the storeys.
+    pub fn flight_stands(&self) -> Option<Rect> {
+        let (f, step) = self.flight.as_ref().filter(|_| self.storeys > 1).zip(self.step)?;
+        Some(self.flight_place(f, step).0)
+    }
+
+    /// What is open over the stairs in the floors above.
+    pub fn flight_opens(&self) -> Option<Rect> {
+        let (f, step) = self.flight.as_ref().filter(|_| self.storeys > 1).zip(self.step)?;
+        Some(self.flight_place(f, step).1)
+    }
+
+    /// Whether the stairs and their opening are within the walls.
+    pub fn flight_fits(&self) -> bool {
+        let o = self.outline();
+        self.flight_stands().into_iter().chain(self.flight_opens()).all(|r| floorplan::holds_all(&o, r))
+    }
+
+    /// The plan with another outline. `to` names the walls an opening of an old
+    /// wall may go to; it stays as near as it can to where it was.
+    fn reshaped(&self, new: Corners, to: impl Fn(usize) -> Vec<usize>) -> Result<Plan, String> {
+        floorplan::check(&new)?;
+        let old = self.outline();
+        let mut p = Plan { form: Form::Own(new.clone()), doorways: Vec::new(), without: Vec::new(), ..self.clone() };
+        for (n, d) in self.doorways.iter().enumerate() {
+            let (a, c) = (old[d.wall % old.len()], old[(d.wall + 1) % old.len()]);
+            let t = 0.5 + d.at / geom::dist2(a, c);
+            let was = [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
+            let seats = to(d.wall).into_iter().filter_map(|wall| {
+                let (a, c) = (new[wall], new[(wall + 1) % new.len()]);
+                let long = geom::dist2(a, c);
+                let dir = [(c[0] - a[0]) / long, (c[1] - a[1]) / long];
+                let free = (long - d.width) / 2.0;
+                let along = (was[0] - a[0]) * dir[0] + (was[1] - a[1]) * dir[1] - long / 2.0;
+                // How far it must go along the wall.
+                (free >= -1e-9).then(|| (along.clamp(-free.max(0.0), free.max(0.0)), along)).map(|(at, along)| ((at - along).abs(), Doorway { wall, at, ..*d }))
+            });
+            let seat = seats.min_by(|a, b| a.0.total_cmp(&b.0)).map(|s| s.1);
+            match seat.filter(|s| !p.doorways.iter().any(|e| s.overlaps(e))) {
+                Some(s) => p.doorways.push(s),
+                None => return Err(format!("{} is in the way", d.called(n))),
+            }
+        }
+        for w in self.without.iter().flat_map(|w| to(*w)) {
+            if !p.without.contains(&w) {
+                p.without.push(w);
+            }
+        }
+        Ok(p)
+    }
+
+    fn has_wall(&self, k: usize) -> Result<Corners, String> {
+        let o = self.outline();
+        if k < o.len() {
+            Ok(o)
+        } else {
+            Err(format!("The room has no wall {}", k + 1))
+        }
+    }
+
+    /// Wall `k` this much farther out, or in when negative.
+    pub fn pushed(&self, k: usize, out: f64) -> Result<Plan, String> {
+        self.reshaped(floorplan::push(&self.has_wall(k)?, k, out), |w| vec![w])
+    }
+
+    /// The middle third of wall `k` stands out, or in when negative.
+    pub fn with_bay(&self, k: usize, out: f64) -> Result<Plan, String> {
+        let left_out = self.without.contains(&k);
+        self.reshaped(floorplan::bay(&self.has_wall(k)?, k, out), |w| match w.cmp(&k) {
+            std::cmp::Ordering::Less => vec![w],
+            std::cmp::Ordering::Equal if left_out => (k..k + 5).collect(),
+            std::cmp::Ordering::Equal => vec![k + 2, k, k + 4],
+            std::cmp::Ordering::Greater => vec![w + 4],
+        })
+    }
+
+    /// Without steps in a wall that are shorter than `short`.
+    pub fn straightened(&self, short: f64) -> Plan {
+        let (new, kept) = floorplan::straighten(&self.outline(), short);
+        self.reshaped(new, |w| vec![kept[w]]).unwrap_or_else(|_| self.clone())
     }
 
     fn check(&self) -> Result<(), String> {
         let sound = |x: f64, low: f64, high: f64| x.is_finite() && (low..=high).contains(&x);
-        if !sound(self.width, 0.5, 100.0) || !sound(self.depth, 0.5, 100.0) || !sound(self.height, 0.5, 30.0) {
+        let own = matches!(self.form, Form::Own(_));
+        if !own && (!sound(self.width, 0.5, 100.0) || !sound(self.depth, 0.5, 100.0)) || !sound(self.height, 0.5, 30.0) {
             return Err("A room is 0.5 to 100 m wide and deep, and 0.5 to 30 m high".into());
+        }
+        if let Form::Own(o) = &self.form {
+            floorplan::check(o)?;
+        }
+        if !(1..=MOST_STOREYS).contains(&self.storeys) {
+            return Err(format!("A building has 1 to {MOST_STOREYS} storeys"));
+        }
+        if self.storeys > 1 && self.floor.is_none() {
+            return Err("Choose a piece for the floor: the storeys above stand on it".into());
         }
         if let Form::Corner([cw, cd]) = self.form {
             if !sound(cw, 0.1, self.width - 0.1) || !sound(cd, 0.1, self.depth - 0.1) {
                 return Err("The corner that is left out must be smaller than the room".into());
             }
         }
-        if [self.wall, self.floor, self.ceiling, self.leaf].iter().flatten().flatten().any(|x| !sound(*x, 0.005, 100.0)) {
+        if [self.wall, self.floor, self.ceiling, self.leaf, self.pane, self.step].iter().flatten().flatten().any(|x| !sound(*x, 0.005, 100.0)) {
             return Err("The size of a piece is not known".into());
         }
         if self.wall.is_none() && self.floor.is_none() && self.ceiling.is_none() {
@@ -165,70 +359,234 @@ impl Plan {
         }
         let o = self.outline();
         for (n, d) in self.doorways.iter().enumerate() {
-            let Some(a) = o.get(d.wall) else { return Err(format!("Doorway {}: the room has no wall {}", n + 1, d.wall + 1)) };
-            let b = o[(d.wall + 1) % o.len()];
-            let long = geom::dist2(*a, b);
+            let name = d.called(n);
+            let Some(a) = o.get(d.wall) else { return Err(format!("{name}: the room has no wall {}", d.wall + 1)) };
+            let long = geom::dist2(*a, o[(d.wall + 1) % o.len()]);
             if self.without.contains(&d.wall) {
-                return Err(format!("Doorway {} is in wall {}, which is left out", n + 1, d.wall + 1));
+                return Err(format!("{name} is in wall {}, which is left out", d.wall + 1));
             }
-            if !sound(d.width, 0.3, long) || d.at.abs() + d.width / 2.0 > long / 2.0 + 1e-6 {
-                return Err(format!("Doorway {} does not fit in its wall of {long:.2} m", n + 1));
+            if !sound(d.width, 0.3, long) || !d.at.is_finite() || d.at.abs() + d.width / 2.0 > long / 2.0 + 1e-6 {
+                return Err(format!("{name} does not fit in its wall of {long:.2} m"));
             }
-            if !sound(d.height, 0.5, self.height) {
-                return Err(format!("Doorway {} is higher than the room", n + 1));
+            if !sound(d.sill, 0.0, self.height) || !sound(d.height, 0.3, self.height - d.sill + 1e-6) {
+                return Err(format!("{name} is higher than the room"));
             }
-            let close = |e: &Doorway| e.wall == d.wall && (e.at - d.at).abs() < (e.width + d.width) / 2.0;
-            if self.doorways[..n].iter().any(close) {
-                return Err(format!("Doorway {} overlaps another one", n + 1));
+            if self.doorways[..n].iter().any(|e| d.overlaps(e)) {
+                return Err(format!("{name} overlaps another one"));
+            }
+        }
+        if let (Some(f), true) = (&self.flight, self.storeys > 1) {
+            if self.step.is_none() {
+                return Err("Choose a piece for the steps".into());
+            }
+            if f.at.iter().any(|x| !x.is_finite()) || !sound(f.length, 0.5, 100.0) || !sound(f.rise, 0.05, 1.0) {
+                return Err("Stairs are 0.5 to 100 m long, with steps of 0.05 to 1 m".into());
+            }
+            if !self.flight_fits() {
+                return Err("The stairs do not fit into the room: move, turn or shorten them".into());
             }
         }
         Ok(())
     }
 
-    /// Puts the room together, at most `most` pieces.
+    /// Puts the room together, or the storeys of them, at most `most` pieces.
     pub fn build(&self, most: usize) -> Result<Built, String> {
         self.check()?;
         let mut b = Built::default();
+        for storey in 0..self.storeys {
+            let top = storey + 1 == self.storeys;
+            let one =
+                Plan { ceiling: self.ceiling.filter(|_| top), doorways: self.doorways.iter().filter(|d| d.is_on(storey)).copied().collect(), ..self.clone() };
+            let from = b.pieces.len();
+            one.storey(storey, &mut b, most)?;
+            if let (Some(f), Some(step), false) = (&self.flight, self.step, top) {
+                if b.pieces.len() + steps(self.height, f.rise) > most {
+                    return Err(too_many(most));
+                }
+                let flight = stairs(step, self.height, f.length, f.rise, most)?;
+                b.notes.extend(flight.notes);
+                b.pieces.extend(flight.pieces.iter().map(|p| {
+                    let [x, y] = f.turned([p.middle[0], p.middle[1]]);
+                    Piece { middle: [x, y, p.middle[2]], heading: geom::wrap_heading(p.heading + 90.0 * f64::from(f.turns % 4)), ..*p }
+                }));
+            }
+            b.pieces[from..].iter_mut().for_each(|p| p.middle[2] += storey as f64 * self.height);
+        }
+        self.remarks(&mut b.notes);
+        let mut told = std::collections::HashSet::new();
+        b.notes.retain(|n| told.insert(n.clone()));
+        Ok(b)
+    }
+
+    /// What is missing or of no use in the whole of it.
+    fn remarks(&self, notes: &mut Vec<String>) {
+        if self.wall.is_some() && self.floor.is_none() {
+            notes.push("No floor: the player stands on what is there already".into());
+        }
+        if self.leaf.is_some() && self.doorways.iter().all(Doorway::is_window) {
+            notes.push("No doorway: the door hangs nowhere".into());
+        }
+        if self.pane.is_some() && !self.doorways.iter().any(Doorway::is_window) {
+            notes.push("No window: the piece for windows stands nowhere".into());
+        }
+        if self.doorways.iter().any(|d| d.storey.is_some_and(|s| s >= self.storeys)) {
+            notes.push("An opening is on a storey that is not there".into());
+        }
+        if self.storeys < 2 {
+            return;
+        }
+        let Some((f, step)) = self.flight.as_ref().zip(self.step) else {
+            return notes.push("No stairs: nobody gets to the storeys above".into());
+        };
+        let o = self.outline();
+        let half = (step[0] / 2.0 - 0.05).max(0.01);
+        for (from, what) in [(-LANDING, "before the first step"), (f.length, "after the last step")] {
+            if !floorplan::holds_all(&o, f.rect(half, from, from + LANDING)) {
+                notes.push(format!("There is less than {LANDING} m of floor {what}"));
+            }
+        }
+    }
+
+    /// One storey, as if it stood on the ground.
+    fn storey(&self, storey: usize, b: &mut Built, most: usize) -> Result<(), String> {
         if let Some(size) = self.wall {
             let n = self.outline().len();
             if (0..n).all(|k| self.without.contains(&k)) {
                 return Err("Every wall is left out".into());
             }
-            self.walls(size, &mut b, most)?;
+            self.walls(size, b, most)?;
         }
-        for (part, size) in [(Part::Floor, self.floor), (Part::Ceiling, self.ceiling)] {
-            let Some(size) = size else { continue };
-            let z = if part == Part::Floor { -size[2] / 2.0 } else { self.height + size[2] / 2.0 };
-            for (low, high) in self.areas() {
-                let name = if part == Part::Floor { "floor" } else { "ceiling" };
-                let (w, d) = (high[0] - low[0], high[1] - low[1]);
-                // Along or across, whichever fits with fewer pieces.
-                let ways = [(size[0], size[1], 0.0), (size[1], size[0], 90.0)];
-                let fit = ways.iter().filter_map(|(pw, pd, turn)| Some((spread(w, *pw)?, spread(d, *pd)?, *pw, *pd, *turn)));
-                let Some((xs, ys, pw, pd, turn)) = fit.min_by_key(|f| f.0.len() * f.1.len()) else {
-                    return Err(format!(
-                        "The {name} piece ({:.2} x {:.2} m) is bigger than the part of the {name} it must fill ({w:.2} x {d:.2} m)",
-                        size[0], size[1]
-                    ));
-                };
-                if b.pieces.len() + xs.len() * ys.len() > most {
-                    return Err(too_many(most));
+        let open: Vec<Rect> = match (&self.flight, self.step) {
+            (Some(f), Some(step)) if storey > 0 => vec![self.flight_place(f, step).1],
+            _ => Vec::new(),
+        };
+        if let Some(size) = self.floor {
+            self.lay(Part::Floor, size, &open, b, most)?;
+        }
+        if let Some(size) = self.ceiling {
+            self.lay(Part::Ceiling, size, &[], b, most)?;
+        }
+        if let Some(size) = self.leaf {
+            self.leaves(size, b, most)?;
+        }
+        if let Some(size) = self.pane {
+            self.panes(size, b, most)?;
+        }
+        Ok(())
+    }
+
+    /// The floor or the ceiling, but for what stays open.
+    fn lay(&self, part: Part, size: Size, open: &[Rect], b: &mut Built, most: usize) -> Result<(), String> {
+        let ground = self.ground();
+        let z = if part == Part::Floor { -size[2] / 2.0 } else { self.height + size[2] / 2.0 };
+        let name = if part == Part::Floor { "floor" } else { "ceiling" };
+        // Along or across, whichever fits with fewer pieces.
+        let fit = |(low, high): Rect| {
+            let ways = [([size[0], size[1]], 0.0), ([size[1], size[0]], 90.0)];
+            let fits = ways.iter().filter_map(|(size, heading)| {
+                let (xs, ys) = (spread(high[0] - low[0], size[0])?, spread(high[1] - low[1], size[1])?);
+                Some(Laid { low, xs, ys, size: *size, heading: *heading })
+            });
+            fits.min_by_key(|l| l.xs.len() * l.ys.len())
+        };
+        // Cut into strips either way; a piece too big for a strip may reach
+        // over the floor beside it.
+        // Beside the stairs the piece may reach out through the wall instead.
+        let wider = |(low, high): Rect| {
+            let ways = [[size[0], size[1]], [size[1], size[0]]].into_iter().flat_map(|s| (0..4).map(move |k| (s, k)));
+            let all = ways.filter_map(|(s, k)| {
+                let past = [(s[0] - high[0] + low[0]).max(0.0), (s[1] - high[1] + low[1]).max(0.0)];
+                let (mut l, mut h) = (low, high);
+                for a in 0..2 {
+                    if k >> a & 1 == 1 {
+                        l[a] -= past[a];
+                    } else {
+                        h[a] += past[a];
+                    }
                 }
-                overlap(&mut b.notes, name, &[(&xs, pw), (&ys, pd)]);
-                for y in &ys {
-                    b.pieces.extend(xs.iter().map(|x| Piece::plain(part, [low[0] + x + pw / 2.0, low[1] + y + pd / 2.0, z], turn)));
+                let free = open.iter().all(|o| (0..2).any(|a| h[a] <= o.0[a] + 1e-6 || o.1[a] <= l[a] + 1e-6));
+                let far = past[0].max(past[1]);
+                (!open.is_empty() && free && far <= PAST).then_some((far, (l, h)))
+            });
+            all.min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|(far, r)| Some((far, fit(r)?)))
+        };
+        let cut = |axis: usize| {
+            let one = |r: Rect| fit(r).or_else(|| (0..2).find_map(|a| fit(floorplan::grown(&ground, open, r, a)))).ok_or(r);
+            let mut left = Vec::new();
+            let mut laid = Vec::new();
+            for r in floorplan::areas(&ground, open, axis) {
+                match one(r) {
+                    Ok(l) => laid.push((0.0, l)),
+                    Err(r) if wider(r).is_some() => laid.extend(wider(r)),
+                    Err(r) if !open.is_empty() && (r.1[0] - r.0[0]).min(r.1[1] - r.0[1]) < SLIVER => left.push(r),
+                    Err(r) => return Err(r),
+                }
+            }
+            Ok((laid, left))
+        };
+        let count = |all: &[(f64, Laid)]| all.iter().map(|(_, l)| l.xs.len() * l.ys.len()).sum::<usize>();
+        let laid = match (cut(0), cut(1)) {
+            (Ok(a), Ok(c)) => Ok(if (c.1.len(), count(&c.0)) < (a.1.len(), count(&a.0)) { c } else { a }),
+            (Ok(a), _) | (_, Ok(a)) => Ok(a),
+            (Err(r), _) => Err(r),
+        };
+        let (laid, left) = laid.map_err(|(low, high)| {
+            let (w, d) = (high[0] - low[0], high[1] - low[1]);
+            format!("The {name} piece ({:.2} x {:.2} m) is bigger than the part of the {name} it must fill ({w:.2} x {d:.2} m)", size[0], size[1])
+        })?;
+        if b.pieces.len() + count(&laid) > most {
+            return Err(too_many(most));
+        }
+        for (low, high) in left {
+            b.notes.push(format!("{:.2} x {:.2} m of the {name} beside the stairs stay open: no piece is that small", high[0] - low[0], high[1] - low[1]));
+        }
+        for (past, l) in laid {
+            if past > 0.01 {
+                b.notes.push(format!("The {name} beside the stairs reaches {past:.2} m out through the wall: a piece is that much too long"));
+            }
+            overlap(&mut b.notes, name, &[(&l.xs, l.size[0]), (&l.ys, l.size[1])]);
+            for y in &l.ys {
+                let middle = |x: &f64| [l.low[0] + x + l.size[0] / 2.0, l.low[1] + y + l.size[1] / 2.0, z];
+                b.pieces.extend(l.xs.iter().map(|x| Piece::plain(part, middle(x), l.heading)));
+            }
+        }
+        Ok(())
+    }
+
+    /// As many pieces as fit beside and over each other in every window, in
+    /// the middle of the wall.
+    fn panes(&self, size: Size, b: &mut Built, most: usize) -> Result<(), String> {
+        let across = size[1] > size[0];
+        let long = size[0].max(size[1]);
+        let deep = self.wall.map_or(0.0, |w| w[0].min(w[1]));
+        let o = self.outline();
+        for (n, d) in self.doorways.iter().enumerate().filter(|(_, d)| d.is_window()) {
+            let name = d.called(n);
+            if long > d.width + 0.05 || size[2] > d.height + 0.05 {
+                return Err(format!("{name} is only {:.2} x {:.2} m, the piece for it {long:.2} x {:.2} m", d.width, d.height, size[2]));
+            }
+            let (count, rows) = (((d.width + 0.05) / long).floor(), ((d.height + 0.05) / size[2]).floor());
+            if b.pieces.len() as f64 + count * rows > most as f64 {
+                return Err(too_many(most));
+            }
+            let (beside, over) = ((d.width - count * long).max(0.0), (d.height - rows * size[2]).max(0.0));
+            if beside > 0.1 || over > 0.1 {
+                b.notes.push(format!("{name}: {beside:.2} m stay open beside its piece and {over:.2} m over it"));
+            }
+            let (a, c) = (o[d.wall], o[(d.wall + 1) % o.len()]);
+            let length = geom::dist2(a, c);
+            let dir = [(c[0] - a[0]) / length, (c[1] - a[1]) / length];
+            let heading = geom::wrap_heading(dir[1].atan2(dir[0]).to_degrees() - if across { 90.0 } else { 0.0 });
+            for row in 0..rows as usize {
+                for k in 0..count as usize {
+                    let t = length / 2.0 + d.at + (k as f64 + 0.5 - count / 2.0) * long;
+                    let z = d.sill + (row as f64 + 0.5) * size[2];
+                    let middle = [a[0] + dir[0] * t + dir[1] * deep / 2.0, a[1] + dir[1] * t - dir[0] * deep / 2.0, z];
+                    b.pieces.push(Piece::plain(Part::Pane, middle, heading));
                 }
             }
         }
-        if let Some(size) = self.leaf {
-            self.leaves(size, &mut b, most)?;
-        }
-        let mut told = std::collections::HashSet::new();
-        b.notes.retain(|n| told.insert(n.clone()));
-        if self.wall.is_some() && self.floor.is_none() {
-            b.notes.push("No floor: the player stands on what is there already".into());
-        }
-        Ok(b)
+        Ok(())
     }
 
     /// A door, or a pair, in every doorway: closed, in the middle of the wall.
@@ -238,7 +596,7 @@ impl Plan {
         // Without walls of its own it hangs where their inner face would be.
         let deep = self.wall.map_or(0.0, |w| w[0].min(w[1]));
         let o = self.outline();
-        for (n, d) in self.doorways.iter().enumerate() {
+        for (n, d) in self.doorways.iter().enumerate().filter(|(_, d)| !d.is_window()) {
             if long > d.width + 0.005 {
                 return Err(format!("The door is {long:.2} m wide, doorway {} only {:.2} m", n + 1, d.width));
             }
@@ -275,9 +633,6 @@ impl Plan {
                 b.notes.push(format!("The door is thicker than the wall ({thick:.2} m)"));
             }
         }
-        if self.doorways.is_empty() {
-            b.notes.push("No doorway: the door hangs nowhere".into());
-        }
         Ok(())
     }
 
@@ -303,7 +658,7 @@ impl Plan {
             if self.without.contains(&wall) {
                 continue;
             }
-            let free = self.doorways.iter().enumerate().all(|(k, e)| k == n || e.wall != wall || (e.at - at).abs() >= (e.width + d.width) / 2.0 - 1e-9);
+            let free = self.doorways.iter().enumerate().all(|(k, e)| k == n || !new.overlaps(e));
             if free && best.as_ref().is_none_or(|b| far < b.0) {
                 best = Some((far, new));
             }
@@ -344,60 +699,88 @@ impl Plan {
             let free = [outer[0] && beside[0], outer[1] && beside[1]];
             let mut doors: Vec<&Doorway> = self.doorways.iter().filter(|d| d.wall == k).collect();
             doors.sort_by(|a, c| a.at.total_cmp(&c.at));
-            // Stretches: from, to, from what height, and which ends are free.
+            // Stretches: from, to, from and to what height, and which ends are free.
             let mut stretches = Vec::new();
             let mut from = (0.0, free[0]);
-            for d in doors {
+            for d in &doors {
                 let (left, right) = (length / 2.0 + d.at - d.width / 2.0, length / 2.0 + d.at + d.width / 2.0);
                 for (open, gap) in [(outer[0] || !beside[0], left), (outer[1] || !beside[1], length - right)] {
                     if !open && gap < thick - 1e-6 {
                         b.notes.push(format!(
-                            "The doorway in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it",
+                            "The {} in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it",
+                            d.word(),
                             k + 1,
                             thick - gap
                         ));
                     }
                 }
-                stretches.push((from.0, left, 0.0, [from.1, false]));
-                stretches.push((left, right, d.height, [true, true]));
+                stretches.push((from.0, left, [0.0, self.height], [from.1, false], ""));
+                stretches.push((left, right, [0.0, d.sill], [true, true], d.word()));
+                stretches.push((left, right, [d.sill + d.height, self.height], [true, true], d.word()));
                 from = (right, false);
             }
-            stretches.push((from.0, length, 0.0, [from.1, free[1]]));
-            for (a, c, low, ends) in stretches {
-                if c - a < 0.01 || self.height - low < 0.01 {
+            stretches.push((from.0, length, [0.0, self.height], [from.1, free[1]], ""));
+            for (a, c, [low, high], ends, opening) in stretches {
+                if c - a < 0.01 || high - low < 0.01 {
                     continue;
                 }
                 // At an inner corner the other wall is as thick as this and fills it.
                 let inner = (a == 0.0 && !outer[0] && beside[0]) || (c == length && !outer[1] && beside[1]);
-                if low == 0.0 && inner && c - a <= thick + 1e-6 {
+                let (over, beside) = (low > 0.0, opening.is_empty());
+                if beside && inner && c - a <= thick + 1e-6 {
                     continue;
                 }
-                let over_door = low > 0.0;
-                let name = if over_door { format!("wall {} over the doorway", k + 1) } else { format!("wall {}", k + 1) };
-                let Some(rows) = spread(self.height - low, size[2]) else {
-                    if over_door {
-                        b.notes.push(format!("Open over the doorway of wall {}: a piece is {:.2} m high, {:.2} m are left", k + 1, size[2], self.height - low));
+                let name = match (beside, over) {
+                    (true, _) => format!("wall {}", k + 1),
+                    (_, true) => format!("wall {} over the {opening}", k + 1),
+                    _ => format!("wall {} under the {opening}", k + 1),
+                };
+                let rows = match spread(high - low, size[2]) {
+                    Some(rows) => rows,
+                    None if beside => return Err(format!("The wall piece is {:.2} m high, the room only {:.2} m", size[2], self.height)),
+                    None if over => {
+                        b.notes.push(format!("Open over the {opening} of wall {}: a piece is {:.2} m high, {:.2} m are left", k + 1, size[2], high - low));
                         continue;
                     }
-                    return Err(format!("The wall piece is {:.2} m high, the room only {:.2} m", size[2], self.height));
+                    None => {
+                        // Its top is what counts; the rest goes into the ground or the wall below.
+                        let deep = size[2] - high;
+                        b.notes.push(format!("{name}: the piece is {:.2} m high and reaches {deep:.2} m under the floor", size[2]));
+                        vec![-deep]
+                    }
                 };
-                let Some((mut starts, over)) = fill(c - a, long, ends) else {
+                let Some((mut starts, past)) = fill(c - a, long, ends) else {
                     return Err(format!("{name}: {:.2} m between two edges, a piece is {long:.2} m long", c - a));
                 };
-                if over_door && over > 0.0 {
-                    // Beside the doorway is wall; past a corner that turns right is the room.
-                    let low = if free[0] { f64::MIN } else { -a };
-                    let high = if free[1] { f64::MAX } else { length - long - a };
-                    if low > high {
-                        b.notes.push(format!("Open over the doorway of wall {}: a piece is longer than the wall", k + 1));
+                if !beside && past > 0.0 {
+                    // Beside the opening is wall; past a corner that turns right is the room.
+                    let least = if free[0] { f64::MIN } else { -a };
+                    let most = if free[1] { f64::MAX } else { length - long - a };
+                    if least > most {
+                        b.notes.push(format!("Open: {name}, a piece is longer than the wall"));
                         continue;
                     }
-                    starts[0] = starts[0].clamp(low, high);
+                    // Nor may it stand in another opening of this wall.
+                    let (bottom, top) = (low + rows[0], low + rows[rows.len() - 1] + size[2]);
+                    let stands = |start: f64| {
+                        doors.iter().any(|d| {
+                            let (left, right) = (length / 2.0 + d.at - d.width / 2.0, length / 2.0 + d.at + d.width / 2.0);
+                            let here = (left - a).abs() < 1e-9;
+                            let beside = a + start < right - 0.01 && left < a + start + long - 0.01;
+                            !here && beside && bottom < d.sill + d.height - 0.01 && d.sill < top - 0.01
+                        })
+                    };
+                    let ways = [-past / 2.0, -past, 0.0].map(|s| s.clamp(least, most));
+                    let Some(start) = ways.into_iter().find(|s| !stands(*s)) else {
+                        b.notes.push(format!("Open: {name}, a piece would stand in the next opening"));
+                        continue;
+                    };
+                    starts = vec![start];
                 }
-                if over > 0.01 {
+                if past > 0.01 {
                     b.notes.push(format!(
-                        "{name}: a piece is {over:.2} m longer than the stretch and sticks out{}",
-                        if over_door { " over the walls beside it" } else { " past the corner" }
+                        "{name}: a piece is {past:.2} m longer than the stretch and sticks out{}",
+                        if beside { " past the corner" } else { " over the walls beside it" }
                     ));
                 }
                 overlap(&mut b.notes, &name, &[(&starts, long), (&rows, size[2])]);
@@ -430,6 +813,24 @@ fn overlap(notes: &mut Vec<String>, name: &str, ways: &[(&Vec<f64>, f64)]) {
     }
 }
 
+impl Flight {
+    /// From the frame of the flight to the room's.
+    fn turned(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+        let [x, y] = [[x, y], [-y, x], [-x, -y], [y, -x]][usize::from(self.turns % 4)];
+        [self.at[0] + x, self.at[1] + y]
+    }
+
+    /// So far to both sides of its middle, from one place along it to another.
+    fn rect(&self, half: f64, from: f64, to: f64) -> Rect {
+        let (a, c) = (self.turned([-half, from]), self.turned([half, to]));
+        ([a[0].min(c[0]), a[1].min(c[1])], [a[0].max(c[0]), a[1].max(c[1])])
+    }
+}
+
+fn steps(height: f64, rise: f64) -> usize {
+    (height / rise - 1e-6).ceil().max(1.0) as usize
+}
+
 /// Straight stairs up into the room's y: from the ground to `height`, over
 /// `length` metres, of the piece `size` on as many steps as `rise` asks for.
 pub fn stairs(size: Size, height: f64, length: f64, rise: f64, most: usize) -> Result<Built, String> {
@@ -437,11 +838,11 @@ pub fn stairs(size: Size, height: f64, length: f64, rise: f64, most: usize) -> R
     if !sound(height, 0.1, 30.0) || !sound(length, 0.1, 100.0) || !sound(rise, 0.05, 1.0) || size.iter().any(|x| !sound(*x, 0.005, 100.0)) {
         return Err("Stairs are 0.1 to 30 m high and up to 100 m long, with steps of 0.05 to 1 m".into());
     }
-    let n = (height / rise - 1e-6).ceil().max(1.0);
-    if n as usize > most {
+    let n = steps(height, rise);
+    if n > most {
         return Err(too_many(most));
     }
-    let (up, on) = (height / n, length / n);
+    let (up, on) = (height / n as f64, length / n as f64);
     let mut b = Built::default();
     if up > HIGH_STEP {
         b.notes.push(format!("Steps of {up:.2} m may be too high to walk up"));
@@ -452,7 +853,7 @@ pub fn stairs(size: Size, height: f64, length: f64, rise: f64, most: usize) -> R
     if size[2] + 1e-6 < up {
         b.notes.push(format!("The piece is {:.2} m high and a step {up:.2} m: one sees through between them", size[2]));
     }
-    b.pieces = (1..=n as usize)
+    b.pieces = (1..=n)
         .map(|k| {
             // The front edges are where the steps begin; the top is the step.
             let middle = [0.0, (k - 1) as f64 * on + size[1] / 2.0, k as f64 * up - size[2] / 2.0];
@@ -480,13 +881,17 @@ mod tests {
             without: vec![],
             leaf: None,
             right: false,
+            pane: None,
+            storeys: 1,
+            flight: None,
+            step: None,
         }
     }
 
     #[test]
     fn two_rooms_share_a_wall() {
         // The other one is on the right of wall 2, without its wall 4.
-        let a = Plan { doorways: vec![Doorway { wall: 1, at: 0.0, width: 1.0, height: 3.0 }], ..plan() };
+        let a = Plan { doorways: vec![Doorway::door(1, 0.0, 1.0, 3.0)], ..plan() };
         let b = Plan { without: vec![3], ..plan() };
         let (one, two) = (a.build(256).unwrap(), b.build(256).unwrap());
         assert_eq!(two.pieces.iter().filter(|p| p.part == Part::Wall).count(), 2 + 3 + 2);
@@ -521,8 +926,7 @@ mod tests {
     fn a_door_hangs_in_the_doorway_and_opens_into_the_room() {
         for size in [[0.98, 0.06, 2.1], [0.06, 0.98, 2.1]] {
             for (wall, right) in [(0, false), (1, true), (2, false), (3, true)] {
-                let p =
-                    Plan { doorways: vec![Doorway { wall, at: 0.3, width: 1.0, height: 2.1 }], wall: Some([0.5, 0.2, 0.7]), leaf: Some(size), right, ..plan() };
+                let p = Plan { doorways: vec![Doorway::door(wall, 0.3, 1.0, 2.1)], wall: Some([0.5, 0.2, 0.7]), leaf: Some(size), right, ..plan() };
                 let b = p.build(256).unwrap();
                 let l: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Leaf).collect();
                 assert_eq!(l.len(), 1);
@@ -548,7 +952,7 @@ mod tests {
     #[test]
     fn doors_that_are_a_pair_or_do_not_fit() {
         let door = |width: f64, height: f64, leaf: Size| Plan {
-            doorways: vec![Doorway { wall: 0, at: 0.0, width, height }],
+            doorways: vec![Doorway::door(0, 0.0, width, height)],
             leaf: Some(leaf),
             wall: Some([1.0, 0.2, 1.0]),
             ..plan()
@@ -566,7 +970,7 @@ mod tests {
     #[test]
     fn a_doorway_goes_to_the_wall_one_drags_it_to() {
         let mut p = plan();
-        p.doorways = vec![Doorway { wall: 0, at: 0.0, width: 1.0, height: 2.1 }, Doorway { wall: 1, at: 0.0, width: 1.0, height: 2.1 }];
+        p.doorways = vec![Doorway::door(0, 0.0, 1.0, 2.1), Doorway::door(1, 0.0, 1.0, 2.1)];
         let at = |q| p.moved(0, q).map(|d| (d.wall, d.at));
         assert_eq!(at([0.52, -0.4]), Some((0, 0.5)));
         assert_eq!(at([1.9, -0.4]), Some((0, 1.5)), "not past the corner");
@@ -599,7 +1003,8 @@ mod tests {
             for step in 0..=40 {
                 let t = (l * step as f64 / 40.0).clamp(0.01, l - 0.01);
                 for z in [0.05, p.height / 2.0, p.height - 0.05] {
-                    let open = p.doorways.iter().any(|d| d.wall == k && (t - l / 2.0 - d.at).abs() < d.width / 2.0 - 0.01 && z < d.height);
+                    let open =
+                        p.doorways.iter().any(|d| d.wall == k && (t - l / 2.0 - d.at).abs() < d.width / 2.0 - 0.01 && z > d.sill && z < d.sill + d.height);
                     let hit = walls.iter().any(|w| covers(w, wall, at(t, thin / 2.0, z)));
                     assert_eq!(hit, !open, "wall {k} at {t:.2}, {z:.2}");
                     let inside = at(t.clamp(0.1, l - 0.1), -0.05, z);
@@ -607,7 +1012,7 @@ mod tests {
                 }
             }
         }
-        for (low, high) in p.areas() {
+        for (low, high) in floorplan::areas(&p.ground(), &[], 0) {
             for i in 0..=20 {
                 for j in 0..=20 {
                     let at = [low[0] + (high[0] - low[0]) * i as f64 / 20.0, low[1] + (high[1] - low[1]) * j as f64 / 20.0, -0.01];
@@ -641,23 +1046,19 @@ mod tests {
     fn a_corner_left_out_and_doorways() {
         let mut p =
             Plan { form: Form::Corner([2.0, 2.5]), width: 5.0, depth: 6.5, height: 3.2, wall: Some([1.0, 0.15, 1.1]), floor: Some([1.0, 1.0, 0.1]), ..plan() };
-        p.doorways = vec![
-            Doorway { wall: 0, at: 0.5, width: 1.1, height: 2.1 },
-            Doorway { wall: 5, at: -1.0, width: 1.0, height: 2.0 },
-            Doorway { wall: 5, at: 1.5, width: 1.0, height: 2.0 },
-        ];
+        p.doorways = vec![Doorway::door(0, 0.5, 1.1, 2.1), Doorway::door(5, -1.0, 1.0, 2.0), Doorway::door(5, 1.5, 1.0, 2.0)];
         closed(&p, &p.build(256).unwrap());
     }
 
     #[test]
     fn a_piece_too_long_reaches_out_of_the_room_and_never_into_it() {
         let mut p = plan();
-        p.doorways = vec![Doorway { wall: 0, at: 0.0, width: 1.0, height: 3.0 }];
+        p.doorways = vec![Doorway::door(0, 0.0, 1.0, 3.0)];
         let b = p.build(256).unwrap();
         assert!(b.notes.iter().any(|n| n.contains("sticks out past the corner")), "{:?}", b.notes);
         closed(&p, &b);
         // Between two doorways there is nowhere to go.
-        p.doorways = vec![Doorway { wall: 0, at: -1.0, width: 1.0, height: 2.0 }, Doorway { wall: 0, at: 1.0, width: 1.0, height: 2.0 }];
+        p.doorways = vec![Doorway::door(0, -1.0, 1.0, 2.0), Doorway::door(0, 1.0, 1.0, 2.0)];
         assert!(p.build(256).unwrap_err().contains("between two edges"));
     }
 
@@ -665,7 +1066,7 @@ mod tests {
     fn what_is_over_a_doorway_stays_out_of_the_room_at_an_inner_corner() {
         // Wall 3 ends at no outer corner on its right.
         let mut p = Plan { form: Form::Corner([2.0, 2.0]), width: 6.0, depth: 6.0, wall: Some([2.0, 0.2, 0.5]), floor: Some([2.0, 2.0, 0.1]), ..plan() };
-        p.doorways = vec![Doorway { wall: 3, at: -0.3, width: 1.0, height: 2.0 }];
+        p.doorways = vec![Doorway::door(3, -0.3, 1.0, 2.0)];
         let b = p.build(256).unwrap();
         assert!(!b.notes.iter().any(|n| n.contains("narrower")), "{:?}", b.notes);
         closed(&p, &b);
@@ -686,12 +1087,12 @@ mod tests {
         no(&|p| p.floor = Some([9.0, 9.0, 0.1]), "bigger than");
         no(&|p| p.form = Form::Corner([4.0, 1.0]), "smaller than the room");
         no(&|p| (p.wall, p.floor) = (None, None), "Choose a piece");
-        no(&|p| p.doorways = vec![Doorway { wall: 0, at: 1.8, width: 1.0, height: 2.0 }], "does not fit");
-        no(&|p| p.doorways = vec![Doorway { wall: 4, at: 0.0, width: 1.0, height: 2.0 }], "no wall 5");
+        no(&|p| p.doorways = vec![Doorway::door(0, 1.8, 1.0, 2.0)], "does not fit");
+        no(&|p| p.doorways = vec![Doorway::door(4, 0.0, 1.0, 2.0)], "no wall 5");
         no(&|p| p.floor = Some([0.1, 0.1, 0.1]), "more than the 256");
         // Nothing over a doorway is a note: the way in is still there.
         let mut p = plan();
-        p.doorways = vec![Doorway { wall: 1, at: 1.0, width: 1.0, height: 2.1 }];
+        p.doorways = vec![Doorway::door(1, 1.0, 1.0, 2.1)];
         assert!(p.build(256).unwrap().notes.iter().any(|n| n.starts_with("Open over the doorway of wall 2")));
     }
 
@@ -705,5 +1106,188 @@ mod tests {
         let b = stairs([1.2, 0.2, 0.1], 3.0, 4.0, 0.5, 100).unwrap();
         assert_eq!(b.notes.len(), 3);
         assert!(stairs([1.0; 3], 3.0, 4.0, 0.05, 20).is_err() && stairs([1.0; 3], f64::INFINITY, 4.0, 0.2, 20).is_err());
+    }
+
+    #[test]
+    fn windows_have_wall_under_and_over_them() {
+        let mut p = Plan { width: 6.0, wall: Some([0.5, 0.2, 0.5]), pane: Some([0.75, 0.05, 1.0]), leaf: Some([0.98, 0.05, 2.0]), ..plan() };
+        p.doorways = vec![Doorway::window(0, -0.25, 1.5, 1.0, 1.0), Doorway::door(0, 2.0, 1.0, 2.0), Doorway::window(1, -1.0, 1.5, 1.0, 1.0)];
+        let b = p.build(600).unwrap();
+        assert!(b.notes.is_empty(), "{:?}", b.notes);
+        closed(&p, &b);
+        // Two panes fill each window, and only the doorway has a door.
+        let panes: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Pane).collect();
+        assert_eq!((panes.len(), b.pieces.iter().filter(|x| x.part == Part::Leaf).count()), (4, 1));
+        for (x, y) in [(-0.95, -0.1), (-0.25, -0.1), (0.45, -0.1), (3.1, 1.3), (3.1, 2.7)] {
+            assert!(panes.iter().any(|q| covers(q, [0.75, 0.05, 1.0], [x, y, 1.5])), "no pane at {x}, {y}");
+        }
+        assert!(panes.iter().all(|q| q.middle[2] == 1.5));
+        let no = |change: &dyn Fn(&mut Plan), part: &str| {
+            let mut q = p.clone();
+            change(&mut q);
+            let why = q.build(600).unwrap_err();
+            assert!(why.contains(part), "{why}");
+        };
+        no(&|q| q.pane = Some([1.8, 0.05, 1.0]), "Window 1 is only 1.50");
+        no(&|q| q.doorways[0].sill = 2.5, "Window 1 is higher than the room");
+        no(&|q| q.doorways[0].sill = f64::NAN, "higher than the room");
+        no(&|q| q.doorways[0].at = 1.0, "overlaps");
+        // On different storeys two may have the same place.
+        let mut q = Plan { storeys: 2, ..p.clone() };
+        q.doorways[0] = Doorway { storey: Some(1), at: 2.0, ..q.doorways[0] };
+        q.build(2000).unwrap();
+        // A pane that is too small leaves a gap, which is said.
+        let b = Plan { pane: Some([1.2, 0.05, 1.0]), ..p }.build(600).unwrap();
+        assert!(b.notes.iter().any(|n| n.contains("0.30 m stay open beside its piece")), "{:?}", b.notes);
+    }
+
+    #[test]
+    fn a_wall_piece_as_high_as_the_room_is_sunk_under_a_window() {
+        let wall: Size = [2.0, 0.2, 3.0];
+        let mut p = Plan { doorways: vec![Doorway::window(1, 0.0, 2.0, 2.0, 1.0)], ..plan() };
+        let b = p.build(256).unwrap();
+        assert!(b.notes.iter().any(|n| n.contains("wall 2 under the window") && n.contains("2.00 m under the floor")), "{:?}", b.notes);
+        closed(&p, &b);
+        // Longer than the window and next to a doorway, it goes to the other side.
+        p.doorways = vec![Doorway::window(1, -1.0, 1.0, 2.0, 1.0), Doorway::door(1, 0.0, 1.0, 3.0)];
+        closed(&p, &p.build(256).unwrap());
+        // Between two doorways there is none, and it closes neither.
+        p.doorways.push(Doorway::door(1, -2.0, 1.0, 3.0));
+        let b = p.build(256).unwrap();
+        assert!(b.notes.iter().any(|n| n.contains("next opening")), "{:?}", b.notes);
+        for y in [0.6, 1.0, 1.4, 2.6, 3.0, 3.4] {
+            assert!(!b.pieces.iter().any(|x| x.part == Part::Wall && covers(x, wall, [2.1, y, 0.5])), "a doorway is closed at {y}");
+        }
+    }
+
+    #[test]
+    fn rooms_of_any_shape_are_closed() {
+        // A bay at the back, a niche on the right, a porch at the front.
+        let mut o = floorplan::bay(&floorplan::bay(&floorplan::bay(&plan().outline(), 2, 1.5), 1, -1.0), 0, 1.0);
+        for turn in 0..2 {
+            let p = Plan { form: Form::Own(o.clone()), wall: Some([0.5, 0.2, 1.0]), floor: Some([1.0, 1.0, 0.1]), ..plan() };
+            let b = p.build(1000).unwrap();
+            closed(&p, &b);
+            for x in b.pieces.iter().filter(|x| x.part == Part::Floor) {
+                for c in geom::rect_corners([x.middle[0], x.middle[1]], [0.99, 0.99], x.heading) {
+                    assert!(floorplan::holds(&o, c), "turn {turn}: floor outside at {c:?}");
+                }
+            }
+            let open = Plan { doorways: vec![Doorway::door(2, 0.0, 0.9, 2.0), Doorway::window(7, 0.0, 0.5, 1.0, 1.0)], ..p };
+            closed(&open, &open.build(1000).unwrap());
+            o = o.iter().map(|q| [-q[1], q[0]]).collect();
+        }
+        let bad = Plan { form: Form::Own(vec![[0.0, 0.0], [3.0, 1.0], [0.0, 3.0], [-1.0, 2.0]]), ..plan() };
+        assert!(bad.build(256).unwrap_err().contains("right angle"));
+    }
+
+    #[test]
+    fn one_walks_up_through_all_storeys() {
+        let (step, wall, floor, ceiling): (Size, Size, Size, Size) = ([1.0, 0.4, 0.3], [0.5, 0.2, 0.5], [0.5, 0.5, 0.2], [1.0, 1.0, 0.1]);
+        for (turns, at) in [(0, [-1.8, 0.8]), (1, [2.2, 2.0]), (2, [1.8, 5.2]), (3, [-2.2, 4.0])] {
+            let flight = Flight { at, turns, length: 4.0, rise: 0.2 };
+            let p = Plan {
+                width: 6.0,
+                storeys: 3,
+                flight: Some(flight),
+                step: Some(step),
+                wall: Some(wall),
+                floor: Some(floor),
+                ceiling: Some(ceiling),
+                doorways: vec![Doorway::door(0, 2.0, 1.0, 2.0), Doorway::window(0, 0.0, 1.0, 1.0, 1.0)],
+                ..plan()
+            };
+            let b = p.build(5000).unwrap();
+            assert!(b.notes.iter().all(|n| n.contains("overlap")), "{:?}", b.notes);
+            let size = |x: &Piece| match x.part {
+                Part::Wall => wall,
+                Part::Floor => floor,
+                Part::Ceiling => ceiling,
+                _ => step,
+            };
+            let there = |at: [f64; 3]| b.pieces.iter().any(|x| covers(x, size(x), at));
+            for storey in 0..2 {
+                let z = storey as f64 * 3.0;
+                for k in 0..80 {
+                    let along = k as f64 * 0.05 + 0.025;
+                    let foot = z + ((along / (4.0 / 15.0)).floor() + 1.0) * 0.2;
+                    for side in [-0.45, 0.0, 0.45] {
+                        let [x, y] = flight.turned([side, along]);
+                        assert!(there([x, y, foot - 0.01]), "turn {turns}, storey {storey}: no step at {along:.2}");
+                        for head in 1..20 {
+                            assert!(!there([x, y, foot + head as f64 * 0.1]), "turn {turns}, storey {storey}: the head knocks at {along:.2}");
+                        }
+                    }
+                }
+                // Off the last step there is floor, and beside the opening too.
+                for q in [[0.0, 4.2], [0.7, 3.0], [-0.7, 3.0]] {
+                    let [x, y] = flight.turned(q);
+                    assert!(there([x, y, z + 2.95]), "turn {turns}: no floor at {q:?}");
+                }
+            }
+            // The doorway is below only, the window everywhere, one ceiling on top.
+            assert!(!there([2.0, -0.1, 1.0]) && there([2.0, -0.1, 4.0]) && there([2.0, -0.1, 7.0]));
+            assert!((0..3).all(|s| !there([0.0, -0.1, 1.5 + 3.0 * s as f64])));
+            assert_eq!(b.pieces.iter().filter(|x| x.part == Part::Ceiling).count(), 36);
+        }
+    }
+
+    #[test]
+    fn storeys_that_cannot_be_are_refused() {
+        let p = Plan { storeys: 2, floor: Some([0.5, 0.5, 0.2]), ..plan() };
+        assert!(p.build(2000).unwrap().notes.iter().any(|n| n.starts_with("No stairs")));
+        let with = Plan { flight: Some(Flight { at: [0.0, 0.8], turns: 0, length: 4.0, rise: 0.2 }), step: Some([1.0, 0.4, 0.3]), ..p };
+        with.build(2000).unwrap();
+        let no = |change: &dyn Fn(&mut Plan), part: &str| {
+            let mut q = with.clone();
+            change(&mut q);
+            let why = q.build(2000).unwrap_err();
+            assert!(why.contains(part), "{why}");
+        };
+        no(&|q| q.floor = None, "storeys above stand on it");
+        no(&|q| q.storeys = 0, "1 to 10");
+        no(&|q| q.storeys = 11, "1 to 10");
+        no(&|q| q.step = None, "piece for the steps");
+        no(&|q| q.flight.as_mut().unwrap().length = 5.5, "do not fit into the room");
+        no(&|q| q.flight.as_mut().unwrap().at = [f64::NAN, 0.0], "Stairs are");
+        no(&|q| q.flight.as_mut().unwrap().at[0] = 1.6, "do not fit into the room");
+        assert!(with.build(150).unwrap_err().contains("more than the 150"));
+        // Floor pieces of a metre have no place behind the stairs, but through the wall.
+        let big = Plan { floor: Some([1.0, 1.0, 0.2]), flight: Some(Flight { at: [-1.45, 1.4], ..with.flight.unwrap() }), ..with.clone() };
+        let b = big.build(2000).unwrap();
+        assert!(b.notes.iter().any(|n| n.contains("0.40 m out through the wall")), "{:?}", b.notes);
+        let floor = |x: f64, y: f64| b.pieces.iter().any(|p| p.part == Part::Floor && covers(p, [1.0, 1.0, 0.2], [x, y, 2.9]));
+        assert!((0..40).all(|k| floor(-1.975 + k as f64 * 0.1, 5.7)) && !floor(-1.45, 5.0));
+        // Too little room to step off is told, not refused.
+        let tight = Plan { flight: Some(Flight { at: [0.0, 1.8], ..with.flight.unwrap() }), ..with };
+        assert!(tight.build(2000).unwrap().notes.iter().any(|n| n.contains("after the last step")));
+    }
+
+    #[test]
+    fn openings_stay_where_they_are_when_the_walls_move() {
+        let mut p = plan();
+        p.doorways = vec![Doorway::door(0, -1.2, 1.0, 2.1), Doorway::window(1, 2.0, 1.0, 1.0, 1.0), Doorway::door(2, 0.0, 1.0, 2.1)];
+        p.without = vec![3];
+        let middle = |p: &Plan, n: usize| p.edges(&p.doorways[n]).map(|[a, b]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]).unwrap();
+        let near = |a: [f64; 2], b: [f64; 2]| assert!(geom::dist2(a, b) < 1e-9, "{a:?} is not {b:?}");
+        // The back wall goes out: its own door with it, the others stay.
+        let q = p.pushed(2, 2.0).unwrap();
+        near(middle(&q, 0), middle(&p, 0));
+        near(middle(&q, 1), middle(&p, 1));
+        near(middle(&q, 2), [0.0, 8.0]);
+        // In so far that the window has to move, and then that it has no place.
+        assert!((p.pushed(2, -1.0).unwrap().doorways[1].at - 2.0).abs() < 1e-9);
+        assert!(p.pushed(2, -5.5).unwrap_err().contains("Window 2 is in the way"));
+        assert!(p.pushed(9, 1.0).is_err() && p.pushed(2, -6.5).is_err() && p.pushed(0, f64::NAN).is_err());
+        // A bay at the back takes the door that was in the middle of it.
+        let q = p.with_bay(2, 1.0).unwrap();
+        near(middle(&q, 2), [0.0, 7.0]);
+        assert_eq!((q.doorways[2].wall, q.doorways[0].wall, q.without.clone()), (4, 0, vec![7]));
+        // Pushed back to almost nothing it is the old wall again.
+        let back = q.pushed(4, -0.9).unwrap().straightened(0.2);
+        assert_eq!((back.outline().len(), back.doorways[2].wall, back.without.clone()), (4, 2, vec![3]));
+        near(middle(&back, 2), [0.0, 6.0]);
+        // A wall that is left out stays left out in all its parts.
+        assert_eq!(p.with_bay(3, 1.0).unwrap().without, [3, 4, 5, 6, 7]);
     }
 }

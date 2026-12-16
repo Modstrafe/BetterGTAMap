@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 56 — 16 December 2026 — rooms of any shape, windows, storeys (INT-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, through the real controls (`--ui-check`), with made-up
+pieces; the shapes are UNIT TESTED by walking along the walls, over the floor and up the stairs.
+Not seen in the game. No archive was read.
+
+- **Own shape**: any walls that meet at right angles. They are dragged on the plan, a double click
+  makes a bay; doorways and windows stay where they are (`editor/src/floorplan.rs`).
+- **Windows** with wall under and over them, and a piece that stands in them.
+- **Storeys**, up to ten, with stairs at the same place in each and an opening over them. A test
+  walks every step of two flights in four directions with 1.9 m of air over its feet.
+- **Found by looking at the pictures:** the window had grown taller than a small screen; a wall
+  whose height the user had given was drawn 0.8 m high after it was built; stairs a hand's breadth
+  from a wall left a strip no floor piece fits in. All three are corrected and checked.
+- Not done: slanted and round walls, stairs with a landing.
+
+Editor 316 unit tests (+11 ignored), view3d 117.
+
 ## Cycle 55 — 16 December 2026 — lawful product scope + end-to-end verification (SCOPE, M-SHIP)
 
 EVIDENCE: a release built from committed HEAD `a728204`, then its real windows driven through

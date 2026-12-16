@@ -3,7 +3,8 @@
 //! while the numbers change.
 
 use super::*;
-use crate::builder::{self, Built, Doorway, Form, Part, Plan, Size};
+use crate::builder::{self, Built, Doorway, Flight, Form, Part, Plan, Size, MOST_STOREYS};
+use crate::floorplan::{self, Corners};
 use crate::propmodels::PropModels;
 use vodka_view3d::Line;
 
@@ -22,21 +23,43 @@ struct Material {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Grab {
     Doorway(usize),
+    /// Of a room of one's own shape.
+    Wall(usize),
+    /// The stairs, held this far from their front.
+    Flight([f64; 2]),
     /// The whole room, held this far from its front.
     Room([f64; 2]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Outline {
+    Rectangle,
+    Corner,
+    Own,
 }
 
 pub(super) struct Site {
     pub open: bool,
     stairs: bool,
-    corner: bool,
+    kind: Outline,
     cut: [f64; 2],
+    own: Corners,
+    /// The wall the buttons of an own shape are for, and how far it goes.
+    wall_now: usize,
+    by: f64,
+    /// Why the last change of the shape did not go.
+    refused: String,
     plan: Plan,
     wall: Material,
     floor: Material,
     ceiling: Material,
     step: Material,
     leaf: Material,
+    pane: Material,
+    climbs: bool,
+    flight: Flight,
+    /// The steps the stairs were last put to the wall for.
+    set_for: Option<Size>,
     /// What is being dragged on the plan.
     moving: Option<Grab>,
     rise: f64,
@@ -54,7 +77,7 @@ impl Default for Site {
             width: 4.0,
             depth: 5.0,
             height: 2.8,
-            doorways: vec![Doorway { wall: 0, at: 0.0, width: 1.0, height: 2.1 }],
+            doorways: vec![Doorway::door(0, 0.0, 1.0, 2.1)],
             wall: None,
             floor: None,
             ceiling: None,
@@ -62,18 +85,30 @@ impl Default for Site {
             without: Vec::new(),
             leaf: None,
             right: false,
+            pane: None,
+            storeys: 1,
+            flight: None,
+            step: None,
         };
         Site {
             open: false,
             stairs: false,
-            corner: false,
+            kind: Outline::Rectangle,
             cut: [1.5, 2.0],
+            own: Vec::new(),
+            wall_now: 0,
+            by: 1.0,
+            refused: String::new(),
             plan,
             wall: Default::default(),
             floor: Default::default(),
             ceiling: Default::default(),
             step: Default::default(),
             leaf: Default::default(),
+            pane: Default::default(),
+            climbs: true,
+            flight: Flight { at: [-1.2, 0.8], turns: 0, length: 3.4, rise: 0.2 },
+            set_for: None,
             moving: None,
             rise: 0.18,
             at: None,
@@ -83,25 +118,102 @@ impl Default for Site {
     }
 }
 
+impl Material {
+    fn known(&self) -> Option<Size> {
+        (!self.model.is_empty()).then_some(self.size)
+    }
+}
+
 impl Site {
     fn built(&self, most: usize) -> Result<Built, String> {
-        let size = |m: &Material| (!m.model.is_empty()).then_some(m.size);
         if self.stairs {
-            let Some(s) = size(&self.step) else { return Err("Choose a piece for the steps".into()) };
+            let Some(s) = self.step.known() else { return Err("Choose a piece for the steps".into()) };
             return builder::stairs(s, self.plan.height, self.plan.depth, self.rise, most);
         }
-        let parts = Plan { wall: size(&self.wall), floor: size(&self.floor), ceiling: size(&self.ceiling), leaf: size(&self.leaf), ..self.shape() };
-        parts.build(most)
+        self.whole().build(most)
+    }
+
+    /// The room with what it is made of.
+    fn whole(&self) -> Plan {
+        Plan {
+            wall: self.wall.known(),
+            floor: self.floor.known(),
+            ceiling: self.ceiling.known(),
+            leaf: self.leaf.known(),
+            pane: self.pane.known(),
+            step: self.step.known(),
+            flight: self.climbs.then_some(self.flight),
+            ..self.shape()
+        }
     }
 
     /// The room without what it is made of.
     fn shape(&self) -> Plan {
-        Plan { form: if self.corner { Form::Corner(self.cut) } else { Form::Rectangle }, ..self.plan.clone() }
+        let form = match self.kind {
+            Outline::Rectangle => Form::Rectangle,
+            Outline::Corner => Form::Corner(self.cut),
+            Outline::Own => Form::Own(self.own.clone()),
+        };
+        Plan { form, ..self.plan.clone() }
+    }
+
+    /// Takes the plan of a changed shape, or says why there is none.
+    fn take(&mut self, new: Result<Plan, String>) {
+        match new {
+            Ok(Plan { form: Form::Own(own), doorways, without, .. }) => {
+                (self.own, self.plan.doorways, self.plan.without) = (own, doorways, without);
+                self.refused.clear();
+            }
+            Ok(_) => {}
+            Err(why) => self.refused = why,
+        }
+    }
+
+    /// The wall goes as far towards `out` as it can.
+    fn pull(&mut self, wall: usize, out: f64) {
+        let shape = self.shape();
+        let steps = (out.abs().min(100.0) / 0.05).round() as i32;
+        let found = (1..=steps).rev().find_map(|n| shape.pushed(wall, f64::from(n) * 0.05 * out.signum()).ok());
+        if let Some(p) = found {
+            self.take(Ok(p));
+        }
+    }
+
+    /// Moves the stairs sideways to a wall that is nearer than `reach`: a strip
+    /// of floor between them would be too narrow to fill.
+    fn snug_to_wall(&mut self, reach: f64) {
+        let whole = self.whole();
+        let Some((low, high)) = whole.flight_opens() else { return };
+        let axis = usize::from(self.flight.turns % 2);
+        let (o, along) = (whole.outline(), 1 - axis);
+        // Only walls the stairs run beside.
+        let beside = (0..o.len())
+            .map(|k| (o[k], o[(k + 1) % o.len()]))
+            .filter(|(a, c)| (a[axis] - c[axis]).abs() < 1e-6 && a[along].min(c[along]) < high[along] - 0.01 && a[along].max(c[along]) > low[along] + 0.01);
+        let edges = beside.flat_map(|(p, _)| [p[axis] - low[axis], p[axis] - high[axis]]);
+        let mut moves: Vec<f64> = edges.filter(|by| by.abs() <= reach).collect();
+        moves.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        let fits = |by: &f64| {
+            let mut p = whole.clone();
+            p.flight.iter_mut().for_each(|f| f.at[axis] += by);
+            p.flight_fits()
+        };
+        if let Some(by) = moves.into_iter().find(fits) {
+            self.flight.at[axis] += by;
+        }
+    }
+
+    pub(super) fn corners(&self) -> Corners {
+        self.shape().outline()
     }
 
     /// From the scene to the room's own frame, flat.
     fn back(&self, at: [f64; 3], p: [f64; 2]) -> [f64; 2] {
         geom::rotate([p[0] - at[0], p[1] - at[1]], -self.heading)
+    }
+
+    pub(super) fn stairs_at(&self) -> [f64; 2] {
+        self.flight.at
     }
 
     pub(super) fn doorways(&self) -> &[Doorway] {
@@ -115,6 +227,7 @@ impl Site {
             Part::Ceiling => &self.ceiling,
             Part::Step => &self.step,
             Part::Leaf => &self.leaf,
+            Part::Pane => &self.pane,
         }
     }
 
@@ -134,6 +247,7 @@ impl Site {
                 Part::Floor | Part::Step => Color32::from_rgb(130, 205, 120),
                 Part::Ceiling => Color32::from_rgb(176, 148, 236),
                 Part::Leaf => Color32::from_rgb(240, 150, 110),
+                Part::Pane => WINDOW,
             };
             let corner = |k: usize| {
                 let s = |bit: usize| if k >> bit & 1 == 1 { 1.0 } else { -1.0 };
@@ -155,6 +269,8 @@ impl Site {
         lines
     }
 }
+
+const WINDOW: Color32 = Color32::from_rgb(225, 240, 255);
 
 impl EditorApp {
     pub(super) fn open_site(&mut self) {
@@ -217,81 +333,154 @@ impl EditorApp {
                 let metres = |v: &mut f64, ui: &mut Ui, name: &str, low: f64, high: f64| {
                     ui.add(egui::DragValue::new(v).speed(0.05).range(low..=high).fixed_decimals(2).suffix(" m").prefix(name));
                 };
-                ui.horizontal(|ui| {
-                    if !s.stairs {
-                        metres(&mut s.plan.width, ui, "wide ", 0.5, 100.0);
-                    }
-                    metres(&mut s.plan.depth, ui, if s.stairs { "long " } else { "deep " }, 0.5, 100.0);
-                    metres(&mut s.plan.height, ui, "high ", 0.5, 30.0);
-                });
-                if s.stairs {
-                    metres(&mut s.rise, ui, "a step at most ", 0.05, 1.0);
-                    material(ui, "Steps", &mut s.step, lib, models);
-                } else {
+                // What is below the list must stay on a small screen too.
+                let tall = (ui.ctx().content_rect().height() - 330.0).clamp(150.0, 640.0);
+                egui::ScrollArea::vertical().id_salt("room parts").max_height(tall).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut s.corner, "Leave out a corner").on_hover_text("An L shape: the corner at the back on the right");
-                        if s.corner {
-                            metres(&mut s.cut[0], ui, "", 0.1, 99.0);
-                            metres(&mut s.cut[1], ui, "x ", 0.1, 99.0);
+                        let own = !s.stairs && s.kind == Outline::Own;
+                        if !s.stairs && !own {
+                            metres(&mut s.plan.width, ui, "wide ", 0.5, 100.0);
+                        }
+                        if !own {
+                            metres(&mut s.plan.depth, ui, if s.stairs { "long " } else { "deep " }, 0.5, 100.0);
+                        }
+                        metres(&mut s.plan.height, ui, "high ", 0.5, 30.0);
+                        if !s.stairs {
+                            ui.add(egui::DragValue::new(&mut s.plan.storeys).speed(0.05).range(1..=MOST_STOREYS).prefix("storeys "))
+                                .on_hover_text("The same room on top of itself. The floor of one storey is the ceiling of the one below");
                         }
                     });
-                    material(ui, "Walls", &mut s.wall, lib, models);
-                    ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
-                    let walls = if s.corner { 6 } else { 4 };
-                    s.plan.without.retain(|k| *k < walls);
-                    ui.horizontal(|ui| {
-                        ui.label("Walls there").on_hover_text(
+                    if s.stairs {
+                        metres(&mut s.rise, ui, "a step at most ", 0.05, 1.0);
+                        material(ui, "Steps", &mut s.step, lib, models);
+                    } else {
+                        ui.horizontal(|ui| {
+                            let was = s.corners();
+                            ui.selectable_value(&mut s.kind, Outline::Rectangle, "Rectangle");
+                            ui.selectable_value(&mut s.kind, Outline::Corner, "Without a corner")
+                                .on_hover_text("An L shape: the corner at the back on the right");
+                            let own = ui.selectable_label(s.kind == Outline::Own, "Own shape");
+                            if own.on_hover_text("Any walls that meet at right angles. Starts from the shape that is there").clicked() && s.kind != Outline::Own
+                            {
+                                (s.kind, s.own) = (Outline::Own, was);
+                                s.refused.clear();
+                            }
+                        });
+                        if s.kind == Outline::Corner {
+                            ui.horizontal(|ui| {
+                                metres(&mut s.cut[0], ui, "corner ", 0.1, 99.0);
+                                metres(&mut s.cut[1], ui, "x ", 0.1, 99.0);
+                            });
+                        }
+                        if s.kind == Outline::Own {
+                            own_shape(ui, s, &metres);
+                        }
+                        material(ui, "Walls", &mut s.wall, lib, models);
+                        ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
+                        let walls = s.corners().len();
+                        s.plan.without.retain(|k| *k < walls);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Walls there").on_hover_text(
                             "Leave one out where another room has a wall already: the floor then reaches under it. 1 is the front, then to the right and round",
                         );
-                        for k in 0..walls {
-                            let on = !s.plan.without.contains(&k);
-                            if ui.selectable_label(on, format!("{}", k + 1)).clicked() {
-                                if on {
-                                    s.plan.without.push(k)
-                                } else {
-                                    s.plan.without.retain(|x| *x != k)
+                            for k in 0..walls {
+                                let on = !s.plan.without.contains(&k);
+                                if ui.selectable_label(on, format!("{}", k + 1)).clicked() {
+                                    if on {
+                                        s.plan.without.push(k)
+                                    } else {
+                                        s.plan.without.retain(|x| *x != k)
+                                    }
                                 }
                             }
+                        });
+                        material(ui, "Floor", &mut s.floor, lib, models);
+                        material(ui, "Ceiling", &mut s.ceiling, lib, models);
+                        if s.plan.storeys > 1 {
+                            ui.checkbox(&mut s.climbs, "Stairs between the storeys")
+                                .on_hover_text("At the same place in each, with an opening in the floor above. They are dragged on the Plan");
+                            if s.climbs {
+                                material(ui, "Steps", &mut s.step, lib, models);
+                                if s.step.known() != s.set_for {
+                                    s.set_for = s.step.known();
+                                    s.snug_to_wall(1.0);
+                                }
+                                ui.horizontal(|ui| {
+                                    metres(&mut s.flight.length, ui, "long ", 0.5, 100.0);
+                                    metres(&mut s.flight.rise, ui, "a step at most ", 0.05, 1.0);
+                                    if ui.small_button("Turn the stairs").clicked() {
+                                        s.flight.turns = (s.flight.turns + 1) % 4;
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    metres(&mut s.flight.at[0], ui, "begin at ", -100.0, 100.0);
+                                    metres(&mut s.flight.at[1], ui, "x ", -100.0, 100.0);
+                                });
+                            }
                         }
-                    });
-                    material(ui, "Floor", &mut s.floor, lib, models);
-                    material(ui, "Ceiling", &mut s.ceiling, lib, models);
-                    let mut remove = None;
-                    for (n, d) in s.plan.doorways.iter_mut().enumerate() {
+                        let storeys = s.plan.storeys;
+                        let mut remove = None;
+                        for (n, d) in s.plan.doorways.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                let mut wall = d.wall + 1;
+                                let word = if d.is_window() { "window in wall " } else { "doorway in wall " };
+                                ui.add(egui::DragValue::new(&mut wall).range(1..=walls).prefix(word))
+                                    .on_hover_text("1 is the front wall, then to the right and round");
+                                d.wall = wall.clamp(1, walls) - 1;
+                                metres(&mut d.at, ui, "at ", -50.0, 50.0);
+                                metres(&mut d.width, ui, "", 0.3, 50.0);
+                                metres(&mut d.height, ui, "x ", 0.3, 30.0);
+                                if ui.small_button("x").on_hover_text("Remove this opening").clicked() {
+                                    remove = Some(n);
+                                }
+                            });
+                            if !d.is_window() && storeys < 2 {
+                                continue;
+                            }
+                            ui.horizontal(|ui| {
+                                ui.add_space(20.0);
+                                if d.is_window() {
+                                    metres(&mut d.sill, ui, "over the floor ", 0.05, 29.0);
+                                }
+                                if storeys > 1 {
+                                    let mut on = d.storey.map_or(0, |s| s + 1);
+                                    let drag = egui::DragValue::new(&mut on).speed(0.05).range(0..=storeys).prefix("storey ");
+                                    ui.add(drag.custom_formatter(|n, _| if n < 1.0 { "all".into() } else { format!("{n}") }))
+                                        .on_hover_text("1 is on the ground; 0 is all of them");
+                                    d.storey = on.checked_sub(1);
+                                }
+                            });
+                        }
+                        if let Some(n) = remove {
+                            s.plan.doorways.remove(n);
+                        }
+                        if s.plan.doorways.iter().any(|d| !d.is_window()) {
+                            material(ui, "Door", &mut s.leaf, lib, models);
+                            if !s.leaf.model.is_empty() {
+                                ui.checkbox(&mut s.plan.right, "Hinge on the right")
+                                    .on_hover_text("For who comes in. Where two fit into a doorway, a pair hangs there");
+                            }
+                        }
+                        if s.plan.doorways.iter().any(Doorway::is_window) {
+                            material(ui, "Window", &mut s.pane, lib, models);
+                        }
                         ui.horizontal(|ui| {
-                            let mut wall = d.wall + 1;
-                            ui.add(egui::DragValue::new(&mut wall).range(1..=walls).prefix("doorway in wall "))
-                                .on_hover_text("1 is the front wall, then to the right and round");
-                            d.wall = wall.clamp(1, walls) - 1;
-                            metres(&mut d.at, ui, "at ", -50.0, 50.0);
-                            metres(&mut d.width, ui, "", 0.3, 50.0);
-                            metres(&mut d.height, ui, "x ", 0.5, 30.0);
-                            if ui.small_button("x").on_hover_text("Remove this doorway").clicked() {
-                                remove = Some(n);
+                            let more = s.plan.doorways.len() < MOST_OPENINGS;
+                            let door = ui.add_enabled(more, egui::Button::new("Add a doorway")).clicked();
+                            let window = ui.add_enabled(more, egui::Button::new("Add a window")).clicked();
+                            if door || window {
+                                let new = if door { Doorway::door(0, 0.0, 1.0, 2.1) } else { Doorway::window(0, 0.0, 1.2, 1.2, 0.9) };
+                                s.add_opening(new);
                             }
                         });
                     }
-                    if let Some(n) = remove {
-                        s.plan.doorways.remove(n);
-                    }
-                    if !s.plan.doorways.is_empty() {
-                        material(ui, "Door", &mut s.leaf, lib, models);
-                        if !s.leaf.model.is_empty() {
-                            ui.checkbox(&mut s.plan.right, "Hinge on the right")
-                                .on_hover_text("For who comes in. Where two fit into a doorway, a pair hangs there");
-                        }
-                    }
-                    if ui.add_enabled(s.plan.doorways.len() < 8, egui::Button::new("Add a doorway")).clicked() {
-                        let wall = (0..walls).find(|w| !s.plan.without.contains(w) && s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
-                        s.plan.doorways.push(Doorway { wall, at: 0.0, width: 1.0, height: 2.1 });
-                    }
-                }
+                });
                 ui.separator();
                 ui.horizontal(|ui| {
                     here = ui.button("Put it here").on_hover_text("Its front goes where the middle of the view is, facing you").clicked();
                     ui.add(egui::DragValue::new(&mut s.heading).speed(1.0).max_decimals(0).suffix("°").prefix("turned "));
                     ui.add(egui::DragValue::new(&mut s.up).speed(0.05).range(-50.0..=200.0).fixed_decimals(2).suffix(" m").prefix("up "))
-                        .on_hover_text("For another storey: the height of the one below");
+                        .on_hover_text("Over what was clicked. For another storey of another shape: the height of the one below");
                 });
                 match s.built(most) {
                     Err(why) => {
@@ -299,14 +488,16 @@ impl EditorApp {
                     }
                     Ok(b) => {
                         let mut notes = b.notes;
-                        for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step), ("door", Part::Leaf)] {
+                        for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step), ("door", Part::Leaf), ("window", Part::Pane)] {
                             if s.material(part).open && b.pieces.iter().any(|p| p.part == part) {
-                                notes.push(format!("The {what} piece is not solid: the player goes through it"));
+                                notes.push(format!("The {what} piece is not solid: one goes through it"));
                             }
                         }
-                        for n in &notes {
-                            ui.add(egui::Label::new(egui::RichText::new(n).color(AMBER).small()).wrap());
-                        }
+                        egui::ScrollArea::vertical().id_salt("room notes").max_height(84.0).show(ui, |ui| {
+                            for n in &notes {
+                                ui.add(egui::Label::new(egui::RichText::new(n).color(AMBER).small()).wrap());
+                            }
+                        });
                         let text = format!("Build it: {} objects", b.pieces.len());
                         build = ui.add_enabled(there, egui::Button::new(text)).on_disabled_hover_text("Look at the ground and press \"Put it here\"").clicked();
                     }
@@ -349,6 +540,7 @@ impl EditorApp {
                     Part::Ceiling => "Ceiling",
                     Part::Step => "Step",
                     Part::Leaf => "Door",
+                    Part::Pane => "Window",
                 };
                 let mut prop = Prop::new(&m.model, label, offset);
                 prop.heading = heading;
@@ -359,14 +551,61 @@ impl EditorApp {
                 prop
             })
             .collect();
+        // The size the user gave holds from now on, wherever the piece is drawn.
+        let s = &self.site;
+        let parts = [&s.wall, &s.floor, &s.ceiling, &s.step, &s.leaf, &s.pane];
+        let given: Vec<(String, Size)> = parts.iter().filter(|m| !m.measured).filter_map(|m| Some((m.model.clone(), m.known()?))).collect();
+        let new_sizes = given.iter().filter(|(model, size)| self.lib.set_size(model, *size)).count();
+        if let Some(Err(e)) = (new_sizes > 0).then(|| self.save_user_library()) {
+            self.say_error(e);
+        }
         self.say(format!("Built from {} objects; they are chosen, to be moved together", new.len()));
         self.add_chosen(new);
         self.site.open = false;
     }
 }
 
-/// How near the pointer must be to a doorway on the plan, points.
+const MOST_OPENINGS: usize = 24;
+/// A step in a wall that is shorter than this when it is let go of goes away.
+const STRAIGHT: f64 = 0.2;
+
+/// The numbers and buttons of a room of one's own shape.
+fn own_shape(ui: &mut Ui, s: &mut Site, metres: &impl Fn(&mut f64, &mut Ui, &str, f64, f64)) {
+    let walls = s.own.len();
+    s.wall_now = s.wall_now.min(walls - 1);
+    ui.horizontal(|ui| {
+        let mut wall = s.wall_now + 1;
+        ui.add(egui::DragValue::new(&mut wall).speed(0.1).range(1..=walls).prefix("wall "));
+        s.wall_now = wall.clamp(1, walls) - 1;
+        metres(&mut s.by, ui, "by ", 0.05, 50.0);
+        let (k, by) = (s.wall_now, s.by);
+        if ui.small_button("Out").on_hover_text("Moves the wall out of the room").clicked() {
+            s.take(s.shape().pushed(k, by).map(|p| p.straightened(STRAIGHT)));
+        }
+        if ui.small_button("In").on_hover_text("Moves the wall into the room").clicked() {
+            s.take(s.shape().pushed(k, -by).map(|p| p.straightened(STRAIGHT)));
+        }
+        if ui.small_button("Bay").on_hover_text("The middle of the wall goes out").clicked() {
+            s.take(s.shape().with_bay(k, by));
+        }
+        if ui.small_button("Niche").on_hover_text("The middle of the wall goes in").clicked() {
+            s.take(s.shape().with_bay(k, -by));
+        }
+    });
+    let text = format!("{walls} walls, {:.1} m² of floor. On the Plan walls are dragged; a double click on one makes a bay.", floorplan::area(&s.own));
+    ui.add(egui::Label::new(egui::RichText::new(text).color(WEAK).small()).wrap());
+    if !s.refused.is_empty() {
+        ui.add(egui::Label::new(egui::RichText::new(&s.refused).color(AMBER).small()).wrap());
+    }
+}
+
+/// How near the pointer must be to a doorway or a wall on the plan, points.
 const GRAB: f32 = 9.0;
+
+fn away(pointer: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let t = ((pointer - a).dot(b - a) / (b - a).length_sq().max(1e-6)).clamp(0.0, 1.0);
+    pointer.distance(a + (b - a) * t)
+}
 
 /// "Build a room" on the plan: the room's outline, its walls as they would
 /// stand, and its doorways, which the pointer moves from wall to wall.
@@ -381,10 +620,40 @@ impl Site {
         let shape = self.shape();
         shape.doorways.iter().position(|d| {
             let Some([a, b]) = shape.edges(d) else { return false };
-            let (a, b) = (to(self.flat(at, a)), to(self.flat(at, b)));
-            let t = ((pointer - a).dot(b - a) / (b - a).length_sq().max(1e-6)).clamp(0.0, 1.0);
-            pointer.distance(a + (b - a) * t) <= GRAB
+            away(pointer, to(self.flat(at, a)), to(self.flat(at, b))) <= GRAB
         })
+    }
+
+    /// The wall under the pointer, when walls can be moved.
+    fn wall_at(&self, at: [f64; 3], pointer: Pos2, to: &impl Fn([f64; 2]) -> Pos2) -> Option<usize> {
+        if self.stairs || self.kind != Outline::Own {
+            return None;
+        }
+        let o: Vec<Pos2> = self.own.iter().map(|p| to(self.flat(at, *p))).collect();
+        let all = (0..o.len()).map(|k| (k, away(pointer, o[k], o[(k + 1) % o.len()])));
+        all.filter(|w| w.1 <= GRAB).min_by(|a, b| a.1.total_cmp(&b.1)).map(|w| w.0)
+    }
+
+    /// Puts an opening where there is room for it: into a wall without one
+    /// first, else beside the others. Nowhere: it overlaps, and that is said.
+    fn add_opening(&mut self, new: Doorway) {
+        let shape = self.shape();
+        let o = shape.outline();
+        let walls = (0..o.len()).filter(|w| !shape.without.contains(w));
+        let free = |wall: usize| {
+            let room = (geom::dist2(o[wall], o[(wall + 1) % o.len()]) - new.width) / 2.0;
+            let steps = (room / 0.1).floor() as i32;
+            let places = (0..=steps).flat_map(|n| [f64::from(n) * 0.1, f64::from(-n) * 0.1]);
+            (room >= 0.0).then_some(places).into_iter().flatten().find(|at| {
+                let d = Doorway { wall, at: *at, ..new };
+                // With a hand's breadth of wall between them.
+                shape.doorways.iter().all(|e| e.wall != wall || (e.at - d.at).abs() >= (e.width + d.width) / 2.0 + 0.2)
+            })
+        };
+        let taken = |w: usize| shape.doorways.iter().filter(|d| d.wall == w).count();
+        let best = walls.filter_map(|w| free(w).map(|at| (taken(w), w, at))).min_by_key(|b| (b.0, b.1));
+        let (wall, at) = best.map_or((0, 0.0), |b| (b.1, geom::snap(b.2, 0.05)));
+        self.plan.doorways.push(Doorway { wall, at, ..new });
     }
 
     /// Takes the drag of a doorway or of the room. `true`: the pointer is the room's.
@@ -396,12 +665,29 @@ impl Site {
         to: &impl Fn([f64; 2]) -> Pos2,
         from: &impl Fn(Pos2) -> [f64; 2],
     ) -> bool {
+        if resp.double_clicked() {
+            let wall = resp.interact_pointer_pos().filter(|p| self.doorway_at(at, *p, to).is_none()).and_then(|p| self.wall_at(at, p, to));
+            if let Some(k) = wall {
+                self.wall_now = k;
+                self.take(self.shape().with_bay(k, self.by));
+                return true;
+            }
+        }
         if resp.drag_started_by(egui::PointerButton::Primary) {
             self.moving = pressed.and_then(|p| {
                 if let Some(n) = self.doorway_at(at, p, to).filter(|_| !self.stairs) {
                     return Some(Grab::Doorway(n));
                 }
+                if let Some(k) = self.wall_at(at, p, to) {
+                    self.wall_now = k;
+                    return Some(Grab::Wall(k));
+                }
                 let w = from(p);
+                let q = self.back(at, w);
+                let on = |(low, high): floorplan::Rect| (0..2).all(|a| low[a] <= q[a] && q[a] <= high[a]);
+                if !self.stairs && self.whole().flight_stands().is_some_and(on) {
+                    return Some(Grab::Flight([q[0] - self.flight.at[0], q[1] - self.flight.at[1]]));
+                }
                 self.holds(self.back(at, w)).then(|| Grab::Room([w[0] - at[0], w[1] - at[1]]))
             });
         }
@@ -414,6 +700,15 @@ impl Site {
                         self.plan.doorways[n] = d;
                     }
                 }
+                Grab::Wall(k) => {
+                    let out = geom::snap(floorplan::out_of(&self.own, k, self.back(at, w)), 0.05);
+                    self.pull(k, out);
+                }
+                Grab::Flight(by) => {
+                    let q = self.back(at, w);
+                    self.flight.at = [geom::snap(q[0] - by[0], 0.05), geom::snap(q[1] - by[1], 0.05)];
+                    self.snug_to_wall(0.3);
+                }
                 Grab::Room(by) => {
                     if let Some((_, to)) = &mut self.at {
                         (to[0], to[1]) = (geom::snap(w[0] - by[0], 0.05), geom::snap(w[1] - by[1], 0.05));
@@ -422,6 +717,9 @@ impl Site {
             }
         }
         if resp.drag_stopped() {
+            if let Grab::Wall(_) = what {
+                self.take(Ok(self.shape().straightened(STRAIGHT)));
+            }
             self.moving = None;
         }
         true
@@ -429,18 +727,26 @@ impl Site {
 
     /// Whether a point of the room's own frame is in it.
     fn holds(&self, p: [f64; 2]) -> bool {
-        let (w, d) = (self.plan.width / 2.0, self.plan.depth);
-        let cut = !self.stairs && self.corner && p[0] > w - self.cut[0] && p[1] > d - self.cut[1];
-        p[0].abs() <= w && (0.0..=d).contains(&p[1]) && !cut
+        if self.stairs {
+            return p[0].abs() <= self.plan.width / 2.0 && (0.0..=self.plan.depth).contains(&p[1]);
+        }
+        floorplan::holds(&self.corners(), p)
     }
 
     pub(super) fn draw(&self, at: [f64; 3], most: usize, painter: &egui::Painter, pointer: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2) {
         let blue = Color32::from_rgb(120, 200, 235);
         if let Ok(b) = self.built(most) {
-            for p in b.pieces.iter().filter(|p| matches!(p.part, Part::Wall | Part::Step | Part::Leaf)) {
+            // One storey is enough: the others are right over it.
+            let low = |p: &&builder::Piece| self.stairs || p.middle[2] < self.plan.height;
+            for p in b.pieces.iter().filter(low).filter(|p| !matches!(p.part, Part::Floor | Part::Ceiling)) {
                 let size = self.material(p.part).size;
                 let c = geom::rect_corners(self.flat(at, [p.middle[0], p.middle[1]]), [size[0], size[1]], p.heading + self.heading);
-                let color = if p.part == Part::Leaf { Color32::from_rgb(240, 150, 110) } else { blue };
+                let color = match p.part {
+                    Part::Leaf => Color32::from_rgb(240, 150, 110),
+                    Part::Pane => WINDOW,
+                    Part::Step => Color32::from_rgb(130, 205, 120),
+                    _ => blue,
+                };
                 painter.add(Shape::convex_polygon(c.iter().map(|x| to(*x)).collect(), color.gamma_multiply(0.18), Stroke::new(1.0, color.gamma_multiply(0.7))));
             }
         }
@@ -468,19 +774,31 @@ impl Site {
         }
         let under = match self.moving {
             Some(Grab::Doorway(n)) => Some(n),
-            Some(Grab::Room(_)) => None,
+            Some(_) => None,
             None => pointer.and_then(|p| self.doorway_at(at, p, to)),
         };
+        let wall = match self.moving {
+            Some(Grab::Wall(k)) => Some(k),
+            None if under.is_none() => pointer.and_then(|p| self.wall_at(at, p, to)),
+            _ => None,
+        };
+        if let Some(k) = wall.filter(|k| *k < outline.len()) {
+            let (a, b) = (outline[k], outline[(k + 1) % outline.len()]);
+            painter.line_segment([a, b], Stroke::new(4.0, Color32::WHITE));
+            let long = geom::dist2(self.own[k], self.own[(k + 1) % self.own.len()]);
+            painter.text(a + (b - a) * 0.5 + Vec2::new(0.0, -16.0), Align2::CENTER_BOTTOM, format!("{long:.2} m"), FontId::proportional(12.0), Color32::WHITE);
+        }
         for (n, d) in shape.doorways.iter().enumerate() {
             let Some(e) = shape.edges(d) else { continue };
             let [a, b] = e.map(|p| to(self.flat(at, p)));
             let on = under == Some(n);
-            painter.line_segment([a, b], Stroke::new(if on { 7.0 } else { 5.0 }, if on { Color32::WHITE } else { AMBER }));
-            painter.circle_filled(a, 3.5, AMBER);
-            painter.circle_filled(b, 3.5, AMBER);
+            let color = if d.is_window() { Color32::from_rgb(150, 190, 255) } else { AMBER };
+            painter.line_segment([a, b], Stroke::new(if on { 7.0 } else { 5.0 }, if on { Color32::WHITE } else { color }));
+            painter.circle_filled(a, 3.5, color);
+            painter.circle_filled(b, 3.5, color);
         }
         // The ways in, from outside.
-        for [a, b] in shape.doorways.iter().filter_map(|d| shape.edges(d)) {
+        for [a, b] in shape.doorways.iter().filter(|d| !d.is_window()).filter_map(|d| shape.edges(d)) {
             let long = geom::dist2(a, b).max(1e-6);
             let out = [(b[1] - a[1]) / long, (a[0] - b[0]) / long];
             let from = |far: f64| to(self.flat(at, [(a[0] + b[0]) / 2.0 + out[0] * far, (a[1] + b[1]) / 2.0 + out[1] * far]));

@@ -550,7 +550,8 @@
         "Cycle 40: rooms are joined doorway to doorway, or put behind a measured door of a building; the editor says whether the wall has an opening there and whether the room sticks out. Of 37 door-like objects at three places none has both an opening and free space behind it",
         "Cycle 49: doors of one's own: an object with a hinge, turned open by the mod near the player. \"Build a room\" hangs them in its doorways, and doorways are dragged on the plan. C++ unit tests with stand-ins for the natives, a contract test from the editor through a package into the mod, and `--ui-check`",
         "Cycle 50: rooms of one's own can share a wall, and are moved on the plan; the lamps of a property light the editor's view and pictures",
-        "Open: no wall, floor or door piece comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game"
+        "Cycle 56: \"Build a room\" takes any right-angled shape drawn on the plan, windows with wall under and over them, and up to ten storeys with stairs and the opening over them. Unit tests walk the walls, the floor and every step; `--ui-check` draws, builds and takes back a house of two storeys with the mouse, off screen, from made-up pieces",
+        "Open: slanted and round walls; no wall, floor or door piece comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game"
       ],
       "blockers": [],
       "scope": "in-scope",
@@ -621,7 +622,7 @@
         "Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture",
         "Cycle 41: a property is photographed from its 3D view with one button, for its listing; such pictures show the game's models and are left out of packages (tested)",
         "Cycle 46: the \"Photo studio\" window: any size from 64 to 4096 a side, lens, sun (direction, height, colour), shade, sky or one colour behind, five ready lights, cut open or whole, and a series around the place or on the spot, taken beside the window with progress and a stop. The 3D view shows light, lens and frame live. Unit tests and `--ui-check` on a made-up house, pictures looked at",
-        "Open: pictures by the game's own renderer (true materials and lighting), which needs the game; Cycle 50: lamps of the property shine, checked on the GPU; the editor's light has no shadows"
+        "Open: pictures by the game's own renderer (true materials and lighting), which needs the game; Cycle 50: lamps of the property shine, checked on the GPU; sun and lamps throw shadows (view3d/src/shadow.rs)"
       ],
       "blockers": [],
       "scope": "in-scope",

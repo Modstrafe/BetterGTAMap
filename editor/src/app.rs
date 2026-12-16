@@ -4106,6 +4106,7 @@ impl EditorApp {
                                 label: if label.trim().is_empty() { name.clone() } else { label.trim().to_string() },
                                 category: CATEGORIES[*category].to_string(),
                                 size: [*w, *d],
+                                high: None,
                                 tried: *tried,
                             });
                             match self.save_user_library() {

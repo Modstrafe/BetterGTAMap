@@ -18,6 +18,9 @@ pub struct LibProp {
     pub category: String,
     #[serde(default = "default_size")]
     pub size: [f64; 2],
+    /// How high it is, where the user said so; else the category's height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high: Option<f64>,
     #[serde(default)]
     pub tried: bool,
 }
@@ -81,6 +84,16 @@ impl Library {
 
     pub fn all(&self) -> impl Iterator<Item = (&LibProp, bool)> {
         self.builtin.iter().map(|p| (p, false)).chain(self.user.iter().map(|p| (p, true)))
+    }
+
+    /// Keeps the size the user gave for a model of theirs that nobody could
+    /// measure. `true`: it is another one than before.
+    pub fn set_size(&mut self, model: &str, [w, d, h]: [f64; 3]) -> bool {
+        let sound = [w, d, h].iter().all(|x| x.is_finite() && *x > 0.0);
+        let Some(p) = self.user.iter_mut().find(|p| sound && p.model.eq_ignore_ascii_case(model)) else { return false };
+        let new = p.size != [w, d] || p.high != Some(h);
+        (p.size, p.high) = ([w, d], Some(h));
+        new
     }
 
     pub fn contains(&self, model: &str) -> bool {
@@ -179,6 +192,7 @@ pub fn imported_prop(name: &str, desc: &str) -> LibProp {
         model: name.to_string(),
         label: if desc.is_empty() { name.to_string() } else { desc.to_string() },
         size: size_for_category(&category),
+        high: None,
         category,
         tried: false,
     }
@@ -245,6 +259,22 @@ mod tests {
         assert_eq!(bed.category, "bed");
         assert_eq!(bed.label, "bed");
         assert_eq!(lib.find("prop_cooker_03").unwrap().category, "kitchen");
+    }
+
+    #[test]
+    fn a_size_the_user_gave_is_kept() {
+        let mut lib = Library { builtin: Vec::new(), user: vec![imported_prop("some_wall", "a wall")] };
+        assert!(!lib.set_size("another", [1.0, 0.2, 2.8]) && !lib.set_size("some_wall", [1.0, f64::NAN, 2.8]));
+        assert!(lib.set_size("SOME_WALL", [1.0, 0.2, 2.8]) && !lib.set_size("some_wall", [1.0, 0.2, 2.8]));
+        let shape = crate::scene3d::prop_shape(&lib, &crate::propmodels::PropModels::default(), "some_wall");
+        assert_eq!(shape.size, [1.0, 0.2, 2.8]);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("library.json");
+        lib.save_user(&file).unwrap();
+        assert_eq!(Library::load(Some(&file)).0.user, lib.user);
+        // A library from before has no heights.
+        std::fs::write(&file, r#"[{"model":"old","size":[1,2]}]"#).unwrap();
+        assert_eq!(Library::load(Some(&file)).0.user[0].high, None);
     }
 
     #[test]

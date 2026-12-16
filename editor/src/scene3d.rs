@@ -53,7 +53,7 @@ pub fn height_for_category(cat: &str) -> f32 {
 pub fn prop_shape(lib: &Library, models: &PropModels, model: &str) -> Shape {
     models.shape(model).unwrap_or_else(|| {
         Shape::standing(match lib.find(model) {
-            Some(p) => [p.size[0] as f32, p.size[1] as f32, height_for_category(&p.category)],
+            Some(p) => [p.size[0] as f32, p.size[1] as f32, p.high.map_or(height_for_category(&p.category), |h| h as f32)],
             None => UNKNOWN_SIZE,
         })
     })

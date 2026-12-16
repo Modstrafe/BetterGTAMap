@@ -312,6 +312,7 @@ impl EditorApp {
             label: o.label().to_owned(),
             category: YOURS.into(),
             size: [f64::from(o.size[0]), f64::from(o.size[1])],
+            high: Some(f64::from(o.size[2])),
             tried: false,
         };
         self.bring.shelf.all.iter().filter(|o| !o.vehicle).map(row).collect()

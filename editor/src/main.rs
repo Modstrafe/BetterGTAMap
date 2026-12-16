@@ -10,6 +10,7 @@ mod collision;
 mod console;
 mod doors;
 mod dress;
+mod floorplan;
 mod folder;
 mod gamedetect;
 mod geom;

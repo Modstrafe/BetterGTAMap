@@ -178,11 +178,14 @@ It is a door of your own room, not of the game's buildings: those stay as they a
 - On the **Plan** the room is drawn from above while the window is open. Drag a doorway along its wall or over to another one, or the whole room by its middle; the numbers follow.
 - **Two rooms beside each other**: under "Walls there" leave out the wall of the second one where the first has its own, and move the room against it. Its floor then reaches under the shared wall, and a doorway of the first leads through.
 - **Door** hangs a model in every doorway, hinged on the left of who comes in, or on the right; where two fit, a pair. The window says what stays open beside or over it. See "A door that opens" below.
-- The library that comes with the editor has no walls, floors or doors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
+- **Own shape** takes any walls that meet at right angles; it starts from the shape that was there. On the Plan drag a wall in or out, and double click one to give it a bay. The buttons do the same with numbers: "Out" and "In" move the wall whose number is set, "Bay" and "Niche" move its middle third. A step shorter than 20 cm goes away when the wall is let go. Doorways and windows stay where they are; one that would have no wall left stops the change, and the window says which. Slanted and round walls are not possible.
+- **Windows**: "Add a window" makes an opening that begins "over the floor". The wall goes on under and over it. A wall piece as high as the room is put lower, so that its top is the window's lower edge; the rest of it is in the ground or in the wall below. "Window" chooses what stands in it, as many as fit.
+- **Storeys** puts the same room on top of itself, up to ten times. The floor of one is the ceiling of the one below; "Ceiling" is for the top one. "Stairs between the storeys" needs a piece for the steps and leaves the floor open above them where one would knock one's head. Drag the stairs on the Plan; near a wall they go to it. A doorway is on one storey, a window on all of them, unless you change "storey".
+- The library that comes with the editor has no walls, floors or doors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself; it is kept in your library.
 - The mod cannot scale objects. When a wall is not a whole number of pieces long, they overlap; a piece that is too long sticks out of the room, never into it. The window says so.
-- "up" lifts the whole room: for a second storey, give the height of the first.
+- "up" lifts the whole room: for a second storey of another shape, give the height of the first.
 - A property holds at most 256 objects.
-- Wall 1 is the front, then they are counted to the right and round. With a corner left out there are six.
+- Wall 1 is the front, then they are counted to the right and round. With a corner left out there are six. The Plan shows the numbers.
 
 ## Colours for white surfaces
 

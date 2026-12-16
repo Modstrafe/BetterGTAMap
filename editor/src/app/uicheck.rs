@@ -102,18 +102,8 @@ impl Stage<'_> {
     /// Turns the wheel over the form on the right until `text` is in view.
     fn scroll_to(&mut self, text: &str) -> Result<(), String> {
         let over = Pos2::new(SIZE[0] as f32 - 200.0, SIZE[1] as f32 * 0.5);
-        self.frame(vec![egui::Event::PointerMoved(over)]);
         for turn in std::iter::once(5000.0).chain([-150.0; 30]) {
-            let delta = Vec2::new(0.0, turn);
-            let wheel = egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta,
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-                modifiers: self.held,
-            };
-            self.frame(vec![wheel]);
-            self.rest();
+            self.wheel(over, turn);
             let low = SIZE[1] as f32 * 0.8;
             if turn < 0.0 && self.texts.iter().any(|(t, r)| t == text && r.max.y < low) {
                 return Ok(());
@@ -121,6 +111,19 @@ impl Stage<'_> {
         }
         // At the very end of the form it may stay lower.
         ensure(self.texts.iter().any(|(t, _)| t == text), &format!("\"{text}\" is nowhere in the form"))
+    }
+
+    fn wheel(&mut self, over: Pos2, turn: f32) {
+        self.frame(vec![egui::Event::PointerMoved(over)]);
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, turn),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: self.held,
+        };
+        self.frame(vec![wheel]);
+        self.rest();
     }
 
     /// Half a second: what opens or scrolls has come to rest.
@@ -137,6 +140,32 @@ impl Stage<'_> {
         self.frame(vec![button(true)]);
         self.frame(vec![button(false)]);
         // Clicks far enough apart not to be one double click.
+        self.time += 1.0;
+        self.settle();
+    }
+
+    /// Writes a number into the field whose text starts at `pos`.
+    fn write_at(&mut self, pos: Option<Pos2>, text: &str) -> Result<(), String> {
+        self.click_at(pos.ok_or_else(|| format!("there is no field for {text}"))?);
+        self.frame(vec![egui::Event::Text(text.into())]);
+        self.frame(vec![egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        self.rest();
+        Ok(())
+    }
+
+    /// The middle of the `n`th text that is `part`, from the top.
+    fn nth(&self, part: &str, n: usize) -> Option<Pos2> {
+        let mut all: Vec<Pos2> = self.texts.iter().filter(|(t, _)| t.trim() == part).map(|(_, r)| r.center()).collect();
+        all.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+        all.get(n).copied()
+    }
+
+    fn double_click_at(&mut self, pos: Pos2) {
+        let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        self.frame(vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false, true, false] {
+            self.frame(vec![button(pressed)]);
+        }
         self.time += 1.0;
         self.settle();
     }
@@ -1043,6 +1072,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     studio_pictures(s, out)?;
     entrance(s, out)?;
     built_room(s, out)?;
+    built_house(s, out)?;
     several(s, out)?;
     brought_in(s, out)?;
     own_world(s, out)?;
@@ -1100,10 +1130,26 @@ fn entrance(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens a choice of pieces at `at` in "Build a room" and takes the one named.
+fn choose(s: &mut Stage, label: &str, at: Option<Pos2>) -> Result<(), String> {
+    s.click_at(at.ok_or("no piece can be chosen")?);
+    s.rest();
+    let left = s.app.view3d.rect().left();
+    let at = s.texts.iter().find(|(t, r)| t == "Search" && r.left() > left).map(|(_, r)| r.center()).ok_or("the choice cannot be searched")?;
+    s.click_at(at);
+    s.frame(vec![egui::Event::Text(label[8..].into())]);
+    s.rest();
+    let window = s.app.view3d.rect().right();
+    let at = s.texts.iter().find(|(t, r)| t == label && r.right() < window).map(|(_, r)| r.center()).ok_or("the piece is not in the choice")?;
+    s.click_at(at);
+    s.rest();
+    Ok(())
+}
+
 /// A room of one's own size from made-up pieces, beside the house.
 fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let props = |s: &Stage| s.app.cur_props().to_vec();
-    let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, tried: false };
+    let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, high: None, tried: false };
     let before = s.app.lib.user.clone();
     s.app.lib.user.extend([
         piece("made_up_wall", "Made-up wall", [1.0, 0.2]),
@@ -1119,20 +1165,6 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.sees("Choose a piece for the walls, the floor or the ceiling"), "the window does not say what is missing")?;
     ensure(s.app.site_lines().is_empty(), "a room without pieces is drawn")?;
     let empty = s.pixels();
-    fn choose(s: &mut Stage, label: &str, at: Option<Pos2>) -> Result<(), String> {
-        s.click_at(at.ok_or("no piece can be chosen")?);
-        s.rest();
-        let left = s.app.view3d.rect().left();
-        let at = s.texts.iter().find(|(t, r)| t == "Search" && r.left() > left).map(|(_, r)| r.center()).ok_or("the choice cannot be searched")?;
-        s.click_at(at);
-        s.frame(vec![egui::Event::Text(label[8..].into())]);
-        s.rest();
-        let window = s.app.view3d.rect().right();
-        let at = s.texts.iter().find(|(t, r)| t == label && r.right() < window).map(|(_, r)| r.center()).ok_or("the piece is not in the choice")?;
-        s.click_at(at);
-        s.rest();
-        Ok(())
-    }
     for label in ["Made-up wall", "Made-up floor"] {
         // The first choice that is still open.
         let at = s.texts.iter().find(|(t, _)| t == "none").map(|(_, r)| r.center());
@@ -1214,6 +1246,113 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.lib.user = before;
     s.settle();
     println!("ok  a room of one's own size is drawn, its doorway moved on the plan, built with a door that turns, and taken back");
+    Ok(())
+}
+
+/// Two storeys of a shape drawn on the plan, with windows and stairs.
+fn built_house(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let props = |s: &Stage| s.app.cur_props().to_vec();
+    let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, high: None, tried: false };
+    let before = s.app.lib.user.clone();
+    s.app.lib.user.extend([
+        piece("made_up_wall", "Made-up wall", [1.0, 0.2]),
+        piece("made_up_floor", "Made-up floor", [1.0, 1.0]),
+        piece("made_up_steps", "Made-up steps", [0.9, 0.4]),
+        piece("made_up_glass", "Made-up glass", [1.2, 0.06]),
+    ]);
+    s.app.site = Default::default();
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.click("Build a room...")?;
+    s.rest();
+    // The choices that are still open, from the top: walls, floor, ceiling...
+    let none = |s: &Stage, n: usize| s.nth("none", n);
+    for label in ["Made-up wall", "Made-up floor"] {
+        let at = none(s, 0);
+        choose(s, label, at)?;
+    }
+    // As high as the storey, and a floor of 10 cm. The models are not there to be measured.
+    s.write_at(s.nth("0.80 m", 0).or_else(|| s.nth("0.80", 0)), "2.8")?;
+    s.write_at(s.nth("0.80 m", 0).or_else(|| s.nth("0.80", 0)), "0.1")?;
+    s.click("Own shape")?;
+    ensure(s.sees("4 walls, 20.0 m²"), "the shape did not start from the rectangle")?;
+
+    let (place, heading) = (s.app.site_at().ok_or("the house is nowhere")?, s.app.site.heading);
+    s.app.settings.plan_view = true;
+    s.app.view.scale = 34.0;
+    s.app.view.center = [place[0] - 6.0, place[1] + 3.0];
+    s.settle();
+    let (view, middle) = (s.app.view, s.app.canvas.center());
+    let on = |x: f64, y: f64| {
+        let [x, y] = geom::rotate([x, y], heading);
+        let [x, y] = view.to_screen([place[0] + x, place[1] + y], [middle.x as f64, middle.y as f64]);
+        Pos2::new(x as f32, y as f32)
+    };
+    // A double click makes a bay of 1 m at the back, dragging makes it 1.5 m,
+    // and the wall on the right goes 1 m out.
+    s.double_click_at(on(0.0, 5.0));
+    ensure(s.app.site.corners().len() == 8, &format!("a double click made {:?}", s.app.site.corners()))?;
+    s.drag(on(0.0, 6.0), on(0.1, 6.5));
+    s.drag(on(2.0, 1.0), on(3.0, 1.2));
+    let o = s.app.site.corners();
+    let far = |axis: usize| o.iter().map(|p| p[axis]).fold(f64::MIN, f64::max);
+    ensure((far(0) - 3.0).abs() < 0.06 && (far(1) - 6.5).abs() < 0.06, &format!("dragging the walls made {o:?}"))?;
+    ensure(s.app.site_at() == Some(place), "a wall was dragged and the room went with it")?;
+    s.click("Add a window")?;
+    s.rest();
+    s.save(out, "8-house-window.png")?;
+    ensure(s.app.site.doorways().len() == 2, "no window was added")?;
+    ensure(s.sees("over the floor") && s.sees("0.90"), "the window does not say how high it begins")?;
+
+    // Two storeys need stairs, and those a piece for the steps.
+    s.write_at(s.nth("storeys", 0).or_else(|| s.nth("storeys 1", 0)), "2")?;
+    ensure(s.sees("Choose a piece for the steps"), "two storeys do not ask for stairs")?;
+    let at = none(s, 1);
+    choose(s, "Made-up steps", at)?;
+    // The choice for windows is the last in the list, which scrolls.
+    let over = s.nth("Walls", 0).ok_or("the list of pieces is gone")?;
+    s.wheel(over, -5000.0);
+    let open = s.texts.iter().filter(|(t, _)| t == "none").count();
+    let at = none(s, open.saturating_sub(1));
+    choose(s, "Made-up glass", at)?;
+    ensure(s.nth("Put it here", 0).is_some(), "the buttons under the list are not on the screen")?;
+    let was = s.app.site.stairs_at();
+    ensure((was[0] + 1.5).abs() < 1e-6, &format!("the stairs do not stand at the wall but at {was:?}"))?;
+    s.drag(on(was[0], was[1] + 1.0), on(was[0] + 0.2, was[1] + 1.2));
+    let now = s.app.site.stairs_at();
+    ensure((now[0] - was[0]).abs() < 1e-6 && (now[1] - was[1] - 0.2).abs() < 0.06, &format!("the stairs went from {was:?} to {now:?}"))?;
+    s.save(out, "8-house-plan.png")?;
+    s.app.settings.plan_view = false;
+    // Seen from the front on the right, beside the window.
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new((place[0] + 3.0) as f32, (place[1] - 13.0) as f32, 8.0), 25.0);
+    s.app.view3d.camera.pitch = -22.0;
+    s.settle();
+    s.save(out, "8-house.png")?;
+    s.click_start("Build it: ")?;
+    let made = props(s);
+    let of = |label: &str| made.iter().filter(|p| p.label == label).collect::<Vec<_>>();
+    ensure(of("Step").len() == 14 && of("Window").len() == 2, &format!("{} steps and {} windows were built", of("Step").len(), of("Window").len()))?;
+    let heights = |label: &str| {
+        let mut z: Vec<f64> = of(label).iter().map(|p| geom::snap(p.offset[2], 0.01)).collect();
+        z.sort_by(f64::total_cmp);
+        z.dedup();
+        z
+    };
+    let (floors, windows) = (heights("Floor"), heights("Window"));
+    ensure(floors.len() == 2 && (floors[1] - floors[0] - 2.8).abs() < 0.011, &format!("the floors are at {floors:?}"))?;
+    ensure(windows.len() == 2 && (windows[1] - windows[0] - 2.8).abs() < 0.011, &format!("the windows are at {windows:?}"))?;
+    let wall = of("Wall")[0].model.clone();
+    let shape = scene3d::prop_shape(&s.app.lib, &s.app.models, &wall);
+    ensure((shape.size[2] - 2.8).abs() < 1e-3, &format!("a wall of 2.8 m is drawn {} m high", shape.size[2]))?;
+    s.save(out, "8-house-built.png")?;
+    s.click("Undo")?;
+    ensure(props(s).is_empty(), "\"Undo\" did not take the house away in one step")?;
+    s.app.lib.user = before;
+    s.app.site = Default::default();
+    s.settle();
+    println!("ok  a house of two storeys is drawn on the plan, with a bay, windows and stairs, built and taken back");
     Ok(())
 }
 
