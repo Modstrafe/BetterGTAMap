@@ -28,6 +28,7 @@ pub mod math;
 pub mod mesh;
 pub mod pick;
 pub mod scene;
+mod shadow;
 mod style;
 pub mod synthetic;
 mod view;
@@ -44,6 +45,6 @@ pub use inspect::{
 };
 pub use math::Vec3;
 pub use scene::{BoxId, BoxItem, BoxState, Ground, Line, Marker, MarkerKind, MeshData, MeshId, MeshInstance, MeshView, Scene, Surface, Wires};
-pub use style::{Lamp, Light, Style, MAX_LAMPS};
+pub use style::{Body, Lamp, Light, Shadows, Style, MAX_LAMPS};
 pub use view::{scene_bounds, Click, Drag, DragPhase, Events, View3d};
 pub use world::{bounds as world_bounds, parse_world_tiles, tiles_to_boxes, WorldTile};

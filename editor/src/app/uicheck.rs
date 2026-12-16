@@ -1314,6 +1314,15 @@ fn studio_pictures(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.rest();
     ensure(s.changed_in_view(&before) > 50_000, "the evening does not show in the view")?;
     s.save(out, "15-studio.png")?;
+    ensure(s.app.view3d.shadow_error().is_none(), "there are no shadows on this computer")?;
+    let shaded = s.pixels();
+    s.click("Shadows")?;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
+    ensure(s.changed_in_view(&shaded) > 20_000, "the shadows are not seen in the view")?;
+    s.click("Shadows")?;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
     let take = |s: &mut Stage, button: &str, n: usize| -> Result<Vec<PathBuf>, String> {
         s.click(button)?;
         let start = Instant::now();

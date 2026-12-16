@@ -4,9 +4,10 @@
 
 use super::*;
 use crate::photo;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use vodka_view3d::{Camera, Lamp, Light, Scene, Style, Vec3};
+use vodka_view3d::{Body, Camera, Lamp, Light, Scene, Shadows, Style, Vec3};
 
 /// The smallest and the largest side of a picture.
 const SIDES: std::ops::RangeInclusive<u32> = 64..=4096;
@@ -24,7 +25,7 @@ const SIZES: [(&str, [u32; 2]); 6] = [
 const CEILING: f32 = 8.0;
 
 /// A light with the sky that belongs to it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Mood {
     /// Where the sun stands: degrees against the clock from north, and above
     /// the horizon.
@@ -57,7 +58,7 @@ impl Mood {
 
 /// The lamps of the property: whether they are on, how bright, how far and in
 /// what colour they shine.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Lamps {
     pub on: bool,
     bright: f32,
@@ -69,6 +70,15 @@ pub(super) struct Lamps {
 fn bulb(shape: &crate::propmodels::Shape, p: &Prop) -> Vec3 {
     let up = if shape.size[2] > 0.8 { shape.size[2] * 0.35 } else { 0.0 };
     Vec3::from(scene3d::prop_center(p.offset, shape.shift(p.heading as f32))) + Vec3::Z * up
+}
+
+/// The lamp itself, a little larger: its shade lets the light out.
+fn body(shape: &crate::propmodels::Shape, p: &Prop) -> Body {
+    Body {
+        middle: Vec3::from(scene3d::prop_center(p.offset, shape.shift(p.heading as f32))),
+        heading: p.heading as f32,
+        half: shape.size.map(|s| s * 0.5 + 0.01),
+    }
 }
 
 /// How a series goes round.
@@ -98,11 +108,26 @@ struct Series {
     stop: Arc<AtomicBool>,
 }
 
+/// What is remembered of the studio until the editor is opened again.
+#[derive(Serialize, Deserialize)]
+struct Remembered {
+    size: [u32; 2],
+    mood: Mood,
+    lamps: Lamps,
+    shadows: bool,
+    plain: Option<[u8; 3]>,
+    lens: f32,
+    round: u32,
+    folder: Option<PathBuf>,
+}
+
 pub(super) struct Studio {
     pub open: bool,
     size: [u32; 2],
     mood: Mood,
     lamps: Lamps,
+    /// Walls and things stop the light.
+    pub shadows: bool,
     /// One colour behind everything instead of the sky.
     plain: Option<[u8; 3]>,
     lens: f32,
@@ -122,6 +147,7 @@ impl Default for Studio {
             size: [1920, 1080],
             mood: NOON,
             lamps: Lamps { on: false, bright: 1.0, reach: 7.0, color: [255, 214, 165] },
+            shadows: true,
             plain: None,
             lens: Camera::default().fov_y,
             round: 8,
@@ -134,6 +160,34 @@ impl Default for Studio {
 }
 
 impl Studio {
+    pub fn remember(&self) -> Option<serde_json::Value> {
+        let Studio { size, mood, lamps, shadows, plain, lens, round, folder, .. } = self;
+        let r = Remembered { size: *size, mood: *mood, lamps: *lamps, shadows: *shadows, plain: *plain, lens: *lens, round: *round, folder: folder.clone() };
+        serde_json::to_value(r).ok()
+    }
+
+    /// As it was left. What a file says that the window could not is put right.
+    pub fn remembered(of: Option<&serde_json::Value>) -> Studio {
+        let normal = Studio::default();
+        let Some(r) = of.and_then(|v| Remembered::deserialize(v).ok()) else { return normal };
+        let mut mood = r.mood;
+        mood.from = mood.from.clamp(0.0, 360.0);
+        mood.above = mood.above.clamp(2.0, 90.0);
+        mood.shade = mood.shade.clamp(0.0, 1.0);
+        let lamps = Lamps { bright: r.lamps.bright.clamp(0.1, 5.0), reach: r.lamps.reach.clamp(1.0, 30.0), ..r.lamps };
+        Studio {
+            size: r.size.map(|s| s.clamp(*SIDES.start(), *SIDES.end())),
+            mood,
+            lamps,
+            shadows: r.shadows,
+            plain: r.plain,
+            lens: r.lens.clamp(10.0, 100.0),
+            round: r.round.clamp(2, 72),
+            folder: r.folder,
+            ..normal
+        }
+    }
+
     pub fn aspect(&self) -> f32 {
         self.size[0] as f32 / self.size[1] as f32
     }
@@ -152,11 +206,13 @@ impl Studio {
         let normal = Style::default();
         if !self.open {
             (style.light, style.sky, style.horizon, style.ground) = (normal.light, normal.sky, normal.horizon, normal.ground);
+            style.shadows = Shadows::Off;
             return;
         }
         let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
         let m = &self.mood;
         style.light = m.light();
+        style.shadows = if self.shadows { Shadows::Quick } else { Shadows::Off };
         [style.sky, style.horizon, style.ground] = match self.plain {
             Some(c) => [rgb(c); 3],
             None => [rgb(m.sky), rgb(m.horizon), rgb(m.ground)],
@@ -196,7 +252,12 @@ impl EditorApp {
             return Vec::new();
         }
         let color = l.color.map(|c| (f32::from(c) / 255.0).powf(2.2) * l.bright);
-        self.lamp_props().map(|p| Lamp { at: bulb(&scene3d::prop_shape(&self.lib, &self.models, &p.model), p), color, reach: l.reach }).collect()
+        self.lamp_props()
+            .map(|p| {
+                let shape = scene3d::prop_shape(&self.lib, &self.models, &p.model);
+                Lamp { at: bulb(&shape, p), color, reach: l.reach, body: Some(body(&shape, p)) }
+            })
+            .collect()
     }
 
     pub(super) fn studio_cuts(&self) -> bool {
@@ -281,6 +342,7 @@ impl EditorApp {
         let (mut open, mut ask, mut choose) = (true, None, false);
         let folder = self.studio.folder();
         let lamps = self.lamp_props().count();
+        let no_shadows = self.view3d.shadow_error();
         let s = &mut self.studio;
         egui::Window::new("Photo studio").id(egui::Id::unique("photo studio")).default_pos([270.0, 290.0]).default_width(300.0).resizable(false).open(&mut open).show(ctx, |ui| {
             ui.label(egui::RichText::new("The frame in the view is the picture. Labels and outlines are left out.").color(WEAK).small());
@@ -319,7 +381,7 @@ impl EditorApp {
             });
             ui.horizontal(|ui| {
                 ui.add_enabled(lamps > 0, egui::Checkbox::new(&mut s.lamps.on, format!("Lamps ({lamps})")))
-                    .on_hover_text("The lamps of this property shine. The nearest 16 do, through walls too")
+                    .on_hover_text("The lamps of this property shine. The nearest 16 do")
                     .on_disabled_hover_text("There is no lamp in this property: add one from \"lighting\" in the library");
                 if s.lamps.on && lamps > 0 {
                     ui.add(egui::DragValue::new(&mut s.lamps.bright).range(0.1..=5.0).speed(0.02).fixed_decimals(1).prefix("bright "));
@@ -327,6 +389,9 @@ impl EditorApp {
                     ui.color_edit_button_srgb(&mut s.lamps.color);
                 }
             });
+            ui.add_enabled(no_shadows.is_none(), egui::Checkbox::new(&mut s.shadows, "Shadows"))
+                .on_hover_text("Walls, furniture and ceilings stop the sun and the lamps. The view shows it coarser than the picture. Without it light goes through everything")
+                .on_disabled_hover_text(no_shadows.unwrap_or_default());
             ui.horizontal(|ui| {
                 let mut plain = s.plain.is_some();
                 if ui.checkbox(&mut plain, "One colour behind it").changed() {
@@ -363,9 +428,18 @@ impl EditorApp {
                 }
                 choose = ui.button("Folder...").on_hover_text(folder.as_ref().map_or(String::new(), |f| f.display().to_string())).clicked();
             });
-            ui.label(egui::RichText::new("Light of the editor, not of the game: no shadows, and which lamps shine in the game is not known. Pictures show the game's own models; keep them for yourself.").color(WEAK).small());
+            ui.label(egui::RichText::new("Light of the editor, not of the game, and which lamps shine in the game is not known. Pictures show the game's own models; keep them for yourself.").color(WEAK).small());
         });
         self.studio.open = open;
+        if !open || ask.is_some() {
+            let now = self.studio.remember();
+            if now != self.settings.studio {
+                self.settings.studio = now;
+                if let Err(e) = self.settings.save() {
+                    self.say_error(format!("Could not save the settings: {e}"));
+                }
+            }
+        }
         if ask.is_some() {
             self.take_picture = ask;
         }
@@ -395,6 +469,22 @@ mod tests {
         assert!(style != n);
         Studio::default().dress(&mut style);
         assert!(style == n);
+    }
+
+    #[test]
+    fn the_studio_is_as_it_was_left() {
+        let left =
+            Studio { size: [1600, 500], mood: MOODS[2].1, plain: Some([1, 2, 3]), lens: 35.0, shadows: false, round: 12, open: true, ..Default::default() };
+        let text = serde_json::to_string(&left.remember()).unwrap();
+        let read = |t: &str| Studio::remembered(serde_json::from_str::<serde_json::Value>(t).ok().as_ref());
+        let again = read(&text);
+        assert_eq!((again.size, again.mood, again.plain, again.lens, again.shadows, again.round), (left.size, left.mood, left.plain, left.lens, false, 12));
+        assert!(!again.open, "the window is opened by the one who wants it");
+        // A file somebody broke: what is out of range is put right, what cannot be read is as at first.
+        let odd = read(&text.replace("[1600,500]", "[1,99999]").replace("35.0", "4000.0"));
+        assert_eq!((odd.size, odd.lens), ([64, 4096], 100.0));
+        assert_eq!(read("{\"size\": 3}").size, Studio::default().size);
+        assert_eq!(Studio::remembered(None).mood, NOON);
     }
 
     #[test]

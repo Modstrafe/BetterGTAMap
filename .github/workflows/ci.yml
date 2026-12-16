@@ -16,7 +16,7 @@ jobs:
       run:
         working-directory: editor
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -32,7 +32,7 @@ jobs:
     name: Build & test (C++ mods)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build (a warning is an error)
         shell: pwsh
         env:
@@ -52,9 +52,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
       # Also runs the unit tests, the setup on made-up computers, and the mod's
@@ -62,7 +62,7 @@ jobs:
       - name: Build, test, pack twice, install and remove
         shell: pwsh
         run: tools/release.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: MapMaster-win64
           path: |
@@ -76,7 +76,7 @@ jobs:
     name: Formatting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Fixed versions: a newer tool may want another style from one day to the next.
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -94,7 +94,7 @@ jobs:
     name: Clippy
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.0"
@@ -113,8 +113,8 @@ jobs:
     name: Nothing that does not belong here
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
       - name: The rules find what they are for
@@ -126,8 +126,8 @@ jobs:
     name: Dashboard generator
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "20"
       - name: Generator runs without error

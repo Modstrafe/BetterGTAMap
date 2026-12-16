@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::photo;
-use vodka_view3d::{Scene, Style};
+use vodka_view3d::{Scene, Shadows, Style};
 
 /// Pictures in the game's phone are this wide and high.
 pub(super) const SIDE: u32 = 512;
@@ -44,6 +44,9 @@ impl EditorApp {
         let mut style = Style { fog: self.view3d.style.fog, ..Default::default() };
         self.studio.dress(&mut style);
         style.lamps = self.view3d.style.lamps.clone();
+        if style.shadows != Shadows::Off {
+            style.shadows = Shadows::Fine;
+        }
         style
     }
 

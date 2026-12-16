@@ -204,7 +204,7 @@ mod tests {
 
         // A lamp lights what is near it, and by its colour; of many the nearest shine.
         let dark = Style { light: Light { from: Vec3::Z, shade: 0.0, color: [0.0; 3] }, ..Default::default() };
-        let lamp = |x: f32| vodka_view3d::Lamp { at: Vec3::new(x, 0.0, 2.0), color: [1.0, 0.5, 0.2], reach: 6.0 };
+        let lamp = |x: f32| vodka_view3d::Lamp { at: Vec3::new(x, 0.0, 2.0), color: [1.0, 0.5, 0.2], reach: 6.0, body: None };
         let lit = |lamps| picture(&scene, &down, &Style { lamps, ..dark.clone() }, [512, 512]).unwrap().get_pixel(256, 320).0;
         let (none, one) = (lit(Vec::new()), lit(vec![lamp(0.0)]));
         assert!(none[0] < 5 && one[0] > 90 && one[0] > one[1] + 15 && one[1] > one[2] + 15, "{none:?} {one:?}");
@@ -222,6 +222,181 @@ mod tests {
             }
         });
         assert_eq!((taken, end), (2, Err("enough".to_string())));
+    }
+
+    /// A box of boxes: made up, not of the game.
+    fn boxes(id: u64, all: &[([f32; 3], [f32; 3])]) -> MeshInstance {
+        let mut data = vodka_view3d::MeshData::default();
+        for (lo, hi) in all {
+            for k in 0..3 {
+                for (side, at) in [(-1.0, lo[k]), (1.0, hi[k])] {
+                    let first = data.positions.len() as u32;
+                    let (a, b) = ((k + 1) % 3, (k + 2) % 3);
+                    for (u, v) in [(lo[a], lo[b]), (hi[a], lo[b]), (hi[a], hi[b]), (lo[a], hi[b])] {
+                        let mut p = [0.0; 3];
+                        (p[k], p[a], p[b]) = (at, u, v);
+                        let mut n = [0.0; 3];
+                        n[k] = side;
+                        data.positions.push(p);
+                        data.normals.push(n);
+                    }
+                    data.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+                }
+            }
+        }
+        MeshInstance {
+            id,
+            version: 1,
+            data: std::sync::Arc::new(data),
+            offset: [0.0; 3],
+            heading: 0.0,
+            basis: None,
+            surface: Default::default(),
+            color: eframe::egui::Color32::from_gray(170),
+            texture: None,
+        }
+    }
+
+    /// Looked at from above: the light on the floor in front of a wall, right
+    /// behind it, and far behind it.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn light_stops_at_a_wall() {
+        use vodka_view3d::{Body, BoxItem, Lamp, Light, MeshView, Shadows, Surface};
+        let floor = boxes(1, &[([-20.0, -20.0, -0.2], [20.0, 20.0, 0.0])]);
+        let wall = boxes(2, &[([-3.0, -0.1, 0.0], [3.0, 0.1, 3.0])]);
+        let scene = |more: Vec<MeshInstance>| Scene { meshes: std::iter::once(floor.clone()).chain(more).collect(), hide_grid: true, ..Default::default() };
+        let mut down = Camera { position: Vec3::new(0.0, 0.0, 14.0), pitch: -89.9, ..Camera::default() };
+        down.heading = 0.0;
+        let size = [400, 400];
+        let shot = |scene: &Scene, style: &Style| {
+            let img = picture(scene, &down, style, size).unwrap();
+            move |x: f32, y: f32| {
+                let p = down.view_proj(1.0).mul_vec4([x, y, 0.0, 1.0]);
+                let at = |c: f32| ((c / p[3] * 0.5 + 0.5) * 400.0) as u32;
+                img.get_pixel(at(p[0]), 399 - at(p[1])).0[0]
+            }
+        };
+        let sun = Light { from: Vec3::new(0.0, -1.0, 1.0), shade: 0.2, color: [1.0; 3] };
+        let night = Light { from: Vec3::Z, shade: 0.0, color: [0.0; 3] };
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 6;
+        for shadows in [Shadows::Quick, Shadows::Fine] {
+            let day = Style { light: sun, shadows, ..Default::default() };
+            let at = shot(&scene(vec![wall.clone()]), &day);
+            let (front, behind, far, beside) = (at(0.0, -2.0), at(0.0, 2.0), at(0.0, 5.0), at(4.5, 1.5));
+            assert!(near(front, far) && near(front, beside) && behind + 50 < front, "{shadows:?}: {front} {behind} {far} {beside}");
+            // The edge lies where the sun's height says: 3 m behind a wall of 3 m.
+            assert!(near(at(0.0, 2.8), behind) && near(at(0.0, 3.4), far), "{shadows:?}: {} {}", at(0.0, 2.8), at(0.0, 3.4));
+            let off = shot(&scene(vec![wall.clone()]), &Style { shadows: Shadows::Off, ..day.clone() });
+            assert_eq!(off(0.0, 2.0), off(0.0, -2.0), "without shadows the sun goes through");
+            // The same for a prop without a model, and not for glass or what the view hides.
+            let mut s = scene(Vec::new());
+            s.boxes = vec![BoxItem::standing(1, [0.0, 0.0], 0.0, [6.0, 0.2, 3.0], 0.0)];
+            assert!(near(shot(&s, &day)(0.0, 2.0), behind));
+            let glass = MeshInstance { surface: Surface::Glass, color: eframe::egui::Color32::from_white_alpha(20), ..wall.clone() };
+            assert!(near(shot(&scene(vec![glass]), &day)(0.0, 2.0), front));
+            let mut s = scene(vec![wall.clone()]);
+            s.mesh_view = MeshView { hide_walls: true, hide_floors: false, hide_ceilings: false, ..Default::default() };
+            s.mesh_view.only_box = Some(([-20.0, -20.0, -1.0], [20.0, 20.0, 2.9]));
+            assert!(near(shot(&s, &day)(0.0, 2.0), front), "what is hidden casts nothing");
+
+            // A lamp in front of the wall, alone and in a body of its own.
+            let lamp = |body| Lamp { at: Vec3::new(0.0, -1.5, 1.2), color: [1.0; 3], reach: 9.0, body };
+            let dark = |lamps| Style { light: night, shadows, lamps, ..Default::default() };
+            let at = shot(&scene(vec![wall.clone()]), &dark(vec![lamp(None)]));
+            let open = shot(&scene(vec![wall.clone()]), &Style { shadows: Shadows::Off, ..dark(vec![lamp(None)]) });
+            assert!(at(0.0, 1.0) < 6 && open(0.0, 1.0) > 80, "{shadows:?}: through the wall {} {}", at(0.0, 1.0), open(0.0, 1.0));
+            assert!(near(at(0.0, -3.5), open(0.0, -3.5)) && near(at(2.0, -2.0), open(2.0, -2.0)), "{shadows:?}: in front as ever");
+            let shade = boxes(3, &[([-0.2, -1.7, 1.0], [0.2, -1.3, 1.4])]);
+            let body = Body { middle: Vec3::new(0.0, -1.5, 1.2), heading: 0.0, half: [0.21; 3] };
+            let shut = shot(&scene(vec![shade.clone()]), &dark(vec![lamp(None)]));
+            let lets = shot(&scene(vec![shade]), &dark(vec![lamp(Some(body))]));
+            assert!(shut(0.0, -3.5) < 6 && near(lets(0.0, -3.5), open(0.0, -3.5)), "{shadows:?}: its own shade {} {}", shut(0.0, -3.5), lets(0.0, -3.5));
+
+            // Where floor and wall meet it is darker, though no light is in the way.
+            let even = Style { light: Light { from: Vec3::Z, shade: 1.0, color: [0.8; 3] }, shadows, ..Default::default() };
+            let at = shot(&scene(vec![boxes(4, &[([-3.0, -0.1, 0.0], [3.0, 0.1, 0.6])])]), &even);
+            assert!(at(2.0, 0.25) + 5 < at(2.0, 5.0) && near(at(0.0, 5.0), at(5.0, 5.0)), "{shadows:?}: {} {}", at(2.0, 0.25), at(2.0, 5.0));
+        }
+    }
+
+    /// A made-up room with a window to the south, furniture of boxes, and a house
+    /// around it.
+    fn made_up_room() -> Vec<MeshInstance> {
+        let (w, d, h) = (3.0, 2.5, 2.7);
+        let shell = boxes(
+            1,
+            &[
+                ([-w - 0.2, d, 0.0], [w + 0.2, d + 0.2, h]),
+                ([-w - 0.2, -d, 0.0], [-w, d, h]),
+                ([w, -d, 0.0], [w + 0.2, d, h]),
+                // The south wall around a window of 2.4 m by 1.3 m.
+                ([-w - 0.2, -d - 0.2, 0.0], [-1.2, -d, h]),
+                ([1.2, -d - 0.2, 0.0], [w + 0.2, -d, h]),
+                ([-1.2, -d - 0.2, 0.0], [1.2, -d, 0.9]),
+                ([-1.2, -d - 0.2, 2.2], [1.2, -d, h]),
+                ([-w - 0.2, -d - 0.2, h], [w + 0.2, d + 0.2, h + 0.2]),
+            ],
+        );
+        let ground = boxes(2, &[([-30.0, -30.0, -0.2], [30.0, 30.0, 0.0])]);
+        let mut things = vec![([0.2, 0.4, 0.70], [1.8, 1.3, 0.75])];
+        things.extend([(0.25, 0.45), (1.7, 0.45), (0.25, 1.2), (1.7, 1.2)].map(|(x, y)| ([x, y, 0.0], [x + 0.05, y + 0.05, 0.70])));
+        things.extend([
+            ([-2.9, 1.0, 0.0], [-2.1, 2.4, 0.45]),
+            ([-2.9, 2.2, 0.0], [-2.1, 2.4, 0.95]),
+            ([0.7, 1.6, 0.0], [1.2, 2.1, 0.45]),
+            ([2.6, -1.5, 0.0], [3.0, 0.0, 1.9]),
+        ]);
+        let things = MeshInstance { color: eframe::egui::Color32::from_rgb(150, 105, 70), ..boxes(3, &things) };
+        vec![
+            MeshInstance { color: eframe::egui::Color32::from_rgb(214, 206, 192), ..shell },
+            MeshInstance { color: eframe::egui::Color32::from_rgb(128, 120, 108), ..ground },
+            things,
+        ]
+    }
+
+    /// The sun through a window lies on the floor of a room and nowhere else, and
+    /// at night a lamp in it does not light what is outside. With the folder
+    /// MAPMASTER_SHOTS the pictures are kept there, to be looked at.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn a_room_has_the_light_of_its_window_and_its_lamp() {
+        use vodka_view3d::{Lamp, Light, Shadows};
+        let scene = Scene { meshes: made_up_room(), hide_grid: true, ..Default::default() };
+        let inside = Camera { position: Vec3::new(-2.6, -2.2, 1.6), heading: -42.0, pitch: -14.0, fov_y: 66.0, ..Camera::default() };
+        let outside = Camera { position: Vec3::new(-9.0, -10.0, 5.0), heading: -42.0, pitch: -18.0, fov_y: 45.0, ..Camera::default() };
+        let keep = std::env::var_os("MAPMASTER_SHOTS").map(std::path::PathBuf::from);
+        let shot = |name: &str, camera: &Camera, style: &Style| {
+            let img = picture(&scene, camera, style, [960, 600]).unwrap();
+            if let Some(dir) = &keep {
+                img.save(dir.join(format!("{name}.png"))).unwrap();
+            }
+            let camera = *camera;
+            move |p: [f32; 3]| {
+                let q = camera.view_proj(1.6).mul_vec4([p[0], p[1], p[2], 1.0]);
+                img.get_pixel(((q[0] / q[3] * 0.5 + 0.5) * 960.0) as u32, ((0.5 - q[1] / q[3] * 0.5) * 600.0) as u32).0[0]
+            }
+        };
+        let sun = Light { from: Vec3::new(-0.15, -1.0, 0.9), shade: 0.38, color: [1.0, 0.96, 0.9] };
+        let night = Light { from: Vec3::new(0.5, -0.8, 0.8), shade: 0.35, color: [0.06, 0.08, 0.16] };
+        let lamp = Lamp { at: Vec3::new(1.0, 0.8, 2.2), color: [1.0, 0.75, 0.45], reach: 7.0, body: None };
+        for shadows in [Shadows::Off, Shadows::Quick, Shadows::Fine] {
+            let style = |light, lamps| Style { light, lamps, shadows, ..Default::default() };
+            let day = shot(&format!("day-{shadows:?}"), &inside, &style(sun, Vec::new()));
+            let lit = shot(&format!("night-{shadows:?}"), &inside, &style(night, vec![lamp]));
+            let house = shot(&format!("house-{shadows:?}"), &outside, &style(sun, Vec::new()));
+            let dark = shot(&format!("house-night-{shadows:?}"), &outside, &style(night, vec![lamp]));
+            if shadows == Shadows::Off {
+                continue;
+            }
+            // The window's light falls about 1.2 to 2.6 m into the room.
+            assert!(day([0.0, -0.8, 0.0]) > day([-1.9, -0.6, 0.0]) + 25, "{} {}", day([0.0, -0.8, 0.0]), day([-1.9, -0.6, 0.0]));
+            // Under the table the lamp does not reach.
+            assert!(lit([-0.4, 0.8, 0.0]) > lit([0.6, 0.6, 0.0]) + 25, "{} {}", lit([-0.4, 0.8, 0.0]), lit([0.6, 0.6, 0.0]));
+            assert!(house([-6.0, -4.0, 0.0]) > 100);
+            // Outside, west of the house, the lamp of the room is not seen.
+            assert!(dark([-3.2, 0.0, 1.5]) < 40 && dark([-5.0, 0.0, 0.0]) < 60, "{} {}", dark([-3.2, 0.0, 1.5]), dark([-5.0, 0.0, 0.0]));
+        }
     }
 
     #[test]

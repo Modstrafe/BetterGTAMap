@@ -455,6 +455,11 @@ impl View3d {
         self.gpu.lock().unwrap_or_else(PoisonError::into_inner).renderer.as_ref()?.texture_error().map(str::to_owned)
     }
 
+    /// Why there are no shadows although the style asks for them.
+    pub fn shadow_error(&self) -> Option<String> {
+        self.gpu.lock().unwrap_or_else(PoisonError::into_inner).renderer.as_ref()?.shadow_error().map(str::to_owned)
+    }
+
     /// Frees every GPU object of the view. Call it with the same GL context
     /// the view painted with, e.g. from `eframe::App::on_exit`. The view may
     /// be shown again afterwards; it then creates its objects anew.

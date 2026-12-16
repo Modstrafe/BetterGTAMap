@@ -69,6 +69,9 @@ pub fn render_offscreen(gl: &glow::Context, scene: &Scene, camera: &Camera, styl
         let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32));
         let info = egui::PaintCallbackInfo { viewport: full, clip_rect: full, pixels_per_point: 1.0, screen_size_px: [width, height] };
         r.paint(gl, &info, &data, &cache);
+        if let Some(e) = r.shadow_error() {
+            eprintln!("{e}");
+        }
         gl.flush();
 
         // Read the colour attachment back, flipping GL's bottom-left origin to

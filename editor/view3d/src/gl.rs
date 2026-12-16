@@ -13,13 +13,16 @@
 
 use crate::cache::MeshCache;
 use crate::frame::{FrameData, LineDepth, GRID_HALF, GRID_MAJOR, MAJOR_FADE, MINOR_FADE};
-use crate::math::Mat4;
+use crate::math::{Mat4, Vec3};
 use crate::mesh::{self, f32_bytes, line_floats, u32_bytes};
 use crate::scene::{MeshId, Surface, TextureData, TextureFormat, Wires};
+use crate::shadow::{self, Quality, SunMap, LAMP_COLUMNS, LAMP_ROWS, SUN_MAPS};
+use crate::style::Body;
 use egui::Color32;
 use egui_glow::ShaderVersion;
 use glow::HasContext as _;
 use std::collections::HashMap;
+use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -75,6 +78,7 @@ uniform float u_textured;
 uniform int u_lamps;
 uniform vec4 u_lamp[16];
 uniform vec3 u_lamp_color[16];
+//SHADOWS
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
     if (distance(v_world.xy, u_hole.xy) < u_hole.z) discard;
@@ -109,14 +113,28 @@ void main() {
     }
     if (up >= u_walk) { albedo = mix(albedo, vec3(0.25, 0.85, 0.40), 0.65); }
     vec3 lin = pow(albedo, vec3(2.2));
+#ifdef SHADOWS
+    if (diffuse > 0.0 && u_sun_maps > 0) { diffuse *= sun_part(v_world, n, diffuse); }
+    // The sky is above: without the sun walls, floor and ceiling still differ.
+    float sky = u_ambient * (0.94 + 0.08 * n.z + 0.05 * n.x - 0.03 * n.y) * open_part(v_world, n, gl_FragCoord.xy);
+    vec3 light = u_light_color * (sky + (1.0 - u_ambient) * diffuse);
+#else
     vec3 light = u_light_color * (u_ambient + (1.0 - u_ambient) * diffuse);
+#endif
     for (int i = 0; i < 16; i++) {
         if (i >= u_lamps) break;
         vec3 to = u_lamp[i].xyz - v_world;
         float far = length(to);
         float part = max(0.0, 1.0 - far / u_lamp[i].w);
+        if (part <= 0.0) continue;
+        float facing = max(dot(n, to / max(far, 0.001)), 0.0);
+#ifdef SHADOWS
+        float arrives = lamp_part(i, v_world, n, u_lamp[i], facing);
+#else
+        float arrives = 1.0;
+#endif
         // A little on what faces away: light that comes back from the room.
-        light += u_lamp_color[i] * part * part * (0.2 + 0.8 * max(dot(n, to / max(far, 0.001)), 0.0));
+        light += u_lamp_color[i] * part * part * arrives * (0.2 + 0.8 * facing);
     }
     vec3 c = min(pow(lin * light, vec3(1.0 / 2.2)), vec3(1.0));
     // Far away, fade into the horizon.
@@ -632,10 +650,426 @@ impl LineBuffer {
     }
 }
 
-/// All GPU objects of one view.
-pub struct Renderer {
+const SOLID_ATTRIBS: [&str; 5] = ["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"];
+/// The last 11 are only in the program with shadows.
+const SOLID_UNIFORMS: [&str; 35] = [
+    "u_mvp",
+    "u_model",
+    "u_normal_mat",
+    "u_color",
+    "u_camera",
+    "u_light",
+    "u_ambient",
+    "u_light_color",
+    "u_fog",
+    "u_fog_color",
+    "u_clip",
+    "u_hole",
+    "u_box_lo",
+    "u_box_hi",
+    "u_hide",
+    "u_walk",
+    "u_tex",
+    "u_tex1",
+    "u_tex2",
+    "u_tex3",
+    "u_textured",
+    "u_lamps",
+    "u_lamp",
+    "u_lamp_color",
+    "u_sun_map",
+    "u_lamp_map",
+    "u_depth",
+    "u_sun",
+    "u_sun_pixel",
+    "u_sun_maps",
+    "u_lamp_wide",
+    "u_view_proj",
+    "u_flat",
+    "u_corners",
+    "u_corner_reach",
+];
+const CAST_UNIFORMS: [&str; 13] =
+    ["u_mvp", "u_model", "u_normal_mat", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_tex", "u_cut", "u_body", "u_body_turn", "u_body_half"];
+/// Texture units of the maps; the ones before are for the surfaces.
+const SUN_UNIT: u32 = 4;
+const LAMP_UNIT: u32 = 5;
+const DEPTH_UNIT: u32 = 6;
+
+/// A texture that holds how far things are, and what draws into it.
+struct DepthMap {
+    frame: glow::Framebuffer,
+    texture: glow::Texture,
+    size: [u32; 2],
+}
+
+impl DepthMap {
+    /// `compare`: the shader asks whether something is nearer than a depth, and
+    /// gets the mean of four pixels; else it gets the depth of one.
+    unsafe fn new(gl: &glow::Context, size: [u32; 2], compare: bool) -> Result<DepthMap, String> {
+        unsafe {
+            let texture = gl.create_texture()?;
+            let frame = gl.create_framebuffer().inspect_err(|_| gl.delete_texture(texture))?;
+            let map = DepthMap { frame, texture, size };
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::DEPTH_COMPONENT24 as i32,
+                size[0] as i32,
+                size[1] as i32,
+                0,
+                glow::DEPTH_COMPONENT,
+                glow::UNSIGNED_INT,
+                glow::PixelUnpackData::Slice(None),
+            );
+            let filter = if compare { glow::LINEAR } else { glow::NEAREST };
+            let set = |what, v: u32| gl.tex_parameter_i32(glow::TEXTURE_2D, what, v as i32);
+            set(glow::TEXTURE_MIN_FILTER, filter);
+            set(glow::TEXTURE_MAG_FILTER, filter);
+            set(glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE);
+            set(glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE);
+            if compare {
+                set(glow::TEXTURE_COMPARE_MODE, glow::COMPARE_REF_TO_TEXTURE);
+                set(glow::TEXTURE_COMPARE_FUNC, glow::LEQUAL);
+            }
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(frame));
+            gl.framebuffer_texture_2d(glow::DRAW_FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::TEXTURE_2D, Some(texture), 0);
+            gl.draw_buffers(&[glow::NONE]);
+            match gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) {
+                glow::FRAMEBUFFER_COMPLETE => Ok(map),
+                status => {
+                    map.destroy(gl);
+                    Err(format!("no shadows: a map of {} x {} is not possible (0x{status:x})", size[0], size[1]))
+                }
+            }
+        }
+    }
+
+    unsafe fn destroy(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_framebuffer(self.frame);
+            gl.delete_texture(self.texture);
+        }
+    }
+}
+
+/// A map that is made when it is first needed, and again in another size.
+#[derive(Default)]
+struct Kept {
+    map: Option<DepthMap>,
+    /// What it was drawn from; 0: nothing yet.
+    of: u64,
+}
+
+impl Kept {
+    /// Ready to be drawn into, or `None` when what it holds is still right.
+    unsafe fn want(&mut self, gl: &glow::Context, size: [u32; 2], compare: bool, of: u64) -> Result<Option<&DepthMap>, String> {
+        if self.map.as_ref().is_none_or(|m| m.size != size) {
+            self.of = 0;
+            unsafe {
+                if let Some(old) = self.map.take() {
+                    old.destroy(gl);
+                }
+                self.map = Some(DepthMap::new(gl, size, compare)?);
+            }
+        }
+        if of != 0 && self.of == of {
+            return Ok(None);
+        }
+        self.of = of;
+        Ok(self.map.as_ref())
+    }
+}
+
+/// What draws with shadows. Made when they are first asked for.
+struct Shading {
     solid: Program,
     hot: Hot,
+    cast: Program,
+    sun: Kept,
+    lamps: Kept,
+    view: Kept,
+    sun_maps: [SunMap; SUN_MAPS],
+    /// The longest side a texture may have.
+    most: u32,
+}
+
+impl Shading {
+    unsafe fn new(gl: &glow::Context, version: ShaderVersion) -> Result<Shading, String> {
+        if !version.is_new_shader_interface() || gl.version().major < 3 {
+            return Err("no shadows: this graphics driver is too old for them".into());
+        }
+        let fs = format!("{}{}", shadow::DEFINE, SOLID_FS.replace("//SHADOWS", shadow::READ));
+        unsafe {
+            let solid = Program::new(gl, version, SOLID_VS, &fs, &SOLID_ATTRIBS, &SOLID_UNIFORMS)?;
+            let cast = Program::new(gl, version, shadow::CAST_VS, shadow::CAST_FS, &SOLID_ATTRIBS, &CAST_UNIFORMS)
+                .inspect_err(|_| gl.delete_program(solid.program))?;
+            let most = gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(1024) as u32;
+            Ok(Shading {
+                hot: Hot::new(&solid),
+                solid,
+                cast,
+                sun: Kept::default(),
+                lamps: Kept::default(),
+                view: Kept::default(),
+                sun_maps: [SunMap { view_proj: Mat4::IDENTITY, pixel: 1.0 }; SUN_MAPS],
+                most,
+            })
+        }
+    }
+
+    unsafe fn destroy(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_program(self.solid.program);
+            gl.delete_program(self.cast.program);
+            for m in [self.sun, self.lamps, self.view].into_iter().filter_map(|k| k.map) {
+                m.destroy(gl);
+            }
+        }
+    }
+}
+
+impl Shading {
+    unsafe fn draw_maps(&mut self, gl: &glow::Context, frame: &FrameData, casters: &[Caster], q: Quality, view: [i32; 2]) -> Result<(), String> {
+        let view = view.map(|v| v.max(1) as u32);
+        unsafe {
+            gl.use_program(Some(self.cast.program));
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.depth_mask(true);
+            gl.clear_depth(1.0);
+            gl.disable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+            gl.enable(glow::SCISSOR_TEST);
+            gl.enable(glow::POLYGON_OFFSET_FILL);
+            gl.polygon_offset(1.5, 2.0);
+            gl.uniform_1_i32(self.cast.loc("u_tex"), 0);
+            self.body(gl, None);
+
+            // The view itself, for its corners. Large pictures ask a smaller one.
+            let mut small = view;
+            while small[0].max(small[1]) > 4096.min(self.most) {
+                small = small.map(|v| v.div_ceil(2));
+            }
+            if let Some(m) = self.view.want(gl, small, false, 0)? {
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(m.frame));
+                draw_casters(gl, &self.cast, frame, casters, &frame.view_proj, [0, 0, small[0] as i32, small[1] as i32], 0.0);
+            }
+
+            if sun_shines(frame) {
+                let size = q.sun.min(self.most / 2);
+                let (near, far) = seen_between(frame, casters);
+                self.sun_maps = shadow::sun_maps(frame.camera_pos, &frame.sky_basis, near, far, frame.light_dir, size);
+                let mut sum = Sum::of(frame, casters.iter());
+                self.sun_maps.iter().for_each(|m| sum.floats(&m.view_proj.to_cols_array()));
+                if let Some(m) = self.sun.want(gl, [size * 2; 2], true, sum.end())? {
+                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(m.frame));
+                    for (k, s) in (0i32..).zip(&self.sun_maps) {
+                        let size = size as i32;
+                        draw_casters(gl, &self.cast, frame, casters, &s.view_proj, [k % 2 * size, k / 2 * size, size, size], s.pixel);
+                    }
+                }
+            }
+
+            if !frame.lamps.is_empty() {
+                let size = q.lamp.min(self.most / LAMP_COLUMNS);
+                let near: Vec<Vec<&Caster>> =
+                    frame.lamps.iter().map(|l| casters.iter().filter(|c| (c.middle - l.at).length() < c.radius + l.reach).collect()).collect();
+                let mut sum = Sum::of(frame, near.iter().flatten().copied());
+                for l in &frame.lamps {
+                    let b = l.body.unwrap_or(NO_BODY);
+                    sum.floats(&[l.at.x, l.at.y, l.at.z, l.reach, b.middle.x, b.middle.y, b.middle.z, b.heading, b.half[0], b.half[1], b.half[2]]);
+                }
+                if let Some(m) = self.lamps.want(gl, [size * LAMP_COLUMNS, size * LAMP_ROWS], true, sum.end())? {
+                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(m.frame));
+                    let mut k = 0;
+                    for (l, near) in frame.lamps.iter().zip(&near) {
+                        self.body(gl, l.body.as_ref());
+                        for map in shadow::lamp_maps(l, size) {
+                            let [x, y] = shadow::lamp_tile(k).map(|v| (v * size) as i32);
+                            draw_casters(gl, &self.cast, frame, near.iter().copied(), &map, [x, y, size as i32, size as i32], 0.0);
+                            k += 1;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What stands in the way of nothing.
+    unsafe fn body(&self, gl: &glow::Context, body: Option<&Body>) {
+        let b = body.unwrap_or(&NO_BODY);
+        let (s, c) = b.heading.to_radians().sin_cos();
+        unsafe {
+            self.cast.vec3(gl, "u_body", b.middle.to_array());
+            gl.uniform_2_f32(self.cast.loc("u_body_turn"), c, s);
+            self.cast.vec3(gl, "u_body_half", b.half);
+        }
+    }
+}
+
+const NO_BODY: Body = Body { middle: Vec3::ZERO, heading: 0.0, half: [0.0; 3] };
+
+/// Whether the sun adds anything to the light that is everywhere.
+fn sun_shines(frame: &FrameData) -> bool {
+    frame.ambient < 1.0 && frame.light_color.iter().any(|c| *c > 0.0)
+}
+
+/// A number that differs when what it was made from does. Never 0.
+struct Sum(std::collections::hash_map::DefaultHasher);
+
+impl Sum {
+    /// Of what is in the way of light.
+    fn of<'a>(frame: &FrameData, casters: impl Iterator<Item = &'a Caster<'a>>) -> Sum {
+        let mut s = Sum(Default::default());
+        s.floats(&frame.mesh_clip);
+        s.floats(&frame.stand_in_hole);
+        s.floats(&frame.mesh_box[0]);
+        s.floats(&frame.mesh_box[1]);
+        s.floats(&frame.mesh_hide);
+        for c in casters {
+            (Arc::as_ptr(&c.gpu.page) as usize, c.gpu.indices.start, c.gpu.indices.len(), c.version, c.cut, c.stand_in, c.whole).hash(&mut s.0);
+            s.floats(&c.model.to_cols_array());
+        }
+        s
+    }
+
+    fn floats(&mut self, all: &[f32]) {
+        all.iter().for_each(|v| v.to_bits().hash(&mut self.0));
+    }
+
+    fn end(self) -> u64 {
+        self.0.finish().max(1)
+    }
+}
+
+/// What stops light: solids that are drawn as such. Those that are drawn with
+/// the same buffers and picture follow each other.
+fn casters<'a>(frame: &FrameData, cache: &'a MeshCache<Option<GpuMesh>>, cube: &'a GpuMesh) -> Vec<Caster<'a>> {
+    let new = |gpu: &'a GpuMesh, model: Mat4, normal_mat: Mat4, surface: Surface, version: u64| {
+        let (lo, hi) = gpu.bounds;
+        let half = [0, 1, 2].map(|k| (hi[k] - lo[k]) * 0.5);
+        let long = [0, 1, 2].map(|k| {
+            let [x, y, z, _] = model.cols[k];
+            Vec3::new(x, y, z).length() * half[k]
+        });
+        let middle = model.transform_point(Vec3::new(lo[0] + half[0], lo[1] + half[1], lo[2] + half[2]));
+        Caster {
+            gpu,
+            model,
+            normal_mat,
+            cut: surface == Surface::Cutout,
+            stand_in: surface == Surface::StandIn,
+            whole: false,
+            version,
+            middle,
+            radius: long[0] + long[1] + long[2],
+        }
+    };
+    let mut all: Vec<Caster> = Vec::new();
+    if frame.mesh_opacity >= 0.999 && frame.wires != Wires::Only {
+        let solid = frame.meshes.iter().filter(|m| !m.surface.blends());
+        all.extend(solid.filter_map(|m| Some(new(cache.get(m.id)?.as_ref()?, m.model, m.normal_mat, m.surface, m.version))));
+        all.sort_by_key(|c| (Arc::as_ptr(&c.gpu.page) as usize, c.cut, c.gpu.tex.as_ref().map_or(0, |t| Arc::as_ptr(t) as usize)));
+    }
+    all.extend(frame.opaque.iter().map(|b| Caster { whole: true, ..new(cube, b.model, b.normal_mat, Surface::Solid, 0) }));
+    all
+}
+
+/// Between which distances there is something in view.
+fn seen_between(frame: &FrameData, casters: &[Caster]) -> (f32, f32) {
+    let (mut near, mut far) = (f32::INFINITY, 0.0f32);
+    for c in casters.iter().filter(|c| !(frame.view_proj * c.model).misses_view(c.gpu.bounds.0, c.gpu.bounds.1)) {
+        let away = (c.middle - frame.camera_pos).dot(frame.sky_basis[0]);
+        near = near.min(away - c.radius);
+        far = far.max(away + c.radius);
+    }
+    if far <= 0.0 {
+        return (0.0, 10.0);
+    }
+    (near.max(0.0), far)
+}
+
+/// Draws the depth of `casters` as `look` sees them into a part of the map in
+/// use (x, y, width, height). Things smaller than `least` metres are left out.
+unsafe fn draw_casters<'a>(
+    gl: &glow::Context,
+    cast: &Program,
+    frame: &FrameData,
+    casters: impl IntoIterator<Item = &'a Caster<'a>>,
+    look: &Mat4,
+    [x, y, w, h]: [i32; 4],
+    least: f32,
+) {
+    unsafe {
+        gl.viewport(x, y, w, h);
+        gl.scissor(x, y, w, h);
+        gl.clear(glow::DEPTH_BUFFER_BIT);
+        let (mvp, model, normal_mat) = (cast.loc("u_mvp"), cast.loc("u_model"), cast.loc("u_normal_mat"));
+        let (mut vao, mut cut, mut hole, mut whole) = (None, None, None, None);
+        for c in casters {
+            let all = *look * c.model;
+            if c.radius * 2.0 < least || all.misses_view(c.gpu.bounds.0, c.gpu.bounds.1) {
+                continue;
+            }
+            if vao.replace(c.gpu.page.vao) != Some(c.gpu.page.vao) {
+                gl.bind_vertex_array(Some(c.gpu.page.vao));
+            }
+            if whole.replace(c.whole) != Some(c.whole) {
+                let (clip, [lo, hi], hide) =
+                    if c.whole { ([0.0; 4], [[-1e9; 3], [1e9; 3]], [0.0; 3]) } else { (frame.mesh_clip, frame.mesh_box, frame.mesh_hide) };
+                gl.uniform_4_f32_slice(cast.loc("u_clip"), &clip);
+                cast.vec3(gl, "u_box_lo", lo);
+                cast.vec3(gl, "u_box_hi", hi);
+                cast.vec3(gl, "u_hide", hide);
+            }
+            // Only holes cut into a picture need that picture.
+            let picture = c.gpu.tex.as_ref().filter(|_| c.cut).map(|t| t.texture);
+            if cut.replace(picture) != Some(picture) {
+                gl.uniform_1_f32(cast.loc("u_cut"), f32::from(u8::from(picture.is_some())));
+                gl.bind_texture(glow::TEXTURE_2D, picture);
+            }
+            if hole.replace(c.stand_in) != Some(c.stand_in) {
+                cast.vec3(gl, "u_hole", if c.stand_in { frame.stand_in_hole } else { [0.0; 3] });
+            }
+            gl.uniform_matrix_4_f32_slice(mvp, false, &all.to_cols_array());
+            gl.uniform_matrix_4_f32_slice(model, false, &c.model.to_cols_array());
+            gl.uniform_matrix_4_f32_slice(normal_mat, false, &c.normal_mat.to_cols_array());
+            gl.draw_elements(glow::TRIANGLES, c.gpu.indices.len() as i32, glow::UNSIGNED_INT, (c.gpu.indices.start * 4) as i32);
+        }
+        gl.bind_texture(glow::TEXTURE_2D, None);
+    }
+}
+
+/// Something that stands in the way of light.
+struct Caster<'a> {
+    gpu: &'a GpuMesh,
+    model: Mat4,
+    normal_mat: Mat4,
+    cut: bool,
+    stand_in: bool,
+    /// A box: the view's cuts are for meshes only.
+    whole: bool,
+    version: u64,
+    /// The ball around it.
+    middle: Vec3,
+    radius: f32,
+}
+
+/// All GPU objects of one view.
+pub struct Renderer {
+    version: ShaderVersion,
+    solid: Program,
+    hot: Hot,
+    shading: Option<Shading>,
+    /// Why there are no shadows although they were asked for.
+    shading_error: Option<String>,
+    /// This frame is drawn with shadows.
+    shaded: bool,
     line: Program,
     sky: Program,
     cube: GpuMesh,
@@ -671,39 +1105,7 @@ impl Renderer {
     pub fn new(gl: &glow::Context) -> Result<Renderer, String> {
         let version = ShaderVersion::get(gl);
         unsafe {
-            let solid = Program::new(
-                gl,
-                version,
-                SOLID_VS,
-                SOLID_FS,
-                &["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"],
-                &[
-                    "u_mvp",
-                    "u_model",
-                    "u_normal_mat",
-                    "u_color",
-                    "u_camera",
-                    "u_light",
-                    "u_ambient",
-                    "u_light_color",
-                    "u_fog",
-                    "u_fog_color",
-                    "u_clip",
-                    "u_hole",
-                    "u_box_lo",
-                    "u_box_hi",
-                    "u_hide",
-                    "u_walk",
-                    "u_tex",
-                    "u_tex1",
-                    "u_tex2",
-                    "u_tex3",
-                    "u_textured",
-                    "u_lamps",
-                    "u_lamp",
-                    "u_lamp_color",
-                ],
-            )?;
+            let solid = Program::new(gl, version, SOLID_VS, SOLID_FS, &SOLID_ATTRIBS, &SOLID_UNIFORMS)?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(gl, version, SKY_VS, SKY_FS, &["a_pos"], &["u_forward", "u_right", "u_up", "u_sky", "u_horizon", "u_ground"])?;
             let (verts, idx) = mesh::unit_box();
@@ -725,8 +1127,12 @@ impl Renderer {
             let grid = LineBuffer::new(gl)?;
             let lines = LineBuffer::new(gl)?;
             Ok(Renderer {
+                version,
                 hot: Hot::new(&solid),
                 solid,
+                shading: None,
+                shading_error: None,
+                shaded: false,
                 line,
                 sky,
                 cube,
@@ -750,9 +1156,25 @@ impl Renderer {
         self.textures.error.as_deref()
     }
 
+    /// Why there are no shadows although they were asked for.
+    pub fn shadow_error(&self) -> Option<&str> {
+        self.shading_error.as_deref()
+    }
+
+    fn solid(&self) -> &Program {
+        self.shading.as_ref().filter(|_| self.shaded).map_or(&self.solid, |s| &s.solid)
+    }
+
+    fn hot(&self) -> &Hot {
+        self.shading.as_ref().filter(|_| self.shaded).map_or(&self.hot, |s| &s.hot)
+    }
+
     pub fn destroy(self, gl: &glow::Context) {
         unsafe {
             gl.delete_program(self.solid.program);
+            if let Some(s) = self.shading {
+                s.destroy(gl);
+            }
             gl.delete_program(self.line.program);
             gl.delete_program(self.sky.program);
             self.cube.destroy(gl);
@@ -842,6 +1264,11 @@ impl Renderer {
         if x1 <= x0 || y1 <= y0 {
             return;
         }
+        self.shaded = frame.shadows.quality().is_some_and(|q| {
+            let done = unsafe { self.cast_shadows(gl, frame, cache, q, [vp.width_px, vp.height_px]) };
+            self.shading_error = done.as_ref().err().cloned();
+            done.is_ok()
+        });
         unsafe {
             gl.viewport(vp.left_px, vp.from_bottom_px, vp.width_px, vp.height_px);
             gl.enable(glow::SCISSOR_TEST);
@@ -870,25 +1297,28 @@ impl Renderer {
             gl.depth_func(glow::LEQUAL);
             gl.enable(glow::POLYGON_OFFSET_FILL);
             gl.polygon_offset(1.0, 1.0);
-            gl.use_program(Some(self.solid.program));
-            self.solid.vec3(gl, "u_camera", frame.camera_pos.to_array());
-            self.solid.vec3(gl, "u_light", frame.light_dir.to_array());
-            gl.uniform_1_f32(self.solid.loc("u_ambient"), frame.ambient);
-            self.solid.vec3(gl, "u_light_color", frame.light_color);
-            gl.uniform_1_i32(self.solid.loc("u_lamps"), frame.lamps.len() as i32);
+            gl.use_program(Some(self.solid().program));
+            self.solid().vec3(gl, "u_camera", frame.camera_pos.to_array());
+            self.solid().vec3(gl, "u_light", frame.light_dir.to_array());
+            gl.uniform_1_f32(self.solid().loc("u_ambient"), frame.ambient);
+            self.solid().vec3(gl, "u_light_color", frame.light_color);
+            gl.uniform_1_i32(self.solid().loc("u_lamps"), frame.lamps.len() as i32);
             if !frame.lamps.is_empty() {
-                let at: Vec<f32> = frame.lamps.iter().flat_map(|l| l.0).collect();
-                let color: Vec<f32> = frame.lamps.iter().flat_map(|l| l.1).collect();
-                gl.uniform_4_f32_slice(self.solid.loc("u_lamp"), &at);
-                gl.uniform_3_f32_slice(self.solid.loc("u_lamp_color"), &color);
+                let at: Vec<f32> = frame.lamps.iter().flat_map(|l| [l.at.x, l.at.y, l.at.z, l.reach]).collect();
+                let color: Vec<f32> = frame.lamps.iter().flat_map(|l| l.color).collect();
+                gl.uniform_4_f32_slice(self.solid().loc("u_lamp"), &at);
+                gl.uniform_3_f32_slice(self.solid().loc("u_lamp_color"), &color);
             }
-            gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
-            self.solid.vec3(gl, "u_fog_color", frame.horizon);
+            gl.uniform_2_f32(self.solid().loc("u_fog"), frame.fog[0], frame.fog[1]);
+            self.solid().vec3(gl, "u_fog_color", frame.horizon);
             // The diffuse sampler reads from texture unit 0 for the whole pass.
-            gl.uniform_1_i32(self.solid.loc("u_tex"), 0);
+            gl.uniform_1_i32(self.solid().loc("u_tex"), 0);
             // The others of ground from the three after it.
             for (unit, name) in [(1, "u_tex1"), (2, "u_tex2"), (3, "u_tex3")] {
-                gl.uniform_1_i32(self.solid.loc(name), unit);
+                gl.uniform_1_i32(self.solid().loc(name), unit);
+            }
+            if self.shaded {
+                self.read_shadows(gl, frame);
             }
             // Only the meshes that reach into the view.
             self.stats = Stats { textures: self.textures.by_data.len(), ..Stats::default() };
@@ -982,14 +1412,14 @@ impl Renderer {
             // See-through meshes over the solid boxes, so what is inside shows.
             if see_through {
                 seen.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
-                gl.use_program(Some(self.solid.program));
+                gl.use_program(Some(self.solid().program));
                 self.draw_meshes(gl, frame, &seen);
                 self.no_mesh_view(gl);
             }
 
             // See-through boxes, back to front, not writing depth.
             if !frame.translucent.is_empty() {
-                gl.use_program(Some(self.solid.program));
+                gl.use_program(Some(self.solid().program));
                 for b in &frame.translucent {
                     self.draw_solid(gl, &self.cube, &frame.view_proj, &b.model, &b.normal_mat, b.color, Surface::Solid);
                 }
@@ -1007,7 +1437,7 @@ impl Renderer {
                 }
             }
 
-            for unit in 1..4 {
+            for unit in 1..=DEPTH_UNIT {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(glow::TEXTURE_2D, None);
             }
@@ -1026,21 +1456,72 @@ impl Renderer {
         }
     }
 
+    /// Draws the maps of what stops the light, those that are not up to date.
+    unsafe fn cast_shadows(
+        &mut self,
+        gl: &glow::Context,
+        frame: &FrameData,
+        cache: &MeshCache<Option<GpuMesh>>,
+        q: Quality,
+        view: [i32; 2],
+    ) -> Result<(), String> {
+        if self.shading.is_none() {
+            // Not tried again: the driver does not change.
+            if let Some(e) = &self.shading_error {
+                return Err(e.clone());
+            }
+            self.shading = Some(unsafe { Shading::new(gl, self.version)? });
+        }
+        let Some(s) = &mut self.shading else { return Ok(()) };
+        let casters = casters(frame, cache, &self.cube);
+        let was = unsafe { gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING) };
+        let done = unsafe { s.draw_maps(gl, frame, &casters, q, view) };
+        unsafe {
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, was);
+            gl.bind_vertex_array(None);
+            gl.disable(glow::POLYGON_OFFSET_FILL);
+        }
+        done
+    }
+
+    /// Gives the maps to the program in use.
+    unsafe fn read_shadows(&self, gl: &glow::Context, frame: &FrameData) {
+        let (Some(s), Some(q)) = (&self.shading, frame.shadows.quality()) else { return };
+        let p = &s.solid;
+        unsafe {
+            for (unit, name, map) in [(SUN_UNIT, "u_sun_map", &s.sun), (LAMP_UNIT, "u_lamp_map", &s.lamps), (DEPTH_UNIT, "u_depth", &s.view)] {
+                gl.uniform_1_i32(p.loc(name), unit as i32);
+                gl.active_texture(glow::TEXTURE0 + unit);
+                gl.bind_texture(glow::TEXTURE_2D, map.map.as_ref().map(|m| m.texture));
+            }
+            gl.active_texture(glow::TEXTURE0);
+            gl.uniform_1_i32(p.loc("u_sun_maps"), if sun_shines(frame) { SUN_MAPS as i32 } else { 0 });
+            let maps: Vec<f32> = s.sun_maps.iter().flat_map(|m| m.view_proj.to_cols_array()).collect();
+            gl.uniform_matrix_4_f32_slice(p.loc("u_sun"), false, &maps);
+            gl.uniform_1_f32_slice(p.loc("u_sun_pixel"), &s.sun_maps.map(|m| m.pixel));
+            gl.uniform_1_f32(p.loc("u_lamp_wide"), shadow::lamp_reach(s.lamps.map.as_ref().map_or(q.lamp, |m| m.size[0] / LAMP_COLUMNS)));
+            p.mat4(gl, "u_view_proj", &frame.view_proj);
+            gl.uniform_2_f32(p.loc("u_flat"), frame.depth_scale[0], frame.depth_scale[1]);
+            gl.uniform_1_i32(p.loc("u_corners"), q.corners as i32);
+            gl.uniform_1_f32(p.loc("u_corner_reach"), 0.7);
+        }
+    }
+
     /// The meshes, with the view's cuts and as surfaces, wires or both. The
     /// solid program must be in use.
     unsafe fn draw_meshes(&self, gl: &glow::Context, frame: &FrameData, seen: &[(&crate::frame::MeshDraw, &GpuMesh)]) {
         unsafe {
-            gl.uniform_4_f32_slice(self.solid.loc("u_clip"), &frame.mesh_clip);
-            self.solid.vec3(gl, "u_box_lo", frame.mesh_box[0]);
-            self.solid.vec3(gl, "u_box_hi", frame.mesh_box[1]);
-            self.solid.vec3(gl, "u_hide", frame.mesh_hide);
-            gl.uniform_1_f32(self.solid.loc("u_walk"), frame.walkable_cos);
+            gl.uniform_4_f32_slice(self.solid().loc("u_clip"), &frame.mesh_clip);
+            self.solid().vec3(gl, "u_box_lo", frame.mesh_box[0]);
+            self.solid().vec3(gl, "u_box_hi", frame.mesh_box[1]);
+            self.solid().vec3(gl, "u_hide", frame.mesh_hide);
+            gl.uniform_1_f32(self.solid().loc("u_walk"), frame.walkable_cos);
             let hole_now = std::cell::Cell::new(false);
-            self.solid.vec3(gl, "u_hole", [0.0; 3]);
+            self.solid().vec3(gl, "u_hole", [0.0; 3]);
             let set_hole = |surface: Surface| {
                 let hole = surface == Surface::StandIn;
                 if hole_now.replace(hole) != hole {
-                    self.solid.vec3(gl, "u_hole", if hole { frame.stand_in_hole } else { [0.0; 3] });
+                    self.solid().vec3(gl, "u_hole", if hole { frame.stand_in_hole } else { [0.0; 3] });
                 }
             };
             let wires = if self.can_wire { frame.wires } else { Wires::Off };
@@ -1071,12 +1552,12 @@ impl Renderer {
     /// Boxes are never cut, hidden or coloured by the mesh view.
     unsafe fn no_mesh_view(&self, gl: &glow::Context) {
         unsafe {
-            gl.uniform_4_f32(self.solid.loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
-            self.solid.vec3(gl, "u_hole", [0.0; 3]);
-            self.solid.vec3(gl, "u_box_lo", [-1e9; 3]);
-            self.solid.vec3(gl, "u_box_hi", [1e9; 3]);
-            self.solid.vec3(gl, "u_hide", [0.0; 3]);
-            gl.uniform_1_f32(self.solid.loc("u_walk"), 2.0);
+            gl.uniform_4_f32(self.solid().loc("u_clip"), 0.0, 0.0, 0.0, 0.0);
+            self.solid().vec3(gl, "u_hole", [0.0; 3]);
+            self.solid().vec3(gl, "u_box_lo", [-1e9; 3]);
+            self.solid().vec3(gl, "u_box_hi", [1e9; 3]);
+            self.solid().vec3(gl, "u_hide", [0.0; 3]);
+            gl.uniform_1_f32(self.solid().loc("u_walk"), 2.0);
         }
     }
 
@@ -1114,7 +1595,7 @@ impl Renderer {
         };
         let was = last.replace(now);
         let same = |of: fn(&Drawn, &Drawn) -> bool| was.as_ref().is_some_and(|w| of(w, &now));
-        let at = &self.hot;
+        let at = self.hot();
         unsafe {
             if !same(|a, b| a.depth == b.depth) {
                 gl.depth_mask(now.depth);

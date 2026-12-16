@@ -200,7 +200,11 @@ Without a picture the phone app shows an empty tile. Look at the place in the 3D
 
 - **Lamps** lets the lamps of the property shine: the models of "lighting" in the library and those with a name like it. You set how bright, how far and in what colour. The nearest 16 shine.
 
-It is the light of the editor, not of the game: it casts no shadows, so lamps shine through walls, and whether a lamp shines in the game is not known.
+- **Shadows**, on at first: walls, ceilings, furniture and props stop the sun and the lamps, and corners are a little darker. A lamp's own shade lets its light through. What "View" hides, glass and decals cast none. The view shows shadows coarser than the picture. A graphics driver older than OpenGL 3 has none; the box is grey then and says so.
+
+The studio is as you left it when the editor is opened again.
+
+It is the light of the editor, not of the game: light does not come back from walls, and whether a lamp shines in the game is not known.
 
 A taken picture shows the game's own models. It is for your own game, and an exported package leaves it out and says so; choose another picture for a package you share.
 

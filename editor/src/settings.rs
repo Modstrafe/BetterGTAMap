@@ -24,6 +24,9 @@ pub struct Settings {
     /// open project.
     #[serde(default)]
     pub packages_folder: Option<PathBuf>,
+    /// The photo studio as it was left; what cannot be read is as at first.
+    #[serde(default)]
+    pub studio: Option<serde_json::Value>,
 }
 
 fn yes() -> bool {
@@ -32,7 +35,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None, packages_folder: None }
+        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None, packages_folder: None, studio: None }
     }
 }
 

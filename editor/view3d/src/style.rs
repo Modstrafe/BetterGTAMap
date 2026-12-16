@@ -31,18 +31,43 @@ pub struct Style {
     pub light: Light,
     /// Only the [`MAX_LAMPS`] nearest to the camera shine.
     pub lamps: Vec<Lamp>,
+    pub shadows: Shadows,
+}
+
+/// Whether light is stopped by what stands in its way, and how exactly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shadows {
+    /// Light goes through everything.
+    #[default]
+    Off,
+    /// For a view that moves.
+    Quick,
+    /// For a picture.
+    Fine,
+}
+
+/// A box that does not stop the light of the lamp that is in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub middle: Vec3,
+    /// Degrees counter-clockwise from north.
+    pub heading: f32,
+    /// Half of its width, depth and height.
+    pub half: [f32; 3],
 }
 
 pub const MAX_LAMPS: usize = 16;
 
 /// A lamp: light from one point all round, less with the distance and none
-/// beyond `reach`. It casts no shadows, so it shines through walls.
+/// beyond `reach`. Without [`Shadows`] it shines through walls.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lamp {
     pub at: Vec3,
     /// May be above 1.
     pub color: [f32; 3],
     pub reach: f32,
+    /// The lamp itself, which stands in the way of nothing.
+    pub body: Option<Body>,
 }
 
 /// One sun and an even light where it does not reach.
@@ -77,6 +102,7 @@ impl Default for Style {
             fog: None,
             light: Light::default(),
             lamps: Vec::new(),
+            shadows: Shadows::Off,
         }
     }
 }

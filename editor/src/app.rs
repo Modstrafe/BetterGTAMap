@@ -341,7 +341,7 @@ impl EditorApp {
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             sight: None,
             take_picture: None,
-            studio: Default::default(),
+            studio: studio::Studio::remembered(settings.studio.as_ref()),
             paint: paint::Paint::new(),
             frame_picture: false,
             fit_of: None,

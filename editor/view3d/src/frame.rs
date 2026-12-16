@@ -5,7 +5,7 @@ use crate::camera::Camera;
 use crate::math::{Mat4, Vec3};
 use crate::mesh::{self, rgba, with_alpha, LineVertex};
 use crate::scene::{BoxId, BoxState, MeshData, MeshId, Scene, Wires};
-use crate::style::{Lamp, Style, MAX_LAMPS};
+use crate::style::{Lamp, Shadows, Style, MAX_LAMPS};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -77,8 +77,11 @@ pub struct FrameData {
     pub light_dir: Vec3,
     pub ambient: f32,
     pub light_color: [f32; 3],
-    /// Place and reach, and the colour, of each lamp.
-    pub lamps: Vec<([f32; 4], [f32; 3])>,
+    /// Those that shine.
+    pub lamps: Vec<Lamp>,
+    pub shadows: Shadows,
+    /// What makes metres from the camera of a depth: two numbers of its lens.
+    pub depth_scale: [f32; 2],
     /// Fog start and end distance; `[0, 0]`: none. Solids fade to `horizon`.
     pub fog: [f32; 2],
     pub opaque: Vec<BoxDraw>,
@@ -99,11 +102,14 @@ fn rgb(c: egui::Color32) -> [f32; 3] {
     [a[0], a[1], a[2]]
 }
 
-fn lamps(all: &[Lamp], camera: Vec3) -> Vec<([f32; 4], [f32; 3])> {
+fn lamps(all: &[Lamp], camera: Vec3) -> Vec<Lamp> {
     let mut near: Vec<(f32, &Lamp)> = all.iter().filter(|l| l.reach > 0.0).map(|l| ((l.at - camera).length(), l)).collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     near.truncate(MAX_LAMPS);
-    near.iter().map(|(_, l)| ([l.at.x, l.at.y, l.at.z, l.reach], l.color)).collect()
+    // By place and not by distance: what was drawn for them can stay while the camera moves.
+    let place = |l: &Lamp| l.at.to_array();
+    near.sort_by(|a, b| place(a.1).partial_cmp(&place(b.1)).unwrap_or(std::cmp::Ordering::Equal));
+    near.iter().map(|(_, l)| **l).collect()
 }
 
 /// Builds the draws. `drag` overrides the centre of the box being dragged so
@@ -127,6 +133,11 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
         ambient: style.light.shade.clamp(0.0, 1.0),
         light_color: style.light.color,
         lamps: lamps(&style.lamps, camera.position),
+        shadows: style.shadows,
+        depth_scale: {
+            let lens = camera.projection_matrix(aspect);
+            [lens.at(2, 2), lens.at(2, 3)]
+        },
         fog: match style.fog {
             Some((a, b)) if a.is_finite() && b.is_finite() && b > a.max(0.0) => [a.max(0.0), b],
             _ => [0.0, 0.0],
