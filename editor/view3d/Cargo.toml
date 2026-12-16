@@ -2,7 +2,7 @@
 name = "vodka-view3d"
 version = "0.1.0"
 edition = "2021"
-description = "3D viewport widget for VodkaEdit (egui + glow)"
+description = "3D viewport widget for MapMaster Studio (egui + glow)"
 publish = false
 
 [lib]
@@ -14,3 +14,11 @@ path = "src/lib.rs"
 egui = { version = "0.38", default-features = false }
 egui_glow = { version = "0.38", default-features = false }
 glow = "0.17"
+
+# What clippy may not ask for: each of these would make this code harder to read, not safer.
+[lints.clippy]
+needless_range_loop = "allow"          # one index into several arrays of three
+too_many_arguments = "allow"
+type_complexity = "allow"
+field_reassign_with_default = "allow"
+chunks_exact_to_as_chunks = "allow"    # newer than some toolchains that build this

@@ -84,7 +84,11 @@ impl Swing {
 
     /// The ways it can stand open.
     pub fn openings(&self) -> Vec<f64> {
-        if self.both { vec![self.angle.abs(), -self.angle.abs()] } else { vec![self.angle] }
+        if self.both {
+            vec![self.angle.abs(), -self.angle.abs()]
+        } else {
+            vec![self.angle]
+        }
     }
 
     /// The path of the free edge from closed to `open`, metres from where the

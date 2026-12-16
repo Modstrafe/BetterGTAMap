@@ -25,16 +25,12 @@ fn print_issues(issues: &[Issue], errors: &mut usize, warnings: &mut usize) {
 }
 
 pub fn run(folder: &Path) -> i32 {
-    println!("VodkaEdit {} self-check", env!("CARGO_PKG_VERSION"));
+    println!("MapMaster Studio {} self-check", env!("CARGO_PKG_VERSION"));
     let settings = Settings::load();
     println!(
         "settings: {} (mod folder: {})",
         settings_file().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into()),
-        settings
-            .mod_folder
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "not set".into())
+        settings.mod_folder.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "not set".into())
     );
     let (lib, lib_err) = Library::load(user_library_file().as_deref());
     println!(

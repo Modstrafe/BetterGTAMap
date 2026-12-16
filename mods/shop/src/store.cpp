@@ -58,10 +58,12 @@ bool Store::open(const std::filesystem::path& folder, const std::string& slot) {
         kept += L".unreadable-" + vmod::widen(vmod::timestamp_compact());
         std::error_code ec;
         std::filesystem::copy_file(file_, kept, ec);
-        VERR("ownership record %s is unreadable (%s): kept a copy as %s; nothing is sold or written until it is repaired "
-             "or moved away",
-             file_.string().c_str(), parsed.ok() ? "not an object" : parsed.error.c_str(),
-             kept.filename().string().c_str());
+        VERR(
+            "ownership record %s is unreadable (%s): kept a copy as %s; nothing is sold or written until it is "
+            "repaired "
+            "or moved away",
+            file_.string().c_str(), parsed.ok() ? "not an object" : parsed.error.c_str(),
+            kept.filename().string().c_str());
         readable_ = false;
         return false;
     }
@@ -123,8 +125,10 @@ void Store::set_pending(Pending entry) {
 
 void Store::drop_pending(const std::string& id) {
     for (auto it = pending_.begin(); it != pending_.end();) {
-        if (it->id == id) it = pending_.erase(it);
-        else ++it;
+        if (it->id == id)
+            it = pending_.erase(it);
+        else
+            ++it;
     }
 }
 

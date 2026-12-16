@@ -1,0 +1,14 @@
+# Left as they are while work on them that is not merged yet would be in conflict:
+# the aim assistance (not committed) and the branch feat/vehicle-brakes.
+mods/shop/src/dllmain.cpp
+mods/shop/src/features.cpp
+mods/shop/src/features.h
+mods/shop/src/live.cpp
+mods/shop/src/live.h
+sdk/include/vmod/hook.h
+sdk/src/hook.cpp
+sdk/src/native.cpp
+tests/unit/reload_tests.cpp
+tests/unit/unit.cpp
+mods/shop/src/aim.*
+tests/unit/aim_tests.cpp

@@ -157,7 +157,11 @@ pub(crate) fn hit(g: &Gizmo, camera: &Camera, rect: Rect, mouse: Pos2) -> Option
         let line: Vec<Option<Pos2>> = outline(handle, g, reach).into_iter().map(|p| camera.project(rect, p)).collect();
         let d = if handle == Handle::Ground {
             let Some(corners) = line.into_iter().collect::<Option<Vec<_>>>() else { continue };
-            if inside(&corners, mouse) { 0.0 } else { f32::INFINITY }
+            if inside(&corners, mouse) {
+                0.0
+            } else {
+                f32::INFINITY
+            }
         } else {
             line.windows(2).filter_map(|w| Some(to_segment(mouse, w[0]?, w[1]?))).fold(f32::INFINITY, f32::min)
         };

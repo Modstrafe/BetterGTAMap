@@ -28,11 +28,7 @@ impl Vec3 {
     }
 
     pub fn cross(self, o: Vec3) -> Vec3 {
-        Vec3::new(
-            self.y * o.z - self.z * o.y,
-            self.z * o.x - self.x * o.z,
-            self.x * o.y - self.y * o.x,
-        )
+        Vec3::new(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
     }
 
     pub fn length(self) -> f32 {
@@ -145,14 +141,7 @@ pub struct Mat4 {
 }
 
 impl Mat4 {
-    pub const IDENTITY: Mat4 = Mat4 {
-        cols: [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-    };
+    pub const IDENTITY: Mat4 = Mat4 { cols: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]] };
 
     /// Element at `row`, `col`.
     pub fn at(&self, row: usize, col: usize) -> f32 {
@@ -191,28 +180,14 @@ impl Mat4 {
     /// unit vectors (orthonormal). Camera space: x right, y up, looking down -z.
     pub fn view(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
         let b = -forward;
-        Mat4 {
-            cols: [
-                [right.x, up.x, b.x, 0.0],
-                [right.y, up.y, b.y, 0.0],
-                [right.z, up.z, b.z, 0.0],
-                [-right.dot(eye), -up.dot(eye), -b.dot(eye), 1.0],
-            ],
-        }
+        Mat4 { cols: [[right.x, up.x, b.x, 0.0], [right.y, up.y, b.y, 0.0], [right.z, up.z, b.z, 0.0], [-right.dot(eye), -up.dot(eye), -b.dot(eye), 1.0]] }
     }
 
     /// OpenGL perspective projection (clip z from -w to w), `fov_y` in degrees.
     pub fn perspective(fov_y_deg: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
         let f = 1.0 / (fov_y_deg.to_radians() / 2.0).tan();
         let nf = 1.0 / (near - far);
-        Mat4 {
-            cols: [
-                [f / aspect, 0.0, 0.0, 0.0],
-                [0.0, f, 0.0, 0.0],
-                [0.0, 0.0, (far + near) * nf, -1.0],
-                [0.0, 0.0, 2.0 * far * near * nf, 0.0],
-            ],
-        }
+        Mat4 { cols: [[f / aspect, 0.0, 0.0, 0.0], [0.0, f, 0.0, 0.0], [0.0, 0.0, (far + near) * nf, -1.0], [0.0, 0.0, 2.0 * far * near * nf, 0.0]] }
     }
 
     pub fn mul_vec4(&self, v: [f32; 4]) -> [f32; 4] {

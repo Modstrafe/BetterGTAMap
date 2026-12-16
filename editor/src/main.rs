@@ -2,13 +2,13 @@
 
 mod app;
 mod arrange;
-mod capability;
 mod builder;
+mod capability;
+mod catalogue;
 mod checks;
 mod collision;
 mod console;
 mod doors;
-mod catalogue;
 mod folder;
 mod gamedetect;
 mod geom;
@@ -16,8 +16,8 @@ mod headless;
 mod installed;
 mod library;
 mod live;
-mod mapscan;
 mod made;
+mod mapscan;
 mod model;
 mod overview;
 mod package;
@@ -33,14 +33,14 @@ mod selfcheck;
 mod settings;
 mod store;
 mod surfaces;
+mod surroundings;
 mod swing;
 mod templates;
-mod theme;
 mod terrain;
-mod txn;
+mod theme;
 mod transitions;
+mod txn;
 mod vehicles;
-mod surroundings;
 mod worldload;
 mod worldmap;
 mod worldobj;
@@ -189,9 +189,14 @@ fn world_region_command(args: &[String]) -> i32 {
     if let Some((min, max)) = vodka_view3d::world_bounds(&region.tiles) {
         println!(
             "World extent: X {:.0}..{:.0} ({:.0} m), Y {:.0}..{:.0} ({:.0} m), Z {:.0}..{:.0} m.",
-            min[0], max[0], max[0] - min[0],
-            min[1], max[1], max[1] - min[1],
-            min[2], max[2]
+            min[0],
+            max[0],
+            max[0] - min[0],
+            min[1],
+            max[1],
+            max[1] - min[1],
+            min[2],
+            max[2]
         );
         println!("Bounds centre: x {:.0}, y {:.0}.", (min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5);
     }
@@ -212,7 +217,8 @@ fn world_region_command(args: &[String]) -> i32 {
                 let near = grid.near(&region.tiles, region.focus, r);
                 println!(
                     "A camera at x {x:.0}, y {y:.0} with a {r:.0} m radius would stream {} tiles (spatial grid: {} cells).",
-                    near.len(), grid.cell_count()
+                    near.len(),
+                    grid.cell_count()
                 );
                 // Level of detail: full within half the radius, large-footprint
                 // tiles only beyond that.
@@ -294,11 +300,7 @@ fn render_scene_command(args: &[String]) -> i32 {
     let (img, drawn) = scene.render(size, solo);
     match img.save(out) {
         Ok(()) => {
-            println!(
-                "Rendered {}x{} offscreen view ({drawn} triangles drawn) to {out}.",
-                img.width(),
-                img.height()
-            );
+            println!("Rendered {}x{} offscreen view ({drawn} triangles drawn) to {out}.", img.width(), img.height());
             if let Some(mb) = peak_memory_mb() {
                 println!("Peak memory of this run: {mb:.0} MB");
             }
@@ -350,8 +352,7 @@ fn render_scene_gl_command(args: &[String]) -> i32 {
         hide_grid: args.iter().any(|a| a.starts_with("eye=")),
         ground: None,
     };
-    let (lo, hi) = vodka_view3d::scene_bounds(&scene)
-        .unwrap_or((vodka_view3d::Vec3::new(-50.0, -50.0, 0.0), vodka_view3d::Vec3::new(50.0, 50.0, 20.0)));
+    let (lo, hi) = vodka_view3d::scene_bounds(&scene).unwrap_or((vodka_view3d::Vec3::new(-50.0, -50.0, 0.0), vodka_view3d::Vec3::new(50.0, 50.0, 20.0)));
     let mut camera = vodka_view3d::Camera::default();
     camera.frame_bounds(lo, hi, 1.0);
     // From a place in the world instead.
@@ -438,9 +439,13 @@ fn find_doors_command(args: &[String]) -> i32 {
             println!(
                 "{n}{} at {:.2} {:.2} {:.2} heading {h:.0}{} size {:.2} x {:.2} x {:.2}: {} / {}",
                 ["", "b"][k],
-                d.at[0], d.at[1], d.at[2],
+                d.at[0],
+                d.at[1],
+                d.at[2],
                 if out.is_some() { "" } else { "?" },
-                d.size[0], d.size[1], d.size[2],
+                d.size[0],
+                d.size[1],
+                d.size[2],
                 doors::form_label(record.form),
                 doors::space_label(record.space)
             );
@@ -499,11 +504,15 @@ fn inspect_door_command(args: &[String]) -> i32 {
     let caps = capability::Table::built_in();
     for plan in doors::Plan::ALL {
         let o = doors::offer(plan, Some(&record), &caps);
-        println!("{}: {}", plan.label(), match o.verdict {
-            doors::Verdict::Ready => "possible",
-            doors::Verdict::PlanOnly => "plan only",
-            doors::Verdict::No => "no",
-        });
+        println!(
+            "{}: {}",
+            plan.label(),
+            match o.verdict {
+                doors::Verdict::Ready => "possible",
+                doors::Verdict::PlanOnly => "plan only",
+                doors::Verdict::No => "no",
+            }
+        );
         for why in o.reasons {
             println!("    {why}");
         }
@@ -550,9 +559,7 @@ fn contact_sheet_command(args: &[String]) -> i32 {
     let style = vodka_view3d::Style::default();
     let from_above = photo::Angle { name: "into it", heading: 30.0, pitch: -55.0 };
     let angle = if files.iter().any(|f| f.contains('@')) { &from_above } else { &photo::FRONT_QUARTER };
-    match photo::portraits(scenes, angle, &style, CELL).and_then(|p| {
-        photo::sheet(&p, CELL, 10).save(out).map_err(|e| format!("{out}: {e}"))
-    }) {
+    match photo::portraits(scenes, angle, &style, CELL).and_then(|p| photo::sheet(&p, CELL, 10).save(out).map_err(|e| format!("{out}: {e}"))) {
         Ok(()) => {
             println!("{out}: {} models", files.len());
             0
@@ -705,7 +712,11 @@ fn detect_command() -> i32 {
                 "  cache   {} ({})",
                 dir.display(),
                 if dir.exists() {
-                    if fresh { "present, current" } else { "present, STALE (will be rebuilt)" }
+                    if fresh {
+                        "present, current"
+                    } else {
+                        "present, STALE (will be rebuilt)"
+                    }
                 } else {
                     "not built yet"
                 }
@@ -723,8 +734,7 @@ fn detect_command() -> i32 {
         }
         None => {
             println!("No GTA VI installation found automatically.");
-            println!("Set {}=<path to the game folder> (the one holding {} and {}).",
-                gamedetect::GAME_DIR_ENV, gamedetect::GAME_EXE, gamedetect::GAME_LEVELS);
+            println!("Set {}=<path to the game folder> (the one holding {} and {}).", gamedetect::GAME_DIR_ENV, gamedetect::GAME_EXE, gamedetect::GAME_LEVELS);
             1
         }
     }
@@ -898,7 +908,11 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
             if !m.description.is_empty() {
                 out.push(m.description.clone());
             }
-            out.push(format!("Needs the mod {} or newer; game build {}", m.runtime, if m.game_builds.is_empty() { "not stated".into() } else { m.game_builds.join(", ") }));
+            out.push(format!(
+                "Needs the mod {} or newer; game build {}",
+                m.runtime,
+                if m.game_builds.is_empty() { "not stated".into() } else { m.game_builds.join(", ") }
+            ));
             out.push(format!("Requires: {}", if m.requires.is_empty() { "nothing".into() } else { m.requires.join(", ") }));
             if !m.optional.is_empty() {
                 out.push(format!("Uses when it can: {}", m.optional.join(", ")));
@@ -923,10 +937,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
         }
         ["--package", "install-delta", folder, file] if Path::new(folder).is_dir() => {
             let seen = v2::install_delta(Path::new(folder), Path::new(file), &capability::Table::built_in())?;
-            out.push(format!(
-                "Applied the delta: {} is now {}. The previous version is kept for rollback.",
-                seen.manifest.id, seen.manifest.version
-            ));
+            out.push(format!("Applied the delta: {} is now {}. The previous version is kept for rollback.", seen.manifest.id, seen.manifest.version));
             out.extend(seen.notes.iter().map(|n| format!("Note: {n}")));
         }
         ["--package", "rollback", folder, id] => {
@@ -1111,7 +1122,7 @@ fn main() {
         first => {
             let folder = first.map(PathBuf::from);
             if let Err(e) = app::run(folder) {
-                eprintln!("VodkaEdit could not start: {e}");
+                eprintln!("MapMaster Studio could not start: {e}");
                 std::process::exit(1);
             }
         }

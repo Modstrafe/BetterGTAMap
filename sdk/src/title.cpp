@@ -63,7 +63,8 @@ std::optional<Title> find_title(const TitleQuery& query) {
     }
     if (needed > modules.size() * sizeof(HMODULE)) {
         modules.resize(needed / sizeof(HMODULE));
-        if (!EnumProcessModules(process, modules.data(), static_cast<DWORD>(modules.size() * sizeof(HMODULE)), &needed)) {
+        if (!EnumProcessModules(process, modules.data(), static_cast<DWORD>(modules.size() * sizeof(HMODULE)),
+                                &needed)) {
             return std::nullopt;
         }
     }
@@ -228,8 +229,7 @@ bool safe_read(uintptr_t address, void* out, size_t size) {
 bool safe_write(uintptr_t address, const void* data, size_t size) {
     if (address == 0 || size == 0) return false;
     SIZE_T done = 0;
-    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(address), data, size, &done) &&
-           done == size;
+    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(address), data, size, &done) && done == size;
 }
 
 namespace {

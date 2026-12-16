@@ -146,7 +146,9 @@ impl Site {
                 }
             }
         }
-        let mut arrow = |a: [f64; 3], c: [f64; 3]| lines.push(Line { from: self.place(at, a).map(|x| x as f32), to: self.place(at, c).map(|x| x as f32), color: AMBER, on_top: true });
+        let mut arrow = |a: [f64; 3], c: [f64; 3]| {
+            lines.push(Line { from: self.place(at, a).map(|x| x as f32), to: self.place(at, c).map(|x| x as f32), color: AMBER, on_top: true })
+        };
         arrow([0.0, -1.2, 0.05], [0.0, 0.0, 0.05]);
         arrow([-0.2, -0.3, 0.05], [0.0, 0.0, 0.05]);
         arrow([0.2, -0.3, 0.05], [0.0, 0.0, 0.05]);
@@ -201,101 +203,122 @@ impl EditorApp {
         let mut open = true;
         let (mut here, mut build) = (false, false);
         let (s, lib, models) = (&mut self.site, &self.lib, &mut self.models);
-        egui::Window::new("Build a room").id(egui::Id::unique("build a room")).default_pos([270.0, 290.0]).default_width(330.0).resizable(false).open(&mut open).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.stairs, false, "Room or corridor");
-                ui.selectable_value(&mut s.stairs, true, "Stairs");
-            });
-            let metres = |v: &mut f64, ui: &mut Ui, name: &str, low: f64, high: f64| {
-                ui.add(egui::DragValue::new(v).speed(0.05).range(low..=high).fixed_decimals(2).suffix(" m").prefix(name));
-            };
-            ui.horizontal(|ui| {
-                if !s.stairs {
-                    metres(&mut s.plan.width, ui, "wide ", 0.5, 100.0);
-                }
-                metres(&mut s.plan.depth, ui, if s.stairs { "long " } else { "deep " }, 0.5, 100.0);
-                metres(&mut s.plan.height, ui, "high ", 0.5, 30.0);
-            });
-            if s.stairs {
-                metres(&mut s.rise, ui, "a step at most ", 0.05, 1.0);
-                material(ui, "Steps", &mut s.step, lib, models);
-            } else {
+        egui::Window::new("Build a room")
+            .id(egui::Id::unique("build a room"))
+            .default_pos([270.0, 290.0])
+            .default_width(330.0)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut s.corner, "Leave out a corner").on_hover_text("An L shape: the corner at the back on the right");
-                    if s.corner {
-                        metres(&mut s.cut[0], ui, "", 0.1, 99.0);
-                        metres(&mut s.cut[1], ui, "x ", 0.1, 99.0);
-                    }
+                    ui.selectable_value(&mut s.stairs, false, "Room or corridor");
+                    ui.selectable_value(&mut s.stairs, true, "Stairs");
                 });
-                material(ui, "Walls", &mut s.wall, lib, models);
-                ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
-                let walls = if s.corner { 6 } else { 4 };
-                s.plan.without.retain(|k| *k < walls);
+                let metres = |v: &mut f64, ui: &mut Ui, name: &str, low: f64, high: f64| {
+                    ui.add(egui::DragValue::new(v).speed(0.05).range(low..=high).fixed_decimals(2).suffix(" m").prefix(name));
+                };
                 ui.horizontal(|ui| {
-                    ui.label("Walls there").on_hover_text("Leave one out where another room has a wall already: the floor then reaches under it. 1 is the front, then to the right and round");
-                    for k in 0..walls {
-                        let on = !s.plan.without.contains(&k);
-                        if ui.selectable_label(on, format!("{}", k + 1)).clicked() {
-                            if on { s.plan.without.push(k) } else { s.plan.without.retain(|x| *x != k) }
-                        }
+                    if !s.stairs {
+                        metres(&mut s.plan.width, ui, "wide ", 0.5, 100.0);
                     }
+                    metres(&mut s.plan.depth, ui, if s.stairs { "long " } else { "deep " }, 0.5, 100.0);
+                    metres(&mut s.plan.height, ui, "high ", 0.5, 30.0);
                 });
-                material(ui, "Floor", &mut s.floor, lib, models);
-                material(ui, "Ceiling", &mut s.ceiling, lib, models);
-                let mut remove = None;
-                for (n, d) in s.plan.doorways.iter_mut().enumerate() {
+                if s.stairs {
+                    metres(&mut s.rise, ui, "a step at most ", 0.05, 1.0);
+                    material(ui, "Steps", &mut s.step, lib, models);
+                } else {
                     ui.horizontal(|ui| {
-                        let mut wall = d.wall + 1;
-                        ui.add(egui::DragValue::new(&mut wall).range(1..=walls).prefix("doorway in wall ")).on_hover_text("1 is the front wall, then to the right and round");
-                        d.wall = wall.clamp(1, walls) - 1;
-                        metres(&mut d.at, ui, "at ", -50.0, 50.0);
-                        metres(&mut d.width, ui, "", 0.3, 50.0);
-                        metres(&mut d.height, ui, "x ", 0.5, 30.0);
-                        if ui.small_button("x").on_hover_text("Remove this doorway").clicked() {
-                            remove = Some(n);
+                        ui.checkbox(&mut s.corner, "Leave out a corner").on_hover_text("An L shape: the corner at the back on the right");
+                        if s.corner {
+                            metres(&mut s.cut[0], ui, "", 0.1, 99.0);
+                            metres(&mut s.cut[1], ui, "x ", 0.1, 99.0);
                         }
                     });
-                }
-                if let Some(n) = remove {
-                    s.plan.doorways.remove(n);
-                }
-                if !s.plan.doorways.is_empty() {
-                    material(ui, "Door", &mut s.leaf, lib, models);
-                    if !s.leaf.model.is_empty() {
-                        ui.checkbox(&mut s.plan.right, "Hinge on the right").on_hover_text("For who comes in. Where two fit into a doorway, a pair hangs there");
+                    material(ui, "Walls", &mut s.wall, lib, models);
+                    ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
+                    let walls = if s.corner { 6 } else { 4 };
+                    s.plan.without.retain(|k| *k < walls);
+                    ui.horizontal(|ui| {
+                        ui.label("Walls there").on_hover_text(
+                            "Leave one out where another room has a wall already: the floor then reaches under it. 1 is the front, then to the right and round",
+                        );
+                        for k in 0..walls {
+                            let on = !s.plan.without.contains(&k);
+                            if ui.selectable_label(on, format!("{}", k + 1)).clicked() {
+                                if on {
+                                    s.plan.without.push(k)
+                                } else {
+                                    s.plan.without.retain(|x| *x != k)
+                                }
+                            }
+                        }
+                    });
+                    material(ui, "Floor", &mut s.floor, lib, models);
+                    material(ui, "Ceiling", &mut s.ceiling, lib, models);
+                    let mut remove = None;
+                    for (n, d) in s.plan.doorways.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            let mut wall = d.wall + 1;
+                            ui.add(egui::DragValue::new(&mut wall).range(1..=walls).prefix("doorway in wall "))
+                                .on_hover_text("1 is the front wall, then to the right and round");
+                            d.wall = wall.clamp(1, walls) - 1;
+                            metres(&mut d.at, ui, "at ", -50.0, 50.0);
+                            metres(&mut d.width, ui, "", 0.3, 50.0);
+                            metres(&mut d.height, ui, "x ", 0.5, 30.0);
+                            if ui.small_button("x").on_hover_text("Remove this doorway").clicked() {
+                                remove = Some(n);
+                            }
+                        });
                     }
-                }
-                if ui.add_enabled(s.plan.doorways.len() < 8, egui::Button::new("Add a doorway")).clicked() {
-                    let wall = (0..walls).find(|w| !s.plan.without.contains(w) && s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
-                    s.plan.doorways.push(Doorway { wall, at: 0.0, width: 1.0, height: 2.1 });
-                }
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                here = ui.button("Put it here").on_hover_text("Its front goes where the middle of the view is, facing you").clicked();
-                ui.add(egui::DragValue::new(&mut s.heading).speed(1.0).max_decimals(0).suffix("°").prefix("turned "));
-                ui.add(egui::DragValue::new(&mut s.up).speed(0.05).range(-50.0..=200.0).fixed_decimals(2).suffix(" m").prefix("up ")).on_hover_text("For another storey: the height of the one below");
-            });
-            match s.built(most) {
-                Err(why) => {
-                    ui.add(egui::Label::new(egui::RichText::new(why).color(RED)).wrap());
-                }
-                Ok(b) => {
-                    let mut notes = b.notes;
-                    for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step), ("door", Part::Leaf)] {
-                        if s.material(part).open && b.pieces.iter().any(|p| p.part == part) {
-                            notes.push(format!("The {what} piece is not solid: the player goes through it"));
+                    if let Some(n) = remove {
+                        s.plan.doorways.remove(n);
+                    }
+                    if !s.plan.doorways.is_empty() {
+                        material(ui, "Door", &mut s.leaf, lib, models);
+                        if !s.leaf.model.is_empty() {
+                            ui.checkbox(&mut s.plan.right, "Hinge on the right")
+                                .on_hover_text("For who comes in. Where two fit into a doorway, a pair hangs there");
                         }
                     }
-                    for n in &notes {
-                        ui.add(egui::Label::new(egui::RichText::new(n).color(AMBER).small()).wrap());
+                    if ui.add_enabled(s.plan.doorways.len() < 8, egui::Button::new("Add a doorway")).clicked() {
+                        let wall = (0..walls).find(|w| !s.plan.without.contains(w) && s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
+                        s.plan.doorways.push(Doorway { wall, at: 0.0, width: 1.0, height: 2.1 });
                     }
-                    let text = format!("Build it: {} objects", b.pieces.len());
-                    build = ui.add_enabled(there, egui::Button::new(text)).on_disabled_hover_text("Look at the ground and press \"Put it here\"").clicked();
                 }
-            }
-            ui.label(egui::RichText::new("The mod cannot scale objects: pieces overlap to fit. Whether such a floor carries the player was not tried in the game.").color(WEAK).small());
-        });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    here = ui.button("Put it here").on_hover_text("Its front goes where the middle of the view is, facing you").clicked();
+                    ui.add(egui::DragValue::new(&mut s.heading).speed(1.0).max_decimals(0).suffix("°").prefix("turned "));
+                    ui.add(egui::DragValue::new(&mut s.up).speed(0.05).range(-50.0..=200.0).fixed_decimals(2).suffix(" m").prefix("up "))
+                        .on_hover_text("For another storey: the height of the one below");
+                });
+                match s.built(most) {
+                    Err(why) => {
+                        ui.add(egui::Label::new(egui::RichText::new(why).color(RED)).wrap());
+                    }
+                    Ok(b) => {
+                        let mut notes = b.notes;
+                        for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step), ("door", Part::Leaf)] {
+                            if s.material(part).open && b.pieces.iter().any(|p| p.part == part) {
+                                notes.push(format!("The {what} piece is not solid: the player goes through it"));
+                            }
+                        }
+                        for n in &notes {
+                            ui.add(egui::Label::new(egui::RichText::new(n).color(AMBER).small()).wrap());
+                        }
+                        let text = format!("Build it: {} objects", b.pieces.len());
+                        build = ui.add_enabled(there, egui::Button::new(text)).on_disabled_hover_text("Look at the ground and press \"Put it here\"").clicked();
+                    }
+                }
+                ui.label(
+                    egui::RichText::new(
+                        "The mod cannot scale objects: pieces overlap to fit. Whether such a floor carries the player was not tried in the game.",
+                    )
+                    .color(WEAK)
+                    .small(),
+                );
+            });
         self.site.open = open;
         if here {
             self.site_here();
@@ -365,7 +388,14 @@ impl Site {
     }
 
     /// Takes the drag of a doorway or of the room. `true`: the pointer is the room's.
-    pub(super) fn drag(&mut self, at: [f64; 3], resp: &egui::Response, pressed: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2, from: &impl Fn(Pos2) -> [f64; 2]) -> bool {
+    pub(super) fn drag(
+        &mut self,
+        at: [f64; 3],
+        resp: &egui::Response,
+        pressed: Option<Pos2>,
+        to: &impl Fn([f64; 2]) -> Pos2,
+        from: &impl Fn(Pos2) -> [f64; 2],
+    ) -> bool {
         if resp.drag_started_by(egui::PointerButton::Primary) {
             self.moving = pressed.and_then(|p| {
                 if let Some(n) = self.doorway_at(at, p, to).filter(|_| !self.stairs) {
@@ -428,7 +458,13 @@ impl Site {
                 painter.line_segment([*a, b], Stroke::new(1.5, blue));
             }
             let along = (b - *a).normalized();
-            painter.text(*a + (b - *a) * 0.5 + Vec2::new(along.y, -along.x) * 12.0, Align2::CENTER_CENTER, (k + 1).to_string(), FontId::proportional(11.0), blue);
+            painter.text(
+                *a + (b - *a) * 0.5 + Vec2::new(along.y, -along.x) * 12.0,
+                Align2::CENTER_CENTER,
+                (k + 1).to_string(),
+                FontId::proportional(11.0),
+                blue,
+            );
         }
         let under = match self.moving {
             Some(Grab::Doorway(n)) => Some(n),
@@ -499,7 +535,8 @@ fn material(ui: &mut Ui, what: &str, m: &mut Material, lib: &Library, models: &m
             ui.label(egui::RichText::new(format!("a piece is {:.2} x {:.2} m, {:.2} m high", m.size[0], m.size[1], m.size[2])).color(WEAK).small());
         } else {
             for (k, name) in ["", "x ", "high "].into_iter().enumerate() {
-                ui.add(egui::DragValue::new(&mut m.size[k]).speed(0.01).range(0.01..=100.0).fixed_decimals(2).suffix(" m").prefix(name)).on_hover_text("The size of a piece. Its model was not found, so it is for you to say");
+                ui.add(egui::DragValue::new(&mut m.size[k]).speed(0.01).range(0.01..=100.0).fixed_decimals(2).suffix(" m").prefix(name))
+                    .on_hover_text("The size of a piece. Its model was not found, so it is for you to say");
             }
         }
     });

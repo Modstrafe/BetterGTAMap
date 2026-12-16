@@ -30,14 +30,7 @@ pub enum Status {
 }
 
 impl Status {
-    pub const ALL: [Status; 6] = [
-        Status::Verified,
-        Status::Experimental,
-        Status::Unverified,
-        Status::Unsupported,
-        Status::Blocked,
-        Status::Unknown,
-    ];
+    pub const ALL: [Status; 6] = [Status::Verified, Status::Experimental, Status::Unverified, Status::Unsupported, Status::Blocked, Status::Unknown];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -113,12 +106,7 @@ impl Table {
         let builds = doc
             .get("builds")
             .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .map(|b| Build { id: text(b, "id"), name: text(b, "name"), layer: text(b, "layer") })
-                    .filter(|b| !b.id.is_empty())
-                    .collect()
-            })
+            .map(|a| a.iter().map(|b| Build { id: text(b, "id"), name: text(b, "name"), layer: text(b, "layer") }).filter(|b| !b.id.is_empty()).collect())
             .unwrap_or_default();
         let mut list: Vec<Capability> = Vec::new();
         for entry in doc.get("capabilities").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
@@ -186,10 +174,7 @@ impl Table {
         }
         let theirs = text(&doc, "runtime");
         if theirs != self.runtime {
-            return Err(format!(
-                "the mod in that folder is version {theirs}; this editor was made for {}",
-                self.runtime
-            ));
+            return Err(format!("the mod in that folder is version {theirs}; this editor was made for {}", self.runtime));
         }
         let mut changed = 0;
         for entry in doc.get("capabilities").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
@@ -314,13 +299,8 @@ mod tests {
         assert!(Table::parse("{").is_err());
         assert!(Table::parse(r#"{"format":2,"capabilities":[]}"#).is_err());
         assert!(Table::parse(r#"{"format":1,"capabilities":[]}"#).is_err());
-        assert!(Table::parse(r#"{"format":1,"capabilities":[{"id":"a","status":"perfect"}]}"#)
-            .unwrap_err()
-            .contains("perfect"));
-        assert!(Table::parse(
-            r#"{"format":1,"capabilities":[{"id":"a","status":"unknown"},{"id":"a","status":"unknown"}]}"#
-        )
-        .is_err());
+        assert!(Table::parse(r#"{"format":1,"capabilities":[{"id":"a","status":"perfect"}]}"#).unwrap_err().contains("perfect"));
+        assert!(Table::parse(r#"{"format":1,"capabilities":[{"id":"a","status":"unknown"},{"id":"a","status":"unknown"}]}"#).is_err());
         let t = Table::parse(r#"{"format":1,"runtime":"9","capabilities":[{"id":"a","status":"verified"}]}"#).unwrap();
         assert!(t.usable("a") && t.list[0].title == "a");
     }
@@ -345,9 +325,7 @@ mod tests {
         assert_eq!(t.find("door.access").unwrap().status, Status::Unknown);
 
         let mut other = Table::built_in();
-        let err = other
-            .overlay(r#"{"format":1,"runtime":"0.0.1","capabilities":[{"id":"estate.listing","status":"unsupported","note":""}]}"#)
-            .unwrap_err();
+        let err = other.overlay(r#"{"format":1,"runtime":"0.0.1","capabilities":[{"id":"estate.listing","status":"unsupported","note":""}]}"#).unwrap_err();
         assert!(err.contains("0.0.1"));
         assert!(other.usable("estate.listing"));
     }

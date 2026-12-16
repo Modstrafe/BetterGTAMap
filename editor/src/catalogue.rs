@@ -98,7 +98,12 @@ impl<L: Send + 'static> Catalogue<L> {
 
 /// A list out of `folder`, or of the cache, where one that cannot be read is
 /// removed so that it is written anew the next time.
-pub fn read_list<L>(folder: Option<&Path>, file: &str, cached: fn() -> Result<PathBuf, String>, parse: fn(&[u8]) -> Result<L, String>) -> Result<(L, PathBuf), String> {
+pub fn read_list<L>(
+    folder: Option<&Path>,
+    file: &str,
+    cached: fn() -> Result<PathBuf, String>,
+    parse: fn(&[u8]) -> Result<L, String>,
+) -> Result<(L, PathBuf), String> {
     let path = match folder {
         Some(d) => d.join(file),
         None => cached()?,
@@ -124,7 +129,13 @@ pub struct Studio<'a> {
 impl Studio<'_> {
     /// The sheet that is kept, or one taken now of the `<name>.mmscene` in
     /// `folder`, or of what `fetch` writes into an empty one.
-    pub fn sheet(&self, names: &[String], folder: Option<&Path>, fetch: fn(&[String], &Path) -> Result<(), String>, scene: impl Fn(usize, crate::worldscene::WorldScene) -> Scene) -> Result<RgbaImage, String> {
+    pub fn sheet(
+        &self,
+        names: &[String],
+        folder: Option<&Path>,
+        fetch: fn(&[String], &Path) -> Result<(), String>,
+        scene: impl Fn(usize, crate::worldscene::WorldScene) -> Scene,
+    ) -> Result<RgbaImage, String> {
         let size = (COLUMNS * self.cell[0], (names.len() as u32).div_ceil(COLUMNS) * self.cell[1]);
         if let Some(img) = self.kept.as_ref().filter(|p| p.is_file()).and_then(|p| image::open(p).ok()) {
             if (img.width(), img.height()) == size {
@@ -161,11 +172,7 @@ impl Studio<'_> {
 
 fn to_texture(img: RgbaImage, ctx: &egui::Context) -> egui::TextureHandle {
     let most = ctx.input(|i| i.max_texture_side) as u32;
-    let img = if img.width().max(img.height()) > most {
-        image::imageops::thumbnail(&img, img.width().min(most), img.height().min(most))
-    } else {
-        img
-    };
+    let img = if img.width().max(img.height()) > most { image::imageops::thumbnail(&img, img.width().min(most), img.height().min(most)) } else { img };
     let size = [img.width() as usize, img.height() as usize];
     ctx.load_texture("catalogue", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
 }

@@ -27,7 +27,7 @@ namespace {
 
 constexpr char kMagic[8] = {'V', 'M', 'S', 'N', 'A', 'P', '1', 0};
 constexpr uint32_t kVersion = 1;
-constexpr size_t kChunkPages = 1024;   // 4 MB read at a time
+constexpr size_t kChunkPages = 1024;    // 4 MB read at a time
 constexpr size_t kPendingPages = 4096;  // 16 MB written at a time
 
 const uint8_t kZeros[kPage] = {};
@@ -237,7 +237,8 @@ bool Recorder::take(const std::string& name, const std::string& label, const std
         return false;
     }
     ULARGE_INTEGER free_bytes{};
-    if (GetDiskFreeSpaceExW(dir_.c_str(), &free_bytes, nullptr, nullptr) && free_bytes.QuadPart < options_.min_free_bytes) {
+    if (GetDiskFreeSpaceExW(dir_.c_str(), &free_bytes, nullptr, nullptr) &&
+        free_bytes.QuadPart < options_.min_free_bytes) {
         error = "too little room on the disk: " + std::to_string(free_bytes.QuadPart >> 30) + " GB free";
         return false;
     }
@@ -269,7 +270,8 @@ bool Recorder::take(const std::string& name, const std::string& label, const std
         size_t page = 0;
         while (page < region_pages) {
             const size_t want = std::min(kChunkPages, region_pages - page);
-            const size_t got = live_memory().read(static_cast<uintptr_t>(r.base + page * kPage), chunk_, want * kPage) / kPage;
+            const size_t got =
+                live_memory().read(static_cast<uintptr_t>(r.base + page * kPage), chunk_, want * kPage) / kPage;
             for (size_t k = 0; k < got; ++k) table[entry++] = intern(chunk_ + k * kPage, out);
             page += got;
             if (got < want) {
@@ -326,7 +328,8 @@ bool Recorder::take(const std::string& name, const std::string& label, const std
     put(header.label, sizeof header.label, label);
 
     const fs::path pending = dir_ / (name + ".snap.tmp");
-    HANDLE snap = CreateFileW(pending.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE snap =
+        CreateFileW(pending.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     bool ok = snap != INVALID_HANDLE_VALUE;
     if (ok) {
         ok = write_all(snap, &header, sizeof header) &&
@@ -430,8 +433,8 @@ const SnapRegion* Snapshot::region_of(uintptr_t address) const {
     if (last_ && address >= last_->base && address - last_->base < last_->size) return last_;
     const SnapRegion* begin = regions_;
     const SnapRegion* end = regions_ + header_->region_count;
-    const SnapRegion* after = std::upper_bound(begin, end, address,
-                                               [](uintptr_t a, const SnapRegion& r) { return a < r.base; });
+    const SnapRegion* after =
+        std::upper_bound(begin, end, address, [](uintptr_t a, const SnapRegion& r) { return a < r.base; });
     if (after == begin) return nullptr;
     const SnapRegion* r = after - 1;
     if (address - r->base >= r->size) return nullptr;
@@ -494,7 +497,9 @@ std::string Snapshot::where(uintptr_t address) const {
     }
     if (!r) return module.empty() ? "not in the snapshot" : module + " (not in the snapshot)";
     if (!module.empty()) return module;
-    return std::string(r->type == MEM_MAPPED ? "mapped" : r->type == MEM_IMAGE ? "image" : "heap") +
+    return std::string(r->type == MEM_MAPPED  ? "mapped"
+                       : r->type == MEM_IMAGE ? "image"
+                                              : "heap") +
            hexf(", block 0x%llX+0x%llx", r->block, address - r->block);
 }
 

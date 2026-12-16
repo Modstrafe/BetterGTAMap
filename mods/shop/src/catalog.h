@@ -51,11 +51,11 @@ struct Item {
     size_t app = 0;           // index into Catalog::apps
 
     // A property in the game's own Real Estate app and in the world.
-    std::string place;        // the second line of its listing ("Vice Beach")
-    std::string picture;      // the listing's picture; "image" when not given
+    std::string place;    // the second line of its listing ("Vice Beach")
+    std::string picture;  // the listing's picture; "image" when not given
     /// Where it is in the world; [0, 0, 0] (or nothing) means "no place yet".
     std::array<float, 3> position{0, 0, 0};
-    float heading = 0;        // degrees
+    float heading = 0;  // degrees
     std::vector<PropSpec> props;
     /// Entrances that move the player to a spot inside, and back (transition.h).
     std::vector<transition::Spec> transitions;
@@ -77,11 +77,11 @@ struct App {
     /// "app": a dark screen with a coloured header. "web": a light page with
     /// an address bar.
     bool web = false;
-    std::string address;      // shown in the address bar of a web page
+    std::string address;  // shown in the address bar of a web page
     std::string tagline;
-    std::string icon;         // a picture file beside the mod; empty: a symbol
+    std::string icon;  // a picture file beside the mod; empty: a symbol
     std::string glyph;
-    uint32_t color = 0;       // 0xRRGGBB; 0: the theme's accent
+    uint32_t color = 0;  // 0xRRGGBB; 0: the theme's accent
     std::vector<Category> categories;
 
     size_t item_count() const;

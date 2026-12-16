@@ -83,7 +83,8 @@ public:
         std::string out;
         HMODULE list[1024];
         DWORD bytes = 0;
-        if (!EnumProcessModules(GetCurrentProcess(), list, sizeof list, &bytes)) return "the modules cannot be listed\n";
+        if (!EnumProcessModules(GetCurrentProcess(), list, sizeof list, &bytes))
+            return "the modules cannot be listed\n";
         size_t count = std::min<size_t>(bytes / sizeof(HMODULE), 1024);
         for (size_t k = 0; k < count; ++k) {
             wchar_t name[MAX_PATH];

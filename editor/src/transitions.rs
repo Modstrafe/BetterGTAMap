@@ -75,9 +75,8 @@ fn read(v: &Value) -> Result<Transition, String> {
         Some(_) => return Err(format!("{id}: \"access\" is not \"owner\" or \"everyone\"")),
     };
     let at = |part: &str, key: &str| v.get(part).and_then(|p| p.get(key));
-    let place = |part: &str, limit| {
-        offset(at(part, "offset"), limit).ok_or_else(|| format!("{id}: the \"offset\" of its \"{part}\" is not a usable [x, y, z]"))
-    };
+    let place =
+        |part: &str, limit| offset(at(part, "offset"), limit).ok_or_else(|| format!("{id}: the \"offset\" of its \"{part}\" is not a usable [x, y, z]"));
     let heading = |part: &str| number(at(part, "heading"), -100_000.0, 100_000.0, 0.0).ok_or_else(|| format!("{id}: a \"heading\" is not a usable number"));
     let radius = |part: &str| {
         number(at(part, "radius"), MIN_RADIUS, MAX_RADIUS, NORMAL_RADIUS)
@@ -154,14 +153,7 @@ impl Transition {
             ("id", self.id.as_str().into()),
             ("label", self.label.as_str().into()),
             ("access", if self.everyone { "everyone" } else { "owner" }.into()),
-            (
-                "entrance",
-                object(vec![
-                    ("offset", vec3(self.entrance)),
-                    ("heading", num(self.entrance_heading)),
-                    ("radius", num(self.entrance_radius)),
-                ]),
-            ),
+            ("entrance", object(vec![("offset", vec3(self.entrance)), ("heading", num(self.entrance_heading)), ("radius", num(self.entrance_radius))])),
             ("inside", object(vec![("offset", vec3(self.inside)), ("heading", num(self.inside_heading))])),
             ("exit", object(exit)),
         ]);

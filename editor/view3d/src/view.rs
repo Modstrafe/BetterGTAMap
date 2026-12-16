@@ -171,18 +171,7 @@ impl View3d {
         // Keyboard flying, only when the view has focus or the right button is held.
         if looking || response.has_focus() {
             let k = |key: Key| ui.input(|i| i.key_down(key));
-            let keys = Keys {
-                w: k(Key::W),
-                a: k(Key::A),
-                s: k(Key::S),
-                d: k(Key::D),
-                e: k(Key::E),
-                q: k(Key::Q),
-                space: k(Key::Space),
-                shift,
-                ctrl,
-                alt,
-            };
+            let keys = Keys { w: k(Key::W), a: k(Key::A), s: k(Key::S), d: k(Key::D), e: k(Key::E), q: k(Key::Q), space: k(Key::Space), shift, ctrl, alt };
             let fly = fly_from_keys(keys, looking);
             if fly != (Fly { fast: shift, ..Fly::default() }) {
                 self.camera.fly(fly, dt * self.speed_scale.max(0.0));
@@ -230,9 +219,7 @@ impl View3d {
             if stopped {
                 self.held = None;
             }
-        } else if let (true, Some(g), Some(handle), Some(origin)) =
-            (response.drag_started_by(PointerButton::Primary), self.gizmo, pressed_on, press_origin)
-        {
+        } else if let (true, Some(g), Some(handle), Some(origin)) = (response.drag_started_by(PointerButton::Primary), self.gizmo, pressed_on, press_origin) {
             self.held = Held::begin(handle, g.at.into(), &self.camera.ray(rect, origin));
             ev.grip = self.held.map(|h| h.grip(DragPhase::Started));
         }
@@ -289,10 +276,7 @@ impl View3d {
         } else if looking || navigating || over.is_some() || self.held.is_some() {
             None
         } else {
-            response
-                .hover_pos()
-                .and_then(|p| pick(&self.camera.ray(rect, p), &scene.boxes))
-                .map(|(i, _)| scene.boxes[i].id)
+            response.hover_pos().and_then(|p| pick(&self.camera.ray(rect, p), &scene.boxes)).map(|(i, _)| scene.boxes[i].id)
         };
         ev.hovered = self.hovered;
 
@@ -382,7 +366,13 @@ impl View3d {
         }
 
         if let Some(err) = self.gpu_error() {
-            painter.text(rect.center(), Align2::CENTER_CENTER, format!("3D view unavailable: {err}"), FontId::proportional(13.0), Color32::from_rgb(240, 120, 100));
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                format!("3D view unavailable: {err}"),
+                FontId::proportional(13.0),
+                Color32::from_rgb(240, 120, 100),
+            );
         }
 
         if show_hint {
@@ -522,7 +512,14 @@ mod tests {
         s.meshes.push(MeshInstance {
             id: 1,
             version: 1,
-            data: Arc::new(MeshData { positions: vec![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], normals: vec![[0.0, 0.0, 1.0]; 2], indices: vec![], colors: vec![], uvs: vec![], layers: None }),
+            data: Arc::new(MeshData {
+                positions: vec![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]],
+                normals: vec![[0.0, 0.0, 1.0]; 2],
+                indices: vec![],
+                colors: vec![],
+                uvs: vec![],
+                layers: None,
+            }),
             offset: [0.0, -20.0, 0.0],
             heading: 0.0,
             basis: None,

@@ -43,7 +43,11 @@ impl EditorApp {
 
         egui::Panel::right("vehicle_form").resizable(true).default_size(390.0).size_range(320.0..=560.0).show(ui, |ui| self.vehicle_form(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            egui::Panel::bottom("vehicle_list").resizable(true).default_size(250.0).size_range(120.0..=520.0).show(ui, |ui| self.vehicle_browser(ui, file.as_deref()));
+            egui::Panel::bottom("vehicle_list")
+                .resizable(true)
+                .default_size(250.0)
+                .size_range(120.0..=520.0)
+                .show(ui, |ui| self.vehicle_browser(ui, file.as_deref()));
             egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.vehicle_view(ui, shown.as_deref(), file.as_deref()));
         });
     }
@@ -222,7 +226,13 @@ impl EditorApp {
                             }
                         }
                         let [w, l, h] = v.size;
-                        p.text(rect.left_bottom() + Vec2::new(5.0, -3.0), Align2::LEFT_BOTTOM, format!("{l:.1} m"), FontId::proportional(10.5), Color32::from_white_alpha(190));
+                        p.text(
+                            rect.left_bottom() + Vec2::new(5.0, -3.0),
+                            Align2::LEFT_BOTTOM,
+                            format!("{l:.1} m"),
+                            FontId::proportional(10.5),
+                            Color32::from_white_alpha(190),
+                        );
                         let edge = if looking == Some(i) {
                             Some((2.0, ACCENT))
                         } else if in_file == Some(i) {
@@ -248,16 +258,19 @@ impl EditorApp {
     }
 
     fn vehicle_form(&mut self, ui: &mut Ui) {
-        egui::Frame::new()
-            .fill(Color32::from_rgb(58, 47, 28))
-            .stroke(Stroke::new(1.0, AMBER))
-            .corner_radius(CornerRadius::same(6))
-            .inner_margin(10.0)
-            .show(ui, |ui| {
+        egui::Frame::new().fill(Color32::from_rgb(58, 47, 28)).stroke(Stroke::new(1.0, AMBER)).corner_radius(CornerRadius::same(6)).inner_margin(10.0).show(
+            ui,
+            |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(egui::RichText::new("Saved for later: the mod does not deliver vehicles yet.").color(AMBER).strong());
-                ui.label(egui::RichText::new("You can prepare the cars for the shop now; they are stored in vehicles\\ and will be used once the mod can deliver them.").small());
-            });
+                ui.label(
+                    egui::RichText::new(
+                        "You can prepare the cars for the shop now; they are stored in vehicles\\ and will be used once the mod can deliver them.",
+                    )
+                    .small(),
+                );
+            },
+        );
         ui.add_space(8.0);
         let Some(i) = self.cur_vehicle else {
             ui.label(egui::RichText::new("No vehicle yet. Press New on the left, or choose one of the game below.").color(WEAK));
@@ -315,7 +328,11 @@ impl EditorApp {
                 ui.vertical(|ui| {
                     ui.add(egui::DragValue::new(&mut v2.price).range(0..=10_000_000).speed(10.0).prefix("$ "));
                     if v2.price > POCKET_LIMIT {
-                        ui.label(egui::RichText::new("Over the pocket limit: the pocket holds at most $20,000 and must hold more than the price.").color(RED).small());
+                        ui.label(
+                            egui::RichText::new("Over the pocket limit: the pocket holds at most $20,000 and must hold more than the price.")
+                                .color(RED)
+                                .small(),
+                        );
                     }
                 });
                 ui.end_row();

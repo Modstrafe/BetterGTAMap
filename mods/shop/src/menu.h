@@ -63,13 +63,13 @@ private:
     bool open_ = false;
     bool left_by_back_ = false;
     Page page_ = Page::Home;
-    int home_ = 0;             // the chosen app on the home screen
-    size_t app_ = 0;           // the app that is open
+    int home_ = 0;    // the chosen app on the home screen
+    size_t app_ = 0;  // the app that is open
     int tab_ = 0;
-    int row_ = 0;              // the chosen row of the list in view
-    int rows_ = 1;             // how many rows that list has (set when drawn)
+    int row_ = 0;   // the chosen row of the list in view
+    int rows_ = 1;  // how many rows that list has (set when drawn)
     Page detail_from_ = Page::App;
-    std::string item_;         // the item on the detail page
+    std::string item_;  // the item on the detail page
     int button_ = 0;
     int buttons_ = 2;
     bool sheet_ = false;

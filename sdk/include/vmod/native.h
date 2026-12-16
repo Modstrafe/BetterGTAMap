@@ -298,11 +298,11 @@ bool run_in_script(Job job, unsigned after_ms = 0);
 size_t stop_runner(unsigned timeout_ms = 2000);
 
 struct RunnerStats {
-    uint64_t calls = 0;      // calls of the hooked native that came through
-    uint64_t id_calls = 0;   // of them, with a negative argument count
-    uint64_t jobs = 0;       // jobs run
-    uint64_t busy = 0;       // calls that found a job running and went on
-    uint32_t threads = 0;    // different threads the calls came on (at most 32 are told apart)
+    uint64_t calls = 0;     // calls of the hooked native that came through
+    uint64_t id_calls = 0;  // of them, with a negative argument count
+    uint64_t jobs = 0;      // jobs run
+    uint64_t busy = 0;      // calls that found a job running and went on
+    uint32_t threads = 0;   // different threads the calls came on (at most 32 are told apart)
     size_t queued = 0;
 };
 RunnerStats runner_stats();

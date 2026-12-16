@@ -24,17 +24,25 @@ const char* tr(Lang lang, Text text) {
         case Text::No: return sk ? "Nie, späť" : "No, back";
         case Text::Back: return sk ? "Späť" : "Back";
         case Text::Empty: return sk ? "Zatiaľ tu nič nie je" : "Nothing here yet";
-        case Text::NothingOwned: return sk ? "Zatiaľ nič nevlastníš. Čo kúpiš v obchodoch, nájdeš tu." : "You own nothing yet. What you buy in the shops shows up here.";
+        case Text::NothingOwned:
+            return sk ? "Zatiaľ nič nevlastníš. Čo kúpiš v obchodoch, nájdeš tu."
+                      : "You own nothing yet. What you buy in the shops shows up here.";
         case Text::WaitingForGame: return sk ? "Čakám, kým sa hra načíta" : "Waiting for the game to load";
-        case Text::NoBuildFile: return sk ? "Pre tento build hry chýba súbor builds" : "No builds file for this build of the game";
-        case Text::NoTick: return sk ? "Mód nemá prístup k hernému vláknu (tick)" : "The mod has no tick on the game's thread";
+        case Text::NoBuildFile:
+            return sk ? "Pre tento build hry chýba súbor builds" : "No builds file for this build of the game";
+        case Text::NoTick:
+            return sk ? "Mód nemá prístup k hernému vláknu (tick)" : "The mod has no tick on the game's thread";
         case Text::Missing: return sk ? "Chýba" : "Missing";
         case Text::NotEnoughMoney: return sk ? "Nemáš dosť peňazí" : "Not enough money";
         case Text::Bought: return sk ? "Kúpené" : "Bought";
         case Text::Delivered: return sk ? "Doručené" : "Delivered";
-        case Text::DeliveryFailed: return sk ? "Doručenie zlyhalo, peniaze ostali" : "Delivery failed, no money was taken";
-        case Text::ChargeFailed: return sk ? "Vec je tvoja, ale peniaze sa nepodarilo odpočítať" : "The item is yours, but the money could not be taken";
-        case Text::RecordNotSaved: return sk ? "Kúpené, ale záznam sa nepodarilo uložiť" : "Bought, but the record could not be saved";
+        case Text::DeliveryFailed:
+            return sk ? "Doručenie zlyhalo, peniaze ostali" : "Delivery failed, no money was taken";
+        case Text::ChargeFailed:
+            return sk ? "Vec je tvoja, ale peniaze sa nepodarilo odpočítať"
+                      : "The item is yours, but the money could not be taken";
+        case Text::RecordNotSaved:
+            return sk ? "Kúpené, ale záznam sa nepodarilo uložiť" : "Bought, but the record could not be saved";
         case Text::AlreadyOwned: return sk ? "Toto už vlastníš" : "You already own this";
         case Text::Busy: return sk ? "Ešte beží predošlá akcia" : "The previous action is still running";
         case Text::UnknownItem: return sk ? "Neznáma položka" : "Unknown item";
@@ -47,10 +55,14 @@ const char* tr(Lang lang, Text text) {
         case Text::Problems: return sk ? "Čo chýba" : "What is missing";
         case Text::NoProblems: return sk ? "Všetko potrebné je nájdené" : "Everything needed was found";
         case Text::NotInCatalog: return sk ? "už nie je v katalógu" : "no longer in the catalog";
-        case Text::HintHome: return sk ? "Šípky výber · Space otvoriť · Ctrl zavrieť" : "Arrows move · Space open · Ctrl close";
+        case Text::HintHome:
+            return sk ? "Šípky výber · Space otvoriť · Ctrl zavrieť" : "Arrows move · Space open · Ctrl close";
         case Text::HintList: return sk ? "↑↓ výber · Space otvoriť · Ctrl späť" : "↑↓ move · Space open · Ctrl back";
-        case Text::HintTabs: return sk ? "↑↓ výber · ←→ karty · Space otvoriť · Ctrl späť" : "↑↓ move · ←→ tabs · Space open · Ctrl back";
-        case Text::HintDetail: return sk ? "↑↓ výber · Space potvrdiť · Ctrl späť" : "↑↓ move · Space confirm · Ctrl back";
+        case Text::HintTabs:
+            return sk ? "↑↓ výber · ←→ karty · Space otvoriť · Ctrl späť"
+                      : "↑↓ move · ←→ tabs · Space open · Ctrl back";
+        case Text::HintDetail:
+            return sk ? "↑↓ výber · Space potvrdiť · Ctrl späť" : "↑↓ move · Space confirm · Ctrl back";
         case Text::PromptShops: return sk ? "Obchody" : "Shops";
         case Text::PromptSelect: return sk ? "Vybrať" : "Select";
         case Text::PromptBack: return sk ? "Späť" : "Back";

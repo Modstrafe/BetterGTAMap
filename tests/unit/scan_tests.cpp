@@ -136,26 +136,40 @@ void test_request() {
     CHECK(off.ok && !off.active && off.seq == 4);
 
     auto error_of = [](const char* text) { return scan::parse(text).error; };
-    CHECK(error_of("{") .find("not JSON") == 0);
+    CHECK(error_of("{").find("not JSON") == 0);
     CHECK(error_of("[1]") == "not a JSON object");
     CHECK(error_of(R"({"format": 2, "seq": 1, "active": true})") == "\"format\" is not 1");
     CHECK(error_of(R"({"format": 1, "active": true})") == "\"seq\" is not a number");
     CHECK(error_of(R"({"format": 1, "seq": 1})") == "\"active\" is not true or false");
     CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "center": [0, 0], "radius": 10, "step": 2})") ==
           "no \"cache\" (the tile folder)");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "map", "center": [0, 0], "radius": 10, "step": 2})") ==
-          "\"cache\" is not a full path");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0], "radius": 10, "step": 2})") ==
+    CHECK(
+        error_of(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "map", "center": [0, 0], "radius": 10, "step": 2})") ==
+        "\"cache\" is not a full path");
+    CHECK(error_of(
+              R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0], "radius": 10, "step": 2})") ==
           "\"center\" is not two numbers");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 10, "step": 3})") ==
-          "\"step\" is not 1, 2 or 4");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 1025, "step": 2})") ==
-          "\"radius\" is not above 0 and at most 1024");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 0, "step": 2})") ==
-          "\"radius\" is not above 0 and at most 1024");
-    CHECK(error_of(R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "step": 2, "all": true, "seeds": 3})") ==
-          "\"seeds\" is not a list");
-    CHECK(scan::parse(R"({"format": 1, "seq": 1, "active": true, "cache": "\\\\pc\\share\\m", "center": [0, 0], "step": 1, "all": true})").ok);
+    CHECK(
+        error_of(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 10, "step": 3})") ==
+        "\"step\" is not 1, 2 or 4");
+    CHECK(
+        error_of(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 1025, "step": 2})") ==
+        "\"radius\" is not above 0 and at most 1024");
+    CHECK(
+        error_of(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "radius": 0, "step": 2})") ==
+        "\"radius\" is not above 0 and at most 1024");
+    CHECK(
+        error_of(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "C:\\m", "center": [0, 0], "step": 2, "all": true, "seeds": 3})") ==
+        "\"seeds\" is not a list");
+    CHECK(
+        scan::parse(
+            R"({"format": 1, "seq": 1, "active": true, "cache": "\\\\pc\\share\\m", "center": [0, 0], "step": 1, "all": true})")
+            .ok);
 }
 
 void test_empty_index() {
@@ -263,7 +277,8 @@ void test_plan_known_and_area() {
     const size_t inside = 13;
     for (int y = -3; y <= 3; ++y) {
         for (int x = -3; x <= 3; ++x) {
-            const bool near_enough = (std::abs(x) <= 1 && std::abs(y) <= 1) || (std::abs(x) + std::abs(y) == 2 && (x == 0 || y == 0));
+            const bool near_enough =
+                (std::abs(x) <= 1 && std::abs(y) <= 1) || (std::abs(x) + std::abs(y) == 2 && (x == 0 || y == 0));
             CHECK(a.allowed(Key{x, y}) == near_enough);
         }
     }

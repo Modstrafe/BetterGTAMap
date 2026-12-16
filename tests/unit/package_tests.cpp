@@ -35,7 +35,8 @@ void test_hashes() {
     CHECK(vmod::crc32("123456789") == 0xCBF43926u && vmod::crc32("") == 0);
     CHECK(vmod::sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     CHECK(vmod::sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    CHECK(vmod::sha256_hex(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    CHECK(vmod::sha256_hex(std::string(1000000, 'a')) ==
+          "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
 void test_capabilities() {
@@ -77,9 +78,13 @@ void test_capabilities() {
     CHECK(!caps::parse("{", &t, &error) && !error.empty());
     CHECK(!caps::parse(R"({"format": 2, "capabilities": []})", &t, &error));
     CHECK(!caps::parse(R"({"format": 1, "capabilities": []})", &t, &error));
-    CHECK(!caps::parse(R"({"format": 1, "capabilities": [{"id": "a", "status": "perfect"}]})", &t, &error) && has(error, "perfect"));
-    CHECK(!caps::parse(R"({"format": 1, "capabilities": [{"id": "a", "status": "unknown"}, {"id": "a", "status": "unknown"}]})", &t, &error));
-    CHECK(caps::parse(R"({"format": 1, "runtime": "9.9.9", "capabilities": [{"id": "a", "status": "verified"}]})", &t, &error));
+    CHECK(!caps::parse(R"({"format": 1, "capabilities": [{"id": "a", "status": "perfect"}]})", &t, &error) &&
+          has(error, "perfect"));
+    CHECK(!caps::parse(
+        R"({"format": 1, "capabilities": [{"id": "a", "status": "unknown"}, {"id": "a", "status": "unknown"}]})", &t,
+        &error));
+    CHECK(caps::parse(R"({"format": 1, "runtime": "9.9.9", "capabilities": [{"id": "a", "status": "verified"}]})", &t,
+                      &error));
     CHECK(t.usable("a") && t.runtime == "9.9.9" && t.list[0].title == "a");
     caps::Status s;
     CHECK(caps::parse_status("blocked", &s) && s == caps::Status::Blocked && !caps::parse_status("Blocked", &s));
@@ -87,11 +92,12 @@ void test_capabilities() {
 
 void test_paths_and_versions() {
     std::printf("package: paths and versions\n");
-    for (const char* good : {"manifest.json", "commerce/properties.json", "photography/prop.yard-1_a.png", "a/b/c/d.e"}) {
+    for (const char* good :
+         {"manifest.json", "commerce/properties.json", "photography/prop.yard-1_a.png", "a/b/c/d.e"}) {
         CHECK(package::safe_path(good));
     }
-    for (const char* bad : {"", "/a", "a/", "a//b", "..", "../a", "a/../b", "a/./b", "a\\b", "C:/a", "c:a", "a b", "a/b.",
-                            "a/...", "a?b", "a*b", "\xC3\xA1.json", "a\n"}) {
+    for (const char* bad : {"", "/a", "a/", "a//b", "..", "../a", "a/../b", "a/./b", "a\\b", "C:/a", "c:a", "a b",
+                            "a/b.", "a/...", "a?b", "a*b", "\xC3\xA1.json", "a\n"}) {
         CHECK(!package::safe_path(bad));
     }
     CHECK(!package::safe_path(std::string(201, 'a')));
@@ -102,18 +108,22 @@ void test_paths_and_versions() {
 
 void test_zip() {
     std::printf("package: the ZIP reader\n");
-    const std::vector<Entry> in = {{"manifest.json", "{}"}, {"a/b.txt", "hello"}, {"empty.bin", ""},
+    const std::vector<Entry> in = {{"manifest.json", "{}"},
+                                   {"a/b.txt", "hello"},
+                                   {"empty.bin", ""},
                                    {"photography/x.png", std::string("\x89PNG\r\n\x1a\n\0\1\2", 11)}};
     const std::string zip = package::write_zip(in);
     std::vector<Entry> out;
     std::string error;
     CHECK(package::read_zip(zip, &out, &error) && out.size() == in.size());
-    for (size_t k = 0; k < out.size() && k < in.size(); ++k) CHECK(out[k].path == in[k].path && out[k].data == in[k].data);
+    for (size_t k = 0; k < out.size() && k < in.size(); ++k)
+        CHECK(out[k].path == in[k].path && out[k].data == in[k].data);
     CHECK(package::read_zip(package::write_zip({}), &out, &error) && out.empty());
 
     CHECK(!package::read_zip("", &out, &error) && !package::read_zip("this is not a zip archive at all", &out, &error));
     // Every way of cutting the file short is an error, never a crash.
-    for (size_t cut = 0; cut < zip.size(); cut += 7) CHECK(!package::read_zip(std::string_view(zip).substr(0, cut), &out, &error));
+    for (size_t cut = 0; cut < zip.size(); cut += 7)
+        CHECK(!package::read_zip(std::string_view(zip).substr(0, cut), &out, &error));
     // One changed byte of the content is seen.
     std::string damaged = zip;
     damaged[zip.find("hello")] = 'j';
@@ -129,7 +139,8 @@ void test_zip() {
     }
     CHECK(!package::read_zip(package::write_zip({{"../evil.txt", "x"}}), &out, &error) && has(error, "unsafe"));
     CHECK(!package::read_zip(package::write_zip({{"C:/evil.txt", "x"}}), &out, &error));
-    CHECK(!package::read_zip(package::write_zip({{"a.txt", "x"}, {"A.TXT", "y"}}), &out, &error) && has(error, "twice"));
+    CHECK(!package::read_zip(package::write_zip({{"a.txt", "x"}, {"A.TXT", "y"}}), &out, &error) &&
+          has(error, "twice"));
     // A compressed entry (method 8) is refused: the method is at +8 of the local
     // header and +10 of the directory entry.
     std::string deflated = package::write_zip({{"a.txt", "x"}});
@@ -182,7 +193,8 @@ void write_file(const fs::path& path, const std::string& bytes) {
 }
 
 fs::path fresh_dir(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "packages" / name;
+    const fs::path dir =
+        fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "packages" / name;
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
@@ -211,7 +223,8 @@ void test_open() {
     package::Package pkg;
     std::string error;
     CHECK(package::open(bytes, &pkg, &error));
-    CHECK(pkg.manifest.id == "qa.one" && pkg.manifest.schema == 2 && pkg.manifest.creator == "QA" && pkg.entries.size() == 1);
+    CHECK(pkg.manifest.id == "qa.one" && pkg.manifest.schema == 2 && pkg.manifest.creator == "QA" &&
+          pkg.entries.size() == 1);
     CHECK(pkg.manifest.files.size() == 1 && pkg.manifest.files[0].sha256 == vmod::sha256_hex(content[0].data));
     CHECK(pkg.find("commerce/properties.json") && !pkg.find("manifest.json") && !pkg.find("nothing"));
     // The same content gives the same bytes: a package can be compared by its file.
@@ -221,7 +234,8 @@ void test_open() {
     CHECK(!package::open(package::write_zip(content), &pkg, &error) && has(error, "no manifest.json"));
     package::Manifest old = manifest("qa.one");
     old.schema = 1;
-    CHECK(!package::open(package::write_zip({{"manifest.json", package::manifest_text(old)}}), &pkg, &error) && has(error, "schema"));
+    CHECK(!package::open(package::write_zip({{"manifest.json", package::manifest_text(old)}}), &pkg, &error) &&
+          has(error, "schema"));
 
     // Content swapped after the package was made: the ZIP is consistent, the hash is not.
     package::Manifest m = manifest("qa.one");
@@ -229,39 +243,51 @@ void test_open() {
     m.files = {{"commerce/properties.json", content[0].data.size(), vmod::sha256_hex(content[0].data)}};
     std::string other = content[0].data;
     other[other.find("4500")] = '1';
-    CHECK(!package::open(package::write_zip({{"manifest.json", package::manifest_text(m)}, {"commerce/properties.json", other}}),
-                         &pkg, &error) &&
+    CHECK(!package::open(
+              package::write_zip({{"manifest.json", package::manifest_text(m)}, {"commerce/properties.json", other}}),
+              &pkg, &error) &&
           has(error, "changed after"));
     // An entry the manifest does not list, and one it lists that is not there.
-    CHECK(!package::open(package::write_zip({{"manifest.json", package::manifest_text(m)}, content[0], {"extra.txt", "x"}}), &pkg, &error));
+    CHECK(!package::open(
+        package::write_zip({{"manifest.json", package::manifest_text(m)}, content[0], {"extra.txt", "x"}}), &pkg,
+        &error));
     CHECK(!package::open(package::write_zip({{"manifest.json", package::manifest_text(m)}}), &pkg, &error));
 
     package::Manifest bad;
     CHECK(!package::parse_manifest("[]", &bad, &error));
-    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "..", "version": "1", "creator": "x", "files": []})", &bad, &error));
-    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "", "files": []})", &bad, &error));
+    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "..", "version": "1", "creator": "x", "files": []})", &bad,
+                                   &error));
+    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "", "files": []})", &bad,
+                                   &error));
     CHECK(!package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "x"})", &bad, &error));
     CHECK(!package::parse_manifest(
-        R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": [{"path": "../x", "size": 1, "sha256": ""}]})", &bad, &error));
-    CHECK(package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": []})", &bad, &error) &&
+        R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": [{"path": "../x", "size": 1, "sha256": ""}]})",
+        &bad, &error));
+    CHECK(package::parse_manifest(R"({"schema": 2, "id": "a", "version": "1", "creator": "x", "files": []})", &bad,
+                                  &error) &&
           bad.name == "a");
 
     // What MapMaster Studio adds to a whole package does not get in the way.
-    CHECK(package::parse_manifest(R"({"schema": 2, "format": "mmgta", "id": "a", "version": "1", "creator": "x", "files": []})", &bad, &error));
+    CHECK(package::parse_manifest(
+        R"({"schema": 2, "format": "mmgta", "id": "a", "version": "1", "creator": "x", "files": []})", &bad, &error));
     // A change to another package is not one of its own.
+    CHECK(
+        !package::parse_manifest(
+            R"({"schema": 2, "format": "mmgta", "id": "a", "version": "2", "creator": "x", "base": {"id": "a", "version": "1"}, "files": []})",
+            &bad, &error) &&
+        has(error, "only a change to a 1") && has(error, "MapMaster Studio"));
     CHECK(!package::parse_manifest(
-              R"({"schema": 2, "format": "mmgta", "id": "a", "version": "2", "creator": "x", "base": {"id": "a", "version": "1"}, "files": []})",
-              &bad, &error) &&
-          has(error, "only a change to a 1") && has(error, "MapMaster Studio"));
-    CHECK(!package::parse_manifest(R"({"schema": 2, "id": "a", "version": "2", "creator": "x", "base": "a", "files": []})", &bad, &error) &&
+              R"({"schema": 2, "id": "a", "version": "2", "creator": "x", "base": "a", "files": []})", &bad, &error) &&
           has(error, "another package"));
 }
 
 /// A package may be called .mmgta or .vodka; inside they are the same.
 void test_names() {
     std::printf("package: both file names\n");
-    CHECK(package::is_package_name("a.mmgta") && package::is_package_name("A.MMGTA") && package::is_package_name("a.b.vodka"));
-    CHECK(!package::is_package_name("a.zip") && !package::is_package_name("mmgta") && !package::is_package_name("a.mmgta.bak"));
+    CHECK(package::is_package_name("a.mmgta") && package::is_package_name("A.MMGTA") &&
+          package::is_package_name("a.b.vodka"));
+    CHECK(!package::is_package_name("a.zip") && !package::is_package_name("mmgta") &&
+          !package::is_package_name("a.mmgta.bak"));
     const fs::path dir = fresh_dir("names");
     const auto one = [](const char* id, const char* property_id) {
         return package::build(manifest(id), {{"commerce/properties.json", properties({property(property_id)})}});
@@ -275,7 +301,8 @@ void test_names() {
     const package::Report report = package::add_folder(catalog, dir, options(dir));
     CHECK(report.packages.size() == 4);
     CHECK(report.count(State::Active) == 2 && report.count(State::Refused) == 1 && report.count(State::Disabled) == 1);
-    CHECK(catalog.find("prop.new") && catalog.find("prop.old") && !catalog.find("prop.off") && catalog.items.size() == 2);
+    CHECK(catalog.find("prop.new") && catalog.find("prop.old") && !catalog.find("prop.off") &&
+          catalog.items.size() == 2);
     const package::Result* twice = result_of(report, "old.vodka");
     CHECK(twice && twice->state == State::Refused && has(twice->reason, "same package as old.mmgta"));
 }
@@ -300,13 +327,14 @@ void test_folder() {
     fs::copy_file(dir / "b-yards.vodka", dir / "c-yards-copy.vodka");
     // One that takes an id of the first, after a property of its own that is fine.
     write_file(dir / "d-clash.vodka",
-               package::build(manifest("qa.clash"),
-                              {{"commerce/properties.json", properties({property("prop.fresh"), property("prop.loft")})}}));
+               package::build(manifest("qa.clash"), {{"commerce/properties.json",
+                                                      properties({property("prop.fresh"), property("prop.loft")})}}));
     // One that cannot work without unlocking doors.
     {
         package::Manifest m = manifest("qa.doors");
         m.requires_caps.push_back("door.access");
-        write_file(dir / "e-doors.vodka", package::build(m, {{"commerce/properties.json", properties({property("prop.door")})}}));
+        write_file(dir / "e-doors.vodka",
+                   package::build(m, {{"commerce/properties.json", properties({property("prop.door")})}}));
     }
     // One for a newer mod, one for another game.
     {
@@ -321,7 +349,8 @@ void test_folder() {
     {
         package::Manifest m = manifest("qa.addon");
         m.dependencies = {{"qa.yards", "1.0.0"}};
-        write_file(dir / "a-addon.vodka", package::build(m, {{"commerce/properties.json", properties({property("prop.addon")})}}));
+        write_file(dir / "a-addon.vodka",
+                   package::build(m, {{"commerce/properties.json", properties({property("prop.addon")})}}));
         m = manifest("qa.orphan");
         m.dependencies = {{"qa.missing", ""}, {"qa.yards", "2.0.0"}};
         write_file(dir / "h-orphan.vodka", package::build(m, {}));
@@ -330,22 +359,26 @@ void test_folder() {
     {
         package::Manifest m = manifest("qa.rival");
         m.conflicts = {"qa.yards"};
-        write_file(dir / "i-rival.vodka", package::build(m, {{"commerce/properties.json", properties({property("prop.rival")})}}));
+        write_file(dir / "i-rival.vodka",
+                   package::build(m, {{"commerce/properties.json", properties({property("prop.rival")})}}));
     }
     // Not a package at all, a picture that is not one, a property from far away.
     write_file(dir / "j-garbage.vodka", "PK this is not a package");
     write_file(dir / "k-picture.vodka",
                package::build(manifest("qa.picture"),
-                              {{"commerce/properties.json", properties({property("prop.pic", ", \"picture\": \"photography/p.png\"")})},
-                               {"photography/p.png", "GIF89a"}}));
-    write_file(dir / "l-far.vodka",
-               package::build(manifest("qa.far"),
                               {{"commerce/properties.json",
-                                "{\"properties\": [{\"format\": 1, \"id\": \"prop.far\", \"name\": \"Far\", \"price\": 1, "
-                                "\"position\": [1e300, 0, 0]}]}"}}));
+                                properties({property("prop.pic", ", \"picture\": \"photography/p.png\"")})},
+                               {"photography/p.png", "GIF89a"}}));
+    write_file(
+        dir / "l-far.vodka",
+        package::build(manifest("qa.far"),
+                       {{"commerce/properties.json",
+                         "{\"properties\": [{\"format\": 1, \"id\": \"prop.far\", \"name\": \"Far\", \"price\": 1, "
+                         "\"position\": [1e300, 0, 0]}]}"}}));
     write_file(dir / "m-path.vodka",
                package::build(manifest("qa.path"),
-                              {{"commerce/properties.json", properties({property("prop.path", ", \"picture\": \"commerce/properties.json\"")})}}));
+                              {{"commerce/properties.json",
+                                properties({property("prop.path", ", \"picture\": \"commerce/properties.json\"")})}}));
     // Switched off, and something that is no package.
     write_file(dir / "disabled" / "z-off.vodka", package::build(manifest("qa.off", "3.1.0"), {}));
     write_file(dir / "readme.txt", "not looked at");
@@ -361,7 +394,8 @@ void test_folder() {
     bool doors_said = false, unknown_said = false;
     if (yards) {
         for (const std::string& note : yards->notes) {
-            doors_said = doors_said || (has(note, "doors/definitions.json") && has(note, "not applied") && has(note, "door.access"));
+            doors_said = doors_said ||
+                         (has(note, "doors/definitions.json") && has(note, "not applied") && has(note, "door.access"));
             unknown_said = unknown_said || has(note, "notes/readme.txt");
         }
     }
@@ -386,9 +420,11 @@ void test_folder() {
     const package::Result* addon = result_of(report, "a-addon.vodka");
     CHECK(addon && addon->state == State::Active && catalog.find("prop.addon"));
     const package::Result* orphan = result_of(report, "h-orphan.vodka");
-    CHECK(orphan && orphan->state == State::Refused && has(orphan->reason, "qa.missing") && has(orphan->reason, "qa.yards 2.0.0"));
+    CHECK(orphan && orphan->state == State::Refused && has(orphan->reason, "qa.missing") &&
+          has(orphan->reason, "qa.yards 2.0.0"));
     const package::Result* rival = result_of(report, "i-rival.vodka");
-    CHECK(rival && rival->state == State::Refused && has(rival->reason, "cannot be used together") && !catalog.find("prop.rival"));
+    CHECK(rival && rival->state == State::Refused && has(rival->reason, "cannot be used together") &&
+          !catalog.find("prop.rival"));
     const package::Result* garbage = result_of(report, "j-garbage.vodka");
     CHECK(garbage && garbage->state == State::Refused && garbage->id.empty() && !garbage->reason.empty());
     const package::Result* picture = result_of(report, "k-picture.vodka");
@@ -429,7 +465,8 @@ void test_folder() {
     const package::Report after = package::add_folder(next, dir, options(dir));
     CHECK(!next.find("prop.yard") && next.find("prop.fresh") && next.find("prop.loft") && next.find("prop.rival"));
     const package::Result* addon_after = result_of(after, "a-addon.vodka");
-    CHECK(addon_after && addon_after->state == State::Refused && has(addon_after->reason, "qa.yards") && !next.find("prop.addon"));
+    CHECK(addon_after && addon_after->state == State::Refused && has(addon_after->reason, "qa.yards") &&
+          !next.find("prop.addon"));
     const package::Result* clash_after = result_of(after, "d-clash.vodka");
     CHECK(clash_after && clash_after->state == State::Active && clash_after->properties.size() == 2);
 
@@ -442,8 +479,8 @@ void test_folder() {
 void test_capability_gate() {
     std::printf("package: what the mod cannot do in this run\n");
     const fs::path dir = fresh_dir("gate");
-    write_file(dir / "yard.vodka",
-               package::build(manifest("qa.yard"), {{"commerce/properties.json", properties({property("prop.yard")})}}));
+    write_file(dir / "yard.vodka", package::build(manifest("qa.yard"),
+                                                  {{"commerce/properties.json", properties({property("prop.yard")})}}));
     // The objects cannot be placed: the listing is taken, its objects are left out and that is said.
     caps::Table table = caps::built_in();
     table.turn_off("world.props", "not in this run");

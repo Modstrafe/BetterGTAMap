@@ -127,7 +127,7 @@ A property is either an entry with "type": "property" in catalog.json
 (the comments at the top of the file say what each field does), or a
 file of its own, mods\VodkaShop\premises\<id>.json. Such a file needs no
 change to catalog.json or to the DLL. It can be written by hand or with
-the premises editor VodkaEdit, a small desktop program that is not in
+the premises editor MapMaster Studio, a small desktop program that is not in
 this package; it is in the folder editor\ of the project's source, and
 its guide is docs\EDITOR.md there.
 
@@ -331,7 +331,7 @@ VLASTNÉ NEHNUTEĽNOSTI
 Nehnuteľnosť je buď záznam s "type": "property" v catalog.json (čo ktoré
 pole robí, opisujú komentáre na začiatku súboru), alebo samostatný súbor
 mods\VodkaShop\premises\<id>.json. Pri ňom netreba meniť catalog.json
-ani DLL. Napíšeš ho ručne alebo editorom priestorov VodkaEdit. Je to
+ani DLL. Napíšeš ho ručne alebo editorom priestorov MapMaster Studio. Je to
 malý desktopový program, ktorý v tomto balíku nie je; nájdeš ho
 v priečinku editor\ zdrojových súborov projektu a jeho návod je tam
 v docs\EDITOR.md.

@@ -46,9 +46,7 @@ pub const FORMAT: &str = "mmgta";
 /// True for a path whose extension is a package extension (`.mmgta` or the legacy
 /// `.vodka`), case-insensitive.
 pub fn is_package_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|x| x.to_str())
-        .is_some_and(|x| x.eq_ignore_ascii_case(EXT) || x.eq_ignore_ascii_case(LEGACY_EXT))
+    path.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case(EXT) || x.eq_ignore_ascii_case(LEGACY_EXT))
 }
 
 // ---- ZIP, stored entries only ---------------------------------------------------------
@@ -189,11 +187,8 @@ pub fn read_zip(bytes: &[u8]) -> Result<Vec<Entry>, String> {
         if at + CENTRAL + name_len + extra_len + comment_len > dir_at + dir_size {
             return Err("the ZIP directory is damaged".into());
         }
-        let path = std::str::from_utf8(&bytes[at + CENTRAL..at + CENTRAL + name_len])
-            .ok()
-            .filter(|p| safe_path(p))
-            .ok_or("an entry with an unsafe path")?
-            .to_string();
+        let path =
+            std::str::from_utf8(&bytes[at + CENTRAL..at + CENTRAL + name_len]).ok().filter(|p| safe_path(p)).ok_or("an entry with an unsafe path")?.to_string();
         at += CENTRAL + name_len + extra_len + comment_len;
         if entries.iter().any(|e| e.path.eq_ignore_ascii_case(&path)) {
             return Err(format!("\"{path}\" is there twice"));
@@ -271,10 +266,7 @@ fn sha256_hex(data: &[u8]) -> String {
 }
 
 fn strings(v: &Value, key: &str) -> Vec<String> {
-    v.get(key)
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string).collect())
-        .unwrap_or_default()
+    v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default()
 }
 
 /// A package id: the same letters as a property id, at most 96 bytes.
@@ -313,10 +305,7 @@ impl Manifest {
         match doc.get("schema").and_then(Value::as_i64) {
             Some(SCHEMA) => {}
             other => {
-                return Err(format!(
-                    "manifest.json: \"schema\" is {}; this editor reads {SCHEMA}",
-                    other.map_or("missing".to_string(), |n| n.to_string())
-                ))
+                return Err(format!("manifest.json: \"schema\" is {}; this editor reads {SCHEMA}", other.map_or("missing".to_string(), |n| n.to_string())))
             }
         }
         let base = match doc.get("base") {
@@ -423,19 +412,13 @@ pub fn build(mut manifest: Manifest, entries: &[Entry]) -> Vec<u8> {
 
 pub fn open(bytes: &[u8]) -> Result<Opened, String> {
     let mut entries = read_zip(bytes)?;
-    let at = entries
-        .iter()
-        .position(|e| e.path == "manifest.json")
-        .ok_or("no manifest.json: not a VODKA package of schema 2")?;
+    let at = entries.iter().position(|e| e.path == "manifest.json").ok_or("no manifest.json: not a VODKA package of schema 2")?;
     let manifest = Manifest::from_json(&entries.remove(at).data)?;
     if manifest.files.len() != entries.len() {
         return Err("the manifest lists other entries than the package holds".into());
     }
     for (path, size, hash) in &manifest.files {
-        let entry = entries
-            .iter()
-            .find(|e| e.path == *path)
-            .ok_or_else(|| format!("\"{path}\" is listed in the manifest and missing"))?;
+        let entry = entries.iter().find(|e| e.path == *path).ok_or_else(|| format!("\"{path}\" is listed in the manifest and missing"))?;
         if entry.data.len() as u64 != *size {
             return Err(format!("\"{path}\" has another size than the manifest says"));
         }
@@ -466,11 +449,7 @@ fn read_properties(pkg: &Opened) -> Result<(Vec<Value>, Vec<String>), String> {
     let Some(entry) = pkg.find("commerce/properties.json") else { return Ok((Vec::new(), Vec::new())) };
     let doc: Value = serde_json::from_slice(&entry.data).map_err(|e| format!("commerce/properties.json: {e}"))?;
     let props = doc.get("properties").and_then(Value::as_array).cloned().unwrap_or_default();
-    let removes = doc
-        .get("removes")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
-        .unwrap_or_default();
+    let removes = doc.get("removes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     Ok((props, removes))
 }
 
@@ -484,10 +463,7 @@ const PER_PROPERTY: [(&str, &str); 2] = [("doors/definitions.json", "doors"), (T
 /// The list `key` of the entry `path`, each member tagged with its
 /// `"property"` so they can be merged per property.
 fn read_tagged(pkg: &Opened, path: &str, key: &str) -> Vec<Value> {
-    pkg.find(path)
-        .and_then(|e| serde_json::from_slice::<Value>(&e.data).ok())
-        .and_then(|v| v.get(key).and_then(Value::as_array).cloned())
-        .unwrap_or_default()
+    pkg.find(path).and_then(|e| serde_json::from_slice::<Value>(&e.data).ok()).and_then(|v| v.get(key).and_then(Value::as_array).cloned()).unwrap_or_default()
 }
 
 /// The members of a package's base and of a change to it as one list: for a
@@ -496,11 +472,7 @@ fn read_tagged(pkg: &Opened, path: &str, key: &str) -> Vec<Value> {
 fn merge_tagged(base: Vec<Value>, delta: Vec<Value>, there: &std::collections::BTreeSet<String>) -> Vec<Value> {
     let property = |v: &Value| v.get("property").and_then(Value::as_str).unwrap_or("").to_lowercase();
     let changed: std::collections::BTreeSet<String> = delta.iter().map(property).collect();
-    base.into_iter()
-        .filter(|v| !changed.contains(&property(v)))
-        .chain(delta)
-        .filter(|v| there.contains(&property(v)))
-        .collect()
+    base.into_iter().filter(|v| !changed.contains(&property(v))).chain(delta).filter(|v| there.contains(&property(v))).collect()
 }
 
 /// The dependencies of both, the change's version where both name one.
@@ -539,10 +511,7 @@ pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
         return Err(format!("this delta patches \"{bid}\", but the base package is \"{}\"", base.manifest.id));
     }
     if base.manifest.version != bver {
-        return Err(format!(
-            "this delta patches version {bver}, but the base package is version {}",
-            base.manifest.version
-        ));
+        return Err(format!("this delta patches version {bver}, but the base package is version {}", base.manifest.version));
     }
 
     // Properties: base, then delta overrides by id, new ones appended, removes dropped.
@@ -589,15 +558,10 @@ pub fn apply_delta(base: &Opened, delta: &Opened) -> Result<Vec<u8>, String> {
         }
         entries.insert(e.path.clone(), e.data.clone());
     }
-    entries.retain(|path, _| {
-        path.strip_prefix("photography/").and_then(|p| p.strip_suffix(".png")).map_or(true, |id| merged_ids.contains(&id.to_lowercase()))
-    });
+    entries.retain(|path, _| path.strip_prefix("photography/").and_then(|p| p.strip_suffix(".png")).is_none_or(|id| merged_ids.contains(&id.to_lowercase())));
 
     // Assemble the full, self-contained package.
-    let mut out: Vec<Entry> = vec![Entry {
-        path: "commerce/properties.json".into(),
-        data: model::pretty(&json!({ "properties": properties })).into_bytes(),
-    }];
+    let mut out: Vec<Entry> = vec![Entry { path: "commerce/properties.json".into(), data: model::pretty(&json!({ "properties": properties })).into_bytes() }];
     // Doors and transitions, per property.
     for (path, key) in PER_PROPERTY {
         let list = merge_tagged(read_tagged(base, path, key), read_tagged(delta, path, key), &merged_ids);
@@ -694,10 +658,9 @@ impl Meta {
             format!("\"{id}\" is not a package ID")
         } else if self.dependencies.iter().map(|d| &d.0).chain(&self.conflicts).any(|id| is_self(id)) {
             "A package cannot need or refuse itself".into()
-        } else if let Some(id) = self.conflicts.iter().find(|id| needs(id)) {
-            format!("{id} is both needed and refused")
         } else {
-            return None;
+            let id = self.conflicts.iter().find(|id| needs(id))?;
+            format!("{id} is both needed and refused")
         };
         Some(why)
     }
@@ -742,19 +705,13 @@ fn check_property(p: &Premises, lib: &Library) -> Result<(), String> {
         // model that does not exist costs the game a script task until it is
         // restarted: only models marked as tried travel.
         if !lib.find(&prop.model).is_some_and(|x| x.tried) {
-            return Err(format!(
-                "{name}: the model {} is not marked as tried in the library; try it in the game first",
-                prop.model
-            ));
+            return Err(format!("{name}: the model {} is not marked as tried in the library; try it in the game first", prop.model));
         }
         if prop.offset.iter().chain([&prop.heading]).any(|x| !x.is_finite() || x.abs() > 10_000.0) {
             return Err(format!("{name}: check the place of {}", prop.model));
         }
     }
-    if let Some(issue) = checks::check_premises(p, &[], lib, Some(Picture::Size(512, 512)))
-        .into_iter()
-        .find(|i| i.severity == Severity::Error)
-    {
+    if let Some(issue) = checks::check_premises(p, &[], lib, Some(Picture::Size(512, 512))).into_iter().find(|i| i.severity == Severity::Error) {
         return Err(format!("{name}: {}", issue.text));
     }
     Ok(())
@@ -805,7 +762,10 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
             return Err(format!("{}: another property of this project has the same ID", p.id));
         }
         if crate::app::snapshot::is_taken(&p) {
-            summary.notes.push(format!("{}: its picture was taken in the editor and shows the game's own models, so it was left out. Choose another one for the package.", p.name));
+            summary.notes.push(format!(
+                "{}: its picture was taken in the editor and shows the game's own models, so it was left out. Choose another one for the package.",
+                p.name
+            ));
             p.picture.clear();
         }
         p.extra.remove(crate::app::snapshot::TAKEN);
@@ -864,10 +824,7 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         properties.push(v);
     }
 
-    let mut entries = vec![Entry {
-        path: "commerce/properties.json".into(),
-        data: model::pretty(&json!({ "properties": properties })).into_bytes(),
-    }];
+    let mut entries = vec![Entry { path: "commerce/properties.json".into(), data: model::pretty(&json!({ "properties": properties })).into_bytes() }];
     summary.properties = properties.len();
     summary.pictures = pictures.len();
     entries.extend(pictures);
@@ -878,24 +835,15 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     let mut optional = Vec::new();
     if !doors.is_empty() {
         summary.doors = doors.len();
-        entries.push(Entry {
-            path: "doors/definitions.json".into(),
-            data: model::pretty(&json!({ "format": 1, "doors": doors })).into_bytes(),
-        });
+        entries.push(Entry { path: "doors/definitions.json".into(), data: model::pretty(&json!({ "format": 1, "doors": doors })).into_bytes() });
         optional.push("door.access".to_string());
         if let Some(why) = caps.why_not("door.access") {
-            summary.notes.push(format!(
-                "{} door plan(s) are in the package, but the mod will not act on them: {why}",
-                summary.doors
-            ));
+            summary.notes.push(format!("{} door plan(s) are in the package, but the mod will not act on them: {why}", summary.doors));
         }
     }
     if !transitions.is_empty() {
         summary.transitions = transitions.len();
-        entries.push(Entry {
-            path: TRANSITIONS.into(),
-            data: model::pretty(&json!({ "format": 1, "transitions": transitions })).into_bytes(),
-        });
+        entries.push(Entry { path: TRANSITIONS.into(), data: model::pretty(&json!({ "format": 1, "transitions": transitions })).into_bytes() });
         optional.push("interior.transition".to_string());
         summary.notes.push(transition_note(summary.transitions, caps));
     }
@@ -954,10 +902,9 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
 fn transition_note(count: usize, caps: &Table) -> String {
     match caps.why_not("interior.transition") {
         Some(why) => format!("the {count} transition(s) in it are not applied: {why}"),
-        None => format!(
-            "{count} entrance(s) move the player to a spot inside and back: a move, not a door to walk through{}",
-            untried(caps, "interior.transition")
-        ),
+        None => {
+            format!("{count} entrance(s) move the player to a spot inside and back: a move, not a door to walk through{}", untried(caps, "interior.transition"))
+        }
     }
 }
 
@@ -1133,10 +1080,7 @@ pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
     let transitions = documents.iter().map(|(p, _)| p.transitions.len()).sum();
     let properties: Vec<String> = documents.into_iter().map(|(p, _)| p.id).collect();
     let doors = match pkg.find("doors/definitions.json") {
-        Some(e) => serde_json::from_slice::<Value>(&e.data)
-            .ok()
-            .and_then(|v| v.get("doors").and_then(Value::as_array).map(Vec::len))
-            .unwrap_or(0),
+        Some(e) => serde_json::from_slice::<Value>(&e.data).ok().and_then(|v| v.get("doors").and_then(Value::as_array).map(Vec::len)).unwrap_or(0),
         None => 0,
     };
     let m = &pkg.manifest;
@@ -1188,11 +1132,8 @@ pub fn inspect(bytes: &[u8], caps: &Table) -> Result<Inspection, String> {
 /// "1.2.3"-like versions; parts that are missing count as 0.
 pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     let parts = |s: &str| -> Vec<u64> {
-        let mut v: Vec<u64> = s
-            .split('.')
-            .take(4)
-            .map(|p| p.chars().take_while(char::is_ascii_digit).take(9).collect::<String>().parse().unwrap_or(0))
-            .collect();
+        let mut v: Vec<u64> =
+            s.split('.').take(4).map(|p| p.chars().take_while(char::is_ascii_digit).take(9).collect::<String>().parse().unwrap_or(0)).collect();
         v.resize(4, 0);
         v
     };
@@ -1256,10 +1197,7 @@ pub fn install_delta(mod_folder: &Path, file: &Path, caps: &Table) -> Result<Ins
         return Err(format!("The base package {bid} could not be read: {}", base_found.problem));
     }
     if base_found.version != bver {
-        return Err(format!(
-            "This delta patches {bid} version {bver}, but the installed one is version {}",
-            base_found.version
-        ));
+        return Err(format!("This delta patches {bid} version {bver}, but the installed one is version {}", base_found.version));
     }
     let base_bytes = read(&base_path, MAX_FILE)?;
     let base = open(&base_bytes)?;
@@ -1322,13 +1260,7 @@ pub fn installed(mod_folder: &Path) -> Vec<Installed> {
     let mut out = Vec::new();
     let dir = packages_dir(mod_folder);
     for (folder, disabled) in [(dir.clone(), false), (dir.join("disabled"), true)] {
-        let mut files: Vec<_> = fs::read_dir(&folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && is_package_path(p))
-            .collect();
+        let mut files: Vec<_> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && is_package_path(p)).collect();
         files.sort();
         for path in files {
             let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -1343,15 +1275,9 @@ pub fn installed(mod_folder: &Path) -> Vec<Installed> {
                     disabled,
                     problem: String::new(),
                 }),
-                Err(e) => out.push(Installed {
-                    file,
-                    id: String::new(),
-                    name: String::new(),
-                    version: String::new(),
-                    creator: String::new(),
-                    disabled,
-                    problem: e,
-                }),
+                Err(e) => {
+                    out.push(Installed { file, id: String::new(), name: String::new(), version: String::new(), creator: String::new(), disabled, problem: e })
+                }
             }
         }
     }

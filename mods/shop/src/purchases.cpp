@@ -70,8 +70,9 @@ std::vector<Purchases::Event> Purchases::recover() {
         event.kind = Kind::Recovered;
         event.id = left.id;
         event.price = left.price;
-        event.note = std::string("the last run wrote this purchase down and did not finish it (begun ") + left.asked_at +
-                     "): owned now" + (left.charge ? "; whether the money was taken is not known" : "; no charge was due") +
+        event.note = std::string("the last run wrote this purchase down and did not finish it (begun ") +
+                     left.asked_at + "): owned now" +
+                     (left.charge ? "; whether the money was taken is not known" : "; no charge was due") +
                      (saved ? "" : "; the record could NOT be written");
         out.push_back(std::move(event));
     }
@@ -104,8 +105,7 @@ bool Purchases::advance(Entry& entry, std::vector<Event>& out) {
                 break;
             }
             case Stage::Charging: {
-                const wallet::ChargeState state =
-                    entry.handle ? entry.handle->state() : wallet::ChargeState::NotTaken;
+                const wallet::ChargeState state = entry.handle ? entry.handle->state() : wallet::ChargeState::NotTaken;
                 if (state == wallet::ChargeState::Waiting) return false;
                 entry.note = entry.handle ? entry.handle->note() : "there was nothing to ask";
                 if (state == wallet::ChargeState::NotTaken) {

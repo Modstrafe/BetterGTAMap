@@ -276,13 +276,23 @@ impl EditorApp {
                     ui.horizontal(|ui| {
                         let mut shown = !group.hidden.contains(key);
                         if ui.checkbox(&mut shown, "").on_hover_text("Show it in the editor").changed() {
-                            if shown { group.hidden.remove(key) } else { group.hidden.insert(*key) };
+                            if shown {
+                                group.hidden.remove(key)
+                            } else {
+                                group.hidden.insert(*key)
+                            };
                         }
                         let mut fixed = group.fixed.contains(key);
                         if ui.toggle_value(&mut fixed, "Fix").on_hover_text("Fixed: a click in the view goes past it and nothing moves it").changed() {
-                            if fixed { group.fixed.insert(*key) } else { group.fixed.remove(key) };
+                            if fixed {
+                                group.fixed.insert(*key)
+                            } else {
+                                group.fixed.remove(key)
+                            };
                         }
-                        let r = ui.add(egui::Button::selectable(chosen.contains(i), *name).truncate()).on_hover_text("Click: choose. Ctrl+click: choose also. Double click: go there");
+                        let r = ui
+                            .add(egui::Button::selectable(chosen.contains(i), *name).truncate())
+                            .on_hover_text("Click: choose. Ctrl+click: choose also. Double click: go there");
                         if r.double_clicked() {
                             go = Some(*i);
                         } else if r.clicked() {
@@ -293,7 +303,11 @@ impl EditorApp {
             });
         });
         if let Some(i) = click {
-            if ui.input(|i| i.modifiers.command) { self.choose_also(i) } else { self.choose(&[i]) }
+            if ui.input(|i| i.modifiers.command) {
+                self.choose_also(i)
+            } else {
+                self.choose(&[i])
+            }
         }
         if let Some(i) = go {
             self.go_to(Target::Prop(i));
@@ -344,7 +358,12 @@ impl EditorApp {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            for (text, hint) in [("Spread evenly", "Equal steps between the two outermost"), ("Put all down", "Each one onto what is under it"), ("Duplicate all", "Ctrl+D"), ("Delete all", "Delete key")] {
+            for (text, hint) in [
+                ("Spread evenly", "Equal steps between the two outermost"),
+                ("Put all down", "Each one onto what is under it"),
+                ("Duplicate all", "Ctrl+D"),
+                ("Delete all", "Delete key"),
+            ] {
                 if ui.button(text).on_hover_text(hint).clicked() {
                     act = Some(text);
                 }
@@ -384,7 +403,8 @@ impl EditorApp {
                 ui.add(egui::DragValue::new(&mut r.step[0]).speed(0.05).fixed_decimals(2).prefix("x "));
                 ui.add(egui::DragValue::new(&mut r.step[1]).speed(0.05).fixed_decimals(2).prefix("y "));
                 ui.add(egui::DragValue::new(&mut r.step[2]).speed(0.05).fixed_decimals(2).prefix("z "));
-                ui.add(egui::DragValue::new(&mut r.turn).range(-180.0..=180.0).speed(1.0).suffix(" deg")).on_hover_text("From one to the next: a row becomes a curve");
+                ui.add(egui::DragValue::new(&mut r.turn).range(-180.0..=180.0).speed(1.0).suffix(" deg"))
+                    .on_hover_text("From one to the next: a row becomes a curve");
                 go = ui.button("Make copies").clicked();
             });
         });

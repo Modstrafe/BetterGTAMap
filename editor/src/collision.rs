@@ -10,9 +10,9 @@
 //!              u32 icount, icount * u32 index
 //! ```
 
+use eframe::egui::Color32;
 use std::sync::Arc;
 use vodka_view3d::{Bvh, MeshData, MeshInstance, Ray, Surface, Vec3};
-use eframe::egui::Color32;
 
 /// Bits of "what it is". They are those of this engine's older games; the
 /// heights measured in this one agree (see docs/world-format.md).
@@ -44,7 +44,8 @@ pub enum Stops {
 }
 
 impl Stops {
-    pub const EACH: [(Stops, &'static str); 4] = [(Stops::People, "people"), (Stops::Vehicles, "vehicles"), (Stops::Bullets, "bullets"), (Stops::All, "everything")];
+    pub const EACH: [(Stops, &'static str); 4] =
+        [(Stops::People, "people"), (Stops::Vehicles, "vehicles"), (Stops::Bullets, "bullets"), (Stops::All, "everything")];
 
     pub fn holds(self, flags: u32) -> bool {
         match self {
@@ -220,7 +221,15 @@ impl Collision {
     pub fn new(solids: Vec<Solid>, origin: [f32; 3]) -> Collision {
         // Two worlds must not be taken for the same on the GPU.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let mut c = Collision { solids, made: None, map_only: false, origin, version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), people: None, map: None };
+        let mut c = Collision {
+            solids,
+            made: None,
+            map_only: false,
+            origin,
+            version: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            people: None,
+            map: None,
+        };
         if c.triangles(Stops::People) > 0 {
             let around_origin = [origin[0] as f64, origin[1] as f64, origin[2] as f64];
             let m: Vec<_> = c.instances(Stops::People, Show::Only, around_origin).into_iter().map(|i| MeshInstance { offset: [0.0; 3], ..i }).collect();
@@ -281,10 +290,7 @@ impl Collision {
         }
         let offset = crate::scene3d::world_to_scene(place, self.origin.map(|v| v as f64));
         let version = self.version * 8 + stops as u64 + if self.map_only { 4 } else { 0 };
-        self.meshes(stops)
-            .iter()
-            .map(|(class, data)| MeshInstance { offset, ..instance(FIRST_ID, version, *class, data, show) })
-            .collect()
+        self.meshes(stops).iter().map(|(class, data)| MeshInstance { offset, ..instance(FIRST_ID, version, *class, data, show) }).collect()
     }
 
     /// One mesh for each class of what stops these.
@@ -310,10 +316,11 @@ pub fn parse(b: &[u8]) -> Option<Vec<Solid>> {
     let mut out = Vec::new();
     for _ in 0..groups {
         let h = take(12)?;
-        let verts: Vec<[f32; 3]> = take((u(&h[8..]) as usize).checked_mul(12)?)?.chunks_exact(12).map(|c| [0, 4, 8].map(|k| f32::from_bits(u(&c[k..])))).collect();
+        let verts: Vec<[f32; 3]> =
+            take((u(&h[8..]) as usize).checked_mul(12)?)?.chunks_exact(12).map(|c| [0, 4, 8].map(|k| f32::from_bits(u(&c[k..])))).collect();
         let n = u(take(4)?) as usize;
         let indices: Vec<u32> = take(n.checked_mul(4)?)?.chunks_exact(4).map(u).collect();
-        if n % 3 != 0 || indices.iter().any(|i| *i as usize >= verts.len()) || verts.iter().flatten().any(|v| !v.is_finite()) {
+        if !n.is_multiple_of(3) || indices.iter().any(|i| *i as usize >= verts.len()) || verts.iter().flatten().any(|v| !v.is_finite()) {
             return None;
         }
         let material = u(&h[4..]);
@@ -362,10 +369,31 @@ mod tests {
     fn things_stand_on_what_stops_people() {
         // A floor at 5, a shelf at 6 on it, a roof at 8, a wall at x = 14, all
         // in the world; and a pane at 7 that stops bullets only.
-        let flat = |flags, x: [f32; 2], y: [f32; 2], z: f32| Solid { flags, material: 1, thing: false, verts: vec![[x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z]], indices: vec![0, 1, 2, 0, 2, 3] };
-        let wall = Solid { flags: 0x3e, material: 1, thing: false, verts: vec![[14.0, 10.0, 5.0], [14.0, 30.0, 5.0], [14.0, 30.0, 8.0], [14.0, 10.0, 8.0]], indices: vec![0, 1, 2, 0, 2, 3] };
+        let flat = |flags, x: [f32; 2], y: [f32; 2], z: f32| Solid {
+            flags,
+            material: 1,
+            thing: false,
+            verts: vec![[x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z]],
+            indices: vec![0, 1, 2, 0, 2, 3],
+        };
+        let wall = Solid {
+            flags: 0x3e,
+            material: 1,
+            thing: false,
+            verts: vec![[14.0, 10.0, 5.0], [14.0, 30.0, 5.0], [14.0, 30.0, 8.0], [14.0, 10.0, 8.0]],
+            indices: vec![0, 1, 2, 0, 2, 3],
+        };
         let all = [0.0, 20.0];
-        let c = Collision::new(vec![flat(0x3e, all, [10.0, 30.0], 5.0), flat(0x3c, [11.0, 12.0], [19.0, 21.0], 6.0), flat(0x3e, all, [10.0, 30.0], 8.0), flat(0x02, all, [10.0, 30.0], 7.0), wall], [10.0, 20.0, 5.0]);
+        let c = Collision::new(
+            vec![
+                flat(0x3e, all, [10.0, 30.0], 5.0),
+                flat(0x3c, [11.0, 12.0], [19.0, 21.0], 6.0),
+                flat(0x3e, all, [10.0, 30.0], 8.0),
+                flat(0x02, all, [10.0, 30.0], 7.0),
+                wall,
+            ],
+            [10.0, 20.0, 5.0],
+        );
         let place = [10.0, 20.0, 6.0];
         let cast = |from: [f32; 3], to: [f32; 3], top| {
             let d = Vec3::from(to) - Vec3::from(from);
@@ -386,7 +414,13 @@ mod tests {
     #[test]
     fn a_model_stops_the_ray_where_it_stands_and_as_it_is_turned() {
         // A table top 2 m long in x and 1 m in y at 0.8, and a pane for bullets.
-        let top = |flags, z: f32| Solid { flags, material: 1, thing: false, verts: vec![[0.0, 0.0, z], [2.0, 0.0, z], [2.0, 1.0, z], [0.0, 1.0, z]], indices: vec![0, 1, 2, 0, 2, 3] };
+        let top = |flags, z: f32| Solid {
+            flags,
+            material: 1,
+            thing: false,
+            verts: vec![[0.0, 0.0, z], [2.0, 0.0, z], [2.0, 1.0, z], [0.0, 1.0, z]],
+            indices: vec![0, 1, 2, 0, 2, 3],
+        };
         let m = OfModel::new(vec![top(0x3e, 0.8), top(0x2, 1.5)]).unwrap();
         assert!(m.stops_people() && !OfModel::new(vec![top(0x2, 1.0)]).unwrap().stops_people() && OfModel::new(Vec::new()).is_none());
         let down = |x: f32, y: f32| Ray { origin: Vec3::new(x, y, 5.0), dir: Vec3::new(0.0, 0.0, -1.0) };
@@ -411,8 +445,11 @@ mod tests {
 
     #[test]
     fn what_stops_whom_is_shown_apart_and_at_its_place() {
-        let mut c = Collision::new(vec![group(0x3e, 5.0), group(0x3c, 5.0), group(0x2, 6.0), group(0x20, 5.0), group(0x3e, 7.0), group(0x800, 5.0)], [10.0, 20.0, 5.0]);
-        let of = |c: &mut Collision, s: Stops| c.instances(s, Show::Only, [10.0, 20.0, 5.0]).iter().map(|i| (i.id - FIRST_ID, i.data.indices.len() / 3)).collect::<Vec<_>>();
+        let mut c =
+            Collision::new(vec![group(0x3e, 5.0), group(0x3c, 5.0), group(0x2, 6.0), group(0x20, 5.0), group(0x3e, 7.0), group(0x800, 5.0)], [10.0, 20.0, 5.0]);
+        let of = |c: &mut Collision, s: Stops| {
+            c.instances(s, Show::Only, [10.0, 20.0, 5.0]).iter().map(|i| (i.id - FIRST_ID, i.data.indices.len() / 3)).collect::<Vec<_>>()
+        };
         assert_eq!(of(&mut c, Stops::People), [(0, 2), (1, 1)]);
         assert_eq!(of(&mut c, Stops::Bullets), [(0, 2), (2, 1)]);
         assert_eq!(of(&mut c, Stops::Vehicles), [(0, 2), (1, 1), (3, 1)]);

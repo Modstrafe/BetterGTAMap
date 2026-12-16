@@ -87,13 +87,13 @@ T peek(uint64_t address, T fallback = T{}) {
 
 // ---- the experiment: one more app in the home screen's grid -----------------
 
-constexpr uint32_t kHomeName = 0x5AF9E133;   // "UiHomeScreenApp"
-constexpr uint32_t kHomeType = 0x910D6A0F;   // its class
-constexpr uint32_t kItemType = 0x5E564F80;   // a grid item's class
-constexpr uint32_t kCellType = 0x3300F2B0;   // the cell a list element points to; the cell points to the item
-constexpr uint64_t kGridField = 0x30;        // the grid's list, in the home object
+constexpr uint32_t kHomeName = 0x5AF9E133;  // "UiHomeScreenApp"
+constexpr uint32_t kHomeType = 0x910D6A0F;  // its class
+constexpr uint32_t kItemType = 0x5E564F80;  // a grid item's class
+constexpr uint32_t kCellType = 0x3300F2B0;  // the cell a list element points to; the cell points to the item
+constexpr uint64_t kGridField = 0x30;       // the grid's list, in the home object
 
-constexpr uintptr_t kNewObject = 0x7CD470;   // void new(object** out, class*)
+constexpr uintptr_t kNewObject = 0x7CD470;        // void new(object** out, class*)
 constexpr uintptr_t kAppendedNative = 0x44CC7C0;  // the native "this list got an item"
 
 // What the worker thread read from tilelab.json.
@@ -125,8 +125,7 @@ void note(const char* format, ...) {
     vsnprintf(line, sizeof g_notes[0], format, args);
     va_end(args);
     uint32_t seen = g_notes_written.load(std::memory_order_relaxed);
-    while (seen < mine + 1 && !g_notes_written.compare_exchange_weak(seen, mine + 1, std::memory_order_release)) {
-    }
+    while (seen < mine + 1 && !g_notes_written.compare_exchange_weak(seen, mine + 1, std::memory_order_release)) {}
 }
 
 // ---- a label of our own --------------------------------------------------------
@@ -191,7 +190,8 @@ const TextRecord* text_lookup(void* handle, uint32_t hash, uint8_t flag, void* o
     }
     const char* ours = g_text.load(std::memory_order_acquire);
     if (ours && vtable && hash != 0 && hash == g_label.load(std::memory_order_relaxed)) {
-        if (g_text_asked.fetch_add(1) == 0) note("text: asked for our label %08X (flag %u, out %p): answered", hash, flag, out);
+        if (g_text_asked.fetch_add(1) == 0)
+            note("text: asked for our label %08X (flag %u, out %p): answered", hash, flag, out);
         g_our_record.vtable = vtable;
         g_our_record.text = ours;
         return &g_our_record;
@@ -206,12 +206,13 @@ const TextRecord* text_lookup(void* handle, uint32_t hash, uint8_t flag, void* o
 // the record's texture from a table and wraps it in an object the UI can draw.
 // It is replaced here: for our own key the same wrapping is done with a
 // texture the game makes for us from our own pixels.
-constexpr uintptr_t kResolver = 0x4037A10;          // image* resolve(this, how, u64 key, const float size[4])
-constexpr uintptr_t kWrap = 0x4036F20;              // image* wrap(context, texture, 0, flags, 0x3FFFFF, key, size)
-constexpr uintptr_t kPictureRecord = 0x4F66960;     // record* find(u64 key); its u16 at +6 is its place in the table
-constexpr uintptr_t kPictureTable = 0x9C3E108;      // global: 16-byte entries, the texture first
-constexpr uintptr_t kTextureDescribe = 0x501F4A0;   // fills in a texture's description
-constexpr uintptr_t kTextureFromPixels = 0x34BEB0;  // texture* make(0, description, 0, 2, source, 8, 0, zeros, 0, existing)
+constexpr uintptr_t kResolver = 0x4037A10;         // image* resolve(this, how, u64 key, const float size[4])
+constexpr uintptr_t kWrap = 0x4036F20;             // image* wrap(context, texture, 0, flags, 0x3FFFFF, key, size)
+constexpr uintptr_t kPictureRecord = 0x4F66960;    // record* find(u64 key); its u16 at +6 is its place in the table
+constexpr uintptr_t kPictureTable = 0x9C3E108;     // global: 16-byte entries, the texture first
+constexpr uintptr_t kTextureDescribe = 0x501F4A0;  // fills in a texture's description
+constexpr uintptr_t kTextureFromPixels =
+    0x34BEB0;  // texture* make(0, description, 0, 2, source, 8, 0, zeros, 0, existing)
 
 using Resolver = void* (*)(void* self, void* how, uint64_t key, const float* size);
 using Wrap = void* (*)(void* context, void* texture, uint32_t zero, uint32_t flags, uint32_t mask, uint64_t key,
@@ -350,12 +351,13 @@ void* resolve(void* self, void* how, uint64_t key, const float* size) {
         const uint32_t index = peek<uint16_t>(record + 6);
         const uint64_t entry = record ? peek<uint64_t>(g_title_base + kPictureTable) + 16ull * index : 0;
         const uint64_t texture = peek<uint64_t>(entry);
-        note("picture: key %016llX on thread %lu, self %p, how %p (+10: %X), size %.1f %.1f %.1f %.1f: image %p; "
-             "record %llX, place %u, state %u/%u, texture %llX, %ux%u",
-             static_cast<unsigned long long>(key), GetCurrentThreadId(), self, how,
-             peek<uint32_t>(reinterpret_cast<uint64_t>(how) + 0x10), size[0], size[1], size[2], size[3], image,
-             static_cast<unsigned long long>(record), index, peek<uint8_t>(entry + 0xC), peek<uint8_t>(entry + 0xE),
-             static_cast<unsigned long long>(texture), peek<uint16_t>(texture + 0x38), peek<uint16_t>(texture + 0x3A));
+        note(
+            "picture: key %016llX on thread %lu, self %p, how %p (+10: %X), size %.1f %.1f %.1f %.1f: image %p; "
+            "record %llX, place %u, state %u/%u, texture %llX, %ux%u",
+            static_cast<unsigned long long>(key), GetCurrentThreadId(), self, how,
+            peek<uint32_t>(reinterpret_cast<uint64_t>(how) + 0x10), size[0], size[1], size[2], size[3], image,
+            static_cast<unsigned long long>(record), index, peek<uint8_t>(entry + 0xC), peek<uint8_t>(entry + 0xE),
+            static_cast<unsigned long long>(texture), peek<uint16_t>(texture + 0x38), peek<uint16_t>(texture + 0x3A));
         if (texture) note_texture("texture", texture);
     }
     return image;
@@ -473,9 +475,9 @@ std::atomic<uint32_t> g_estate_price{0};
 
 std::atomic<uint32_t> g_estate_owned_text{0};  // the hash of our "Owned" text
 std::atomic<bool> g_estate_owned{false};
-std::atomic<int> g_estate_index{-1};     // where our listing is in the list; -1: not there
-std::atomic<bool> g_sheet_open{false};   // the sheet with "Buy" is up for our listing
-std::atomic<uint64_t> g_estate_class{0}; // the root's class
+std::atomic<int> g_estate_index{-1};      // where our listing is in the list; -1: not there
+std::atomic<bool> g_sheet_open{false};    // the sheet with "Buy" is up for our listing
+std::atomic<uint64_t> g_estate_class{0};  // the root's class
 
 // Touched by one script thread at a time.
 uint64_t g_estate_root = 0;  // where the root was when it was registered (it moves once, out of the young part)
@@ -658,7 +660,8 @@ bool inject_estate() {
     // Our picture stands in for the first listing's, which is loaded whenever the app is up.
     const uint64_t model_picture = peek<uint64_t>(model + 0x48);
     for (uint32_t k = 0; k < g_picture_count.load(); ++k) {
-        if (g_pictures[k].key == g_estate_picture.load() && !g_pictures[k].alias.load()) g_pictures[k].alias = model_picture;
+        if (g_pictures[k].key == g_estate_picture.load() && !g_pictures[k].alias.load())
+            g_pictures[k].alias = model_picture;
     }
     // Then texts of our own. Each call may move every object: the item is
     // found again through the list after each.
@@ -672,7 +675,8 @@ bool inject_estate() {
     {
         const bool owned = g_estate_owned.load() && g_estate_owned_text.load();
         const uint64_t price[1] = {g_estate_price.load()};
-        const uint64_t text = owned ? make_text(g_estate_owned_text.load(), nullptr, 0) : make_text(0xB3B8E6FD, price, 1);
+        const uint64_t text =
+            owned ? make_text(g_estate_owned_text.load(), nullptr, 0) : make_text(0xB3B8E6FD, price, 1);
         const uint64_t there = item_now();
         if (text && there) store_reference(there + 0x20, text);
         const uint64_t images[2] = {1, g_estate_images.load()};
@@ -942,7 +946,8 @@ void record(Kind kind, uintptr_t rcx) {
             g_number_class = peek<uint64_t>(peek<uint64_t>(e.a[2] + 0x28));
         }
         if ((hash == 0xB3B8E6FD || hash == 0x95D0F118 || hash == 0xFAFEC59B || hash == 0x616AD1FF ||
-             hash == 0x4DC9F8C8) && g_text_dumps.fetch_add(1) < 12) {
+             hash == 0x4DC9F8C8) &&
+            g_text_dumps.fetch_add(1) < 12) {
             char bytes[200];
             hex(bytes, sizeof bytes, e.a[2], 0x50);
             note("text: %08X is asked for with (%llX, parameters at %llX): %s", hash,
@@ -966,8 +971,8 @@ void on_text(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) { record(kText, rcx
 struct Site {
     const char* name;
     uintptr_t rva;
-    size_t steal;            // whole instructions at the start, none of them relative
-    const char* expected;    // the bytes there in this build
+    size_t steal;          // whole instructions at the start, none of them relative
+    const char* expected;  // the bytes there in this build
     vmod::EntryHandler handler;
 };
 
@@ -1062,8 +1067,8 @@ void read_settings(std::filesystem::file_time_type& seen) {
         mine.rgba = rgba;
         if (entry.a.size() >= 5) mine.alias = std::strtoull(entry.a[4].as_str("0").c_str(), nullptr, 0);
         g_picture_count = have + 1;
-        VLOG("picture: %016llX is %s, %ux%u", static_cast<unsigned long long>(key), picture_file.c_str(), picture->width,
-             picture->height);
+        VLOG("picture: %016llX is %s, %ux%u", static_cast<unsigned long long>(key), picture_file.c_str(),
+             picture->width, picture->height);
     }
     // "texts": [["0xHASH", "text"], ...]
     {
@@ -1136,8 +1141,8 @@ DWORD WINAPI main_thread(void*) {
         if (hooked.ok) {
             VLOG("hooked %s at t+0x%llX in %llu ms", site.name, static_cast<unsigned long long>(site.rva),
                  static_cast<unsigned long long>(GetTickCount64() - started));
-        }
-        else VWARN("%s: %s", site.name, hooked.error.c_str());
+        } else
+            VWARN("%s: %s", site.name, hooked.error.c_str());
     }
 
     // The text lookup is replaced, not only watched.
@@ -1183,8 +1188,10 @@ DWORD WINAPI main_thread(void*) {
         const vmod::HookResult found =
             vmod::hook_replace(title->base + kPictureRecord, 5, reinterpret_cast<void*>(&find_record),
                                reinterpret_cast<void**>(&g_find_original), 0);
-        if (found.ok) VLOG("replaced the picture record lookup at t+0x%llX", static_cast<unsigned long long>(kPictureRecord));
-        else VWARN("picture record lookup: %s", found.error.c_str());
+        if (found.ok)
+            VLOG("replaced the picture record lookup at t+0x%llX", static_cast<unsigned long long>(kPictureRecord));
+        else
+            VWARN("picture record lookup: %s", found.error.c_str());
     }
 
     if (!bytes_match(title->base + kEventPeek, "56 57 48 83 EC 28 83 79 10 00")) {
@@ -1193,8 +1200,10 @@ DWORD WINAPI main_thread(void*) {
         const vmod::HookResult replaced =
             vmod::hook_replace(title->base + kEventPeek, 6, reinterpret_cast<void*>(&event_filter),
                                reinterpret_cast<void**>(&g_event_peek_original), 0);
-        if (replaced.ok) VLOG("replaced the event peek at t+0x%llX", static_cast<unsigned long long>(kEventPeek));
-        else VWARN("event peek: %s", replaced.error.c_str());
+        if (replaced.ok)
+            VLOG("replaced the event peek at t+0x%llX", static_cast<unsigned long long>(kEventPeek));
+        else
+            VWARN("event peek: %s", replaced.error.c_str());
     }
 
     uint32_t done = 0;

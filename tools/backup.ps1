@@ -10,7 +10,7 @@
 #
 #   tools/backup.ps1 [-Dest <dir>] [-Keep <n>]
 param(
-    [string]$Dest = $(if ($env:MAPMASTER_BACKUP) { $env:MAPMASTER_BACKUP } else { "D:\vodka_gta\mapmaster-backups" }),
+    [string]$Dest = $(if ($env:MAPMASTER_BACKUP) { $env:MAPMASTER_BACKUP } else { Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'mapmaster-backups' }),
     [int]$Keep = 10
 )
 $ErrorActionPreference = 'Stop'

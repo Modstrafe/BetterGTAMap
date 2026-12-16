@@ -10,7 +10,7 @@
 param(
     [string]$Remote = 'mapmaster',
     [string]$Branch = 'master',
-    [string]$Dest = $(if ($env:MAPMASTER_BACKUP) { $env:MAPMASTER_BACKUP } else { 'D:\vodka_gta\mapmaster-backups' })
+    [string]$Dest = $(if ($env:MAPMASTER_BACKUP) { $env:MAPMASTER_BACKUP } else { Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'mapmaster-backups' })
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

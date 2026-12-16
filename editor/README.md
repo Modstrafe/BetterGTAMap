@@ -1,6 +1,6 @@
-# VodkaEdit: premises and vehicles editor for VodkaShop
+# MapMaster Studio: premises and vehicles editor for VodkaShop
 
-VodkaEdit is a small desktop program for making **premises** (places a player
+MapMaster Studio is a small desktop program for making **premises** (places a player
 can buy in the phone app "Real Estate") and **vehicles** for the VodkaShop mod,
 outside the game. It reads and writes the mod's JSON files. You do not have to
 type coordinates by hand or start the game for each small change.
@@ -50,9 +50,9 @@ map scan (tiles, meshes, the overview and its file, picking the ground,
 `scan.json`, `scan-state.json`). The map tests use made-up tiles under
 `editor\target\test-tmp`, never the real tile folder.
 
-On the first start, VodkaEdit asks for the **mod folder**: the folder that
+On the first start, MapMaster Studio asks for the **mod folder**: the folder that
 holds `premises\` and `vehicles\`, for example `...\mods\VodkaShop`.
-VodkaEdit remembers the folder in `%APPDATA%\VodkaEdit\settings.json`. Any
+MapMaster Studio remembers the folder in `%APPDATA%\VodkaEdit\settings.json`. Any
 other folder works too, if you want to try things without the game. The two
 subfolders are made on the first save.
 
@@ -97,10 +97,10 @@ own: send the output of `--check` and `--template` to a file or a pipe
 
 ## Files
 
-All files are UTF-8 JSON. VodkaEdit writes them with two-space indents and
+All files are UTF-8 JSON. MapMaster Studio writes them with two-space indents and
 a fixed key order. It saves to a temporary file first and then renames it over
-the old one. Keys that VodkaEdit does not know are kept when it saves.
-VodkaEdit only deletes files inside `premises\` and `vehicles\`, and only when
+the old one. Keys that MapMaster Studio does not know are kept when it saves.
+MapMaster Studio only deletes files inside `premises\` and `vehicles\`, and only when
 you confirm. It never changes a file it could not read; such files are listed
 under "Could not be read".
 
@@ -160,8 +160,8 @@ These are **saved for later: the mod does not deliver vehicles yet.**
 ```
 
 While the game runs with the mod, the mod rewrites this file about twice a
-second, and at least every 2 seconds. VodkaEdit reads it twice a second. If
-the file is missing or was last written more than 5 seconds ago, VodkaEdit
+second, and at least every 2 seconds. MapMaster Studio reads it twice a second. If
+the file is missing or was last written more than 5 seconds ago, MapMaster Studio
 treats the game as not running.
 
 ### Prop library
@@ -211,7 +211,7 @@ ground there is at z = 3.1 - 1.0 = 2.1. The workbench has the offset
 
 ## How to get coordinates
 
-1. Start the game with the mod and open the same mod folder in VodkaEdit. The
+1. Start the game with the mod and open the same mod folder in MapMaster Studio. The
    top bar shows "Game: player at x, y, z" and the plan shows a green
    triangle for the player.
 2. Walk to the spot that should be the place's position (for example its
@@ -232,10 +232,10 @@ together with the mod.
 How to use it:
 
 1. Start the game with the mod (the top bar shows "Game: ...").
-2. Open the mod folder in VodkaEdit (the folder with `live.json`).
+2. Open the mod folder in MapMaster Studio (the folder with `live.json`).
 3. Select a place and turn on the **Live preview** switch in the top bar.
 
-While the switch is on, VodkaEdit writes the selected place, saved or not, to
+While the switch is on, MapMaster Studio writes the selected place, saved or not, to
 `<mod folder>\preview.json` after every change (at most about 7 times a
 second while you drag). The chip next to the switch says what the game did:
 "Game not running", "Waiting for the game", "Player not in the world yet" or
@@ -245,7 +245,7 @@ see the error. **Go there** moves the player in the game to the place's
 position. A note from the mod, if any, is shown in the status bar.
 
 Turning the switch off, selecting no place, opening another folder or closing
-VodkaEdit tells the game to remove the preview props. The switch is
+MapMaster Studio tells the game to remove the preview props. The switch is
 remembered between runs.
 
 What it does not do yet:
@@ -369,7 +369,7 @@ Scanning (the **Map** menu, enabled while the game runs):
   120, 450 tiles done" and at the end "Whole map done: 9012 tiles".
 - **Stop** (or **Map > Stop the scan**) writes the same file with
   `"active": false`; for the whole map the mod puts the player back. Opening
-  another folder or closing VodkaEdit also stops it. A scan can be asked for
+  another folder or closing MapMaster Studio also stops it. A scan can be asked for
   again: the mod skips tiles it already has.
 
 **`overview.vmo`** (the editor's own file, little-endian; deleting it is
@@ -391,7 +391,7 @@ from before this format rewrites the file as `VMO1` and this one rewrites it
 back, so running both builds one after the other reads all tiles each time.
 
 **Trying it without the game.** Write made-up tiles into a folder of your
-own, and point VodkaEdit at that folder with the environment variable
+own, and point MapMaster Studio at that folder with the environment variable
 `VODKAEDIT_MAP_DIR`. 3 by 3 tiles around a place (rolling ground, a few
 blocks like buildings and one hole):
 

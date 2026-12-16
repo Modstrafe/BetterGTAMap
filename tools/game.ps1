@@ -8,7 +8,7 @@
 #   tools\game.ps1 world                      wait until the world is drawn (after the player was picked)
 #   tools\game.ps1 shot FILE [X Y W H]        the game's window as a picture (a part of it at full size);
 #                                             the window does not have to be in front
-#   tools\game.ps1 shot FILE -Screen          the whole main screen instead (whatever is on it)
+#                                             and nothing else of the screen gets into the picture
 #   tools\game.ps1 key NAME [NAME ...]        press keys one after another (-HoldMs, -DelayMs)
 #   tools\game.ps1 stop                       close the game's window, as the player does
 #
@@ -23,8 +23,7 @@ param(
     [int]$HoldMs = 120,   # shorter presses were missed by the game now and then
     [int]$DelayMs = 450,
     [int]$Width = 1280,
-    [int]$TimeoutSec = 120,
-    [switch]$Screen       # shot: the whole main screen, not the game's window
+    [int]$TimeoutSec = 120
 )
 $ErrorActionPreference = 'Stop'
 $install = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent   # the folder with vodka.exe
@@ -284,26 +283,17 @@ switch ($Action) {
         if (-not $Rest -or -not $Rest[0]) { throw 'shot FILE [X Y W H]' }
         [void][VmodGame]::SetProcessDPIAware()
         $w = Get-GameWindow
-        if ($Screen) {
-            # Whatever is on the main screen: the launcher, or somebody's work.
-            $w = $null
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $full = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
-            $g = [System.Drawing.Graphics]::FromImage($full)
-            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $full.Size)
-            $g.Dispose()
-        } else {
-            if (-not $w) { throw 'The game has no window. (shot FILE -Screen takes the whole main screen instead.)' }
-            # The window draws itself into the picture: it need not be in
-            # front, and no other window can get into the picture.
-            $full = New-Object System.Drawing.Bitmap($w.ClientW, $w.ClientH)
-            $g = [System.Drawing.Graphics]::FromImage($full)
-            $dc = $g.GetHdc()
-            $printed = [VmodGame]::PrintWindow($w.Handle, $dc, 3)   # the client area, with what the GPU drew
-            $g.ReleaseHdc($dc)
-            $g.Dispose()
-            if (-not $printed) { $full.Dispose(); throw 'The game''s window did not draw itself into the picture (PrintWindow failed).' }
-        }
+        if (-not $w) { throw 'The game has no window.' }
+        # The window draws itself into the picture: it need not be in front, and
+        # no other window can get into the picture. There is no way here to take
+        # the whole screen, on purpose: it may show somebody's work.
+        $full = New-Object System.Drawing.Bitmap($w.ClientW, $w.ClientH)
+        $g = [System.Drawing.Graphics]::FromImage($full)
+        $dc = $g.GetHdc()
+        $printed = [VmodGame]::PrintWindow($w.Handle, $dc, 3)   # the client area, with what the GPU drew
+        $g.ReleaseHdc($dc)
+        $g.Dispose()
+        if (-not $printed) { $full.Dispose(); throw 'The game''s window did not draw itself into the picture (PrintWindow failed).' }
         $scale = [math]::Min(1.0, $Width / $full.Width)
         if ($Rest.Count -ge 5) {
             $part = New-Object System.Drawing.Rectangle([int]$Rest[1], [int]$Rest[2], [int]$Rest[3], [int]$Rest[4])
@@ -327,7 +317,7 @@ switch ($Action) {
         New-Item -ItemType Directory -Force (Split-Path $file -Parent) | Out-Null
         $format = if ($file -match '\.jpe?g$') { [System.Drawing.Imaging.ImageFormat]::Jpeg } else { [System.Drawing.Imaging.ImageFormat]::Png }
         $out.Save($file, $format)
-        "$file ($($out.Width)x$($out.Height))" + $(if ($Screen) { ' - the whole main screen' } else { '' })
+        "$file ($($out.Width)x$($out.Height))"
         if ($out -ne $full) { $out.Dispose() }
         $full.Dispose()
     }

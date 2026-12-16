@@ -98,7 +98,11 @@ pub(super) fn fields(ui: &mut Ui, prop: &mut Prop, shape: &Of, known: bool) {
     let mut is = prop.swing.is_some();
     let fits = swing::WIDTH.contains(&f64::from(shape.size[0].max(shape.size[1])));
     let tick = ui.add_enabled(is || fits, egui::Checkbox::new(&mut is, "Opens like a door"));
-    if tick.on_hover_text("The mod turns the object about its hinge when the player comes near, and back when they leave. Not yet seen in the game.").on_disabled_hover_text("Only an object 0.3 to 10 m wide can be a door").changed() {
+    if tick
+        .on_hover_text("The mod turns the object about its hinge when the player comes near, and back when they leave. Not yet seen in the game.")
+        .on_disabled_hover_text("Only an object 0.3 to 10 m wide can be a door")
+        .changed()
+    {
         prop.swing = is.then(|| Swing::of(shape, false));
     }
     let Some(s) = &mut prop.swing else { return };
@@ -106,7 +110,9 @@ pub(super) fn fields(ui: &mut Ui, prop: &mut Prop, shape: &Of, known: bool) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Hinge");
         for (far, name) in [(false, "one end"), (true, "other end")] {
-            if ui.selectable_label(end == Some(far), name).on_hover_text("The upright edge it turns about: the thick line in the view").clicked() && end != Some(far) {
+            if ui.selectable_label(end == Some(far), name).on_hover_text("The upright edge it turns about: the thick line in the view").clicked()
+                && end != Some(far)
+            {
                 if end.is_some() {
                     s.turn_round();
                 } else {
@@ -125,7 +131,8 @@ pub(super) fn fields(ui: &mut Ui, prop: &mut Prop, shape: &Of, known: bool) {
         if ui.add(egui::DragValue::new(&mut far).range(swing::ANGLE).speed(1.0).max_decimals(0).suffix("°").prefix("opens ")).changed() {
             s.angle = far.copysign(s.angle);
         }
-        ui.add(egui::DragValue::new(&mut s.radius).range(swing::RADIUS).speed(0.05).fixed_decimals(1).suffix(" m").prefix("from ")).on_hover_text("How near the player comes to the middle of the closed door: the broken ring in the view");
+        ui.add(egui::DragValue::new(&mut s.radius).range(swing::RADIUS).speed(0.05).fixed_decimals(1).suffix(" m").prefix("from "))
+            .on_hover_text("How near the player comes to the middle of the closed door: the broken ring in the view");
     });
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut s.both, "Away from the player").on_hover_text("Opens to either side, so that it never turns against who comes");
@@ -134,7 +141,10 @@ pub(super) fn fields(ui: &mut Ui, prop: &mut Prop, shape: &Of, known: bool) {
         }
     });
     if s.radius < s.width() {
-        ui.add(egui::Label::new(egui::RichText::new("It opens only once the player stands where it turns: let it open from farther away").color(AMBER).small()).wrap());
+        ui.add(
+            egui::Label::new(egui::RichText::new("It opens only once the player stands where it turns: let it open from farther away").color(AMBER).small())
+                .wrap(),
+        );
     }
 }
 

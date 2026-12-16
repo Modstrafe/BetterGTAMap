@@ -95,24 +95,30 @@ bool vec3_ok(const Value& value, double limit) {
 std::string property_problem(const Value& p) {
     if (!p.is_object()) return "a property is not a JSON object";
     const std::string id = p["id"].as_str();
-    if (!id_ok(id, 96)) return "a property's \"id\" is empty, too long or holds other than letters, digits, '.', '_', '-'";
+    if (!id_ok(id, 96))
+        return "a property's \"id\" is empty, too long or holds other than letters, digits, '.', '_', '-'";
     const std::string name = p["name"].as_str();
     if (name.empty() || name.size() > 95) return id + ": \"name\" is empty or longer than 95 bytes";
     if (p["place"].as_str().size() > 95) return id + ": \"place\" is longer than 95 bytes";
     if (!p["price"].is_null() && !finite_within(p["price"], 1e12)) return id + ": \"price\" is not a usable number";
-    if (!p["position"].is_null() && !vec3_ok(p["position"], 100000.0)) return id + ": \"position\" is not [x, y, z] in the world";
-    if (!p["heading"].is_null() && !finite_within(p["heading"], 100000.0)) return id + ": \"heading\" is not a usable number";
+    if (!p["position"].is_null() && !vec3_ok(p["position"], 100000.0))
+        return id + ": \"position\" is not [x, y, z] in the world";
+    if (!p["heading"].is_null() && !finite_within(p["heading"], 100000.0))
+        return id + ": \"heading\" is not a usable number";
     if (!p["props"].is_null() && !p["props"].is_array()) return id + ": \"props\" is not a list";
     if (p["props"].a.size() > kMaxProps) return id + ": more than " + std::to_string(kMaxProps) + " props";
     for (const Value& prop : p["props"].a) {
         const std::string model = prop["model"].as_str();
         if (model.empty() || model.size() > 64) return id + ": a prop's \"model\" is empty or longer than 64 bytes";
         for (char ch : model) {
-            const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
+            const bool ok =
+                (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
             if (!ok) return id + ": the model name \"" + model + "\" holds other than letters, digits and '_'";
         }
-        if (!prop["offset"].is_null() && !vec3_ok(prop["offset"], 10000.0)) return id + ": the \"offset\" of " + model + " is not [x, y, z]";
-        if (!prop["heading"].is_null() && !finite_within(prop["heading"], 100000.0)) return id + ": the \"heading\" of " + model + " is not a usable number";
+        if (!prop["offset"].is_null() && !vec3_ok(prop["offset"], 10000.0))
+            return id + ": the \"offset\" of " + model + " is not [x, y, z]";
+        if (!prop["heading"].is_null() && !finite_within(prop["heading"], 100000.0))
+            return id + ": the \"heading\" of " + model + " is not a usable number";
         std::string problem;
         if (!leaf::parse(prop["swing"], nullptr, &problem)) return id + ": " + model + ": " + problem;
     }
@@ -249,14 +255,16 @@ bool activate(Catalog& catalog, Candidate& c, const Options& options, std::map<s
             if (!problem.empty()) return wrong(problem);
             Value property = original;
             const std::string id = property["id"].as_str();
-            if (std::find(added.begin(), added.end(), id) != added.end()) return wrong(id + ": this property is there twice");
+            if (std::find(added.begin(), added.end(), id) != added.end())
+                return wrong(id + ": this property is there twice");
             if (trial.find(id)) {
                 const auto owner = owners.find(id);
                 std::vector<std::string> with;
                 if (owner != owners.end()) with.push_back(owner->second);
                 refuse(c, Code::PropertyTaken,
                        id + ": this property id is taken by " +
-                           (with.empty() ? std::string("the mod's catalog or a premises file") : "the package " + with.front()) +
+                           (with.empty() ? std::string("the mod's catalog or a premises file")
+                                         : "the package " + with.front()) +
                            "; nothing of this package is used",
                        with);
                 return false;
@@ -275,7 +283,8 @@ bool activate(Catalog& catalog, Candidate& c, const Options& options, std::map<s
             }
             // In a package they have an entry of their own, which says what it needs.
             if (!property["transitions"].is_null()) {
-                notes.push_back(id + ": the \"transitions\" in commerce/properties.json are not read; they belong into " +
+                notes.push_back(id +
+                                ": the \"transitions\" in commerce/properties.json are not read; they belong into " +
                                 kTransitions);
                 property.set("transitions", Value::null());
             }
@@ -296,7 +305,8 @@ bool activate(Catalog& catalog, Candidate& c, const Options& options, std::map<s
             added.push_back(id);
         }
     }
-    if (!homeless.empty()) return wrong(kTransitions + " names " + *homeless.begin() + ", which is not a property of this package");
+    if (!homeless.empty())
+        return wrong(kTransitions + " names " + *homeless.begin() + ", which is not a property of this package");
     catalog = std::move(trial);
     for (const std::string& id : added) owners[id] = pkg.manifest.id;
     c.pictures = std::move(pictures);
@@ -361,7 +371,8 @@ bool read_zip(std::string_view bytes, std::vector<Entry>* out, std::string* erro
     std::set<std::string> seen;
     size_t at = dir_at;
     for (size_t n = 0; n < count; ++n) {
-        if (at + kCentralSize > dir_at + dir_size || u32(bytes, at) != kCentralSig) return fail("the ZIP directory is damaged");
+        if (at + kCentralSize > dir_at + dir_size || u32(bytes, at) != kCentralSig)
+            return fail("the ZIP directory is damaged");
         const uint16_t flags = u16(bytes, at + 8);
         const uint16_t method = u16(bytes, at + 10);
         const uint32_t crc = u32(bytes, at + 16);
@@ -371,7 +382,8 @@ bool read_zip(std::string_view bytes, std::vector<Entry>* out, std::string* erro
         const size_t extra_len = u16(bytes, at + 30);
         const size_t comment_len = u16(bytes, at + 32);
         const size_t local_at = u32(bytes, at + 42);
-        if (at + kCentralSize + name_len + extra_len + comment_len > dir_at + dir_size) return fail("the ZIP directory is damaged");
+        if (at + kCentralSize + name_len + extra_len + comment_len > dir_at + dir_size)
+            return fail("the ZIP directory is damaged");
         Entry entry;
         entry.path = std::string(bytes.substr(at + kCentralSize, name_len));
         at += kCentralSize + name_len + extra_len + comment_len;
@@ -382,7 +394,8 @@ bool read_zip(std::string_view bytes, std::vector<Entry>* out, std::string* erro
         if (flags & 0x0008) return fail("\"" + entry.path + "\" has no sizes in its header");
         if (method != 0) return fail("\"" + entry.path + "\" is compressed; a package stores its entries as they are");
         if (packed != size) return fail("\"" + entry.path + "\" has two different sizes");
-        if (size > kMaxEntry) return fail("\"" + entry.path + "\" is larger than " + std::to_string(kMaxEntry >> 20) + " MiB");
+        if (size > kMaxEntry)
+            return fail("\"" + entry.path + "\" is larger than " + std::to_string(kMaxEntry >> 20) + " MiB");
         if (local_at > dir_at || dir_at - local_at < kLocalSize || u32(bytes, local_at) != kLocalSig) {
             return fail("\"" + entry.path + "\" has no header where the directory says");
         }
@@ -468,7 +481,8 @@ bool parse_manifest(std::string_view text, Manifest* out, std::string* error) {
     Manifest m;
     m.schema = static_cast<int>(doc["schema"].as_int(0));
     if (m.schema != kSchema) {
-        return fail("\"schema\" is " + std::to_string(m.schema) + "; this version of the mod reads " + std::to_string(kSchema));
+        return fail("\"schema\" is " + std::to_string(m.schema) + "; this version of the mod reads " +
+                    std::to_string(kSchema));
     }
     m.id = doc["id"].as_str();
     if (!id_ok(m.id, 96)) return fail("\"id\" is empty, too long or holds other than letters, digits, '.', '_', '-'");
@@ -478,9 +492,10 @@ bool parse_manifest(std::string_view text, Manifest* out, std::string* error) {
     // Only a part of a package. Taken as a whole one it would silently lose
     // everything its base holds.
     if (const Value& base = doc["base"]; !base.is_null()) {
-        return fail("only a change to " + (base["id"].as_str().empty() ? std::string("another package") : base["id"].as_str()) +
-                    (base["version"].as_str().empty() ? std::string() : " " + base["version"].as_str()) +
-                    ", not a whole package: install it with MapMaster Studio, which puts it into the package it changes");
+        return fail(
+            "only a change to " + (base["id"].as_str().empty() ? std::string("another package") : base["id"].as_str()) +
+            (base["version"].as_str().empty() ? std::string() : " " + base["version"].as_str()) +
+            ", not a whole package: install it with MapMaster Studio, which puts it into the package it changes");
     }
     m.creator = doc["creator"].as_str();
     if (m.creator.empty() || m.creator.size() > 100) return fail("\"creator\" is empty or longer than 100 bytes");
@@ -588,7 +603,8 @@ bool open(std::string_view bytes, Package* out, std::string* error) {
     }
     if (!have_manifest) return fail("no manifest.json: not a package of schema 2");
     // Every entry is listed, and every listed entry is there and is the one that was packed.
-    if (pkg.manifest.files.size() != pkg.entries.size()) return fail("the manifest lists other entries than the package holds");
+    if (pkg.manifest.files.size() != pkg.entries.size())
+        return fail("the manifest lists other entries than the package holds");
     for (const FileRef& ref : pkg.manifest.files) {
         const Entry* entry = pkg.find(ref.path);
         if (!entry) return fail("\"" + ref.path + "\" is listed in the manifest and missing");
@@ -699,14 +715,16 @@ Candidate candidate_of(size_t row, const std::string& file, std::string bytes) {
 void look_at_one(Candidate& c, const Options& options, const caps::Table& table) {
     const Manifest& m = c.package.manifest;
     if (!m.runtime.empty() && compare_versions(options.runtime_version, m.runtime) < 0) {
-        return refuse(c, Code::Runtime, "needs version " + m.runtime + " of the mod or newer; this is " + options.runtime_version);
+        return refuse(c, Code::Runtime,
+                      "needs version " + m.runtime + " of the mod or newer; this is " + options.runtime_version);
     }
     if (!m.game_builds.empty() && !options.game_build.empty() &&
         std::find(m.game_builds.begin(), m.game_builds.end(), options.game_build) == m.game_builds.end()) {
         std::string made_for;
         for (const std::string& b : m.game_builds) made_for += (made_for.empty() ? "" : ", ") + b;
-        return refuse(c, Code::GameBuild,
-                      "made for build " + made_for + " of the game; this version of the mod works with " + options.game_build);
+        return refuse(
+            c, Code::GameBuild,
+            "made for build " + made_for + " of the game; this version of the mod works with " + options.game_build);
     }
     if (m.game_builds.empty()) c.result.notes.push_back("its creator did not check it against any build of the game");
     for (const std::string& need : m.requires_caps) {
@@ -761,19 +779,21 @@ void settle(Catalog& catalog, std::vector<Candidate>& all, const Report& disable
         const Candidate* best = c;
         for (const Candidate* other : in) {
             if (other == best || other->result.id != c->result.id) continue;
-            if (other->settled && other->result.code != Code::SamePackage && other->result.code != Code::OlderVersion) continue;
+            if (other->settled && other->result.code != Code::SamePackage && other->result.code != Code::OlderVersion)
+                continue;
             const int newer = options.newest ? compare_versions(other->result.version, best->result.version) : 0;
             if (newer > 0 || (newer == 0 && other < best)) best = other;
         }
         if (best == c) continue;
         if (options.newest && compare_versions(best->result.version, c->result.version) > 0) {
             refuse(*c, Code::OlderVersion,
-                   "an older version of the package in " + best->result.file + " (id " + c->result.id + "): " +
-                       best->result.version + " is used, this is " + c->result.version,
+                   "an older version of the package in " + best->result.file + " (id " + c->result.id +
+                       "): " + best->result.version + " is used, this is " + c->result.version,
                    {best->result.id});
         } else {
             refuse(*c, Code::SamePackage,
-                   "the same package as " + best->result.file + " (id " + c->result.id + "): one file of a package is enough",
+                   "the same package as " + best->result.file + " (id " + c->result.id +
+                       "): one file of a package is enough",
                    {best->result.id});
         }
     }
@@ -802,8 +822,9 @@ void settle(Catalog& catalog, std::vector<Candidate>& all, const Report& disable
             for (const Candidate* other : in) {
                 if (!is_active(*other)) continue;
                 const Manifest& theirs = other->package.manifest;
-                const bool named = std::find(m.conflicts.begin(), m.conflicts.end(), other->result.id) != m.conflicts.end() ||
-                                   std::find(theirs.conflicts.begin(), theirs.conflicts.end(), m.id) != theirs.conflicts.end();
+                const bool named =
+                    std::find(m.conflicts.begin(), m.conflicts.end(), other->result.id) != m.conflicts.end() ||
+                    std::find(theirs.conflicts.begin(), theirs.conflicts.end(), m.id) != theirs.conflicts.end();
                 if (named) clash = other;
             }
             if (clash) {
@@ -832,7 +853,8 @@ void settle(Catalog& catalog, std::vector<Candidate>& all, const Report& disable
         if (circles[k].empty()) continue;
         std::string way;
         for (const std::string& id : circles[k]) way += id + " -> ";
-        refuse(*waiting[k], Code::Cycle, "it and what it needs wait for each other: " + way + circles[k].front(), circles[k]);
+        refuse(*waiting[k], Code::Cycle, "it and what it needs wait for each other: " + way + circles[k].front(),
+               circles[k]);
     }
     for (Candidate* c : waiting) {
         if (c->settled) continue;
@@ -848,7 +870,8 @@ void settle(Catalog& catalog, std::vector<Candidate>& all, const Report& disable
                 if (other.result.id == d.id) state = "it was refused: " + other.result.file;
             }
             if (const Candidate* on = active(d.id)) state = on->result.version + " is installed";
-            what += (what.empty() ? "" : ", ") + d.id + (d.version.empty() ? "" : " " + d.version + " or newer") + " (" + state + ")";
+            what += (what.empty() ? "" : ", ") + d.id + (d.version.empty() ? "" : " " + d.version + " or newer") +
+                    " (" + state + ")";
             with.push_back(d.id);
         }
         refuse(*c, Code::Dependency, "it needs another package: " + what, std::move(with));
@@ -861,9 +884,7 @@ bool for_others(Code code) {
 }
 
 /// Refused only because another file has the same package.
-bool second(const Candidate& c) {
-    return c.result.code == Code::SamePackage || c.result.code == Code::OlderVersion;
-}
+bool second(const Candidate& c) { return c.result.code == Code::SamePackage || c.result.code == Code::OlderVersion; }
 
 /// As it was read, to be settled again.
 void start_again(Candidate& c) {
@@ -951,7 +972,8 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
         for (const bool others : {false, true}) {
             for (size_t k = 0; k < all.size() && struck == all.size(); ++k) {
                 const Candidate& c = all[k];
-                if (c.struck || c.result.state == State::Active || second(c) || for_others(c.result.code) != others) continue;
+                if (c.struck || c.result.state == State::Active || second(c) || for_others(c.result.code) != others)
+                    continue;
                 copy = copy_for(c);
                 const bool another_file =
                     options.newest && c.opened && std::any_of(all.begin(), all.end(), [&](const Candidate& other) {
@@ -976,7 +998,8 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
         for (const Picture& picture : c.pictures) {
             const Entry* image = c.package.find(picture.entry);
             if (image && !options.cache.empty() && unpack_picture(picture.file, image->data)) continue;
-            c.result.notes.push_back(picture.property + ": its picture could not be unpacked; the listing shows the app's default");
+            c.result.notes.push_back(picture.property +
+                                     ": its picture could not be unpacked; the listing shows the app's default");
             for (Item& item : catalog.items) {
                 if (item.id == picture.property) item.picture.clear();
             }
@@ -999,7 +1022,8 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
             r.code = file->result.code;
             r.with = file->result.with;
             r.notes.insert(r.notes.begin(), "the file that is there now cannot be used: " + file->result.reason +
-                                                ". The last copy that worked, version " + r.version + ", is used instead");
+                                                ". The last copy that worked, version " + r.version +
+                                                ", is used instead");
             bytes = &copy->bytes;
         } else if (copy) {
             r.notes.push_back("the last copy that worked, version " + copy->result.version +
@@ -1008,7 +1032,8 @@ Report add_folder(Catalog& catalog, const fs::path& folder, const Options& optio
         } else if (r.state == State::Active) {
             bytes = &file->bytes;
         } else if (kept) {
-            if (const auto old = kept->find(r.file); old != kept->end()) bytes = &old->second;  // its turn may come again
+            if (const auto old = kept->find(r.file); old != kept->end())
+                bytes = &old->second;  // its turn may come again
         }
         if (bytes) now[r.file] = *bytes;
         report.packages.push_back(std::move(r));

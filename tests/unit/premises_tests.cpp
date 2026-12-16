@@ -77,7 +77,8 @@ void fake_heading(Context* c) { c->ret[0] = native::cell_of(0.0f); }
 
 void fake_set_coords(Context* c) {
     std::lock_guard<std::mutex> lock(g_world_mutex);
-    if (const auto object = g_objects.find(c->args[0]); object != g_objects.end()) object->second = native::unpack_vec3(c->args + 2);
+    if (const auto object = g_objects.find(c->args[0]); object != g_objects.end())
+        object->second = native::unpack_vec3(c->args + 2);
     if (c->args[0] != kPed.a) return;
     g_player = native::unpack_vec3(c->args + 2);
     ++g_moves;
@@ -248,7 +249,8 @@ void test_streaming() {
     std::printf("premises: objects near the player\n");
     fresh(by_distance(12));
     stand_at(5000, 0, 10);
-    premises::configure({property("near", 100, 10), property("far", 1000, 10), property("foreign", 100, 5)}, {"near", "far"});
+    premises::configure({property("near", 100, 10), property("far", 1000, 10), property("foreign", 100, 5)},
+                        {"near", "far"});
     run_for(700);
     CHECK(objects() == 0 && premises::counts().wanted == 20);  // the player is elsewhere
     stand_at(100, 0, 10);

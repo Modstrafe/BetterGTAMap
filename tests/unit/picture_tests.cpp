@@ -5,7 +5,10 @@
 #include <filesystem>
 #include <fstream>
 
+#include <windows.h>
+
 #include "vmod/picture.h"
+#include "vmod/ui.h"
 
 void unit_check(bool ok, const char* expr, int line);
 
@@ -34,7 +37,54 @@ bool pixel_is(const vmod::Picture& p, uint32_t x, uint32_t y, int r, int g, int 
 
 }  // namespace
 
+/// One colour all over, kept with the window.
+LRESULT CALLBACK one_colour(HWND window, UINT message, WPARAM wide, LPARAM more) {
+    if (message == WM_ERASEBKGND) {
+        RECT all{};
+        GetClientRect(window, &all);
+        HBRUSH brush = CreateSolidBrush(static_cast<COLORREF>(GetWindowLongPtrW(window, GWLP_USERDATA)));
+        FillRect(reinterpret_cast<HDC>(wide), &all, brush);
+        DeleteObject(brush);
+        return 1;
+    }
+    return DefWindowProcW(window, message, wide, more);
+}
+
+/// What another program shows over a window must never get into its picture.
+void test_picture_of_a_covered_window() {
+    WNDCLASSW cls{};
+    cls.lpfnWndProc = one_colour;
+    cls.hInstance = GetModuleHandleW(nullptr);
+    cls.lpszClassName = L"VmodUnitCovered";
+    RegisterClassW(&cls);
+    const auto make = [&](COLORREF colour) {
+        HWND window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, cls.lpszClassName, L"",
+                                      WS_POPUP, 0, 0, 40, 30, nullptr, nullptr, cls.hInstance, nullptr);
+        CHECK(window != nullptr);
+        SetWindowLongPtrW(window, GWLP_USERDATA, static_cast<LONG_PTR>(colour));
+        ShowWindow(window, SW_SHOWNOACTIVATE);
+        UpdateWindow(window);
+        return window;
+    };
+    HWND ours = make(RGB(0, 200, 0));
+    Sleep(100);  // Windows puts a window together once per frame
+    HWND over = make(RGB(200, 0, 0));
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "vmod-picture-test-covered.png";
+    CHECK(vmod::save_window_picture(ours, file));
+    const auto picture = vmod::load_picture(file);
+    CHECK(picture && picture->width == 40 && picture->height == 30);
+    if (picture && picture->ok()) {
+        for (uint32_t x : {0u, 20u, 39u}) CHECK(pixel_is(*picture, x, 15, 0, 200, 0, 255, 2));
+    }
+    DestroyWindow(over);
+    DestroyWindow(ours);
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+}
+
 void test_picture_all() {
+    test_picture_of_a_covered_window();
+
     std::printf("pictures\n");
     std::error_code ec;
     const std::filesystem::path folder = std::filesystem::temp_directory_path(ec);

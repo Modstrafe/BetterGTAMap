@@ -13,15 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub const FORMAT: i64 = 1;
 
 /// The kinds of premises the mod knows.
-pub const KINDS: [&str; 7] = [
-    "house",
-    "apartment",
-    "garage",
-    "workshop",
-    "lounge",
-    "shop",
-    "other",
-];
+pub const KINDS: [&str; 7] = ["house", "apartment", "garage", "workshop", "lounge", "shop", "other"];
 
 /// The pocket holds at most $20,000 and must hold more than the price.
 pub const POCKET_LIMIT: i64 = 19_999;
@@ -57,26 +49,13 @@ pub struct Prop {
 /// not content.
 impl PartialEq for Prop {
     fn eq(&self, o: &Self) -> bool {
-        self.model == o.model
-            && self.offset == o.offset
-            && self.heading == o.heading
-            && self.label == o.label
-            && self.swing == o.swing
-            && self.extra == o.extra
+        self.model == o.model && self.offset == o.offset && self.heading == o.heading && self.label == o.label && self.swing == o.swing && self.extra == o.extra
     }
 }
 
 impl Prop {
     pub fn new(model: &str, label: &str, offset: [f64; 3]) -> Self {
-        Prop {
-            model: model.to_string(),
-            offset,
-            heading: 0.0,
-            label: label.to_string(),
-            swing: None,
-            extra: Map::new(),
-            key: fresh_prop_key(),
-        }
+        Prop { model: model.to_string(), offset, heading: 0.0, label: label.to_string(), swing: None, extra: Map::new(), key: fresh_prop_key() }
     }
 
     /// A copy with a fresh key (a new prop, not the same one).
@@ -120,14 +99,7 @@ impl Door {
     }
 
     pub fn new(label: &str, offset: [f64; 3]) -> Self {
-        Door {
-            label: label.to_string(),
-            offset,
-            locked: false,
-            heading: None,
-            plan: Default::default(),
-            extra: Map::new(),
-        }
+        Door { label: label.to_string(), offset, locked: false, heading: None, plan: Default::default(), extra: Map::new() }
     }
 }
 
@@ -231,10 +203,7 @@ fn take_f64(m: &mut Map<String, Value>, key: &str, default: f64) -> f64 {
 
 fn take_i64(m: &mut Map<String, Value>, key: &str, default: i64) -> i64 {
     match m.shift_remove(key) {
-        Some(Value::Number(n)) => n
-            .as_i64()
-            .or_else(|| n.as_f64().map(|f| f.round() as i64))
-            .unwrap_or(default),
+        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f.round() as i64)).unwrap_or(default),
         Some(Value::String(s)) => s.trim().parse().unwrap_or(default),
         _ => default,
     }
@@ -463,14 +432,8 @@ impl Premises {
         m.insert("description".into(), Value::String(self.description.clone()));
         m.insert("position".into(), vec3(self.position));
         m.insert("heading".into(), num(self.heading));
-        m.insert(
-            "props".into(),
-            Value::Array(self.props.iter().map(Prop::to_json).collect()),
-        );
-        m.insert(
-            "doors".into(),
-            Value::Array(self.doors.iter().map(Door::to_json).collect()),
-        );
+        m.insert("props".into(), Value::Array(self.props.iter().map(Prop::to_json).collect()));
+        m.insert("doors".into(), Value::Array(self.doors.iter().map(Door::to_json).collect()));
         if !self.transitions.is_empty() {
             m.insert("transitions".into(), Value::Array(self.transitions.iter().map(|t| t.to_json()).collect()));
         }
@@ -573,10 +536,7 @@ fn write_value(out: &mut String, v: &Value, indent: usize) {
 
 /// An id is non-empty and uses only letters, digits, `.`, `_` and `-`.
 pub fn id_is_valid(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
 }
 
 /// Turns any text into a valid id fragment (lower case, `_` for anything else).
@@ -595,11 +555,7 @@ pub fn slug(text: &str) -> String {
 /// A file stem for an id: the part after the first `prop.`/`car.` prefix.
 pub fn file_stem_for_id(id: &str) -> String {
     let s = slug(id);
-    let s = s
-        .strip_prefix("prop.")
-        .or_else(|| s.strip_prefix("car."))
-        .unwrap_or(&s)
-        .to_string();
+    let s = s.strip_prefix("prop.").or_else(|| s.strip_prefix("car.")).unwrap_or(&s).to_string();
     if s.is_empty() {
         "untitled".into()
     } else {
@@ -612,10 +568,7 @@ pub fn unique_id(base: &str, taken: &[&str]) -> String {
     if !taken.contains(&base) {
         return base.to_string();
     }
-    (2..)
-        .map(|n| format!("{base}_{n}"))
-        .find(|c| !taken.contains(&c.as_str()))
-        .unwrap()
+    (2..).map(|n| format!("{base}_{n}")).find(|c| !taken.contains(&c.as_str())).unwrap()
 }
 
 /// A path in `dir` for `stem` that does not exist yet.
@@ -624,10 +577,7 @@ pub fn free_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    (2..)
-        .map(|n| dir.join(format!("{stem}-{n}.{ext}")))
-        .find(|p| !p.exists())
-        .unwrap()
+    (2..).map(|n| dir.join(format!("{stem}-{n}.{ext}"))).find(|p| !p.exists()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -653,10 +603,7 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// Whether `path` is a `.json` file directly inside `dir`.
 pub fn is_json_in(path: &Path, dir: &Path) -> bool {
-    let ext_ok = path
-        .extension()
-        .map(|e| e.eq_ignore_ascii_case("json"))
-        .unwrap_or(false);
+    let ext_ok = path.extension().map(|e| e.eq_ignore_ascii_case("json")).unwrap_or(false);
     let parent_ok = match (path.parent().and_then(|p| p.canonicalize().ok()), dir.canonicalize().ok()) {
         (Some(a), Some(b)) => a == b,
         _ => false,
@@ -667,11 +614,7 @@ pub fn is_json_in(path: &Path, dir: &Path) -> bool {
 /// Deletes a document file, but only a `.json` file directly inside `dir`.
 pub fn delete_doc_file(path: &Path, dir: &Path) -> Result<(), String> {
     if !is_json_in(path, dir) {
-        return Err(format!(
-            "refusing to delete {}: it is not a .json file in {}",
-            path.display(),
-            dir.display()
-        ));
+        return Err(format!("refusing to delete {}: it is not a .json file in {}", path.display(), dir.display()));
     }
     fs::remove_file(path).map_err(|e| format!("could not delete {}: {e}", path.display()))
 }
@@ -682,12 +625,7 @@ pub fn json_files(dir: &Path) -> Vec<PathBuf> {
         Ok(rd) => rd
             .filter_map(|e| e.ok())
             .map(|e| e.path())
-            .filter(|p| {
-                p.is_file()
-                    && p.extension()
-                        .map(|e| e.eq_ignore_ascii_case("json"))
-                        .unwrap_or(false)
-            })
+            .filter(|p| p.is_file() && p.extension().map(|e| e.eq_ignore_ascii_case("json")).unwrap_or(false))
             .collect(),
         Err(_) => Vec::new(),
     };
@@ -721,7 +659,9 @@ mod tests {
     #[test]
     fn a_door_of_ones_own_is_kept_and_a_wrong_one_is_not_lost() {
         let good = serde_json::json!({ "hinge": [0, 0], "edge": [1, 0], "angle": -90, "radius": 2, "both": true });
-        let prop = |swing: &Value| Prop::from_json(serde_json::json!({ "model": "door", "offset": [1, 2, -1], "heading": 90, "label": "", "swing": swing, "tint": 3 })).unwrap();
+        let prop = |swing: &Value| {
+            Prop::from_json(serde_json::json!({ "model": "door", "offset": [1, 2, -1], "heading": 90, "label": "", "swing": swing, "tint": 3 })).unwrap()
+        };
         let p = prop(&good);
         assert!(p.swing.as_ref().is_some_and(|s| s.both && s.angle == -90.0) && p.extra.len() == 1);
         assert_eq!(p.to_json()["swing"], good);
@@ -754,9 +694,22 @@ mod tests {
         let notes = text.find("\"notes\"").unwrap();
         assert!(notes < fk && fk < zz);
         // Known keys are written in the contract's order.
-        let order = ["\"format\"", "\"id\"", "\"name\"", "\"kind\"", "\"for_sale\"", "\"price\"",
-            "\"place\"", "\"picture\"", "\"description\"", "\"position\"", "\"heading\"",
-            "\"props\"", "\"doors\"", "\"notes\""];
+        let order = [
+            "\"format\"",
+            "\"id\"",
+            "\"name\"",
+            "\"kind\"",
+            "\"for_sale\"",
+            "\"price\"",
+            "\"place\"",
+            "\"picture\"",
+            "\"description\"",
+            "\"position\"",
+            "\"heading\"",
+            "\"props\"",
+            "\"doors\"",
+            "\"notes\"",
+        ];
         let pos: Vec<usize> = order.iter().map(|k| text.find(k).unwrap()).collect();
         assert!(pos.windows(2).all(|w| w[0] < w[1]));
         // Coordinates stay on one line; strings are escaped.

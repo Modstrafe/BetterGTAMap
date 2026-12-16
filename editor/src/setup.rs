@@ -221,10 +221,14 @@ pub struct Wish {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     New,
-    Update { from: String },
+    Update {
+        from: String,
+    },
     /// The same version again.
     Repair,
-    Older { from: String },
+    Older {
+        from: String,
+    },
     Uninstall,
 }
 
@@ -315,7 +319,11 @@ impl Draft {
                         let is = txn::hash_of(&at(root, &aside))?;
                         if is.is_none() {
                             let bytes = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-                            self.notes.push(format!("{} is not as it was installed. It is replaced; what was there is kept as {}.", file.display(), name(&aside)));
+                            self.notes.push(format!(
+                                "{} is not as it was installed. It is replaced; what was there is kept as {}.",
+                                file.display(),
+                                name(&aside)
+                            ));
                             self.put(root, &aside, None, Some(bytes));
                             break;
                         }
@@ -383,9 +391,10 @@ fn runtime(c: &Computer, r: &Release, wish: &Wish, old: &Record) -> Result<(Runt
     };
     let game_folder = game.as_ref().map(|g| g.root.clone());
     let chosen = match &wish.mods {
-        Some(p) => Some(places::mods_of(p).ok_or_else(|| {
-            format!("{} is neither the folder of the layer ({}) nor its mods folder.", p.display(), places::LAYERS.join(" or "))
-        })?),
+        Some(p) => Some(
+            places::mods_of(p)
+                .ok_or_else(|| format!("{} is neither the folder of the layer ({}) nor its mods folder.", p.display(), places::LAYERS.join(" or ")))?,
+        ),
         None => None,
     };
     if !wish.runtime.or(old.wants_runtime).unwrap_or(true) {
@@ -482,14 +491,21 @@ pub fn plan(c: &Computer, r: &Release, wish: &Wish) -> Result<Plan, String> {
             Ordering::Greater => Kind::Update { from: old.version.clone() },
             Ordering::Equal => Kind::Repair,
             Ordering::Less if wish.older => Kind::Older { from: old.version.clone() },
-            Ordering::Less => return Err(format!("MapMaster {} is installed, which is newer than this one ({new}). An older version goes in only when you say so.", old.version)),
+            Ordering::Less => {
+                return Err(format!(
+                    "MapMaster {} is installed, which is newer than this one ({new}). An older version goes in only when you say so.",
+                    old.version
+                ))
+            }
         },
     };
     let damaged = r.damaged();
     if !damaged.is_empty() {
         let list = damaged.join(", ");
         return Err(if r.dir == app {
-            format!("These files of the installed program are damaged, so it cannot be repaired from itself: {list}. Start {SETUP} from the folder you downloaded.")
+            format!(
+                "These files of the installed program are damaged, so it cannot be repaired from itself: {list}. Start {SETUP} from the folder you downloaded."
+            )
         } else {
             format!("These files of the release are missing or damaged: {list}. Unpack the zip again.")
         });

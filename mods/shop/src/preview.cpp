@@ -67,9 +67,12 @@ Prop read_prop(const Value& value, std::set<std::string>& keys) {
     if (heading.is_number() && std::isfinite(heading.as_num()) && std::fabs(heading.as_num()) < 1e6) {
         prop.heading = static_cast<float>(heading.as_num());
     }
-    if (!key.is_null() && !key.is_string()) prop.error = "\"key\" is not a text";
-    else if (prop.key.empty()) prop.error = "no key";
-    else if (!keys.insert(prop.key).second) prop.error = "the key is used twice";
+    if (!key.is_null() && !key.is_string())
+        prop.error = "\"key\" is not a text";
+    else if (prop.key.empty())
+        prop.error = "no key";
+    else if (!keys.insert(prop.key).second)
+        prop.error = "the key is used twice";
     if (prop.error.empty()) prop.error = model_error(prop.model);
     const Value& offset = value["offset"];
     if (prop.error.empty() && !offset.is_null() && !read_vec(offset, prop.offset)) {
@@ -249,14 +252,14 @@ using MoveHandle = std::shared_ptr<std::atomic<int>>;
 struct Tracked {
     std::string key;
     std::string model;
-    Vec at{0, 0, 0};            // where it is to stand
-    world::SpawnHandle spawn;   // null: not asked for yet
-    Vec placed{0, 0, 0};        // where the entity stands, once made
-    MoveHandle move;            // a move under way
+    Vec at{0, 0, 0};           // where it is to stand
+    world::SpawnHandle spawn;  // null: not asked for yet
+    Vec placed{0, 0, 0};       // where the entity stands, once made
+    MoveHandle move;           // a move under way
     Vec moving_to{0, 0, 0};
-    bool logged = false;        // its failure is in the log
-    float heading = 0;          // degrees wanted
-    float turned = 0;           // degrees the entity was last turned to (a new prop stands at 0)
+    bool logged = false;  // its failure is in the log
+    float heading = 0;    // degrees wanted
+    float turned = 0;     // degrees the entity was last turned to (a new prop stands at 0)
 };
 
 /// A prop that is no longer wanted: removed once it is made and still.
@@ -277,28 +280,28 @@ ULONGLONG g_next_look = 0;
 ULONGLONG g_asked_at = 0;
 
 ULONGLONG g_next_check = 0;
-bool g_present = false;       // preview.json was there at the last look
+bool g_present = false;  // preview.json was there at the last look
 bool g_stamp_known = false;
-uint64_t g_stamp_time = 0;    // its write time and size when it was read
+uint64_t g_stamp_time = 0;  // its write time and size when it was read
 uint64_t g_stamp_size = 0;
-bool g_seen = false;          // a preview.json was there since `start`: the state is written
-bool g_first_read = true;     // the first good file's "go" never moves the player
+bool g_seen = false;       // a preview.json was there since `start`: the state is written
+bool g_first_read = true;  // the first good file's "go" never moves the player
 int64_t g_last_go = 0;
-std::string g_file_error;     // why the file on disk is not used (the last good one is)
+std::string g_file_error;  // why the file on disk is not used (the last good one is)
 std::string g_go_note;
-File g_wanted;                // the last good version; not active when none
-bool g_dirty = false;         // g_wanted changed since it was applied
-std::string g_hidden;         // the owned place whose own props premises took down
+File g_wanted;         // the last good version; not active when none
+bool g_dirty = false;  // g_wanted changed since it was applied
+std::string g_hidden;  // the owned place whose own props premises took down
 bool g_heading_told = false;
 
-std::string g_id;             // the place g_props belong to
+std::string g_id;  // the place g_props belong to
 std::vector<Tracked> g_props;
 std::vector<Leftover> g_leftovers;
 std::vector<world::RemovalHandle> g_removals;
 
 ULONGLONG g_written_at = 0;
 bool g_any_written = false;
-std::string g_written_body;   // the state as last written, without its time
+std::string g_written_body;  // the state as last written, without its time
 bool g_write_failed = false;
 
 native::Vec3 vec3(const Vec& v) { return native::Vec3{v[0], v[1], v[2]}; }
@@ -378,8 +381,10 @@ void take(File file, bool from_file) {
         }
     }
     if (file.active != g_wanted.active || file.id != g_wanted.id) {
-        if (file.active) VLOG("preview: the editor previews %s (%zu prop(s))", file.id.c_str(), file.props.size());
-        else VLOG("preview: no preview (%s)", from_file ? "\"active\": false" : "preview.json is gone");
+        if (file.active)
+            VLOG("preview: the editor previews %s (%zu prop(s))", file.id.c_str(), file.props.size());
+        else
+            VLOG("preview: no preview (%s)", from_file ? "\"active\": false" : "preview.json is gone");
     }
     if (file.active && !g_heading_told) {
         for (const Prop& p : file.props) {
@@ -414,8 +419,8 @@ void check_file() {
         }
         return;
     }
-    const uint64_t time = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) |
-                          data.ftLastWriteTime.dwLowDateTime;
+    const uint64_t time =
+        (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
     const uint64_t size = (static_cast<uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
     g_present = true;
     g_seen = true;
@@ -567,7 +572,8 @@ Report make_report() {
                 pr.state = State::Failed;
                 pr.error = p.error;
             } else {
-                auto it = std::find_if(g_props.begin(), g_props.end(), [&](const Tracked& t) { return t.key == p.key; });
+                auto it =
+                    std::find_if(g_props.begin(), g_props.end(), [&](const Tracked& t) { return t.key == p.key; });
                 if (it != g_props.end()) {
                     pr.state = state_of(*it);
                     if (pr.state == State::Failed) pr.error = it->spawn->error.empty() ? "not made" : it->spawn->error;
@@ -579,8 +585,9 @@ Report make_report() {
     std::vector<std::string> notes;
     if (!g_file_error.empty()) notes.push_back("preview.json is not used: " + g_file_error);
     if (!r.in_world) {
-        notes.push_back(native::runner_started() ? "the player is not in the world: the props are asked for once they are"
-                                                 : "the mod's world side is not up: no props can be shown");
+        notes.push_back(native::runner_started()
+                            ? "the player is not in the world: the props are asked for once they are"
+                            : "the mod's world side is not up: no props can be shown");
     }
     if (g_wanted.active && g_wanted.left_out) {
         notes.push_back(std::to_string(g_wanted.left_out) + " prop(s) past the first " + std::to_string(kMaxProps) +

@@ -1,6 +1,6 @@
 # vodka-view3d
 
-A 3D viewport widget for VodkaEdit. It shows the props of a place as boxes,
+A 3D viewport widget for MapMaster Studio. It shows the props of a place as boxes,
 markers for the place's origin, the player and doors, a ground grid, and
 (later) triangle meshes of the game map. It is an egui 0.38 widget that draws
 through an `egui::PaintCallback` on eframe's glow backend.
@@ -94,7 +94,7 @@ fn ui_3d(&mut self, ui: &mut egui::Ui, place: [f64; 3]) {
   own x, as the plan's footprint `[w, d]`.
 - `BoxItem::center` is the middle of the box, not its bottom
   (`BoxItem::standing` fills it in from a bottom height).
-- For VodkaEdit: a position's z is the middle of a standing character, 1 m
+- For MapMaster Studio: a position's z is the middle of a standing character, 1 m
   above the ground (`model::GROUND_BELOW_POSITION`). Mapping
   `scene = world - place.position + [0, 0, 1]` puts the ground under the
   place at grid height 0; a prop's bottom is then `offset.z + 1`, the

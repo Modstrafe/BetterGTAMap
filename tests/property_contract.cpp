@@ -56,8 +56,8 @@ bool door_is_right(const shop::PropSpec& prop) {
 bool workshop_is_right(const shop::Catalog& catalog) {
     const auto* item = catalog.find("prop.workshop_yard");
     return item && item->price == 4500 && item->props.size() == 11 && item->position[0] == -461 &&
-           item->props.front().model == "prop_am_shelf_tyres_01a" && door_is_right(item->props.front()) && shop::listed(*item, false) && way_in_is_right(*item) &&
-           catalog.apps.at(item->app).item_count() == 1;
+           item->props.front().model == "prop_am_shelf_tyres_01a" && door_is_right(item->props.front()) &&
+           shop::listed(*item, false) && way_in_is_right(*item) && catalog.apps.at(item->app).item_count() == 1;
 }
 
 int premises(const char* folder) {
@@ -91,7 +91,8 @@ int packages(const char* folder_text) {
     shop::Catalog catalog;
     const auto report = shop::package::add_folder(catalog, folder, options(table, folder));
     for (const auto& p : report.packages) {
-        std::cout << p.file << ": " << shop::package::name(p.state) << ' ' << p.id << ' ' << p.version << " by " << p.creator;
+        std::cout << p.file << ": " << shop::package::name(p.state) << ' ' << p.id << ' ' << p.version << " by "
+                  << p.creator;
         if (!p.reason.empty()) std::cout << " - " << p.reason;
         std::cout << '\n';
         for (const auto& n : p.notes) std::cout << "  note: " << n << '\n';
@@ -115,7 +116,8 @@ int packages(const char* folder_text) {
     };
     if (png.size() < 24 || png.compare(0, 8, "\x89PNG\r\n\x1a\n") != 0 || be32(16) != 512 || be32(20) != 512)
         return fail("the picture is not a 512 x 512 PNG");
-    if (picture.wstring().find(options(table, folder).cache.wstring()) != 0) return fail("the picture lies outside the cache");
+    if (picture.wstring().find(options(table, folder).cache.wstring()) != 0)
+        return fail("the picture lies outside the cache");
 
     // The door plan travelled, and the mod says that it does nothing with it.
     const bool said = std::any_of(p.notes.begin(), p.notes.end(),
@@ -128,24 +130,28 @@ int packages(const char* folder_text) {
     shop::Catalog still;
     const auto rest = shop::package::add_folder(still, folder, options(standing, folder));
     const auto* plain = still.find("prop.workshop_yard");
-    if (rest.count(shop::package::State::Active) != 1 || !plain || !plain->transitions.empty()) return fail("the transition switch");
+    if (rest.count(shop::package::State::Active) != 1 || !plain || !plain->transitions.empty())
+        return fail("the transition switch");
     if (std::none_of(rest.packages.front().notes.begin(), rest.packages.front().notes.end(),
                      [](const std::string& n) { return n.find("interiors/transitions.json") != std::string::npos; }))
         return fail("no note about the transition that is not applied");
 
     // The same folder read again into the same catalog: the id is taken, nothing doubles.
     const auto again = shop::package::add_folder(catalog, folder, options(table, folder));
-    if (again.count(shop::package::State::Active) != 0 || catalog.items.size() != 1) return fail("a second read doubled the listing");
+    if (again.count(shop::package::State::Active) != 0 || catalog.items.size() != 1)
+        return fail("a second read doubled the listing");
 
     // A capability the package requires is switched off for this run: refused whole.
     shop::caps::Table without = table;
     without.turn_off("world.props", "switched off for the test");
     shop::Catalog empty;
     const auto refused = shop::package::add_folder(empty, folder, options(without, folder));
-    if (refused.count(shop::package::State::Refused) != 1 || !empty.items.empty()) return fail("a missing capability did not refuse the package");
+    if (refused.count(shop::package::State::Refused) != 1 || !empty.items.empty())
+        return fail("a missing capability did not refuse the package");
 
-    std::cout << "The editor's package was taken by the mod's loader: listing, price, props, picture, transition, door\n"
-                 "note, duplicate rejection and the capability gates passed.\n";
+    std::cout
+        << "The editor's package was taken by the mod's loader: listing, price, props, picture, transition, door\n"
+           "note, duplicate rejection and the capability gates passed.\n";
     return 0;
 }
 
@@ -197,7 +203,8 @@ int write(const char* file) {
 /// One package of the session in the game. Its places are two the player and
 /// objects were seen to stand at (catalog.json, the yard and the pool), and its
 /// models are ones that were seen too: what the session looks at is the mod.
-std::string session_package(const char* id, const char* version, int props, std::vector<shop::package::Dependency> needs = {},
+std::string session_package(const char* id, const char* version, int props,
+                            std::vector<shop::package::Dependency> needs = {},
                             std::vector<std::string> conflicts = {}) {
     shop::package::Manifest m;
     m.schema = shop::package::kSchema;
@@ -220,12 +227,15 @@ std::string session_package(const char* id, const char* version, int props, std:
     std::string list;
     for (int i = 0; i < props; ++i) list += (i ? "," : "") + std::string(kProps[i]);
     const std::string property = "prop." + std::string(id);
-    const std::string text = R"({"properties":[{"format":1,"id":")" + property + R"(","name":"Session )" + version +
-                             R"(","kind":"garage","for_sale":true,"price":100,"place":"Bayside","picture":"","description":"",)"
-                             R"("position":[-461,1223.5,3.1],"heading":0,"props":[)" + list + "]}]}";
-    const std::string way = R"({"transitions":[{"property":")" + property +
-                            R"(","id":"terrace","label":"To the terrace","access":"owner","entrance":{"offset":[-0.5,2,0],"heading":180},)"
-                            R"("inside":{"offset":[0.8,15.5,0.6],"heading":0}}]})";
+    const std::string text =
+        R"({"properties":[{"format":1,"id":")" + property + R"(","name":"Session )" + version +
+        R"(","kind":"garage","for_sale":true,"price":100,"place":"Bayside","picture":"","description":"",)"
+        R"("position":[-461,1223.5,3.1],"heading":0,"props":[)" +
+        list + "]}]}";
+    const std::string way =
+        R"({"transitions":[{"property":")" + property +
+        R"(","id":"terrace","label":"To the terrace","access":"owner","entrance":{"offset":[-0.5,2,0],"heading":180},)"
+        R"("inside":{"offset":[0.8,15.5,0.6],"heading":0}}]})";
     return shop::package::build(m, {{"commerce/properties.json", text}, {"interiors/transitions.json", way}});
 }
 
@@ -250,11 +260,17 @@ int session(const char* folder_text) {
     const std::vector<File> files = {
         {"yard-1.0.0.mmgta", first, package::State::Refused, package::Code::OlderVersion, {"session.yard"}},
         {"yard-1.1.0.mmgta", second, package::State::Active, package::Code::None, {}},
-        {"yard-clash.mmgta", session_package("session.clash", "1.0.0", 1, {}, {"session.yard"}), package::State::Refused,
-         package::Code::Conflict, {"session.yard"}},
+        {"yard-clash.mmgta",
+         session_package("session.clash", "1.0.0", 1, {}, {"session.yard"}),
+         package::State::Refused,
+         package::Code::Conflict,
+         {"session.yard"}},
         {"yard-damaged.mmgta", damaged, package::State::Refused, package::Code::Damaged, {}},
-        {"yard-needs.mmgta", session_package("session.needs", "1.0.0", 1, {{"session.missing", "2.0.0"}}), package::State::Refused,
-         package::Code::Dependency, {"session.missing"}},
+        {"yard-needs.mmgta",
+         session_package("session.needs", "1.0.0", 1, {{"session.missing", "2.0.0"}}),
+         package::State::Refused,
+         package::Code::Dependency,
+         {"session.missing"}},
     };
     for (const File& f : files) {
         if (!vmod::write_file_atomic(folder / f.name, f.bytes)) return fail("could not write a package");
@@ -267,13 +283,15 @@ int session(const char* folder_text) {
     std::filesystem::remove_all(o.cache, ec);
     if (report.packages.size() != files.size()) return fail("not every package was read");
     for (const auto& r : report.packages) {
-        std::cout << r.file << ": " << package::name(r.state) << ' ' << package::name(r.code) << (r.reason.empty() ? "" : " - ")
-                  << r.reason << '\n';
+        std::cout << r.file << ": " << package::name(r.state) << ' ' << package::name(r.code)
+                  << (r.reason.empty() ? "" : " - ") << r.reason << '\n';
         const auto f = std::find_if(files.begin(), files.end(), [&](const File& one) { return r.file == one.name; });
-        if (f == files.end() || r.state != f->state || r.code != f->code || r.with != f->with) return fail("it is not what the plan expects");
+        if (f == files.end() || r.state != f->state || r.code != f->code || r.with != f->with)
+            return fail("it is not what the plan expects");
     }
     const auto* item = catalog.find("prop.session.yard");
-    if (!item || item->props.size() != 4 || item->price != 100 || item->transitions.size() != 1) return fail("the property of the session");
+    if (!item || item->props.size() != 4 || item->price != 100 || item->transitions.size() != 1)
+        return fail("the property of the session");
     std::cout << "The session's packages are in " << folder << '\n';
     return 0;
 }

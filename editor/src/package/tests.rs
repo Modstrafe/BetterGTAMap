@@ -37,9 +37,7 @@ fn refuses_tampering_and_unsupported_schema() {
     export_v1(&workshop(root.path()), 0, &file, "Test").unwrap();
     let mut pkg: Package = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     pkg.property["price"] = json!(1);
-    assert!(verify(&serde_json::to_vec(&pkg).unwrap())
-        .unwrap_err()
-        .contains("integrity"));
+    assert!(verify(&serde_json::to_vec(&pkg).unwrap()).unwrap_err().contains("integrity"));
     pkg.manifest["schema"] = json!(2);
     pkg.sha256 = digest(&pkg);
     assert!(verify(&serde_json::to_vec(&pkg).unwrap()).is_err());
@@ -55,9 +53,7 @@ fn local_cover_and_rollback() {
     let mut source = workshop(root.path());
     let dir = source.premises_dir();
     fs::create_dir(&dir).unwrap();
-    image::RgbImage::new(10, 12)
-        .save(dir.join("source.png"))
-        .unwrap();
+    image::RgbImage::new(10, 12).save(dir.join("source.png")).unwrap();
     source.premises[0].data.picture = "source.png".into();
     let file = root.path().join("listing.vodka");
     export_v1(&source, 0, &file, "Test").unwrap();
@@ -68,10 +64,7 @@ fn local_cover_and_rollback() {
     assert!(!dir.join("package-prop.workshop_yard.png").exists());
     fs::remove_dir(dest).unwrap();
     import(&mut target, &file).map(|_| ()).unwrap();
-    assert_eq!(
-        image::image_dimensions(dir.join(&target.premises[0].data.picture)).unwrap(),
-        (512, 512)
-    );
+    assert_eq!(image::image_dimensions(dir.join(&target.premises[0].data.picture)).unwrap(), (512, 512));
     target.delete_premises(0).unwrap();
     import(&mut target, &file).map(|_| ()).unwrap();
     target.delete_premises(0).unwrap();
@@ -86,10 +79,7 @@ fn rejects_unsupported_changes() {
     let root = tempfile::tempdir().unwrap();
     let mut store = workshop(root.path());
     let file = root.path().join("listing.vodka");
-    store.premises[0]
-        .data
-        .doors
-        .push(Door::new("Front", [0.; 3]));
+    store.premises[0].data.doors.push(Door::new("Front", [0.; 3]));
     assert!(export_v1(&store, 0, &file, "Test").is_err());
     store.premises[0].data.doors.clear();
     store.premises[0].data.props[0].model = "unknown".into();
@@ -100,11 +90,7 @@ fn rejects_unsupported_changes() {
 #[test]
 fn runtime_catalog_conflicts_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(
-        dir.path().join("catalog.json"),
-        include_str!("../../../mods/shop/data/catalog.json"),
-    )
-    .unwrap();
+    fs::write(dir.path().join("catalog.json"), include_str!("../../../mods/shop/data/catalog.json")).unwrap();
     assert!(check_catalog(dir.path(), "car.example_compact").is_err());
     check_catalog(dir.path(), "prop.workshop_yard").unwrap();
 }

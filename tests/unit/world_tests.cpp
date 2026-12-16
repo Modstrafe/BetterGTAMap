@@ -181,9 +181,9 @@ void test_bind() {
     native::Spec no_bytes = good;
     no_bytes.first_bytes = nullptr;  // the shape and the id are still checked
     CHECK(native::bind(title, no_bytes).ok());
-    no_bytes.rva = 0x800;            // not a handler there
+    no_bytes.rva = 0x800;  // not a handler there
     CHECK(!native::bind(title, no_bytes).ok());
-    no_bytes.rva = 0x2000;           // outside the title
+    no_bytes.rva = 0x2000;  // outside the title
     CHECK(!native::bind(title, no_bytes).ok());
 
     // Something has hooked it.

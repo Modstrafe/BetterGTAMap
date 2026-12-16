@@ -23,7 +23,7 @@ State on 13 December 2026, VODKA 0.6.3, game build `b99f876b74d4a77f`:
 | Objects made near the player and taken away far from them; entrances that move the player; doors of one's own that turn open near the player; packages that change while the game runs, their updates and roll-back | tested without the game only |
 | Which save is loaded | **not detected** - the slot is a name in `shop.json` |
 | Vehicles, jewellery, other shops | not yet |
-| The premises editor VodkaEdit | see [docs/EDITOR.md](EDITOR.md) |
+| The premises editor MapMaster Studio | see [docs/EDITOR.md](EDITOR.md) |
 
 Known gaps:
 
@@ -45,7 +45,7 @@ What comes next, in order, is in [docs/kb/dalsie-kroky.md](kb/dalsie-kroky.md) (
 - An object of a property may be a door: it turns about its hinge when the player comes near, and back when they leave. It is never a door of the game's buildings.
 - A package may describe an entrance: who stands in it is moved to a spot elsewhere, and back. It is a transition, not an interior one walks into.
 - A package put into `packages\`, changed or taken away is noticed while the game runs. The last copy that worked is kept and used when a new one is damaged.
-- A new property is an entry in `catalog.json` or a file of its own in `premises\`: no new DLL. The premises editor VodkaEdit (`editor\`) writes such files.
+- A new property is an entry in `catalog.json` or a file of its own in `premises\`: no new DLL. The premises editor MapMaster Studio (`editor\`) writes such files.
 - One DLL per mod, C++20, no third-party libraries, the runtime linked in.
 - An SDK (`sdk/`) and a template mod (`mods/hello/`) for further mods.
 
@@ -120,7 +120,7 @@ The settings `"keys"`, `"pad"` and `"game_phone"` of older versions do nothing i
 
 ## Adding properties
 
-A property is either an entry with `"type": "property"` in `catalog.json` (the comments at its top say what each field does), or a file of its own in `mods\VodkaShop\premises\<id>.json`, which needs no change to `catalog.json` or the DLL. Such a file can be written by hand or with the premises editor **VodkaEdit**, a small desktop program in the repository folder `editor\`, built with Rust. How to build and use it: [docs/EDITOR.md](EDITOR.md).
+A property is either an entry with `"type": "property"` in `catalog.json` (the comments at its top say what each field does), or a file of its own in `mods\VodkaShop\premises\<id>.json`, which needs no change to `catalog.json` or the DLL. Such a file can be written by hand or with the premises editor **MapMaster Studio**, a small desktop program in the repository folder `editor\`, built with Rust. How to build and use it: [docs/EDITOR.md](EDITOR.md).
 
 A premises file, by hand:
 
@@ -155,7 +155,7 @@ mods/shop/           VodkaShop
   src/               catalog, premises files, ownership record, purchase, the Real Estate app,
                      props and teleport, live.json, the DLL
   data/              what the player gets: shop.json, catalog.json, theme.json, images/, builds/<build>.json
-editor/              VodkaEdit - the premises editor (Rust); see docs/EDITOR.md
+editor/              MapMaster Studio - the premises editor (Rust); see docs/EDITOR.md
 tests/               tests without the game: unit tests, a fake game, a fake launcher
 tools/               build.ps1, test.ps1, package.ps1, release.ps1 (everything for players in one zip), install.ps1 (a build into mods\ beside vodka.exe),
                      reload.ps1 (a new build of a mod while the game runs, for developers),
@@ -212,7 +212,7 @@ The older path stays in the code: `builds\<build>.json` describes addresses and 
 ## Where to go next
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md) - set up, build, test, package, the conventions and the evidence rules.
-- [docs/EDITOR.md](EDITOR.md) - the premises editor VodkaEdit.
+- [docs/EDITOR.md](EDITOR.md) - the premises editor MapMaster Studio.
 - [docs/MODDING.md](MODDING.md) - shops and items in `catalog.json`, pictures, the build file, a new mod. Its parts on the mod's own phone, its keys and `theme.json` describe the developers' test program, not the game.
 - [docs/DEVELOPMENT.md](DEVELOPMENT.md) - mapping the game: the probe, memory recordings, running the game unattended.
 - [docs/kb/README.en.md](kb/README.en.md) - an English index of the knowledge base (the Slovak files are the source of truth).

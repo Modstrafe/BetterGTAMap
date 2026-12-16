@@ -24,8 +24,8 @@ void open(const std::filesystem::path& file) {
         g_file = INVALID_HANDLE_VALUE;
     }
     MoveFileExW(file.c_str(), previous.c_str(), MOVEFILE_REPLACE_EXISTING);
-    g_file = CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_file = CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
     ReleaseSRWLockExclusive(&g_lock);
 }
 
@@ -49,8 +49,8 @@ void write(const char* level, const char* format, ...) {
     SYSTEMTIME st;
     GetLocalTime(&st);
     char line[2200];
-    int n = std::snprintf(line, sizeof line, "%02u:%02u:%02u.%03u [%s] %s\r\n", st.wHour, st.wMinute,
-                          st.wSecond, st.wMilliseconds, level, message);
+    int n = std::snprintf(line, sizeof line, "%02u:%02u:%02u.%03u [%s] %s\r\n", st.wHour, st.wMinute, st.wSecond,
+                          st.wMilliseconds, level, message);
     if (n < 0) return;
     if (n >= static_cast<int>(sizeof line)) n = static_cast<int>(sizeof line) - 1;
 

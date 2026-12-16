@@ -143,10 +143,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
 
     if !scene.hide_grid {
         let step = GRID_MAJOR as f32;
-        f.grid_offset = Some([
-            (camera.position.x / step).round() * step,
-            (camera.position.y / step).round() * step,
-        ]);
+        f.grid_offset = Some([(camera.position.x / step).round() * step, (camera.position.y / step).round() * step]);
         // The two axes through the place's origin, a little above the grid.
         let ext = GRID_HALF as f32 + camera.position.x.abs().max(camera.position.y.abs());
         let start = f.lines.len();

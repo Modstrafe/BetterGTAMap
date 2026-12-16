@@ -35,7 +35,8 @@ const char* const kGood = R"({
 
 /// A file of the given props (each a JSON object's text).
 std::string file_of(const std::vector<std::string>& props, const char* head = nullptr) {
-    std::string text = head ? head : R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0, 0], "props": [)";
+    std::string text =
+        head ? head : R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0, 0], "props": [)";
     for (size_t k = 0; k < props.size(); ++k) text += (k ? ", " : "") + props[k];
     return text + "]}";
 }
@@ -74,13 +75,15 @@ void test_parse() {
     CHECK(!preview::parse(R"({"format": 1, "active": false})").ok);
     CHECK(!preview::parse(R"({"format": 1, "seq": 1})").ok);
     CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "position": [0, 0, 0]})").ok);  // no id
-    CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p"})").ok);  // no position
+    CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p"})").ok);              // no position
     CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0]})").ok);
-    CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0, 0], "props": {}})").ok);
+    CHECK(!preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0, 0], "props": {}})")
+               .ok);
     CHECK(preview::parse(R"({"format": 1, "seq": 1, "active": true, "id": "p", "position": [0, 0, 0]})").ok);
 
     // A bad prop fails alone, with a reason; the others stay.
-    const File mixed = preview::parse(file_of({R"({"key": "a", "model": "Prop_A"})", R"({"key": "b", "model": "prop_b"})"}));
+    const File mixed =
+        preview::parse(file_of({R"({"key": "a", "model": "Prop_A"})", R"({"key": "b", "model": "prop_b"})"}));
     CHECK(mixed.ok && mixed.props.size() == 2 && !mixed.props[0].error.empty() && mixed.props[1].error.empty());
     CHECK(only_error(R"({"key": "a", "model": "prop_a"})").empty());
     CHECK(only_error(R"({"key": "a", "model": "prop a"})").find("a-z 0-9 _") != std::string::npos);
@@ -134,10 +137,10 @@ const Op* op_of(const std::vector<Op>& ops, Kind kind, const char* key) {
 void test_diff() {
     std::printf("preview: diff\n");
     const char* head = R"({"format": 1, "seq": 2, "active": true, "id": "p", "position": [10, 20, 30], "props": [)";
-    const File f = preview::parse(file_of({R"({"key": "a", "model": "prop_a", "offset": [1, 0, 0]})",
-                                           R"({"key": "b", "model": "prop_b", "offset": [0, 2, 0]})",
-                                           R"({"key": "c", "model": "Bad"})"},
-                                          head));
+    const File f = preview::parse(
+        file_of({R"({"key": "a", "model": "prop_a", "offset": [1, 0, 0]})",
+                 R"({"key": "b", "model": "prop_b", "offset": [0, 2, 0]})", R"({"key": "c", "model": "Bad"})"},
+                head));
     CHECK(f.ok && f.props.size() == 3);
 
     // Nothing up yet: the two good props are asked for, the bad one is not.

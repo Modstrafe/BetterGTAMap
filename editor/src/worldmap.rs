@@ -14,23 +14,14 @@ use image::{Rgb, RgbImage};
 fn height_color(t: f32) -> Rgb<u8> {
     let t = t.clamp(0.0, 1.0);
     // Four-stop ramp.
-    let stops = [
-        (0.00, [20.0, 30.0, 70.0]),
-        (0.35, [30.0, 120.0, 120.0]),
-        (0.65, [210.0, 200.0, 90.0]),
-        (1.00, [240.0, 120.0, 90.0]),
-    ];
+    let stops = [(0.00, [20.0, 30.0, 70.0]), (0.35, [30.0, 120.0, 120.0]), (0.65, [210.0, 200.0, 90.0]), (1.00, [240.0, 120.0, 90.0])];
     let mut c = stops[stops.len() - 1].1;
     for w in stops.windows(2) {
         let (a, ca) = w[0];
         let (b, cb) = w[1];
         if t >= a && t <= b {
             let u = if (b - a).abs() < 1e-6 { 0.0 } else { (t - a) / (b - a) };
-            c = [
-                ca[0] + (cb[0] - ca[0]) * u,
-                ca[1] + (cb[1] - ca[1]) * u,
-                ca[2] + (cb[2] - ca[2]) * u,
-            ];
+            c = [ca[0] + (cb[0] - ca[0]) * u, ca[1] + (cb[1] - ca[1]) * u, ca[2] + (cb[2] - ca[2]) * u];
             break;
         }
     }
@@ -128,9 +119,7 @@ mod tests {
         assert_eq!(n, 2);
         // Scan full image height: a wide, flat world sits as a thin horizontal
         // strip (aspect preserved), so restricting to top rows would miss it.
-        let painted_in = |xa: u32, xb: u32| (0..256u32)
-            .flat_map(|y| (xa..xb).map(move |x| (x, y)))
-            .any(|(x, y)| *img.get_pixel(x, y) != Rgb([12, 14, 18]));
+        let painted_in = |xa: u32, xb: u32| (0..256u32).flat_map(|y| (xa..xb).map(move |x| (x, y))).any(|(x, y)| *img.get_pixel(x, y) != Rgb([12, 14, 18]));
         assert!(painted_in(0, 128) && painted_in(128, 256), "both halves painted");
     }
 

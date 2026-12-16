@@ -167,11 +167,12 @@ void report_finished() {
             const world::Payment& m = *p.payment;
             const auto ll = [](int64_t v) { return static_cast<long long>(v); };
             if (m.state.load() == world::State::Done) {
-                VLOG("run %d: pay %lld done after %u ms (transaction %08X): pocket %lld -> %lld, bank %lld -> %lld, "
-                     "stash %lld -> %lld, total %lld -> %lld",
-                     p.run, ll(m.amount), m.waited_ms, m.transaction, ll(m.before.pocket), ll(m.after.pocket),
-                     ll(m.before.bank), ll(m.after.bank), ll(m.before.stash), ll(m.after.stash), ll(m.before.total),
-                     ll(m.after.total));
+                VLOG(
+                    "run %d: pay %lld done after %u ms (transaction %08X): pocket %lld -> %lld, bank %lld -> %lld, "
+                    "stash %lld -> %lld, total %lld -> %lld",
+                    p.run, ll(m.amount), m.waited_ms, m.transaction, ll(m.before.pocket), ll(m.after.pocket),
+                    ll(m.before.bank), ll(m.after.bank), ll(m.before.stash), ll(m.after.stash), ll(m.before.total),
+                    ll(m.after.total));
             } else {
                 VWARN("run %d: pay %lld failed: %s", p.run, ll(m.amount), m.error.c_str());
             }
@@ -263,7 +264,8 @@ void command_spawn(int run, const vmod::json::Value& settings) {
         }
     }
     if (exact) {
-        VLOG("run %d: spawn at %.3f %.3f %.3f%s", run, exact->x, exact->y, exact->z, heading_deg ? ", then turned" : "");
+        VLOG("run %d: spawn at %.3f %.3f %.3f%s", run, exact->x, exact->y, exact->z,
+             heading_deg ? ", then turned" : "");
         add_pending({run, world::spawn_object(model, key, *exact, run), nullptr, nullptr, heading_deg});
         return;
     }
@@ -281,8 +283,9 @@ void command_spawn(int run, const vmod::json::Value& settings) {
             return;
         }
         const Vec3 there = world::ahead_of(*at, *heading, ahead);
-        native::trace("run %d: spawn: the player is at %.2f %.2f %.2f, heading %.1f deg: %.1f m ahead is %.2f %.2f %.2f",
-                      run, at->x, at->y, at->z, native::degrees(*heading), ahead, there.x, there.y, there.z);
+        native::trace(
+            "run %d: spawn: the player is at %.2f %.2f %.2f, heading %.1f deg: %.1f m ahead is %.2f %.2f %.2f", run,
+            at->x, at->y, at->z, native::degrees(*heading), ahead, there.x, there.y, there.z);
         add_pending({run, world::spawn_object(model, key, there, run), nullptr, nullptr, heading_deg});
     });
 }
@@ -354,10 +357,11 @@ void command_pay(int run, const vmod::json::Value& settings) {
 void command_list(int run) {
     const std::vector<world::Spawned> made = world::spawned();
     const native::RunnerStats stats = native::runner_stats();
-    VLOG("run %d: list: %zu made, %zu in flight; runner: %llu calls (%llu id), %llu jobs, %llu busy, %u threads, "
-         "%zu queued",
-         run, made.size(), world::in_flight(), ull(stats.calls), ull(stats.id_calls), ull(stats.jobs), ull(stats.busy),
-         stats.threads, stats.queued);
+    VLOG(
+        "run %d: list: %zu made, %zu in flight; runner: %llu calls (%llu id), %llu jobs, %llu busy, %u threads, "
+        "%zu queued",
+        run, made.size(), world::in_flight(), ull(stats.calls), ull(stats.id_calls), ull(stats.jobs), ull(stats.busy),
+        stats.threads, stats.queued);
     for (size_t k = 0; k < made.size(); ++k) {
         const world::Spawned& e = made[k];
         VLOG("  %zu: %s entity %016llX %016llX at %.2f %.2f %.2f, script context %016llX", k, e.model.c_str(),
@@ -458,11 +462,12 @@ void command_ground(int run, const vmod::json::Value& settings) {
             native::trace_warn("run %d: ground: the native could not be called", run);
             return;
         }
-        native::trace("run %d: ground from %.2f %.2f %.2f: hit %d, z %.3f, normal %.3f %.3f %.3f (%.1f us); water %s%.3f; "
-                      "player at %.3f %.3f %.3f (z - 1 = %.3f)",
-                      run, from.x, from.y, from.z, hit->hit ? 1 : 0, hit->z, hit->normal.x, hit->normal.y,
-                      hit->normal.z, took * 1000.0, water ? "" : "none ", water ? *water : 0.0f, me ? me->x : 0.0f,
-                      me ? me->y : 0.0f, me ? me->z : 0.0f, me ? me->z - 1.0f : 0.0f);
+        native::trace(
+            "run %d: ground from %.2f %.2f %.2f: hit %d, z %.3f, normal %.3f %.3f %.3f (%.1f us); water %s%.3f; "
+            "player at %.3f %.3f %.3f (z - 1 = %.3f)",
+            run, from.x, from.y, from.z, hit->hit ? 1 : 0, hit->z, hit->normal.x, hit->normal.y, hit->normal.z,
+            took * 1000.0, water ? "" : "none ", water ? *water : 0.0f, me ? me->x : 0.0f, me ? me->y : 0.0f,
+            me ? me->z : 0.0f, me ? me->z - 1.0f : 0.0f);
     });
 }
 
@@ -598,13 +603,14 @@ void report_grids() {
         }
         const double wall = w->t_end - w->t_start;
         const uint32_t frames = w->end_frame - w->first_frame;
-        VLOG("run %d: grid done: centre %.1f %.1f from z %.1f, %d asked, %d answered, z min %.2f max %.2f mean %.2f; "
-             "%.1f ms wall over %u frames (%.1f fps), %d shares, %.2f ms in calls (%.0f samples/s, %.1f us each), "
-             "worst share %.2f ms",
-             w->run, w->cx, w->cy, *w->from_z, w->stats.asked, w->stats.answered, w->stats.min, w->stats.max,
-             w->stats.mean(), wall, frames, wall > 0 ? frames * 1000.0 / wall : 0.0, w->chunks, w->in_calls_ms,
-             w->in_calls_ms > 0 ? w->stats.asked * 1000.0 / w->in_calls_ms : 0.0,
-             w->stats.asked ? w->in_calls_ms * 1000.0 / w->stats.asked : 0.0, w->worst_chunk_ms);
+        VLOG(
+            "run %d: grid done: centre %.1f %.1f from z %.1f, %d asked, %d answered, z min %.2f max %.2f mean %.2f; "
+            "%.1f ms wall over %u frames (%.1f fps), %d shares, %.2f ms in calls (%.0f samples/s, %.1f us each), "
+            "worst share %.2f ms",
+            w->run, w->cx, w->cy, *w->from_z, w->stats.asked, w->stats.answered, w->stats.min, w->stats.max,
+            w->stats.mean(), wall, frames, wall > 0 ? frames * 1000.0 / wall : 0.0, w->chunks, w->in_calls_ms,
+            w->in_calls_ms > 0 ? w->stats.asked * 1000.0 / w->in_calls_ms : 0.0,
+            w->stats.asked ? w->in_calls_ms * 1000.0 / w->stats.asked : 0.0, w->worst_chunk_ms);
         if (!w->csv.empty()) {
             const std::filesystem::path file = g_home.data / w->csv;
             FILE* f = nullptr;
@@ -655,11 +661,12 @@ void command_status(int run) {
         const auto loaded = world::collision_loaded_around(*ped);
         const auto hit = at ? world::ground_below(Vec3{at->x, at->y, at->z + 2.0f}) : std::nullopt;
         const auto water = at ? world::water_height(*at) : std::nullopt;
-        native::trace("run %d: status: at %.3f %.3f %.3f, health %d, collision loaded %d, ground below %d %.3f, "
-                      "water %s%.3f",
-                      run, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f, health ? *health : -999,
-                      loaded ? (*loaded ? 1 : 0) : -1, hit ? (hit->hit ? 1 : 0) : -1, hit ? hit->z : 0.0f,
-                      water ? "" : "none ", water ? *water : 0.0f);
+        native::trace(
+            "run %d: status: at %.3f %.3f %.3f, health %d, collision loaded %d, ground below %d %.3f, "
+            "water %s%.3f",
+            run, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f, health ? *health : -999,
+            loaded ? (*loaded ? 1 : 0) : -1, hit ? (hit->hit ? 1 : 0) : -1, hit ? hit->z : 0.0f, water ? "" : "none ",
+            water ? *water : 0.0f);
     });
 }
 
@@ -709,10 +716,11 @@ void move_poll(const std::shared_ptr<MoveWork>& w) {
     const int l = loaded ? (*loaded ? 1 : 0) : -1;
     if (h != w->last_hit || l != w->last_loaded) {
         const auto water = world::water_height(Vec3{w->target.x, w->target.y, w->probe_z});
-        native::trace("run %d: move +%.0f ms: ground %d z %.3f, collision loaded %d, player %.2f %.2f %.2f, health %d, "
-                      "water %s%.3f",
-                      w->run, t, h, hit ? hit->z : 0.0f, l, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f,
-                      health ? *health : -999, water ? "" : "none ", water ? *water : 0.0f);
+        native::trace(
+            "run %d: move +%.0f ms: ground %d z %.3f, collision loaded %d, player %.2f %.2f %.2f, health %d, "
+            "water %s%.3f",
+            w->run, t, h, hit ? hit->z : 0.0f, l, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f,
+            health ? *health : -999, water ? "" : "none ", water ? *water : 0.0f);
         w->last_hit = h;
         w->last_loaded = l;
     }
@@ -724,8 +732,8 @@ void move_poll(const std::shared_ptr<MoveWork>& w) {
     }
     if ((h == 1 && l == 1) || now_ms() > w->deadline) {
         native::trace("run %d: move: %s after %.0f ms, %d polls; player %.2f %.2f %.2f, health %d", w->run,
-                      h == 1 ? "done" : "GAVE UP", t, w->polls, at ? at->x : 0.0f, at ? at->y : 0.0f,
-                      at ? at->z : 0.0f, health ? *health : -999);
+                      h == 1 ? "done" : "GAVE UP", t, w->polls, at ? at->x : 0.0f, at ? at->y : 0.0f, at ? at->z : 0.0f,
+                      health ? *health : -999);
         return;
     }
     native::run_in_script([w] { move_poll(w); }, 100);
@@ -937,11 +945,12 @@ std::pair<std::optional<uint64_t>, std::optional<Vec3>> describe(int run, const 
     const auto visible = one_cell("IS_ENTITY_VISIBLE", entity);
     const auto no_collision = one_cell("GET_ENTITY_COLLISION_DISABLED", entity);
     const auto model = one_cell("GET_ENTITY_MODEL", entity);
-    native::trace("run %d:   entity %016llX %016llX: exists %d, type %s%llX, object %d, static %d, visible %d, "
-                  "collision disabled %d, model %s%016llX",
-                  run, ull(entity.a), ull(entity.b), flag_of(exists), type ? "0x" : "(not read) ",
-                  ull(type.value_or(0)), flag_of(object), flag_of(fixed), flag_of(visible), flag_of(no_collision),
-                  model ? "0x" : "(not read) ", ull(model.value_or(0)));
+    native::trace(
+        "run %d:   entity %016llX %016llX: exists %d, type %s%llX, object %d, static %d, visible %d, "
+        "collision disabled %d, model %s%016llX",
+        run, ull(entity.a), ull(entity.b), flag_of(exists), type ? "0x" : "(not read) ", ull(type.value_or(0)),
+        flag_of(object), flag_of(fixed), flag_of(visible), flag_of(no_collision), model ? "0x" : "(not read) ",
+        ull(model.value_or(0)));
     const auto at = world::entity_position(entity);
     const auto heading = world::entity_heading(entity);
     std::optional<Vec3> rotation;
@@ -958,10 +967,15 @@ std::pair<std::optional<uint64_t>, std::optional<Vec3>> describe(int run, const 
         alignas(16) float low[8] = {};
         alignas(16) float high[8] = {};
         native::Call call(door("GET_MODEL_DIMENSIONS"));
-        if (call.u64(*model).u64(reinterpret_cast<uintptr_t>(low)).u64(reinterpret_cast<uintptr_t>(high)).quiet().run()) {
-            native::trace("run %d:   model dimensions: min %.3f %.3f %.3f, max %.3f %.3f %.3f (size %.3f x %.3f x %.3f)",
-                          run, low[0], low[1], low[2], high[0], high[1], high[2], high[0] - low[0], high[1] - low[1],
-                          high[2] - low[2]);
+        if (call.u64(*model)
+                .u64(reinterpret_cast<uintptr_t>(low))
+                .u64(reinterpret_cast<uintptr_t>(high))
+                .quiet()
+                .run()) {
+            native::trace(
+                "run %d:   model dimensions: min %.3f %.3f %.3f, max %.3f %.3f %.3f (size %.3f x %.3f x %.3f)", run,
+                low[0], low[1], low[2], high[0], high[1], high[2], high[0] - low[0], high[1] - low[1],
+                high[2] - low[2]);
         }
     }
     return {model, at};
@@ -979,10 +993,10 @@ struct Ray {
 };
 
 struct RayOptions {
-    int32_t flags = -1;     // what the ray hits; -1: everything (UNVERIFIED)
-    int32_t options = 7;    // the last cell of the start (GTA V: 7)
+    int32_t flags = -1;   // what the ray hits; -1: everything (UNVERIFIED)
+    int32_t options = 7;  // the last cell of the start (GTA V: 7)
     bool result_flag = false;
-    bool async = false;     // START_SHAPE_TEST_LOS_PROBE instead of the synchronous one
+    bool async = false;  // START_SHAPE_TEST_LOS_PROBE instead of the synchronous one
 };
 
 RayOptions ray_options(const vmod::json::Value& settings) {
@@ -995,7 +1009,8 @@ RayOptions ray_options(const vmod::json::Value& settings) {
 }
 
 uint64_t start_ray(const Vec3& from, const Vec3& to, const Entity& ignore, const RayOptions& o, bool& ok) {
-    native::Call call(door(o.async ? "START_SHAPE_TEST_LOS_PROBE" : "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"));
+    native::Call call(
+        door(o.async ? "START_SHAPE_TEST_LOS_PROBE" : "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"));
     ok = call.vec3(from).vec3(to).i32(o.flags).entity(ignore).i32(o.options).quiet().run();
     return call.ret();
 }
@@ -1037,11 +1052,12 @@ float distance(const Vec3& a, const Vec3& b) {
 }
 
 void trace_ray(int run, const char* what, const Ray& ray, const Vec3& from, const std::optional<Vec3>& player) {
-    native::trace("run %d: %s: handle %llX, status %llu, hit %d, end %.3f %.3f %.3f, normal %.3f %.3f %.3f, "
-                  "%.2f m from the start%s%.2f m from the player; entity %016llX %016llX",
-                  run, what, ull(ray.handle), ull(ray.status), ray.hit, ray.end.x, ray.end.y, ray.end.z, ray.normal.x,
-                  ray.normal.y, ray.normal.z, distance(from, ray.end), player ? ", " : ", (player not read) ",
-                  player ? distance(*player, ray.end) : 0.0f, ull(ray.entity.a), ull(ray.entity.b));
+    native::trace(
+        "run %d: %s: handle %llX, status %llu, hit %d, end %.3f %.3f %.3f, normal %.3f %.3f %.3f, "
+        "%.2f m from the start%s%.2f m from the player; entity %016llX %016llX",
+        run, what, ull(ray.handle), ull(ray.status), ray.hit, ray.end.x, ray.end.y, ray.end.z, ray.normal.x,
+        ray.normal.y, ray.normal.z, distance(from, ray.end), player ? ", " : ", (player not read) ",
+        player ? distance(*player, ray.end) : 0.0f, ull(ray.entity.a), ull(ray.entity.b));
 }
 
 /// After a ray: describe what it hit and keep it as the looked entity.
@@ -1057,7 +1073,8 @@ void keep_looked(int run, const Ray& ray) {
     native::trace("run %d: look: kept as the looked entity", run);
 }
 
-void poll_async_look(int run, std::shared_ptr<Ray> ray, RayOptions o, Vec3 from, std::optional<Vec3> player, int tries) {
+void poll_async_look(int run, std::shared_ptr<Ray> ray, RayOptions o, Vec3 from, std::optional<Vec3> player,
+                     int tries) {
     if (!ray_result(*ray, o)) {
         native::trace_warn("run %d: look: GET_SHAPE_TEST_RESULT could not be called", run);
         return;
@@ -1079,8 +1096,9 @@ void command_look(int run, const vmod::json::Value& settings) {
     if (settings["cam_deg"].is_bool() || settings["cam_deg"].is_int()) cam_degrees = settings["cam_deg"].as_bool();
     const RayOptions o = ray_options(settings);
     in_script(run, [=] {
-        if (!need(run, "look", {o.async ? "START_SHAPE_TEST_LOS_PROBE" : "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
-                                "GET_SHAPE_TEST_RESULT"})) {
+        if (!need(run, "look",
+                  {o.async ? "START_SHAPE_TEST_LOS_PROBE" : "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
+                   "GET_SHAPE_TEST_RESULT"})) {
             return;
         }
         const auto ped = world::player_ped();
@@ -1104,10 +1122,11 @@ void command_look(int run, const vmod::json::Value& settings) {
                 direction = world::direction_of(r.x, r.z);
                 from_camera = true;
                 used = "camera";
-                native::trace("run %d: look: camera at %.3f %.3f %.3f, rotation as read %.3f %.3f %.3f (taken as %s), "
-                              "player heading %.2f deg",
-                              run, from.x, from.y, from.z, raw.x, raw.y, raw.z,
-                              (r.x == raw.x && r.z == raw.z) ? "radians" : "degrees", native::degrees(*heading));
+                native::trace(
+                    "run %d: look: camera at %.3f %.3f %.3f, rotation as read %.3f %.3f %.3f (taken as %s), "
+                    "player heading %.2f deg",
+                    run, from.x, from.y, from.z, raw.x, raw.y, raw.z,
+                    (r.x == raw.x && r.z == raw.z) ? "radians" : "degrees", native::degrees(*heading));
             }
         }
         if (!from_camera) {
@@ -1167,10 +1186,11 @@ void command_fan(int run, const vmod::json::Value& settings) {
         const float feet = me->z - 1.0f;
         RayOptions sync = o;
         sync.async = false;
-        native::trace("run %d: fan: player at %.3f %.3f %.3f, heading %.2f deg, feet at z %.3f; %d rays x %zu heights, "
-                      "+-%.1f deg, %.1f m",
-                      run, me->x, me->y, me->z, native::degrees(*heading), feet, n, heights.size(),
-                      native::degrees(half), length);
+        native::trace(
+            "run %d: fan: player at %.3f %.3f %.3f, heading %.2f deg, feet at z %.3f; %d rays x %zu heights, "
+            "+-%.1f deg, %.1f m",
+            run, me->x, me->y, me->z, native::degrees(*heading), feet, n, heights.size(), native::degrees(half),
+            length);
         struct Seen {
             Entity entity;
             int rays = 0;
@@ -1220,11 +1240,12 @@ void command_fan(int run, const vmod::json::Value& settings) {
             const auto model = one_cell("GET_ENTITY_MODEL", s.entity);
             const auto at = world::entity_position(s.entity);
             const auto object = one_cell("IS_ENTITY_AN_OBJECT", s.entity);
-            native::trace("run %d:   entity %016llX %016llX: %d ray(s), nearest %.2f m, model %s%016llX, object %d, "
-                          "position %s%.3f %.3f %.3f",
-                          run, ull(s.entity.a), ull(s.entity.b), s.rays, s.nearest, model ? "0x" : "(not read) ",
-                          ull(model.value_or(0)), flag_of(object), at ? "" : "(not read) ", at ? at->x : 0.0f,
-                          at ? at->y : 0.0f, at ? at->z : 0.0f);
+            native::trace(
+                "run %d:   entity %016llX %016llX: %d ray(s), nearest %.2f m, model %s%016llX, object %d, "
+                "position %s%.3f %.3f %.3f",
+                run, ull(s.entity.a), ull(s.entity.b), s.rays, s.nearest, model ? "0x" : "(not read) ",
+                ull(model.value_or(0)), flag_of(object), at ? "" : "(not read) ", at ? at->x : 0.0f, at ? at->y : 0.0f,
+                at ? at->z : 0.0f);
         }
     });
 }
@@ -1278,8 +1299,8 @@ void command_ent(int run, const vmod::json::Value& settings) {
         if (heading_deg) {
             const bool called = world::set_entity_heading(target, native::radians(*heading_deg));
             const auto now = world::entity_heading(target);
-            native::trace("run %d: ent heading %.2f deg: called %d, reads %s%.2f deg", run, *heading_deg, called ? 1 : 0,
-                          now ? "" : "(not read) ", now ? native::degrees(*now) : 0.0f);
+            native::trace("run %d: ent heading %.2f deg: called %d, reads %s%.2f deg", run, *heading_deg,
+                          called ? 1 : 0, now ? "" : "(not read) ", now ? native::degrees(*now) : 0.0f);
         }
         if (move) {
             const auto before = world::entity_position(target);
@@ -1416,31 +1437,51 @@ void command_unhide(int run, const vmod::json::Value& settings) {
 
 void execute(int run, const vmod::json::Value& settings) {
     const std::string command = settings["command"].as_str("");
-    if (command == "where") command_where(run);
-    else if (command == "spawn") command_spawn(run, settings);
-    else if (command == "delete") command_delete(run, settings);
-    else if (command == "list") command_list(run);
-    else if (command == "teleport") command_teleport(run, settings);
-    else if (command == "turn") command_turn(run, settings);
-    else if (command == "money") command_money(run);
-    else if (command == "pay") command_pay(run, settings);
-    else if (command == "ground") command_ground(run, settings);
-    else if (command == "grid") command_grid(run, settings);
-    else if (command == "fps") command_fps(run);
-    else if (command == "status") command_status(run);
-    else if (command == "freeze") command_freeze(run, settings);
-    else if (command == "move") command_move(run, settings);
-    else if (command == "look") command_look(run, settings);
-    else if (command == "fan") command_fan(run, settings);
-    else if (command == "ent") command_ent(run, settings);
-    else if (command == "hide") command_hide(run, settings);
-    else if (command == "unhide") command_unhide(run, settings);
+    if (command == "where")
+        command_where(run);
+    else if (command == "spawn")
+        command_spawn(run, settings);
+    else if (command == "delete")
+        command_delete(run, settings);
+    else if (command == "list")
+        command_list(run);
+    else if (command == "teleport")
+        command_teleport(run, settings);
+    else if (command == "turn")
+        command_turn(run, settings);
+    else if (command == "money")
+        command_money(run);
+    else if (command == "pay")
+        command_pay(run, settings);
+    else if (command == "ground")
+        command_ground(run, settings);
+    else if (command == "grid")
+        command_grid(run, settings);
+    else if (command == "fps")
+        command_fps(run);
+    else if (command == "status")
+        command_status(run);
+    else if (command == "freeze")
+        command_freeze(run, settings);
+    else if (command == "move")
+        command_move(run, settings);
+    else if (command == "look")
+        command_look(run, settings);
+    else if (command == "fan")
+        command_fan(run, settings);
+    else if (command == "ent")
+        command_ent(run, settings);
+    else if (command == "hide")
+        command_hide(run, settings);
+    else if (command == "unhide")
+        command_unhide(run, settings);
     else if (command == "blip" || command == "waypoint") {
         VWARN("run %d: %s: no native for it is known for this build: nothing done", run, command.c_str());
     } else {
-        VWARN("run %d: unknown command \"%s\" (where, spawn, delete, list, teleport, turn, money, pay, ground, grid, "
-              "fps, status, freeze, move, look, fan, ent, hide, unhide)",
-              run, command.c_str());
+        VWARN(
+            "run %d: unknown command \"%s\" (where, spawn, delete, list, teleport, turn, money, pay, ground, grid, "
+            "fps, status, freeze, move, look, fan, ent, hide, unhide)",
+            run, command.c_str());
     }
 }
 

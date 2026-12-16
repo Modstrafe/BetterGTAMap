@@ -110,7 +110,7 @@ impl Bvh {
                 continue;
             }
             out.info[n] = Some(InstanceInfo { id: inst.id, lo, hi, object: object_of[n] });
-            for t in inst.data.indices.chunks_exact(3) {
+            for t in inst.data.indices.as_chunks::<3>().0 {
                 let g = |i: u32| world.get(i as usize).copied();
                 let (Some(a), Some(b), Some(d)) = (g(t[0]), g(t[1]), g(t[2])) else { continue };
                 if ![a, b, d].iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
@@ -145,7 +145,13 @@ impl Bvh {
             return;
         }
         let size = hi - lo;
-        let k = if size.x >= size.y && size.x >= size.z { 0 } else if size.y >= size.z { 1 } else { 2 };
+        let k = if size.x >= size.y && size.x >= size.z {
+            0
+        } else if size.y >= size.z {
+            1
+        } else {
+            2
+        };
         let mid = (from + to) / 2;
         let centre = |t: &Tri| axis(t.a * 3.0 + t.e1 + t.e2, k);
         self.tris[from..to].select_nth_unstable_by(mid - from, |a, b| centre(a).total_cmp(&centre(b)));
@@ -316,7 +322,10 @@ mod tests {
         let mut hits = 0;
         for i in 0..400 {
             let a = i as f32 * 0.7;
-            let ray = Ray { origin: Vec3::new(a.sin() * 12.0, a.cos() * 12.0, (a * 0.37).sin() * 8.0), dir: Vec3::new(-a.sin(), -a.cos(), (a * 1.3).sin() * 0.4).normalized() };
+            let ray = Ray {
+                origin: Vec3::new(a.sin() * 12.0, a.cos() * 12.0, (a * 0.37).sin() * 8.0),
+                dir: Vec3::new(-a.sin(), -a.cos(), (a * 1.3).sin() * 0.4).normalized(),
+            };
             let brute = b.tris.iter().filter_map(|t| hit(ray.origin, ray.dir, t)).filter(|t| *t > 0.0).fold(f32::INFINITY, f32::min);
             match b.cast(&ray, 0.0, 1e6) {
                 Some(h) => {

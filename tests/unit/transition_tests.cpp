@@ -49,7 +49,9 @@ void test_parse() {
         CHECK(s.exit == (Vec{0, -3, 40}) && s.exit_radius == 1);
     }
     // The least that says something: the way back is where the player arrives.
-    CHECK(reads(R"([{"id": "a", "access": "everyone", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0, 0, 50]}}])", &specs, &error));
+    CHECK(reads(
+        R"([{"id": "a", "access": "everyone", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0, 0, 50]}}])",
+        &specs, &error));
     CHECK(specs.size() == 1 && specs[0].access == Access::Everyone && specs[0].exit == specs[0].inside &&
           specs[0].entrance_radius == transition::kNormalRadius && specs[0].exit_radius == transition::kNormalRadius);
     CHECK(transition::parse(vmod::json::Value::null(), &specs, &error) && specs.empty());
@@ -76,11 +78,15 @@ void test_parse() {
     CHECK(wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0], "radius": 0.1}, )" + in + "}]", "\"radius\""));
     CHECK(wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0], "radius": 50}, )" + in + "}]", "\"radius\""));
     CHECK(wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0], "heading": "north"}, )" + in + "}]", "\"heading\""));
-    CHECK(wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0.5, 0, 0]}}])", "same place"));
-    CHECK(wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0, 0, 50]}, "exit": {"offset": [0, 0, 900]}}])",
-                "200 metres"));
+    CHECK(
+        wrong(R"([{"id": "a", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0.5, 0, 0]}}])", "same place"));
+    CHECK(wrong(
+        R"([{"id": "a", "entrance": {"offset": [0, 0, 0]}, "inside": {"offset": [0, 0, 50]}, "exit": {"offset": [0, 0, 900]}}])",
+        "200 metres"));
     std::string many = "[";
-    for (int k = 0; k < 9; ++k) many += (k ? "," : "") + std::string(R"({"id": "e)") + std::to_string(k) + R"(", "entrance": {"offset": [0, 0, 0]}, )" + in + "}";
+    for (int k = 0; k < 9; ++k)
+        many += (k ? "," : "") + std::string(R"({"id": "e)") + std::to_string(k) +
+                R"(", "entrance": {"offset": [0, 0, 0]}, )" + in + "}";
     CHECK(wrong(many + "]", "more than 8"));
 }
 

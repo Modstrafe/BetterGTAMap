@@ -69,9 +69,7 @@ private:
     vmod::world::PaymentHandle payment_;
 };
 
-ChargeHandle game_ask(int64_t amount) {
-    return std::make_shared<GameCharge>(vmod::world::pay(amount, ++g_tag));
-}
+ChargeHandle game_ask(int64_t amount) { return std::make_shared<GameCharge>(vmod::world::pay(amount, ++g_tag)); }
 
 /// A charge that had ended when it was made (a source with only `take`).
 class EndedCharge final : public Charge {

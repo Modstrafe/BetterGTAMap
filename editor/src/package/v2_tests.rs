@@ -59,9 +59,7 @@ fn checksums_and_paths() {
     for good in ["manifest.json", "commerce/properties.json", "photography/prop.a-b_c.png", "a/b/c/d.e"] {
         assert!(safe_path(good), "{good}");
     }
-    for bad in [
-        "", "/a", "a/", "a//b", "..", "a/../b", "a/./b", "a\\b", "C:/a", "a:b", "a b", "a/b.", "...", "é.json", "a\0b", "nul?", "a*b",
-    ] {
+    for bad in ["", "/a", "a/", "a//b", "..", "a/../b", "a/./b", "a\\b", "C:/a", "a:b", "a b", "a/b.", "...", "é.json", "a\0b", "nul?", "a*b"] {
         assert!(!safe_path(bad), "{bad:?}");
     }
     assert!(!safe_path(&"a".repeat(201)));
@@ -334,12 +332,9 @@ fn a_changed_or_foreign_package_is_refused() {
     assert!(open(&write_zip(&entries)).is_err());
     assert!(open(&write_zip(&[])).unwrap_err().contains("manifest.json"));
 
-    for (change, word) in [
-        (r#""schema": 2"#, "schema"),
-        (r#""id": "someone.thing""#, "\"id\""),
-        (r#""creator": "Someone""#, "creator"),
-        (r#""version": "1.0.0""#, "version"),
-    ] {
+    for (change, word) in
+        [(r#""schema": 2"#, "schema"), (r#""id": "someone.thing""#, "\"id\""), (r#""creator": "Someone""#, "creator"), (r#""version": "1.0.0""#, "version")]
+    {
         let mut entries = read_zip(&good).unwrap();
         let text = String::from_utf8(entries[0].data.clone()).unwrap();
         assert!(text.contains(change), "{change} in {text}");
@@ -375,7 +370,10 @@ fn inspecting_says_what_the_mod_would_do() {
         &[
             Entry { path: "commerce/properties.json".into(), data: one.to_string().into_bytes() },
             Entry { path: "vehicles/presets.json".into(), data: b"{}".to_vec() },
-            Entry { path: "doors/definitions.json".into(), data: br#"{"format":1,"doors":[{"property":"prop.workshop_yard","label":"x","offset":[0,0,0],"locked":false}]}"#.to_vec() },
+            Entry {
+                path: "doors/definitions.json".into(),
+                data: br#"{"format":1,"doors":[{"property":"prop.workshop_yard","label":"x","offset":[0,0,0],"locked":false}]}"#.to_vec(),
+            },
         ],
     );
     let seen = inspect(&extra, &caps).unwrap();
@@ -534,12 +532,7 @@ fn delta_package(version: &str, props: Value, removes: Value) -> Vec<u8> {
 
 fn merged_prop_ids(bytes: &[u8]) -> Vec<String> {
     let pkg = open(bytes).unwrap();
-    json_of(&pkg, "commerce/properties.json")["properties"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["id"].as_str().unwrap().to_string())
-        .collect()
+    json_of(&pkg, "commerce/properties.json")["properties"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap().to_string()).collect()
 }
 
 #[test]

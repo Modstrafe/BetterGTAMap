@@ -76,10 +76,13 @@ impl Room {
 
     /// Its openings in the scene, with its origin at `at`, turned by `heading`.
     pub fn ways(&self, at: [f32; 3], heading: f32) -> Vec<Passage> {
-        self.openings.iter().map(|o| {
-            let out = Vec3::new(o.out[0], o.out[1], 0.0).rotated_z(heading);
-            Passage { at: self.threshold(o).rotated_z(heading) + Vec3::from(at), out, width: o.width }
-        }).collect()
+        self.openings
+            .iter()
+            .map(|o| {
+                let out = Vec3::new(o.out[0], o.out[1], 0.0).rotated_z(heading);
+                Passage { at: self.threshold(o).rotated_z(heading) + Vec3::from(at), out, width: o.width }
+            })
+            .collect()
     }
 
     /// Where its origin goes and how it is turned for its opening `o` to lead
@@ -122,10 +125,14 @@ impl Passage {
         let aside = Vec3::new(-self.out.y, self.out.x, 0.0);
         let before = 0.6;
         let length = before + (room.at - self.at).dot(self.out).max(0.0) + 0.3;
-        let met = [-0.2, 0.0, 0.2].iter().flat_map(|a| [0.5, 1.0, 1.6].map(|z| (*a, z))).filter(|(a, z)| {
-            let ray = Ray { origin: self.at - self.out * before + aside * *a + Vec3::new(0.0, 0.0, *z), dir: self.out };
-            wall(&ray).is_some_and(|m| (m.0 - ray.origin).length() < length)
-        }).count();
+        let met = [-0.2, 0.0, 0.2]
+            .iter()
+            .flat_map(|a| [0.5, 1.0, 1.6].map(|z| (*a, z)))
+            .filter(|(a, z)| {
+                let ray = Ray { origin: self.at - self.out * before + aside * *a + Vec3::new(0.0, 0.0, *z), dir: self.out };
+                wall(&ray).is_some_and(|m| (m.0 - ray.origin).length() < length)
+            })
+            .count();
         met > 2
     }
 
@@ -171,7 +178,16 @@ impl List {
                 return Err("the list of rooms makes no sense".into());
             }
             list.by.insert(key, list.all.len());
-            list.all.push(Room { key, lo: [f[0], f[1], f[2]], size: [0, 1, 2].map(|k| f[k + 3] - f[k]), floor: f[6], height: f[7], area: f[8], inside: [f[9], f[10], f[11]], openings });
+            list.all.push(Room {
+                key,
+                lo: [f[0], f[1], f[2]],
+                size: [0, 1, 2].map(|k| f[k + 3] - f[k]),
+                floor: f[6],
+                height: f[7],
+                area: f[8],
+                inside: [f[9], f[10], f[11]],
+                openings,
+            });
         }
         Ok(list)
     }
@@ -260,14 +276,19 @@ pub struct Sight {
 impl Sight {
     pub fn new(world: Arc<Vec<MeshInstance>>) -> Sight {
         let mut known: HashMap<*const vodka_view3d::MeshData, Option<([f32; 3], [f32; 3])>> = HashMap::new();
-        let boxes = world.iter().map(|i| {
-            let own = *known.entry(Arc::as_ptr(&i.data)).or_insert_with(|| i.data.bounds());
-            let nowhere = (Vec3::new(f32::MAX, f32::MAX, f32::MAX), Vec3::new(f32::MIN, f32::MIN, f32::MIN));
-            own.map_or(nowhere, |(lo, hi)| {
-                let m = i.model();
-                (0..8).map(|k| m.transform_point(Vec3::from([0, 1, 2].map(|a| if k >> a & 1 == 0 { lo[a] } else { hi[a] })))).fold(nowhere, |b, p| (b.0.min(p), b.1.max(p)))
+        let boxes = world
+            .iter()
+            .map(|i| {
+                let own = *known.entry(Arc::as_ptr(&i.data)).or_insert_with(|| i.data.bounds());
+                let nowhere = (Vec3::new(f32::MAX, f32::MAX, f32::MAX), Vec3::new(f32::MIN, f32::MIN, f32::MIN));
+                own.map_or(nowhere, |(lo, hi)| {
+                    let m = i.model();
+                    (0..8)
+                        .map(|k| m.transform_point(Vec3::from([0, 1, 2].map(|a| if k >> a & 1 == 0 { lo[a] } else { hi[a] }))))
+                        .fold(nowhere, |b, p| (b.0.min(p), b.1.max(p)))
+                })
             })
-        }).collect();
+            .collect();
         Sight { world, boxes }
     }
 
@@ -442,7 +463,15 @@ pub const SEARCH: f32 = 45.0;
 /// through onto the ground: its origin there and its heading. It is tried turned
 /// by every 45 degrees, beginning with `heading`. `top`: how high over `at` the
 /// ground may be, so that a room does not go onto a roof.
-pub fn clear_spot(room: &Room, own: impl Fn(&Ray, [f32; 3], f32) -> Option<Met>, at: [f32; 3], heading: f32, top: f32, world: impl Fn(&Ray) -> Option<Met>, sight: Option<&Sight>) -> Option<([f32; 3], f32)> {
+pub fn clear_spot(
+    room: &Room,
+    own: impl Fn(&Ray, [f32; 3], f32) -> Option<Met>,
+    at: [f32; 3],
+    heading: f32,
+    top: f32,
+    world: impl Fn(&Ray) -> Option<Met>,
+    sight: Option<&Sight>,
+) -> Option<([f32; 3], f32)> {
     const STEP: f32 = 1.5;
     let n = (SEARCH / STEP) as i32;
     let mut around: Vec<(i32, i32)> = (-n..=n).flat_map(|x| (-n..=n).map(move |y| (x, y))).filter(|(x, y)| x * x + y * y <= n * n).collect();
@@ -526,7 +555,16 @@ pub fn made_up(key: u64) -> (Room, Vec<[[f32; 3]; 4]>) {
         inside: [2.0, 3.0, 0.0],
         openings: vec![Opening { at: [2.0, 0.0, 0.0], out: [0.0, -1.0], width: 1.2, height: 2.2 }],
     };
-    let plates = vec![flat(0.0), flat(h), wall([0.0, l], [w, l], 0.0), wall([0.0, 0.0], [0.0, l], 0.0), wall([w, 0.0], [w, l], 0.0), wall([0.0, 0.0], [1.4, 0.0], 0.0), wall([2.6, 0.0], [w, 0.0], 0.0), wall([1.4, 0.0], [2.6, 0.0], 2.2)];
+    let plates = vec![
+        flat(0.0),
+        flat(h),
+        wall([0.0, l], [w, l], 0.0),
+        wall([0.0, 0.0], [0.0, l], 0.0),
+        wall([w, 0.0], [w, l], 0.0),
+        wall([0.0, 0.0], [1.4, 0.0], 0.0),
+        wall([2.6, 0.0], [w, 0.0], 0.0),
+        wall([1.4, 0.0], [2.6, 0.0], 2.2),
+    ];
     (room, plates)
 }
 
@@ -581,9 +619,11 @@ mod tests {
             let aside = Passage { at: back.at + Vec3::new(way.out.y, -way.out.x, 0.0) * 0.5, ..back };
             assert!(!way.meets(&aside) && !way.meets(&way));
             // A wall across it, and one a step behind the room's doorway.
-            let across = |on: f32| move |r: &Ray| {
-                let t = (way.at + way.out * on - r.origin).dot(way.out) / r.dir.dot(way.out);
-                (t > 0.0).then(|| (r.origin + r.dir * t, -way.out))
+            let across = |on: f32| {
+                move |r: &Ray| {
+                    let t = (way.at + way.out * on - r.origin).dot(way.out) / r.dir.dot(way.out);
+                    (t > 0.0).then(|| (r.origin + r.dir * t, -way.out))
+                }
             };
             assert!(way.is_walled(&back, across(0.05)) && !way.is_walled(&back, across(1.0)) && !way.is_walled(&back, |_| None));
         }
@@ -642,23 +682,45 @@ mod tests {
         assert!((at[0] - 10.0).hypot(at[1] - 5.0) < 12.0, "{at:?}");
         assert_eq!(clear_spot(&room, |r, at, h| own.cast(r, at, h), [0.0, 0.0, 0.0], 0.0, 1.0, |_| None, None), None);
         // A bush nobody bumps into, where the room would stand.
-        let leaves = vodka_view3d::MeshData { positions: vec![[0.0, 0.0, 0.5], [0.4, 0.0, 0.5], [0.0, 0.4, 0.9]], normals: vec![[0.0, 0.0, 1.0]; 3], indices: vec![0, 1, 2], ..Default::default() };
-        let bush = MeshInstance { id: 1, version: 1, data: Arc::new(leaves), offset: [11.0, 8.0, 0.0], heading: 0.0, basis: None, surface: Default::default(), color: Color32::WHITE, texture: None };
+        let leaves = vodka_view3d::MeshData {
+            positions: vec![[0.0, 0.0, 0.5], [0.4, 0.0, 0.5], [0.0, 0.4, 0.9]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        let bush = MeshInstance {
+            id: 1,
+            version: 1,
+            data: Arc::new(leaves),
+            offset: [11.0, 8.0, 0.0],
+            heading: 0.0,
+            basis: None,
+            surface: Default::default(),
+            color: Color32::WHITE,
+            texture: None,
+        };
         let sight = Sight::new(Arc::new(vec![bush]));
         let within = |at: [f32; 3], h: f32| sight.within(&room, at, h, |r| own.cast(r, at, h)).0;
         assert_eq!((within([10.0, 5.0, 0.0], 0.0), within([10.0, 5.0, 0.0], 180.0), within([13.0, 11.0, 0.0], 180.0)), (1, 0, 1));
         assert_eq!(within([10.0, 5.0, 3.0], 0.0), 0, "under the floor");
         let flat = solid(&[ground(0.0)]);
-        let (at, h) = clear_spot(&room, |r, at, h| own.cast(r, at, h), [10.0, 5.0, 0.0], 0.0, 1.0, |r| flat.cast(r, [0.0; 3], 0.0), Some(&sight)).expect("a clear spot");
+        let (at, h) =
+            clear_spot(&room, |r, at, h| own.cast(r, at, h), [10.0, 5.0, 0.0], 0.0, 1.0, |r| flat.cast(r, [0.0; 3], 0.0), Some(&sight)).expect("a clear spot");
         assert!(within(at, h) == 0 && at != [10.0, 5.0, 0.03], "{at:?}");
         // Ground one sees 6 cm over the solid one, in triangles with no corner in
         // the room: the floor goes over it.
-        let wide = vodka_view3d::MeshData { positions: ground(0.06).to_vec(), normals: vec![[0.0, 0.0, 1.0]; 4], indices: vec![0, 1, 2, 0, 2, 3], ..Default::default() };
+        let wide = vodka_view3d::MeshData {
+            positions: ground(0.06).to_vec(),
+            normals: vec![[0.0, 0.0, 1.0]; 4],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            ..Default::default()
+        };
         let grass = MeshInstance { data: Arc::new(wide), offset: [0.0; 3], ..sight.world[0].clone() };
         let sight = Sight::new(Arc::new(vec![grass]));
         let (n, top) = sight.within(&room, [10.0, 5.0, 0.0], 0.0, |r| own.cast(r, [10.0, 5.0, 0.0], 0.0));
         assert!(n > 0 && (top - 0.06).abs() < 1e-4, "{n} {top}");
-        let (at, _) = clear_spot(&room, |r, at, h| own.cast(r, at, h), [10.0, 5.0, 0.0], 0.0, 1.0, |r| flat.cast(r, [0.0; 3], 0.0), Some(&sight)).expect("a clear spot");
+        let (at, _) =
+            clear_spot(&room, |r, at, h| own.cast(r, at, h), [10.0, 5.0, 0.0], 0.0, 1.0, |r| flat.cast(r, [0.0; 3], 0.0), Some(&sight)).expect("a clear spot");
         // What is drawn right under a floor shows through it.
         let n = |z: f32| sight.within(&room, [10.0, 5.0, z], 0.0, |r| own.cast(r, [10.0, 5.0, z], 0.0)).0;
         assert!(n(0.07) > 0 && n(0.09) == 0);

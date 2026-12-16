@@ -113,7 +113,7 @@ A property is an item of `catalog.json` with `"type": "property"`, inside any sh
 
 ## Premises files
 
-The premises editor VodkaEdit (in `editor\`, guide: [EDITOR.md](EDITOR.md)) writes one file per property into `mods\VodkaShop\premises\`. You can also write them by hand. The mod reads every `*.json` there at every start, after `catalog.json`, in name order (`mods/shop/src/catalog.cpp`, `add_premises_folder` and `add_premises_file`; every rule below has a test in `tests/unit/estate_tests.cpp`).
+The premises editor MapMaster Studio (in `editor\`, guide: [EDITOR.md](EDITOR.md)) writes one file per property into `mods\VodkaShop\premises\`. You can also write them by hand. The mod reads every `*.json` there at every start, after `catalog.json`, in name order (`mods/shop/src/catalog.cpp`, `add_premises_folder` and `add_premises_file`; every rule below has a test in `tests/unit/estate_tests.cpp`).
 
 A complete small file, `mods\VodkaShop\premises\example_yard.json`:
 

@@ -51,20 +51,20 @@ mod tests {
 
     #[test]
     fn the_game_folder_leads_to_the_mod_inside() {
-        let game = Path::new("D:\\vodka_gta");
-        let r = resolve_with(game, fake(&["D:\\vodka_gta\\mods\\VodkaShop\\shop.json"]));
-        assert_eq!(r, Resolved { folder: PathBuf::from("D:\\vodka_gta\\mods\\VodkaShop"), moved: true });
+        let game = Path::new("D:\\Games\\layer");
+        let r = resolve_with(game, fake(&["D:\\Games\\layer\\mods\\VodkaShop\\shop.json"]));
+        assert_eq!(r, Resolved { folder: PathBuf::from("D:\\Games\\layer\\mods\\VodkaShop"), moved: true });
         // The mods folder itself: VodkaShop is right inside.
-        let mods = Path::new("D:\\vodka_gta\\mods");
-        let r = resolve_with(mods, fake(&["D:\\vodka_gta\\mods\\VodkaShop\\shop.json"]));
-        assert_eq!(r.folder, PathBuf::from("D:\\vodka_gta\\mods\\VodkaShop"));
+        let mods = Path::new("D:\\Games\\layer\\mods");
+        let r = resolve_with(mods, fake(&["D:\\Games\\layer\\mods\\VodkaShop\\shop.json"]));
+        assert_eq!(r.folder, PathBuf::from("D:\\Games\\layer\\mods\\VodkaShop"));
         assert!(r.moved);
     }
 
     #[test]
     fn a_mod_folder_stays_as_it_is() {
-        let m = Path::new("D:\\vodka_gta\\mods\\VodkaShop");
-        let r = resolve_with(m, fake(&["D:\\vodka_gta\\mods\\VodkaShop\\shop.json"]));
+        let m = Path::new("D:\\Games\\layer\\mods\\VodkaShop");
+        let r = resolve_with(m, fake(&["D:\\Games\\layer\\mods\\VodkaShop\\shop.json"]));
         assert_eq!(r, Resolved { folder: m.to_path_buf(), moved: false });
         // premises\ alone is enough, even with a VodkaShop inside.
         let t = Path::new("C:\\try");
@@ -74,9 +74,9 @@ mod tests {
 
     #[test]
     fn without_a_shop_json_inside_nothing_changes() {
-        let game = Path::new("D:\\vodka_gta");
+        let game = Path::new("D:\\Games\\layer");
         // A VodkaShop folder without shop.json is not taken.
-        let r = resolve_with(game, fake(&["D:\\vodka_gta\\mods\\VodkaShop", "D:\\vodka_gta\\mods\\VodkaShop\\premises"]));
+        let r = resolve_with(game, fake(&["D:\\Games\\layer\\mods\\VodkaShop", "D:\\Games\\layer\\mods\\VodkaShop\\premises"]));
         assert_eq!(r, Resolved { folder: game.to_path_buf(), moved: false });
         let r = resolve_with(game, fake(&[]));
         assert!(!r.moved);

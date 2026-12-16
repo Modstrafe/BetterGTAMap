@@ -33,8 +33,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Build (a warning is an error)
         shell: pwsh
+        env:
+          CL: /WX
         run: tools/build.ps1 -Compiler msvc -BuildDir build-ci
       - name: Unit tests
         shell: pwsh
@@ -71,18 +73,54 @@ jobs:
           compression-level: 0
 
   format:
-    name: Formatting (advisory)
+    name: Formatting
     runs-on: ubuntu-latest
-    continue-on-error: true   # tree not yet fully rustfmt-normalized; informational
-    defaults:
-      run:
-        working-directory: editor
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Fixed versions: a newer tool may want another style from one day to the next.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.99.0"
           components: rustfmt
-      - run: cargo fmt --all -- --check
+      - name: Rust
+        working-directory: editor
+        run: cargo fmt --all -- --check
+      - name: C++ (.clang-format, .clang-format-ignore)
+        run: |
+          pipx install clang-format==22.1.3
+          git ls-files -z '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run --Werror
+
+  lint:
+    name: Clippy
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.0"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - name: Studio and setup
+        working-directory: editor
+        run: cargo clippy --workspace --bins --tests -- -D warnings
+      - name: The 3D view
+        working-directory: editor/view3d
+        run: cargo clippy --all-targets -- -D warnings
+
+  tree:
+    name: Nothing that does not belong here
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: The rules find what they are for
+        run: node tools/check-tree.mjs --self-test
+      - name: No screen capture, foreign picture, secret or private folder
+        run: node tools/check-tree.mjs
 
   dashboard:
     name: Dashboard generator

@@ -117,7 +117,19 @@ pub(super) struct Studio {
 
 impl Default for Studio {
     fn default() -> Self {
-        Studio { open: false, size: [1920, 1080], mood: NOON, lamps: Lamps { on: false, bright: 1.0, reach: 7.0, color: [255, 214, 165] }, plain: None, lens: Camera::default().fov_y, round: 8, way: Round::About, cut: false, folder: None, series: None }
+        Studio {
+            open: false,
+            size: [1920, 1080],
+            mood: NOON,
+            lamps: Lamps { on: false, bright: 1.0, reach: 7.0, color: [255, 214, 165] },
+            plain: None,
+            lens: Camera::default().fov_y,
+            round: 8,
+            way: Round::About,
+            cut: false,
+            folder: None,
+            series: None,
+        }
     }
 }
 
@@ -128,7 +140,11 @@ impl Studio {
 
     /// The opening of the view's camera.
     pub fn lens(&self) -> f32 {
-        if self.open { self.lens } else { Camera::default().fov_y }
+        if self.open {
+            self.lens
+        } else {
+            Camera::default().fov_y
+        }
     }
 
     /// The light and the sky, put into the style of the 3D view or a picture.
@@ -221,7 +237,11 @@ impl EditorApp {
                 let name = crate::store::save_picture(&img, &folder, &name)?;
                 // Nobody listens any more once the editor closes.
                 let heard = send.send(Ok(name)).is_ok();
-                if heard && !stop.load(Ordering::Relaxed) { Ok(()) } else { Err(String::new()) }
+                if heard && !stop.load(Ordering::Relaxed) {
+                    Ok(())
+                } else {
+                    Err(String::new())
+                }
             };
             if let Err(e) = photo::pictures(&scene, &cameras, &style, size, &mut each) {
                 if !e.is_empty() {

@@ -36,11 +36,7 @@ pub fn ray_box(ray: &Ray, center: Vec3, size: Vec3, heading_deg: f32) -> Option<
 
 /// The nearest box under the ray: its index in `boxes` and the distance.
 pub fn pick(ray: &Ray, boxes: &[BoxItem]) -> Option<(usize, f32)> {
-    boxes
-        .iter()
-        .enumerate()
-        .filter_map(|(i, b)| ray_box(ray, b.center.into(), b.size.into(), b.heading).map(|t| (i, t)))
-        .min_by(|a, b| a.1.total_cmp(&b.1))
+    boxes.iter().enumerate().filter_map(|(i, b)| ray_box(ray, b.center.into(), b.size.into(), b.heading).map(|t| (i, t))).min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// Where the ray meets the horizontal plane at height `z` (in front of the
@@ -203,9 +199,7 @@ impl DragState {
         // purpose: on an upper floor, or under a roof (the ground of a height
         // map is the roof). It keeps its height; only a box that stands on the
         // ground follows it.
-        let lifted = ground
-            .and_then(|g| g(self.center.x, self.center.y))
-            .is_some_and(|z| (self.center.z - half_height - z).abs() > ON_GROUND_TOLERANCE);
+        let lifted = ground.and_then(|g| g(self.center.x, self.center.y)).is_some_and(|z| (self.center.z - half_height - z).abs() > ON_GROUND_TOLERANCE);
         let on_ground = ground.is_some() && !vertical && !lifted;
         if vertical != self.vertical || on_ground != self.on_ground {
             self.vertical = vertical;
@@ -216,8 +210,7 @@ impl DragState {
         }
         if let (true, Some(g)) = (on_ground, ground) {
             // Where no ground is known along the ray: the level of the box's bottom.
-            let hit = ray_ground(ray, g, MAX_DRAG_DISTANCE)
-                .or_else(|| ray_plane_z(ray, self.center.z - half_height, MAX_DRAG_DISTANCE));
+            let hit = ray_ground(ray, g, MAX_DRAG_DISTANCE).or_else(|| ray_plane_z(ray, self.center.z - half_height, MAX_DRAG_DISTANCE));
             let Some(hit) = hit else {
                 return self.center;
             };
@@ -244,11 +237,7 @@ impl DragState {
             return self.center;
         };
         let d = hit - anchor;
-        self.center = if self.vertical {
-            self.anchor_center + Vec3::new(0.0, 0.0, d.z)
-        } else {
-            self.anchor_center + Vec3::new(d.x, d.y, 0.0)
-        };
+        self.center = if self.vertical { self.anchor_center + Vec3::new(0.0, 0.0, d.z) } else { self.anchor_center + Vec3::new(d.x, d.y, 0.0) };
         self.center
     }
 }

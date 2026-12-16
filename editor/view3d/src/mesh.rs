@@ -110,11 +110,7 @@ pub fn grid_lines(half: i32, major_every: i32, color: Color32) -> GridLines {
 pub fn box_corners(center: Vec3, size: Vec3, heading: f32) -> [Vec3; 8] {
     let h = size * 0.5;
     std::array::from_fn(|i| {
-        let local = Vec3::new(
-            if i & 1 == 0 { -h.x } else { h.x },
-            if i & 2 == 0 { -h.y } else { h.y },
-            if i & 4 == 0 { -h.z } else { h.z },
-        );
+        let local = Vec3::new(if i & 1 == 0 { -h.x } else { h.x }, if i & 2 == 0 { -h.y } else { h.y }, if i & 4 == 0 { -h.z } else { h.z });
         center + local.rotated_z(heading)
     })
 }
@@ -211,9 +207,7 @@ pub const WHITE3: [f32; 3] = [1.0, 1.0, 1.0];
 
 /// Interleaves solid vertices as `px py pz nx ny nz r g b`.
 pub fn solid_floats<'a>(v: impl IntoIterator<Item = (&'a [f32; 3], &'a [f32; 3], [f32; 3])>) -> Vec<f32> {
-    v.into_iter()
-        .flat_map(|(p, n, c)| [p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]])
-        .collect()
+    v.into_iter().flat_map(|(p, n, c)| [p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]]).collect()
 }
 
 /// Floats per textured vertex: position, normal, colour, texture coordinate.
@@ -223,9 +217,7 @@ pub const TEXTURED_FLOATS: usize = 11;
 
 /// Interleaves textured vertices as `px py pz nx ny nz r g b u v`.
 pub fn textured_floats<'a>(v: impl IntoIterator<Item = (&'a [f32; 3], &'a [f32; 3], [f32; 3], &'a [f32; 2])>) -> Vec<f32> {
-    v.into_iter()
-        .flat_map(|(p, n, c, t)| [p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], t[0], t[1]])
-        .collect()
+    v.into_iter().flat_map(|(p, n, c, t)| [p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], t[0], t[1]]).collect()
 }
 
 /// Floats per vertex of ground with four textures: `TEXTURED_FLOATS`, then three
@@ -236,14 +228,12 @@ pub const LAYERED_FLOATS: usize = 12;
 pub fn layered_floats(textured: &[f32], weights: &[[u8; 3]]) -> Vec<f32> {
     // the byte that is 0 is the one with the exponent: never a NaN
     let packed = |w: &[u8; 3]| f32::from_bits(u32::from_le_bytes([w[0], w[1], w[2], 0]));
-    textured.chunks_exact(TEXTURED_FLOATS).zip(weights).flat_map(|(v, w)| v.iter().copied().chain([packed(w)])).collect()
+    textured.as_chunks::<TEXTURED_FLOATS>().0.iter().zip(weights).flat_map(|(v, w)| v.iter().copied().chain([packed(w)])).collect()
 }
 
 /// Interleaves line vertices as `px py pz r g b a`.
 pub fn line_floats(v: &[LineVertex]) -> Vec<f32> {
-    v.iter()
-        .flat_map(|l| [l.pos[0], l.pos[1], l.pos[2], l.color[0], l.color[1], l.color[2], l.color[3]])
-        .collect()
+    v.iter().flat_map(|l| [l.pos[0], l.pos[1], l.pos[2], l.color[0], l.color[1], l.color[2], l.color[3]]).collect()
 }
 
 #[cfg(test)]
@@ -257,7 +247,7 @@ mod tests {
         assert_eq!(v.len(), 24);
         assert_eq!(idx.len(), 36);
         assert!(idx.iter().all(|&i| (i as usize) < v.len()));
-        for tri in idx.chunks_exact(3) {
+        for tri in idx.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(v[tri[k] as usize].pos));
             let n = Vec3::from(v[tri[0] as usize].normal);
             assert!(close(n.length(), 1.0, 1e-6));
@@ -306,7 +296,7 @@ mod tests {
         box_edges(c, s, 90.0, [1.0; 4], &mut e);
         assert_eq!(e.len(), 24);
         // Every edge is as long as one of the sizes.
-        for pair in e.chunks_exact(2) {
+        for pair in e.as_chunks::<2>().0 {
             let l = (Vec3::from(pair[1].pos) - Vec3::from(pair[0].pos)).length();
             assert!([4.0, 2.0, 1.0].iter().any(|&x| close(l, x, 1e-4)), "{l}");
         }
@@ -348,7 +338,7 @@ mod tests {
         assert_eq!(&t[0..3], &[1.0, 2.0, 3.0]);
         assert_eq!(&t[6..9], &[0.5, 0.6, 0.7]);
         assert_eq!(&t[9..11], &uv, "the texture coordinate follows the colour");
-        assert!(TEXTURED_FLOATS > SOLID_FLOATS, "textured adds the uv past the solid layout");
+        const { assert!(TEXTURED_FLOATS > SOLID_FLOATS, "textured adds the uv past the solid layout") };
     }
 
     #[test]

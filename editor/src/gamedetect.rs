@@ -108,7 +108,11 @@ pub const READER_ENV: &str = "VODKA_READER";
 
 /// The reader binary's file name on this platform.
 pub const fn reader_name() -> &'static str {
-    if cfg!(windows) { "gamefiles-world.exe" } else { "gamefiles-world" }
+    if cfg!(windows) {
+        "gamefiles-world.exe"
+    } else {
+        "gamefiles-world"
+    }
 }
 
 /// Locate the archive reader (`gamefiles-world`), the separate, git-ignored tool
@@ -275,10 +279,8 @@ fn reader_for(game: &GameInstall, dir: &Path) -> Result<PathBuf, String> {
     if !profile.caps.world_read {
         return Err(format!("{}: {}", profile.label, profile.note));
     }
-    let reader = locate_reader()
-        .ok_or_else(|| format!("archive reader ({}) not installed; set {READER_ENV} to its path", reader_name()))?;
-    AssetCache::invalidate_if_stale(dir, &game.build)
-        .map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
+    let reader = locate_reader().ok_or_else(|| format!("archive reader ({}) not installed; set {READER_ENV} to its path", reader_name()))?;
+    AssetCache::invalidate_if_stale(dir, &game.build).map_err(|e| format!("could not clear stale cache {}: {e}", dir.display()))?;
     AssetCache::open(&game.build).map_err(|e| format!("could not open cache {}: {e}", dir.display()))?;
     Ok(reader)
 }
@@ -398,7 +400,7 @@ fn trim_models(dir: &Path, keep: &[PathBuf], bytes: u64) {
         .filter(|e| e.path().extension().is_some_and(|x| x == "mmscene"))
         .filter_map(|e| e.metadata().ok().and_then(|m| Some((m.modified().ok()?, m.len(), e.path()))))
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|a| std::cmp::Reverse(a.0));
     let mut sum = 0;
     for (_, size, path) in found {
         sum += size;
@@ -421,12 +423,7 @@ fn run_reader(mut cmd: std::process::Command, say: &mut dyn FnMut(&str)) -> Resu
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
         cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not run the reader: {e}"))?;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("could not run the reader: {e}"))?;
     let stderr = child.stderr.take().expect("piped");
     let errors = std::thread::spawn(move || BufReader::new(stderr).lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).last());
     for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
@@ -469,11 +466,8 @@ pub struct BuildProfile {
 
 /// Builds this product has been validated against (keyed by program byte length,
 /// the same discriminator [`BuildId`] uses). Extend as new builds are verified.
-const KNOWN_BUILDS: &[(u64, Caps, &str)] = &[(
-    120181760,
-    Caps { world_read: true, textures: true },
-    "GTA VI (Scarlett master) — world and textures validated; tint palettes not found yet",
-)];
+const KNOWN_BUILDS: &[(u64, Caps, &str)] =
+    &[(120181760, Caps { world_read: true, textures: true }, "GTA VI (Scarlett master) — world and textures validated; tint palettes not found yet")];
 
 /// The compatibility profile for a build: a validated profile when the build is
 /// recognised, else a safe degraded profile (detection and caching still work,
@@ -481,12 +475,7 @@ const KNOWN_BUILDS: &[(u64, Caps, &str)] = &[(
 pub fn profile_for(build: &BuildId) -> BuildProfile {
     for (len, caps, note) in KNOWN_BUILDS {
         if *len == build.exe_len {
-            return BuildProfile {
-                label: build.label.clone(),
-                supported: true,
-                note: (*note).into(),
-                caps: *caps,
-            };
+            return BuildProfile { label: build.label.clone(), supported: true, note: (*note).into(), caps: *caps };
         }
     }
     BuildProfile {
@@ -743,7 +732,9 @@ mod tests {
         assert_eq!(Region::of_file(&r.file_name()), Some(r));
         assert_eq!(Region::around(0.0, 0.0, 1e9).unwrap().radius, *REGION_RADIUS.end());
         assert_eq!(Region::around(f64::NAN, 0.0, 60.0), None);
-        for other in ["world.index", "region.mmscene", "world_v0_1_2_60.mmscene", "world_v3_1_2.mmscene", "world_v3_1_2_60_4.mmscene", "world_v3_+1_2_60.mmscene"] {
+        for other in
+            ["world.index", "region.mmscene", "world_v0_1_2_60.mmscene", "world_v3_1_2.mmscene", "world_v3_1_2_60_4.mmscene", "world_v3_+1_2_60.mmscene"]
+        {
             assert_eq!(Region::of_file(other), None, "{other}");
         }
         assert!(r.serves(-2830.0, 750.0));

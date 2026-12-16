@@ -143,7 +143,9 @@ impl Package {
 pub enum Why {
     /// Another version took its place.
     Replaced,
-    Removed { was_on: bool },
+    Removed {
+        was_on: bool,
+    },
 }
 
 /// A file that was replaced or removed and can be put back.
@@ -551,9 +553,10 @@ fn judge(files: &[Candidate], newest: bool, taken: &HashMap<String, String>, cap
             }
             progress = true;
             let m = &c.manifest;
-            let clash = order.iter().rev().find(|o| {
-                is_on(&said[**o]) && files[**o].contents.is_ok_and(|t| m.conflicts.contains(&t.manifest.id) || t.manifest.conflicts.contains(&m.id))
-            });
+            let clash = order
+                .iter()
+                .rev()
+                .find(|o| is_on(&said[**o]) && files[**o].contents.is_ok_and(|t| m.conflicts.contains(&t.manifest.id) || t.manifest.conflicts.contains(&m.id)));
             let mut own: Vec<&str> = Vec::new();
             let double = c.properties.iter().find_map(|p| {
                 let who = taken.get(&p.id).cloned().or_else(|| own.contains(&p.id.as_str()).then(|| "another property of this package".into()));
@@ -650,7 +653,9 @@ fn settle(files: &[Candidate], copies: &[Candidate], newest: bool, taken: &HashM
         .map(|i| {
             let said = one(i, false).map(|r| r.said.clone()).unwrap_or((State::Damaged, String::new()));
             match one(i, true) {
-                Some(c) if c.said.0 == State::On => (State::LastCopy, format!("{} The last copy that worked, version {}, is used instead.", said.1, c.it.version())),
+                Some(c) if c.said.0 == State::On => {
+                    (State::LastCopy, format!("{} The last copy that worked, version {}, is used instead.", said.1, c.it.version()))
+                }
                 _ => said,
             }
         })
@@ -671,7 +676,10 @@ fn alone(file: &Candidate, caps: &Table, runtime: &str) -> Said {
     }
     if !m.game_builds.is_empty() && !caps.builds.is_empty() && !caps.builds.iter().any(|b| m.game_builds.contains(&b.id)) {
         let ours: Vec<&str> = caps.builds.iter().map(|b| b.id.as_str()).collect();
-        return Some((State::OtherGameBuild, format!("It was made for build {} of the game; the mod works with {}.", m.game_builds.join(", "), ours.join(", "))));
+        return Some((
+            State::OtherGameBuild,
+            format!("It was made for build {} of the game; the mod works with {}.", m.game_builds.join(", "), ours.join(", ")),
+        ));
     }
     m.requires.iter().find_map(|need| caps.why_not(need)).map(|why| (State::CannotDo, format!("It requires something the mod cannot do: {why}")))
 }
@@ -833,7 +841,7 @@ impl Manager {
             let (contents, _, sha256) = load(&e.path(), &self.caps);
             out.push(Kept { path: format!("{KEPT}/{name}"), file: file.into(), why, number, contents: contents.ok(), sha256 });
         }
-        out.sort_by(|a, b| b.number.cmp(&a.number));
+        out.sort_by_key(|a| std::cmp::Reverse(a.number));
         // What `--package install-delta` kept before a change was put in.
         for e in fs::read_dir(self.packages().join(".rollback")).into_iter().flatten().flatten().filter(|e| v2::is_package_path(&e.path())) {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -1146,12 +1154,22 @@ pub fn command(args: &[String]) -> Result<Vec<String>, String> {
             let o = m.offer(Path::new(file))?;
             let (c, m) = (&o.contents, &o.contents.manifest);
             let n = c.properties.len();
-            out.push(format!("{} {} by {}: {n} propert{}, {} picture(s), {} door plan(s)", m.id, m.version, m.creator, if n == 1 { "y" } else { "ies" }, c.pictures, c.doors));
+            out.push(format!(
+                "{} {} by {}: {n} propert{}, {} picture(s), {} door plan(s)",
+                m.id,
+                m.version,
+                m.creator,
+                if n == 1 { "y" } else { "ies" },
+                c.pictures,
+                c.doors
+            ));
             out.push(if o.state == State::On { "The mod will take it.".into() } else { format!("{}: {}", o.state.label(), o.reason) });
             out.extend(c.notes.iter().chain(&o.others).cloned());
         }
         ["install", file] | ["install", file, "off"] => out.push(m.install(&m.offer(Path::new(file))?, rest.len() == 2)?),
-        [verb @ ("on" | "off"), what] => out.push(format!("{} is now {verb}. The mod reads this {}.", m.switch(&file_of(what)?, verb == "on")?, all.switches.when())),
+        [verb @ ("on" | "off"), what] => {
+            out.push(format!("{} is now {verb}. The mod reads this {}.", m.switch(&file_of(what)?, verb == "on")?, all.switches.when()))
+        }
         ["remove", what] => {
             m.remove(&file_of(what)?)?;
             out.push(format!("{what} is out. It can be put back; what was bought from it stays in the ownership record."));

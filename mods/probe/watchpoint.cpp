@@ -68,7 +68,8 @@ void record(int slot_index, const CONTEXT* context) {
     hit.rip = context->Rip;
     hit.value = 0;
     const Watchpoints::Slot slot = s.slots[slot_index];
-    if (slot.on && slot.length >= 1 && slot.length <= 8) safe_read(slot.address, &hit.value, static_cast<size_t>(slot.length));
+    if (slot.on && slot.length >= 1 && slot.length <= 8)
+        safe_read(slot.address, &hit.value, static_cast<size_t>(slot.length));
     const uint64_t regs[16] = {context->Rax, context->Rcx, context->Rdx, context->Rbx, context->Rsp, context->Rbp,
                                context->Rsi, context->Rdi, context->R8,  context->R9,  context->R10, context->R11,
                                context->R12, context->R13, context->R14, context->R15};
@@ -348,7 +349,8 @@ std::string Probe::cmd_watchpoint(const std::vector<std::string>& a) {
                         static_cast<unsigned long>(hit.thread), hit.slot, static_cast<unsigned long long>(hit.value),
                         where(static_cast<uintptr_t>(hit.rip)).c_str());
             for (int k = 0; k < 16; ++k) {
-                out += text("%s%s=0x%llX", k % 4 == 0 ? "   " : " ", kNames[k], static_cast<unsigned long long>(hit.reg[k]));
+                out += text("%s%s=0x%llX", k % 4 == 0 ? "   " : " ", kNames[k],
+                            static_cast<unsigned long long>(hit.reg[k]));
                 if (k % 4 == 3) out += "\n";
             }
             out += "   called from:";
@@ -356,7 +358,8 @@ std::string Probe::cmd_watchpoint(const std::vector<std::string>& a) {
                 out += text("%s%s", k == 0 ? " " : " <- ", where(static_cast<uintptr_t>(hit.frames[k])).c_str());
             }
             out += "\n   at rsp:";
-            for (int k = 0; k < hit.stack_count; ++k) out += text(" %llX", static_cast<unsigned long long>(hit.stack[k]));
+            for (int k = 0; k < hit.stack_count; ++k)
+                out += text(" %llX", static_cast<unsigned long long>(hit.stack[k]));
             out += "\n";
         }
         if (hits.empty()) out = "no hits\n";

@@ -33,20 +33,20 @@
 
 namespace scan {
 
-constexpr double kTile = 128.0;             // metres per tile side
-constexpr double kMaxRadius = 1024.0;       // of an area scan
-constexpr size_t kMaxSeeds = 4000;          // the rest of "seeds" is left out
-constexpr float kProbeZ = 1500.0f;          // samples are asked from this high (roofs, not floors)
-constexpr float kAbove = 60.0f;             // the player is held this far above the ground next door
-constexpr float kLadderStep = 150.0f;       // other heights tried when the ground does not answer
-constexpr float kLowest = 40.0f;            // the player is never put lower than this (z), over water
-constexpr unsigned kWaitMs = 6000;          // per height, for the ground below the player to answer
-constexpr unsigned kSettleMs = 1000;        // then at most this long for three of the tile's corners
-constexpr unsigned kRetryMs = 800;          // many samples still without an answer: asked again after this
-constexpr int kMaxEvents = 3;               // the player killed or thrown elsewhere: the scan stops at this many
-constexpr int kDefaultPerFrame = 1024;      // samples asked per frame (F-0040: about 9 ms)
-constexpr uint64_t kCheckEveryMs = 500;     // scan.json is looked at this often
-constexpr uint64_t kMinGapMs = 500;         // scan-state.json at most twice a second
+constexpr double kTile = 128.0;          // metres per tile side
+constexpr double kMaxRadius = 1024.0;    // of an area scan
+constexpr size_t kMaxSeeds = 4000;       // the rest of "seeds" is left out
+constexpr float kProbeZ = 1500.0f;       // samples are asked from this high (roofs, not floors)
+constexpr float kAbove = 60.0f;          // the player is held this far above the ground next door
+constexpr float kLadderStep = 150.0f;    // other heights tried when the ground does not answer
+constexpr float kLowest = 40.0f;         // the player is never put lower than this (z), over water
+constexpr unsigned kWaitMs = 6000;       // per height, for the ground below the player to answer
+constexpr unsigned kSettleMs = 1000;     // then at most this long for three of the tile's corners
+constexpr unsigned kRetryMs = 800;       // many samples still without an answer: asked again after this
+constexpr int kMaxEvents = 3;            // the player killed or thrown elsewhere: the scan stops at this many
+constexpr int kDefaultPerFrame = 1024;   // samples asked per frame (F-0040: about 9 ms)
+constexpr uint64_t kCheckEveryMs = 500;  // scan.json is looked at this often
+constexpr uint64_t kMinGapMs = 500;      // scan-state.json at most twice a second
 constexpr const char* kEmptyIndex = "scan-empty.txt";  // in the tile folder
 
 /// The box that holds the map, with a margin (F-0040: x -10 500 .. 2 600,
@@ -84,11 +84,11 @@ std::string tile_bytes(Key key, float step, const std::vector<float>& heights);
 
 /// What a tile file holds, when it is one.
 struct TileInfo {
-    Key key;            // from x0, y0
+    Key key;  // from x0, y0
     int n = 0;
     float step = 0;
-    int answered = 0;   // samples with ground
-    float level = 0;    // the median height of those (0 when none)
+    int answered = 0;  // samples with ground
+    float level = 0;   // the median height of those (0 when none)
 };
 std::optional<TileInfo> read_tile(std::string_view bytes);
 /// The step of a tile file of this size, when the size is one a tile can

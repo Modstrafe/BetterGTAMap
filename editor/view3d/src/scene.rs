@@ -77,15 +77,7 @@ pub struct MeshView {
 
 impl Default for MeshView {
     fn default() -> Self {
-        MeshView {
-            opacity: 1.0,
-            wires: Wires::Off,
-            hide_walls: false,
-            hide_floors: false,
-            hide_ceilings: false,
-            only_box: None,
-            walkable: None,
-        }
+        MeshView { opacity: 1.0, wires: Wires::Off, hide_walls: false, hide_floors: false, hide_ceilings: false, only_box: None, walkable: None }
     }
 }
 
@@ -185,33 +177,15 @@ pub struct Marker {
 
 impl Marker {
     pub fn origin() -> Marker {
-        Marker {
-            kind: MarkerKind::Origin,
-            position: [0.0; 3],
-            heading: 0.0,
-            label: "position".to_owned(),
-            color: Color32::from_rgb(86, 186, 172),
-        }
+        Marker { kind: MarkerKind::Origin, position: [0.0; 3], heading: 0.0, label: "position".to_owned(), color: Color32::from_rgb(86, 186, 172) }
     }
 
     pub fn player(position: [f32; 3], heading: f32) -> Marker {
-        Marker {
-            kind: MarkerKind::Player,
-            position,
-            heading,
-            label: "player".to_owned(),
-            color: Color32::from_rgb(110, 200, 100),
-        }
+        Marker { kind: MarkerKind::Player, position, heading, label: "player".to_owned(), color: Color32::from_rgb(110, 200, 100) }
     }
 
     pub fn door(position: [f32; 3], label: &str) -> Marker {
-        Marker {
-            kind: MarkerKind::Door,
-            position,
-            heading: 0.0,
-            label: label.to_owned(),
-            color: Color32::from_rgb(226, 140, 70),
-        }
+        Marker { kind: MarkerKind::Door, position, heading: 0.0, label: label.to_owned(), color: Color32::from_rgb(226, 140, 70) }
     }
 }
 
@@ -248,7 +222,7 @@ impl MeshData {
     /// counter-clockwise winding).
     pub fn flat_from_triangles(positions: &[[f32; 3]], indices: &[u32]) -> MeshData {
         let mut m = MeshData::default();
-        for tri in indices.chunks_exact(3) {
+        for tri in indices.as_chunks::<3>().0 {
             let get = |i: u32| positions.get(i as usize).copied();
             let (Some(a), Some(b), Some(c)) = (get(tri[0]), get(tri[1]), get(tri[2])) else {
                 continue;
@@ -277,7 +251,7 @@ impl MeshData {
         if let Some(l) = self.layers.as_ref().filter(|l| l.weights.len() != self.positions.len()) {
             return Err(format!("{} positions but {} weights", self.positions.len(), l.weights.len()));
         }
-        if self.indices.len() % 3 != 0 {
+        if !self.indices.len().is_multiple_of(3) {
             return Err(format!("{} indices is not a whole number of triangles", self.indices.len()));
         }
         if let Some(bad) = self.indices.iter().find(|&&i| i as usize >= self.positions.len()) {
@@ -324,11 +298,7 @@ impl MeshData {
         let parse3 = |it: &mut std::str::SplitWhitespace| -> Result<[f32; 3], String> {
             let mut v = [0.0f32; 3];
             for k in 0..3 {
-                v[k] = it
-                    .next()
-                    .ok_or("short vector")?
-                    .parse::<f32>()
-                    .map_err(|_| "bad float".to_string())?;
+                v[k] = it.next().ok_or("short vector")?.parse::<f32>().map_err(|_| "bad float".to_string())?;
             }
             Ok(v)
         };
@@ -600,16 +570,10 @@ impl TexturedModel {
     /// that fetches a referenced texture file's bytes by name (e.g. reads the
     /// `.mmtx` beside the model). The texture is attached only when the OBJ has
     /// texture coordinates, the MTL names a `map_Kd`, and the bytes decode.
-    pub fn load(
-        obj: &str,
-        mtl: Option<&str>,
-        mut fetch: impl FnMut(&str) -> Option<Vec<u8>>,
-    ) -> Result<TexturedModel, String> {
+    pub fn load(obj: &str, mtl: Option<&str>, mut fetch: impl FnMut(&str) -> Option<Vec<u8>>) -> Result<TexturedModel, String> {
         let mesh = MeshData::from_obj(obj)?;
         let texture = if !mesh.uvs.is_empty() {
-            mtl.and_then(mtl_diffuse)
-                .and_then(|name| fetch(&name))
-                .and_then(|bytes| TextureData::from_mmtx(&bytes).ok())
+            mtl.and_then(mtl_diffuse).and_then(|name| fetch(&name)).and_then(|bytes| TextureData::from_mmtx(&bytes).ok())
         } else {
             None
         };
@@ -788,12 +752,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("read obj");
         let m = MeshData::from_obj(&text).expect("parse obj");
         m.validate().expect("valid mesh");
-        eprintln!(
-            "loaded {} vertices, {} triangles, bounds {:?}",
-            m.positions.len(),
-            m.indices.len() / 3,
-            m.bounds()
-        );
+        eprintln!("loaded {} vertices, {} triangles, bounds {:?}", m.positions.len(), m.indices.len() / 3, m.bounds());
         assert!(m.positions.len() > 1000 && m.indices.len() > 3000);
     }
 
@@ -852,8 +811,12 @@ mod tests {
         t.validate().expect("valid texture");
         eprintln!(
             "mesh {} verts / {} tris / {} uvs; texture {}x{} ({} bytes)",
-            m.mesh.positions.len(), m.mesh.indices.len() / 3, m.mesh.uvs.len(),
-            t.width, t.height, t.data.len()
+            m.mesh.positions.len(),
+            m.mesh.indices.len() / 3,
+            m.mesh.uvs.len(),
+            t.width,
+            t.height,
+            t.data.len()
         );
         assert_eq!(m.mesh.uvs.len(), m.mesh.positions.len(), "every vertex has a UV");
         assert!(m.mesh.positions.len() > 1000);

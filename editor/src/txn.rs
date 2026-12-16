@@ -100,9 +100,7 @@ pub fn is_inside(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 400
         && path.split('/').all(|part| {
-            !part.is_empty()
-                && !part.chars().any(|c| matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c < ' ')
-                && !part.ends_with(['.', ' '])
+            !part.is_empty() && !part.chars().any(|c| matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c < ' ') && !part.ends_with(['.', ' '])
         })
 }
 
@@ -195,8 +193,7 @@ impl Txn<'_> {
         // Every folder that will be made is written down before it is made.
         let mut wanted: Vec<PathBuf> = Vec::new();
         let mut want = |dir: &Path| {
-            let mut missing: Vec<PathBuf> =
-                dir.ancestors().take_while(|p| !p.as_os_str().is_empty() && !p.is_dir()).map(Path::to_path_buf).collect();
+            let mut missing: Vec<PathBuf> = dir.ancestors().take_while(|p| !p.as_os_str().is_empty() && !p.is_dir()).map(Path::to_path_buf).collect();
             missing.reverse();
             for p in missing {
                 if !wanted.contains(&p) {
@@ -289,9 +286,8 @@ impl Txn<'_> {
             Err(e) => return Err(format!("{}: {e}", journal.display())),
         };
         let doc: Value = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", journal.display()))?;
-        let strings = |key: &str| -> Vec<PathBuf> {
-            doc[key].as_array().map(|a| a.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default()
-        };
+        let strings =
+            |key: &str| -> Vec<PathBuf> { doc[key].as_array().map(|a| a.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default() };
         let there = Txn { disk: self.disk, roots: strings("roots"), work: self.work };
         if there.roots.first() != self.roots.first() {
             return Err(format!("{} is of another folder", journal.display()));

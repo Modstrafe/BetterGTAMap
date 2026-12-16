@@ -60,12 +60,7 @@ pub struct Entry {
 
 /// A file's time and length as one number; it changes when the file does.
 pub fn stamp_of(meta: &std::fs::Metadata) -> u64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0)
-        ^ meta.len().rotate_left(48)
+    meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0) ^ meta.len().rotate_left(48)
 }
 
 /// A cell's look in four bytes: r, g, b (sRGB) and the kind.
@@ -166,7 +161,7 @@ pub fn tile_cells(t: &Tile) -> Vec<Cell> {
 }
 
 /// The cells of every tile there is.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Overview {
     /// The tile index of the south-west tile of the grid.
     pub origin: TileKey,
@@ -188,12 +183,6 @@ impl PartialEq for Overview {
             && self.present == o.present
             && self.cells.len() == o.cells.len()
             && self.cells.iter().zip(&o.cells).all(|(a, b)| a.z.to_bits() == b.z.to_bits() && a.look == b.look)
-    }
-}
-
-impl Default for Overview {
-    fn default() -> Self {
-        Overview { origin: (0, 0), w: 0, h: 0, tiles: BTreeMap::new(), cells: Vec::new(), present: Vec::new() }
     }
 }
 
@@ -292,10 +281,7 @@ impl Overview {
             present: vec![false; (w * h) as usize],
         };
         if self.w > 0 {
-            let (di, dj) = (
-                ((self.origin.0 - lo.0) as u32 * CELLS) as usize,
-                ((self.origin.1 - lo.1) as u32 * CELLS) as usize,
-            );
+            let (di, dj) = (((self.origin.0 - lo.0) as u32 * CELLS) as usize, ((self.origin.1 - lo.1) as u32 * CELLS) as usize);
             let (os, ns) = (self.stride(), next.stride());
             for r in 0..self.rows() {
                 let at = (r + dj) * ns + di;
@@ -755,8 +741,7 @@ impl Built {
 
     /// Roughly the bytes held: cells and meshes.
     pub fn bytes(&self) -> usize {
-        self.overview.cells.len() * CELL_BYTES
-            + self.chunks.iter().map(|c| c.full.positions.len() * 36 + c.full.indices.len() * 4).sum::<usize>()
+        self.overview.cells.len() * CELL_BYTES + self.chunks.iter().map(|c| c.full.positions.len() * 36 + c.full.indices.len() * 4).sum::<usize>()
     }
 }
 
@@ -1193,7 +1178,7 @@ mod tests {
                 32.0
             } else if x >= 96.0 && y >= 64.0 {
                 let r = terrain::hash2((x / 2.0) as i64, (y / 2.0) as i64);
-                2.0 + if r % 3 == 0 { 0.0 } else { 4.0 + (r % 7) as f32 }
+                2.0 + if r.is_multiple_of(3) { 0.0 } else { 4.0 + (r % 7) as f32 }
             } else {
                 2.0
             }

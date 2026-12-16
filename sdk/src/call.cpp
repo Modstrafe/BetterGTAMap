@@ -29,8 +29,8 @@ T as(uint64_t bits) {
 template <class R, class A0, class A1, class A2, class A3>
 uint64_t invoke(uintptr_t function, const uint64_t* a) {
     using F = R (*)(A0, A1, A2, A3, U, U, U, U, U, U, U, U);
-    R result = reinterpret_cast<F>(function)(as<A0>(a[0]), as<A1>(a[1]), as<A2>(a[2]), as<A3>(a[3]), a[4], a[5],
-                                             a[6], a[7], a[8], a[9], a[10], a[11]);
+    R result = reinterpret_cast<F>(function)(as<A0>(a[0]), as<A1>(a[1]), as<A2>(a[2]), as<A3>(a[3]), a[4], a[5], a[6],
+                                             a[7], a[8], a[9], a[10], a[11]);
     return std::bit_cast<uint64_t>(result);
 }
 
@@ -70,8 +70,8 @@ uint64_t call_win64(uintptr_t function, const uint64_t* args, size_t count, unsi
     return float_return ? dispatch<double>(function, a, float_mask) : dispatch<uint64_t>(function, a, float_mask);
 }
 
-bool call_win64_guarded(uintptr_t function, const uint64_t* args, size_t count, unsigned float_mask,
-                        bool float_return, uint64_t* result, uint32_t* fault) {
+bool call_win64_guarded(uintptr_t function, const uint64_t* args, size_t count, unsigned float_mask, bool float_return,
+                        uint64_t* result, uint32_t* fault) {
 #if defined(_MSC_VER)
     __try {
         *result = call_win64(function, args, count, float_mask, float_return);
@@ -87,8 +87,8 @@ bool call_win64_guarded(uintptr_t function, const uint64_t* args, size_t count, 
 #endif
 }
 
-bool call_native_guarded(uintptr_t handler, const uint64_t* args, size_t count, uint64_t* results,
-                         size_t result_count, uint32_t* fault) {
+bool call_native_guarded(uintptr_t handler, const uint64_t* args, size_t count, uint64_t* results, size_t result_count,
+                         uint32_t* fault) {
     uint64_t arg_slots[32] = {};
     uint64_t result_slots[8] = {};
     if (count > 32) count = 32;

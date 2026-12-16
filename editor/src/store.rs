@@ -1,9 +1,7 @@
 //! The documents of one mod folder: loading, saving, deleting and undo.
 
 use crate::checks::Picture;
-use crate::model::{
-    delete_doc_file, file_stem_for_id, free_path, json_files, write_atomic, Premises, Vehicle,
-};
+use crate::model::{delete_doc_file, file_stem_for_id, free_path, json_files, write_atomic, Premises, Vehicle};
 use std::path::{Path, PathBuf};
 
 const UNDO_LIMIT: usize = 200;
@@ -28,14 +26,7 @@ impl<T: Clone + PartialEq> Doc<T> {
     }
 
     pub fn loaded(path: PathBuf, data: T) -> Self {
-        Doc {
-            path: Some(path),
-            committed: data.clone(),
-            saved: Some(data.clone()),
-            data,
-            undo: Vec::new(),
-            redo: Vec::new(),
-        }
+        Doc { path: Some(path), committed: data.clone(), saved: Some(data.clone()), data, undo: Vec::new(), redo: Vec::new() }
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -86,11 +77,7 @@ impl<T: Clone + PartialEq> Doc<T> {
     }
 
     pub fn file_name(&self) -> String {
-        self.path
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "(not saved yet)".into())
+        self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "(not saved yet)".into())
     }
 }
 
@@ -136,19 +123,13 @@ impl Store {
     pub fn load(folder: &Path) -> Store {
         let mut s = Store { folder: folder.to_path_buf(), ..Default::default() };
         for path in json_files(&premises_dir(folder)) {
-            match std::fs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| Premises::from_str(t.trim_start_matches('\u{feff}')))
-            {
+            match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Premises::from_str(t.trim_start_matches('\u{feff}'))) {
                 Ok(p) => s.premises.push(Doc::loaded(path, p)),
                 Err(error) => s.broken.push(Broken { path, error }),
             }
         }
         for path in json_files(&vehicles_dir(folder)) {
-            match std::fs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| Vehicle::from_str(t.trim_start_matches('\u{feff}')))
-            {
+            match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Vehicle::from_str(t.trim_start_matches('\u{feff}'))) {
                 Ok(v) => s.vehicles.push(Doc::loaded(path, v)),
                 Err(error) => s.broken.push(Broken { path, error }),
             }
@@ -165,27 +146,16 @@ impl Store {
     }
 
     pub fn dirty_count(&self) -> usize {
-        self.premises.iter().filter(|d| d.is_dirty()).count()
-            + self.vehicles.iter().filter(|d| d.is_dirty()).count()
+        self.premises.iter().filter(|d| d.is_dirty()).count() + self.vehicles.iter().filter(|d| d.is_dirty()).count()
     }
 
     /// Ids of all premises except the one at `skip`.
     pub fn other_premises_ids(&self, skip: usize) -> Vec<&str> {
-        self.premises
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != skip)
-            .map(|(_, d)| d.data.id.as_str())
-            .collect()
+        self.premises.iter().enumerate().filter(|(i, _)| *i != skip).map(|(_, d)| d.data.id.as_str()).collect()
     }
 
     pub fn other_vehicle_ids(&self, skip: usize) -> Vec<&str> {
-        self.vehicles
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != skip)
-            .map(|(_, d)| d.data.id.as_str())
-            .collect()
+        self.vehicles.iter().enumerate().filter(|(i, _)| *i != skip).map(|(_, d)| d.data.id.as_str()).collect()
     }
 
     pub fn save_premises(&mut self, i: usize) -> Result<PathBuf, String> {
@@ -196,8 +166,7 @@ impl Store {
             Some(p) => p.clone(),
             None => free_path(&dir, &file_stem_for_id(&doc.data.id), "json"),
         };
-        write_atomic(&path, &doc.data.to_pretty())
-            .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+        write_atomic(&path, &doc.data.to_pretty()).map_err(|e| format!("could not write {}: {e}", path.display()))?;
         doc.path = Some(path.clone());
         doc.saved = Some(doc.data.clone());
         Ok(path)
@@ -211,8 +180,7 @@ impl Store {
             Some(p) => p.clone(),
             None => free_path(&dir, &file_stem_for_id(&doc.data.id), "json"),
         };
-        write_atomic(&path, &doc.data.to_pretty())
-            .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+        write_atomic(&path, &doc.data.to_pretty()).map_err(|e| format!("could not write {}: {e}", path.display()))?;
         doc.path = Some(path.clone());
         doc.saved = Some(doc.data.clone());
         Ok(path)
@@ -264,10 +232,7 @@ impl Store {
 /// name there. A file already in `dir` is used as it is; a different file
 /// with the same name is never overwritten.
 pub fn import_picture(src: &Path, dir: &Path) -> Result<String, String> {
-    let ext = src
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
+    let ext = src.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if !["png", "jpg", "jpeg"].contains(&ext.as_str()) {
         return Err("the picture must be a .png or .jpg file".into());
     }

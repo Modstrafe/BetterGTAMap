@@ -255,13 +255,7 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
     let (width, height) = ((i1 - i0 + 1) as f32 * cell, (j1 - j0 + 1) as f32 * cell);
     let sill = j0 as f32 * cell;
     let mid = at + right * ((u_of(i0) + u_of(i1)) * 0.5) + inward * surface;
-    let outline = Outline {
-        width,
-        height,
-        sill,
-        foot: Vec3::new(mid.x, mid.y, base + sill),
-        recess: wall.map_or(0.0, |w| surface - w),
-    };
+    let outline = Outline { width, height, sill, foot: Vec3::new(mid.x, mid.y, base + sill), recess: wall.map_or(0.0, |w| surface - w) };
     let cut_off = i0 == 0 || i1 + 1 == cols || j1 + 1 == rows;
     // Bars do not fill their outline; an object is whole without that.
     let full = separate.is_some() || region.count as f32 / ((i1 - i0 + 1) * (j1 - j0 + 1)) as f32 > 0.7;
@@ -269,7 +263,13 @@ pub fn survey(world: &Bvh, at: [f32; 3], heading: f32, params: Params) -> Survey
     s.form = if near == 0 || (hole && wall.is_none()) {
         Form::OpenArea
     } else if cut_off || !full {
-        if hole && !cut_off { Form::OpenArea } else if hole { Form::WideOpening } else { Form::PlainSurface }
+        if hole && !cut_off {
+            Form::OpenArea
+        } else if hole {
+            Form::WideOpening
+        } else {
+            Form::PlainSurface
+        }
     } else if sill > 0.4 && !(door_sized && floor_behind(world, outline, inward, wall)) {
         Form::Window
     } else if door_sized {

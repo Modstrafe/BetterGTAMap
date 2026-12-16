@@ -35,12 +35,7 @@ impl<H> MeshCache<H> {
         for &(id, v) in wanted {
             want.entry(id).or_insert(v);
         }
-        let mut stale: Vec<MeshId> = self
-            .entries
-            .iter()
-            .filter(|(id, (v, _))| want.get(id) != Some(v))
-            .map(|(id, _)| *id)
-            .collect();
+        let mut stale: Vec<MeshId> = self.entries.iter().filter(|(id, (v, _))| want.get(id) != Some(v)).map(|(id, _)| *id).collect();
         stale.sort_unstable();
         let free = stale.into_iter().filter_map(|id| self.entries.remove(&id).map(|(_, h)| h)).collect();
         let mut upload: Vec<(MeshId, u64)> = want.into_iter().filter(|(id, _)| !self.entries.contains_key(id)).collect();

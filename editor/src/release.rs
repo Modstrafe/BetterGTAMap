@@ -162,7 +162,9 @@ impl Release {
     pub fn open(dir: &Path) -> Result<Release, String> {
         let path = dir.join(MANIFEST);
         let text = fs::read(&path).map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound => format!("There is no {MANIFEST} in {}. Unpack the whole zip and start {SETUP} from the folder that comes out.", dir.display()),
+            io::ErrorKind::NotFound => {
+                format!("There is no {MANIFEST} in {}. Unpack the whole zip and start {SETUP} from the folder that comes out.", dir.display())
+            }
             _ => format!("{}: {e}", path.display()),
         })?;
         let manifest: Manifest = serde_json::from_slice(&text).map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
@@ -208,8 +210,10 @@ pub fn pack(dir: &Path, zip: &Path, commit: &str) -> Result<Manifest, String> {
     if let Some(missing) = NEEDED.iter().find(|n| !files.iter().any(|f| f.path == **n)) {
         return Err(format!("{missing} is missing"));
     }
-    let caps: serde_json::Value =
-        fs::read(at(dir, CAPABILITIES)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_slice(&t).map_err(|e| e.to_string())).map_err(|e| format!("{CAPABILITIES}: {e}"))?;
+    let caps: serde_json::Value = fs::read(at(dir, CAPABILITIES))
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_slice(&t).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{CAPABILITIES}: {e}"))?;
     let runtime = caps["runtime"].as_str().ok_or(format!("{CAPABILITIES} names no version of the Runtime"))?.to_string();
     let game_builds: Vec<GameBuild> = GAME_BUILDS.iter().map(|(id, n, name)| GameBuild { id: (*id).into(), program_bytes: *n, name: (*name).into() }).collect();
     if let Some(b) = game_builds.iter().find(|b| !files.iter().any(|f| f.path == format!("{RUNTIME}VodkaShop/builds/{}.json", b.id))) {

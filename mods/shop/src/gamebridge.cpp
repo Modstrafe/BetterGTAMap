@@ -49,8 +49,10 @@ Decision decide(const PhoneEvent& event, const Shown& shown, uint64_t now_ms) {
         } else if (event.widget == kWidgetBack) {
             d.action = Action::CloseSheet;
         } else if (event.widget == kWidgetBuy) {
-            if (shown.sheet_owned) d.why = "Buy on a listing that is owned already";
-            else d.action = Action::Buy;
+            if (shown.sheet_owned)
+                d.why = "Buy on a listing that is owned already";
+            else
+                d.action = Action::Buy;
         } else if (event.widget == kWidgetDestination || event.widget == kWidgetMap) {
             d.action = Action::Go;
         } else {
@@ -146,12 +148,13 @@ constexpr uintptr_t kTextNative = 0x37589B0;        // text* text(table, hash, p
 constexpr uintptr_t kTextLookup = 0x37580D0;        // TextRecord* lookup(handle*, hash, flag, out*)
 constexpr uintptr_t kEventPeek = 0x44CCBA0;         // bool peek(channel, out*)
 constexpr uintptr_t kNewObject = 0x7CD470;          // void new(object** out, class*)
-constexpr uintptr_t kNewArray = 0xAEB590;           // array* new_array(u32 length, u32 room (0: length), class* element)
-constexpr uintptr_t kResolver = 0x4037A10;          // image* resolve(this, how, u64 key, const float size[4])
-constexpr uintptr_t kWrap = 0x4036F20;              // image* wrap(context, texture, 0, flags, 0x3FFFFF, key, size)
-constexpr uintptr_t kPictureRecord = 0x4F66960;     // record* find(u64 key)
-constexpr uintptr_t kTextureDescribe = 0x501F4A0;   // fills in a texture's description
-constexpr uintptr_t kTextureFromPixels = 0x34BEB0;  // texture* make(0, description, 0, 2, source, 8, 0, zeros, 0, existing)
+constexpr uintptr_t kNewArray = 0xAEB590;          // array* new_array(u32 length, u32 room (0: length), class* element)
+constexpr uintptr_t kResolver = 0x4037A10;         // image* resolve(this, how, u64 key, const float size[4])
+constexpr uintptr_t kWrap = 0x4036F20;             // image* wrap(context, texture, 0, flags, 0x3FFFFF, key, size)
+constexpr uintptr_t kPictureRecord = 0x4F66960;    // record* find(u64 key)
+constexpr uintptr_t kTextureDescribe = 0x501F4A0;  // fills in a texture's description
+constexpr uintptr_t kTextureFromPixels =
+    0x34BEB0;  // texture* make(0, description, 0, 2, source, 8, 0, zeros, 0, existing)
 // Globals of the script heap.
 constexpr uintptr_t kYoungStart = 0xABCE178;
 constexpr uintptr_t kHeapStart = 0xABCE1E8;
@@ -164,14 +167,14 @@ constexpr uint32_t kCellType = 0x3300F2B0;        // the cell a list element poi
 constexpr uint32_t kRootTag = 0x67158214;         // at +0x0C of the app's root
 constexpr uint64_t kEstateList = 0x38;            // the listings, in the root
 
-constexpr uint32_t kTextPrice = 0xB3B8E6FD;       // "$N": a listing's price
-constexpr uint32_t kTextCounter = 0xFAFEC59B;     // "IMAGE 1/N"
-constexpr uint32_t kTextBuy = 0x4DC9F8C8;         // "Buy ($N)"
-constexpr uint32_t kTextAvailable = 0x616AD1FF;   // "N Properties Available": asked for right after the fill
+constexpr uint32_t kTextPrice = 0xB3B8E6FD;      // "$N": a listing's price
+constexpr uint32_t kTextCounter = 0xFAFEC59B;    // "IMAGE 1/N"
+constexpr uint32_t kTextBuy = 0x4DC9F8C8;        // "Buy ($N)"
+constexpr uint32_t kTextAvailable = 0x616AD1FF;  // "N Properties Available": asked for right after the fill
 
 uintptr_t g_base = 0;
-Callbacks g_callbacks;               // set before the first hook, never again
-std::atomic<bool> g_armed{false};    // every hook is in: the hooks act
+Callbacks g_callbacks;                 // set before the first hook, never again
+std::atomic<bool> g_armed{false};      // every hook is in: the hooks act
 thread_local bool g_own_call = false;  // this thread is inside a native we called ourselves
 
 // ---- our listings, as the hooks read them ----------------------------------------
@@ -306,12 +309,13 @@ void* our_picture(OwnPicture& picture, void* self, void* how, uint64_t key, cons
         source.pixels = picture.rgba;
         source.bytes = uint64_t{picture.width} * picture.height * 4;
         alignas(16) uint8_t zeros[0x30] = {};
-        void* texture = reinterpret_cast<TextureFromPixels>(g_base + kTextureFromPixels)(
-            0, description, 0, 2, &source, 8, 0, zeros, nullptr, nullptr);
+        void* texture = reinterpret_cast<TextureFromPixels>(g_base + kTextureFromPixels)(0, description, 0, 2, &source,
+                                                                                         8, 0, zeros, nullptr, nullptr);
         const uint64_t t = reinterpret_cast<uint64_t>(texture);
         const uint16_t w = peek<uint16_t>(t + 0x38), h = peek<uint16_t>(t + 0x3A);
         if (!texture || w != picture.width || h != picture.height) {
-            native::trace_warn("estate: no texture could be made for picture %016llX (%p, %ux%u)", ull(key), texture, w, h);
+            native::trace_warn("estate: no texture could be made for picture %016llX (%p, %ux%u)", ull(key), texture, w,
+                               h);
             picture.state = 3;
             return nullptr;
         }
@@ -325,7 +329,8 @@ void* our_picture(OwnPicture& picture, void* self, void* how, uint64_t key, cons
     void* context = peek<void*>(reinterpret_cast<uint64_t>(self) + 0x18);
     const uint32_t flags = peek<uint32_t>(reinterpret_cast<uint64_t>(how) + 0x10);
     if (!context) return nullptr;
-    void* image = reinterpret_cast<Wrap>(g_base + kWrap)(context, picture.texture.load(), 0, flags, 0x3FFFFF, key, copy);
+    void* image =
+        reinterpret_cast<Wrap>(g_base + kWrap)(context, picture.texture.load(), 0, flags, 0x3FFFFF, key, copy);
     if (picture.asked.fetch_add(1) == 0) native::trace("estate: picture %016llX shown (image %p)", ull(key), image);
     return image;
 }
@@ -349,11 +354,11 @@ void* resolve(void* self, void* how, uint64_t key, const float* size) {
 // ---- the app's objects ----------------------------------------------------------
 
 // The app's session: touched by one script thread at a time, read by others.
-std::atomic<uint64_t> g_root{0};    // where the root was when it was registered
-std::atomic<uint64_t> g_class{0};   // the root's class
+std::atomic<uint64_t> g_root{0};   // where the root was when it was registered
+std::atomic<uint64_t> g_class{0};  // the root's class
 std::atomic<uint32_t> g_fill_thread{0};
 std::atomic<bool> g_filling{false};
-std::atomic<int> g_first{-1};       // the list index of our first listing
+std::atomic<int> g_first{-1};  // the list index of our first listing
 std::atomic<int> g_count{0};
 std::atomic<int> g_sheet{-1};
 std::atomic<uint64_t> g_sheet_closed_at{0};
@@ -443,7 +448,9 @@ ListView read_list(uint64_t field) {
     return v;
 }
 
-uint64_t item_at(const ListView& v, uint32_t index) { return peek<uint64_t>(peek<uint64_t>(v.storage + 0x28 + 8ull * index) + 8); }
+uint64_t item_at(const ListView& v, uint32_t index) {
+    return peek<uint64_t>(peek<uint64_t>(v.storage + 0x28 + 8ull * index) + 8);
+}
 
 /// Our listing `k`'s item, read through the root as it is now. 0: not found.
 uint64_t our_item(uint64_t root, int k) {
@@ -468,7 +475,8 @@ uint64_t find_estate_root() {
     const uint64_t registered = g_root.load();
     if (!cls || !heap) return 0;
     auto good = [&](uint64_t address) {
-        return peek<uint64_t>(address) == cls && peek<uint32_t>(address + 0x0C) == kRootTag && our_item(address, 0) != 0;
+        return peek<uint64_t>(address) == cls && peek<uint32_t>(address + 0x0C) == kRootTag &&
+               our_item(address, 0) != 0;
     };
     static uint64_t chunk[0x2000];  // 64 KB at a time
     static std::atomic_flag busy = ATOMIC_FLAG_INIT;
@@ -566,7 +574,8 @@ bool add_listing(uint64_t field, const Entry& entry, uint32_t index) {
         return peek<uint64_t>(found) == item_class ? found : 0;
     };
     const uint64_t price[1] = {static_cast<uint64_t>(entry.price)};
-    const uint64_t text = entry.owned.load() ? make_text(empty_text_hash(), nullptr, 0) : make_text(kTextPrice, price, 1);
+    const uint64_t text =
+        entry.owned.load() ? make_text(empty_text_hash(), nullptr, 0) : make_text(kTextPrice, price, 1);
     if (const uint64_t there = item_now(); text && there) store_reference(there + 0x20, text);
     const uint64_t images[2] = {1, 1};
     const uint64_t counter = make_text(kTextCounter, images, 2);
@@ -726,9 +735,7 @@ void go(int listing) {
     try {
         native::ScriptScope scope;
         g_callbacks.on_go(entry.id);
-    } catch (...) {
-        native::trace_warn("estate: going to %s failed (an exception)", entry.id);
-    }
+    } catch (...) { native::trace_warn("estate: going to %s failed (an exception)", entry.id); }
 }
 
 // ---- what the phone's scripts are told: the UI's events --------------------------
@@ -835,8 +842,7 @@ void on_text(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
     g_filling = false;
     try {
         add_ours();
-    } catch (...) {
-    }
+    } catch (...) {}
 }
 
 // ---- hooking -------------------------------------------------------------------
@@ -874,15 +880,18 @@ struct HookStep {
 const HookStep kHooks[] = {
     {"text lookup", kTextLookup,
      [](uintptr_t a) {
-         return vmod::hook_replace(a, 6, reinterpret_cast<void*>(&text_lookup), reinterpret_cast<void**>(&g_text_original), 0);
+         return vmod::hook_replace(a, 6, reinterpret_cast<void*>(&text_lookup),
+                                   reinterpret_cast<void**>(&g_text_original), 0);
      }},
     {"picture record", kPictureRecord,
      [](uintptr_t a) {
-         return vmod::hook_replace(a, 5, reinterpret_cast<void*>(&find_record), reinterpret_cast<void**>(&g_find_original), 0);
+         return vmod::hook_replace(a, 5, reinterpret_cast<void*>(&find_record),
+                                   reinterpret_cast<void**>(&g_find_original), 0);
      }},
     {"picture resolver", kResolver,
      [](uintptr_t a) {
-         return vmod::hook_replace(a, 5, reinterpret_cast<void*>(&resolve), reinterpret_cast<void**>(&g_resolver_original), 0);
+         return vmod::hook_replace(a, 5, reinterpret_cast<void*>(&resolve),
+                                   reinterpret_cast<void**>(&g_resolver_original), 0);
      }},
     {"event peek", kEventPeek,
      [](uintptr_t a) {
@@ -910,7 +919,8 @@ uint64_t load_picture_once(uint64_t key, const std::filesystem::path& file) {
         VWARN("estate: the picture %s cannot be read", vmod::narrow(file.wstring()).c_str());
         return 0;
     }
-    auto* rgba = static_cast<uint8_t*>(VirtualAlloc(nullptr, picture->rgba.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    auto* rgba =
+        static_cast<uint8_t*>(VirtualAlloc(nullptr, picture->rgba.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!rgba) return 0;
     std::memcpy(rgba, picture->rgba.data(), picture->rgba.size());
     OwnPicture& mine = g_pictures[have];

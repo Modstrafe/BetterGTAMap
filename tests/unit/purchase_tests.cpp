@@ -186,7 +186,7 @@ void test_refusals() {
     Bench b("refusals");
     CHECK(!b.purchases.request("prop.none").accepted);
     CHECK(!b.purchases.request("prop.kept").accepted);  // not for sale
-    g_money = 1200;                                      // the pocket must hold more than the price
+    g_money = 1200;                                     // the pocket must hold more than the price
     Purchases::Answer a = b.purchases.request("prop.yard");
     CHECK(!a.accepted && a.reason.find("not enough money") != std::string::npos);
     g_money.reset();
@@ -241,7 +241,8 @@ void test_intent_not_written() {
     CHECK(b.purchases.request("prop.yard").accepted);
     shop::testing::fail_record_writes(1);
     std::vector<Purchases::Event> events = b.purchases.step();
-    CHECK(events.size() == 1 && events[0].kind == Kind::Refused && events[0].note.find("nothing was charged") != std::string::npos);
+    CHECK(events.size() == 1 && events[0].kind == Kind::Refused &&
+          events[0].note.find("nothing was charged") != std::string::npos);
     CHECK(g_asks == 0 && *g_money == 5000 && !b.shop.owns("prop.yard") && !b.shop.pending_now("prop.yard"));
     CHECK(!fs::exists(g_record) && b.purchases.in_flight() == 0);
     // The disk is back: the same property can be bought.
@@ -257,7 +258,8 @@ void test_charge_refused() {
     CHECK(b.purchases.request("prop.yard").accepted);
     std::vector<Purchases::Event> events = b.purchases.step();
     CHECK(events.size() == 1 && events[0].kind == Kind::Refused && !events[0].charged);
-    CHECK(!b.shop.owns("prop.yard") && *g_money == 5000 && !on_disk("pending", "prop.yard") && !on_disk("owned", "prop.yard"));
+    CHECK(!b.shop.owns("prop.yard") && *g_money == 5000 && !on_disk("pending", "prop.yard") &&
+          !on_disk("owned", "prop.yard"));
     CHECK(b.purchases.in_flight() == 0);
 
     // The "not pending" cannot be written: it is tried again, and buying the
@@ -335,7 +337,8 @@ void test_recovery() {
         CHECK(b.purchases.request("prop.yard").accepted);  // looked at only...
         CHECK(b.purchases.step().empty() && g_asks == 0);  // ...and dropped: it is written down already
         const std::vector<Purchases::Event> events = b.purchases.recover();
-        CHECK(events.size() == 1 && events[0].kind == Kind::Recovered && events[0].id == "prop.yard" && events[0].price == 1200);
+        CHECK(events.size() == 1 && events[0].kind == Kind::Recovered && events[0].id == "prop.yard" &&
+              events[0].price == 1200);
         CHECK(b.shop.owns("prop.yard") && on_disk("owned", "prop.yard") && !on_disk("pending", "prop.yard"));
         CHECK(g_asks == 0 && *g_money == 5000);  // never charged a second time
         CHECK(b.purchases.recover().empty());
@@ -351,7 +354,8 @@ void test_recovery() {
 
 void test_unreadable_record() {
     std::printf("purchases: an unreadable record sells nothing and is not overwritten\n");
-    const fs::path dir = fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "purchases" / "unreadable";
+    const fs::path dir =
+        fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "purchases" / "unreadable";
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
@@ -375,7 +379,8 @@ void test_unreadable_record() {
 
 void test_record_format() {
     std::printf("purchases: the record's file\n");
-    const fs::path dir = fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "purchases" / "format";
+    const fs::path dir =
+        fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "purchases" / "format";
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);

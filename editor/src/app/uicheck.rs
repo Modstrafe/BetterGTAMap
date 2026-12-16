@@ -39,9 +39,7 @@ impl Stage<'_> {
         let target = unsafe {
             let target = gl.create_framebuffer()?;
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
-            for (format, attachment) in
-                [(glow::RGBA8, glow::COLOR_ATTACHMENT0), (glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)]
-            {
+            for (format, attachment) in [(glow::RGBA8, glow::COLOR_ATTACHMENT0), (glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)] {
                 let buffer = gl.create_renderbuffer()?;
                 gl.bind_renderbuffer(glow::RENDERBUFFER, Some(buffer));
                 gl.renderbuffer_storage(glow::RENDERBUFFER, format, w, h);
@@ -110,12 +108,7 @@ impl Stage<'_> {
 
     fn click_at(&mut self, pos: Pos2) {
         let modifiers = self.held;
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers,
-        };
+        let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers };
         self.frame(vec![egui::Event::PointerMoved(pos)]);
         self.frame(vec![button(true)]);
         self.frame(vec![button(false)]);
@@ -239,7 +232,14 @@ fn solids() -> Vec<crate::collision::Solid> {
         indices: vec![0, 1, 2, 0, 2, 3],
     };
     // And open ground behind the camera, to put a room on.
-    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0), flat([-4.0, 4.0], [0.0, 6.0], 2.9), flat([10.0, 40.0], [-40.0, -10.0], 0.0)]
+    vec![
+        wall(-3.5, 0x3c),
+        wall(0.5, 0x02),
+        flat([-4.0, 4.0], [0.0, 6.0], 0.0),
+        flat([1.0, 3.0], [4.0, 5.0], 1.0),
+        flat([-4.0, 4.0], [0.0, 6.0], 2.9),
+        flat([10.0, 40.0], [-40.0, -10.0], 0.0),
+    ]
 }
 
 /// The synthetic house as world geometry around [`PLACE`].
@@ -259,7 +259,16 @@ fn world() -> World {
         }
         m.data = Arc::new(data);
     }
-    let scene = crate::worldscene::WorldScene { instances, center: [0.0; 3], bounds: Some((lo, hi)), textured: 0, textures: 0, interiors: vec![interior()], solids: solids(), pieces: Vec::new() };
+    let scene = crate::worldscene::WorldScene {
+        instances,
+        center: [0.0; 3],
+        bounds: Some((lo, hi)),
+        textured: 0,
+        textures: 0,
+        interiors: vec![interior()],
+        solids: solids(),
+        pieces: Vec::new(),
+    };
     World::new(scene, "synthetic house".into(), None)
 }
 
@@ -307,15 +316,8 @@ fn with_editor(
         let mut app = EditorApp::new(None);
         prepare(&mut app);
         let mut store = Store::load(&mods);
-        let premises = Premises {
-            id: "prop.check".into(),
-            name: "Check".into(),
-            kind: "house".into(),
-            price: 1000,
-            position: place,
-            heading,
-            ..Default::default()
-        };
+        let premises =
+            Premises { id: "prop.check".into(), name: "Check".into(), kind: "house".into(), price: 1000, position: place, heading, ..Default::default() };
         store.premises.push(Doc::new_unsaved(premises));
         store.save_premises(0)?;
         app.open_folder(mods.clone(), false);
@@ -436,8 +438,20 @@ fn things_against_what_is_seen(s: &mut Stage, place: [f64; 3], shift: f32) -> Op
 fn real_joints(s: &mut Stage, place: [f64; 3], out: Option<&Path>) -> Result<(), String> {
     let list = s.app.rooms.of.list.as_ref().ok_or("there is no list of rooms")?;
     let doorways = |r: &Room| r.openings.iter().filter(|o| o.is_doorway()).count();
-    let bed = list.all.iter().filter(|r| r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs())).ok_or("no room with a doorway")?.clone();
-    let hall = list.all.iter().filter(|r| doorways(r) > 1 && r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| a.area.total_cmp(&b.area)).ok_or("no room with two doorways")?.clone();
+    let bed = list
+        .all
+        .iter()
+        .filter(|r| r.doorway().is_some_and(|o| o.width < 1.5))
+        .min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs()))
+        .ok_or("no room with a doorway")?
+        .clone();
+    let hall = list
+        .all
+        .iter()
+        .filter(|r| doorways(r) > 1 && r.doorway().is_some_and(|o| o.width < 1.5))
+        .min_by(|a, b| a.area.total_cmp(&b.area))
+        .ok_or("no room with two doorways")?
+        .clone();
     let put = |s: &mut Stage, rooms: &[&Room]| -> Result<(), String> {
         let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
         doc.data.props = rooms.iter().enumerate().map(|(n, r)| Prop::new(&r.name(), &r.label(), [0.0, -12.0 * n as f64, -0.97])).collect();
@@ -448,7 +462,14 @@ fn real_joints(s: &mut Stage, place: [f64; 3], out: Option<&Path>) -> Result<(),
     s.app.clear_the_room(0, &hall);
     s.app.sel = Sel::Prop(1);
     s.settle();
-    let offer = s.app.joints(1).offers.into_iter().filter(|o| matches!(o.to, roombook::To::Room(0))).min_by(|a, b| a.width().total_cmp(&b.width())).ok_or("the hall is not offered to join to")?;
+    let offer = s
+        .app
+        .joints(1)
+        .offers
+        .into_iter()
+        .filter(|o| matches!(o.to, roombook::To::Room(0)))
+        .min_by(|a, b| a.width().total_cmp(&b.width()))
+        .ok_or("the hall is not offered to join to")?;
     s.app.join_room(1, &bed, &offer);
     s.settle();
     for (n, r) in [(0, &hall), (1, &bed)] {
@@ -524,156 +545,198 @@ fn real_joints(s: &mut Stage, place: [f64; 3], out: Option<&Path>) -> Result<(),
 /// on this computer.
 pub fn run_world(place: [f64; 3], heading: f64, out: Option<&Path>) -> i32 {
     std::env::remove_var(WORLD_SCENE_ENV);
-    with_editor(place, heading, |_| (), out, |s, out| {
-        s.settle();
-        ensure(s.app.world_loader.busy() || s.app.world.is_some(), "nothing is being loaded")?;
-        ensure(s.sees("Loading the world") || s.app.world.is_some(), "the editor does not say that it is loading")?;
-        let t = Instant::now();
-        let mut slowest = 0.0f64;
-        let mut loaded = None;
-        while s.app.world.is_none() || s.app.view3d.waiting() > 0 {
-            if s.app.world.is_some() && loaded.is_none() {
-                loaded = Some(t.elapsed().as_secs_f64());
-            }
-            if let Some(e) = s.app.world_loader.error() {
-                return Err(e.to_owned());
-            }
-            ensure(t.elapsed() < Duration::from_secs(300), "the world did not load in 5 minutes")?;
-            let f = Instant::now();
-            s.frame(Vec::new());
-            slowest = slowest.max(f.elapsed().as_secs_f64());
-            std::thread::sleep(Duration::from_millis(if loaded.is_some() { 0 } else { 16 }));
-        }
-        println!("ok  the world loaded by itself in {:.1} s and was on the GPU after {:.1} s; the longest frame meanwhile took {:.0} ms", loaded.unwrap_or_else(|| t.elapsed().as_secs_f64()), t.elapsed().as_secs_f64(), slowest * 1e3);
-        let w = s.app.world.as_ref().ok_or("no world")?;
-        ensure(w.region.is_some_and(|r| r.serves(place[0], place[1])), "another region was loaded")?;
-        println!("    {} objects, {} with textures", w.scene.instances.len(), w.scene.textured);
-        let eye = vodka_view3d::Vec3::new(0.0, 0.0, 0.7);
-        s.app.view3d.camera.look_from(eye, heading as f32);
-        s.settle();
-        ensure(!s.app.world_loader.busy(), "the world is loaded again and again")?;
-        ensure(s.sees("World: "), "the editor does not say what it loaded")?;
-        if let Some(e) = s.app.view3d.texture_error() {
-            return Err(e);
-        }
-        s.save(out, "world-street.png")?;
-        if let Some((n, near, median)) = against_the_scan(s, place, 0.0) {
-            println!("ok  against the heights measured in the game: {:.0} % of {n} points within 0.25 m, median {median:.2} m", near * 100.0);
-            if let Some((_, wrong, m)) = against_the_scan(s, place, 10.0) {
-                println!("    moved 10 m aside for comparison: {:.0} %, median {m:.2} m", wrong * 100.0);
-                ensure(near > wrong, "the world fits the measured heights no better than when it is moved")?;
-            }
-        }
-        for (stops, name) in crate::collision::Stops::EACH {
-            // The game was asked for the height of the ground: objects are not in that.
-            let solid = s.app.world.as_mut().map(|w| { w.collision.map_only = true; w.collision.instances(stops, crate::collision::Show::Only, place) }).unwrap_or_default();
-            if let Some((n, near, median)) = heights(s, place, &solid, 0.0) {
-                println!("    the collision that stops {name}, {} triangles: {:.1} % of {n} points, median {median:.3} m", s.app.world.as_ref().map_or(0, |w| w.collision.triangles(stops)), near * 100.0);
-            }
-        }
-        if let Some((n, near)) = things_against_what_is_seen(s, place, 0.0) {
-            let aside = things_against_what_is_seen(s, place, 2.0).map_or(0.0, |a| a.1);
-            println!("ok  the collision of objects lies on what one sees at {:.1} % of {n} spots; with that moved 2 m aside, at {:.1} %", near * 100.0, aside * 100.0);
-            ensure(near > aside, "the collision of objects is not where they are seen")?;
-        }
-        let t = Instant::now();
-        while !s.app.around.done {
-            ensure(t.elapsed() < Duration::from_secs(120), "the doors were not found in 2 minutes")?;
-            s.frame(Vec::new());
-            std::thread::sleep(Duration::from_millis(16));
-        }
-        println!("ok  the doors were found in {:.1} s more", t.elapsed().as_secs_f64());
-        // Turning around once, each frame waited for.
-        let mut own: Vec<f64> = Vec::new();
-        let mut times: Vec<f64> = (0..72)
-            .map(|k| {
-                s.app.view3d.camera.look_from(eye, heading as f32 + k as f32 * 5.0);
+    with_editor(
+        place,
+        heading,
+        |_| (),
+        out,
+        |s, out| {
+            s.settle();
+            ensure(s.app.world_loader.busy() || s.app.world.is_some(), "nothing is being loaded")?;
+            ensure(s.sees("Loading the world") || s.app.world.is_some(), "the editor does not say that it is loading")?;
+            let t = Instant::now();
+            let mut slowest = 0.0f64;
+            let mut loaded = None;
+            while s.app.world.is_none() || s.app.view3d.waiting() > 0 {
+                if s.app.world.is_some() && loaded.is_none() {
+                    loaded = Some(t.elapsed().as_secs_f64());
+                }
+                if let Some(e) = s.app.world_loader.error() {
+                    return Err(e.to_owned());
+                }
+                ensure(t.elapsed() < Duration::from_secs(300), "the world did not load in 5 minutes")?;
                 let f = Instant::now();
                 s.frame(Vec::new());
-                own.push(f.elapsed().as_secs_f64() * 1e3);
-                // SAFETY: the context is current on this thread.
-                unsafe { s.gl.finish() };
-                f.elapsed().as_secs_f64() * 1e3
-            })
-            .collect();
-        times.sort_by(f64::total_cmp);
-        own.sort_by(f64::total_cmp);
-        let half = times.len() / 2;
-        println!("ok  a frame takes {:.1} ms (median of {}), at worst {:.1} ms; {:.1} ms of it before the GPU is waited for", times[half], times.len(), times[times.len() - 1], own[half]);
-        s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -60.0, 45.0), 0.0);
-        s.app.view3d.camera.pitch = -30.0;
-        s.settle();
-        s.save(out, "world-above.png")?;
-        for (show, stops, name) in [(crate::collision::Show::Over, crate::collision::Stops::People, "world-collision-over.png"), (crate::collision::Show::Only, crate::collision::Stops::All, "world-collision.png")] {
-            (s.app.look.collision, s.app.look.stops) = (show, stops);
+                slowest = slowest.max(f.elapsed().as_secs_f64());
+                std::thread::sleep(Duration::from_millis(if loaded.is_some() { 0 } else { 16 }));
+            }
+            println!(
+                "ok  the world loaded by itself in {:.1} s and was on the GPU after {:.1} s; the longest frame meanwhile took {:.0} ms",
+                loaded.unwrap_or_else(|| t.elapsed().as_secs_f64()),
+                t.elapsed().as_secs_f64(),
+                slowest * 1e3
+            );
+            let w = s.app.world.as_ref().ok_or("no world")?;
+            ensure(w.region.is_some_and(|r| r.serves(place[0], place[1])), "another region was loaded")?;
+            println!("    {} objects, {} with textures", w.scene.instances.len(), w.scene.textured);
+            let eye = vodka_view3d::Vec3::new(0.0, 0.0, 0.7);
+            s.app.view3d.camera.look_from(eye, heading as f32);
             s.settle();
-            s.save(out, name)?;
-        }
-        s.app.look = Default::default();
+            ensure(!s.app.world_loader.busy(), "the world is loaded again and again")?;
+            ensure(s.sees("World: "), "the editor does not say what it loaded")?;
+            if let Some(e) = s.app.view3d.texture_error() {
+                return Err(e);
+            }
+            s.save(out, "world-street.png")?;
+            if let Some((n, near, median)) = against_the_scan(s, place, 0.0) {
+                println!("ok  against the heights measured in the game: {:.0} % of {n} points within 0.25 m, median {median:.2} m", near * 100.0);
+                if let Some((_, wrong, m)) = against_the_scan(s, place, 10.0) {
+                    println!("    moved 10 m aside for comparison: {:.0} %, median {m:.2} m", wrong * 100.0);
+                    ensure(near > wrong, "the world fits the measured heights no better than when it is moved")?;
+                }
+            }
+            for (stops, name) in crate::collision::Stops::EACH {
+                // The game was asked for the height of the ground: objects are not in that.
+                let solid = s
+                    .app
+                    .world
+                    .as_mut()
+                    .map(|w| {
+                        w.collision.map_only = true;
+                        w.collision.instances(stops, crate::collision::Show::Only, place)
+                    })
+                    .unwrap_or_default();
+                if let Some((n, near, median)) = heights(s, place, &solid, 0.0) {
+                    println!(
+                        "    the collision that stops {name}, {} triangles: {:.1} % of {n} points, median {median:.3} m",
+                        s.app.world.as_ref().map_or(0, |w| w.collision.triangles(stops)),
+                        near * 100.0
+                    );
+                }
+            }
+            if let Some((n, near)) = things_against_what_is_seen(s, place, 0.0) {
+                let aside = things_against_what_is_seen(s, place, 2.0).map_or(0.0, |a| a.1);
+                println!(
+                    "ok  the collision of objects lies on what one sees at {:.1} % of {n} spots; with that moved 2 m aside, at {:.1} %",
+                    near * 100.0,
+                    aside * 100.0
+                );
+                ensure(near > aside, "the collision of objects is not where they are seen")?;
+            }
+            let t = Instant::now();
+            while !s.app.around.done {
+                ensure(t.elapsed() < Duration::from_secs(120), "the doors were not found in 2 minutes")?;
+                s.frame(Vec::new());
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            println!("ok  the doors were found in {:.1} s more", t.elapsed().as_secs_f64());
+            // Turning around once, each frame waited for.
+            let mut own: Vec<f64> = Vec::new();
+            let mut times: Vec<f64> = (0..72)
+                .map(|k| {
+                    s.app.view3d.camera.look_from(eye, heading as f32 + k as f32 * 5.0);
+                    let f = Instant::now();
+                    s.frame(Vec::new());
+                    own.push(f.elapsed().as_secs_f64() * 1e3);
+                    // SAFETY: the context is current on this thread.
+                    unsafe { s.gl.finish() };
+                    f.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            times.sort_by(f64::total_cmp);
+            own.sort_by(f64::total_cmp);
+            let half = times.len() / 2;
+            println!(
+                "ok  a frame takes {:.1} ms (median of {}), at worst {:.1} ms; {:.1} ms of it before the GPU is waited for",
+                times[half],
+                times.len(),
+                times[times.len() - 1],
+                own[half]
+            );
+            s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -60.0, 45.0), 0.0);
+            s.app.view3d.camera.pitch = -30.0;
+            s.settle();
+            s.save(out, "world-above.png")?;
+            for (show, stops, name) in [
+                (crate::collision::Show::Over, crate::collision::Stops::People, "world-collision-over.png"),
+                (crate::collision::Show::Only, crate::collision::Stops::All, "world-collision.png"),
+            ] {
+                (s.app.look.collision, s.app.look.stops) = (show, stops);
+                s.settle();
+                s.save(out, name)?;
+            }
+            s.app.look = Default::default();
 
-        // The library's things on the ground in front of the place.
-        let names: Vec<String> = s.app.lib.builtin.iter().map(|p| p.model.clone()).collect();
-        for (i, n) in names.iter().enumerate() {
-            let at = [(i % 6) as f32 * 2.5 - 6.0, (i / 6) as f32 * 3.0 + 3.0];
-            let down = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(at[0], at[1], 3.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
-            let z = s.app.stand(&down, place).map_or(0.0, |p| p[2]);
-            let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
-            doc.data.props.push(Prop::new(n, "", [at[0] as f64, at[1] as f64, z as f64 - 1.0]));
-        }
-        let t = Instant::now();
-        s.frame(Vec::new());
-        while s.app.models.busy() {
-            ensure(t.elapsed() < Duration::from_secs(120), "the models did not load in 2 minutes")?;
+            // The library's things on the ground in front of the place.
+            let names: Vec<String> = s.app.lib.builtin.iter().map(|p| p.model.clone()).collect();
+            for (i, n) in names.iter().enumerate() {
+                let at = [(i % 6) as f32 * 2.5 - 6.0, (i / 6) as f32 * 3.0 + 3.0];
+                let down = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(at[0], at[1], 3.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
+                let z = s.app.stand(&down, place).map_or(0.0, |p| p[2]);
+                let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+                doc.data.props.push(Prop::new(n, "", [at[0] as f64, at[1] as f64, z as f64 - 1.0]));
+            }
+            let t = Instant::now();
             s.frame(Vec::new());
-            std::thread::sleep(Duration::from_millis(16));
-        }
-        if let Some(e) = s.app.models.error() {
-            return Err(e.to_owned());
-        }
-        let missing: Vec<&str> = names.iter().filter(|n| s.app.models.get(n).is_none()).map(|n| n.as_str()).collect();
-        ensure(missing.is_empty(), &format!("not in the game: {}", missing.join(", ")))?;
-        println!("ok  the {} models of the library came in {:.1} s", names.len(), t.elapsed().as_secs_f64());
-        // Standing at the origin, the ray goes down through the middle of each.
-        let through: Vec<_> = names.iter().filter_map(|n| {
-            let (shape, solid) = (s.app.models.shape(n)?, s.app.models.get(n)?.collision.as_ref()?);
-            let ray = vodka_view3d::Ray { origin: vodka_view3d::Vec3::new(shape.middle[0], shape.middle[1], 50.0), dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0) };
-            Some((n, solid.cast(&ray, [0.0; 3], 0.0).map(|m| m.0.z), shape.middle[2] + shape.size[2] * 0.5))
-        }).collect();
-        for (n, z, top) in &through {
-            println!("    {n}: {} of {top:.2} m", z.map_or("nothing at its middle,".into(), |z| format!("one stands at {z:.2}")));
-        }
-        ensure(!through.is_empty(), "no model of the library is solid")?;
-        println!("ok  {} of them are solid", through.len());
-        s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -4.0, 3.5), 0.0);
-        s.app.view3d.camera.pitch = -18.0;
-        s.settle();
-        s.save(out, "world-props.png")?;
-        let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
-        doc.data.props.clear();
+            while s.app.models.busy() {
+                ensure(t.elapsed() < Duration::from_secs(120), "the models did not load in 2 minutes")?;
+                s.frame(Vec::new());
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            if let Some(e) = s.app.models.error() {
+                return Err(e.to_owned());
+            }
+            let missing: Vec<&str> = names.iter().filter(|n| s.app.models.get(n).is_none()).map(|n| n.as_str()).collect();
+            ensure(missing.is_empty(), &format!("not in the game: {}", missing.join(", ")))?;
+            println!("ok  the {} models of the library came in {:.1} s", names.len(), t.elapsed().as_secs_f64());
+            // Standing at the origin, the ray goes down through the middle of each.
+            let through: Vec<_> = names
+                .iter()
+                .filter_map(|n| {
+                    let (shape, solid) = (s.app.models.shape(n)?, s.app.models.get(n)?.collision.as_ref()?);
+                    let ray = vodka_view3d::Ray {
+                        origin: vodka_view3d::Vec3::new(shape.middle[0], shape.middle[1], 50.0),
+                        dir: vodka_view3d::Vec3::new(0.0, 0.0, -1.0),
+                    };
+                    Some((n, solid.cast(&ray, [0.0; 3], 0.0).map(|m| m.0.z), shape.middle[2] + shape.size[2] * 0.5))
+                })
+                .collect();
+            for (n, z, top) in &through {
+                println!("    {n}: {} of {top:.2} m", z.map_or("nothing at its middle,".into(), |z| format!("one stands at {z:.2}")));
+            }
+            ensure(!through.is_empty(), "no model of the library is solid")?;
+            println!("ok  {} of them are solid", through.len());
+            s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -4.0, 3.5), 0.0);
+            s.app.view3d.camera.pitch = -18.0;
+            s.settle();
+            s.save(out, "world-props.png")?;
+            let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+            doc.data.props.clear();
 
-        let rooms = s.app.world.as_ref().map_or(0, |w| w.scene.interiors.len());
-        println!("ok  {} doors that are objects of their own and {rooms} interiors of the game around the place", s.app.around.doors.len());
-        if !s.app.around.doors.is_empty() {
-            let near = |d: &crate::surroundings::DoorHere| (d.at[0] - place[0]).hypot(d.at[1] - place[1]);
-            let n = (0..s.app.around.doors.len()).min_by(|a, b| near(&s.app.around.doors[*a]).total_cmp(&near(&s.app.around.doors[*b]))).unwrap_or(0);
-            s.app.go_in(GoIn::Door(n));
-            s.settle();
-            let listed = &s.app.around.doors[n].record;
-            let look = s.app.door.as_ref().ok_or("the nearest door was not measured")?;
-            ensure((look.record.form, look.record.space) == (listed.form, listed.space), "a door measured again near the place gives another result")?;
-            println!("    the nearest: {} · {}", crate::doors::form_label(look.record.form), crate::doors::space_label(look.record.space));
-            s.save(out, "world-door.png")?;
-        }
-        if rooms > 0 {
-            s.app.go_in(GoIn::Interior(0));
-            s.app.door = None;
-            s.settle();
-            s.save(out, "world-interior.png")?;
-        }
-        real_rooms(s, out)?;
-        real_joints(s, place, out)?;
-        real_garage(s, out)
-    })
+            let rooms = s.app.world.as_ref().map_or(0, |w| w.scene.interiors.len());
+            println!("ok  {} doors that are objects of their own and {rooms} interiors of the game around the place", s.app.around.doors.len());
+            if !s.app.around.doors.is_empty() {
+                let near = |d: &crate::surroundings::DoorHere| (d.at[0] - place[0]).hypot(d.at[1] - place[1]);
+                let n = (0..s.app.around.doors.len()).min_by(|a, b| near(&s.app.around.doors[*a]).total_cmp(&near(&s.app.around.doors[*b]))).unwrap_or(0);
+                s.app.go_in(GoIn::Door(n));
+                s.settle();
+                let listed = &s.app.around.doors[n].record;
+                let look = s.app.door.as_ref().ok_or("the nearest door was not measured")?;
+                ensure((look.record.form, look.record.space) == (listed.form, listed.space), "a door measured again near the place gives another result")?;
+                println!("    the nearest: {} · {}", crate::doors::form_label(look.record.form), crate::doors::space_label(look.record.space));
+                s.save(out, "world-door.png")?;
+            }
+            if rooms > 0 {
+                s.app.go_in(GoIn::Interior(0));
+                s.app.door = None;
+                s.settle();
+                s.save(out, "world-interior.png")?;
+            }
+            real_rooms(s, out)?;
+            real_joints(s, place, out)?;
+            real_garage(s, out)
+        },
+    )
 }
 
 fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
@@ -712,10 +775,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let store = s.app.store.as_mut().ok_or("no folder is open")?;
     store.save_premises(0)?;
     let again = Store::load(&store.folder);
-    ensure(
-        again.premises.first().and_then(|d| d.data.doors.first()).is_some_and(|d| d.survey(PLACE).is_some()),
-        "the measured door is not in the saved file",
-    )?;
+    ensure(again.premises.first().and_then(|d| d.data.doors.first()).is_some_and(|d| d.survey(PLACE).is_some()), "the measured door is not in the saved file")?;
     println!("ok  the measured door is saved and read back");
 
     s.click("Close")?;
@@ -779,7 +839,10 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.sees("model not found"), "the library does not say that the other models are not there")?;
     s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(0.0, -12.0, 2.5), 0.0);
     s.app.view3d.camera.pitch = -12.0;
-    let plain = { s.settle(); s.pixels() };
+    let plain = {
+        s.settle();
+        s.pixels()
+    };
     let mut prop = Prop::new("prop_am_workbench_metal_01a", "Bench", [0.0, -4.0, -1.0]);
     prop.heading = 180.0;
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
@@ -810,7 +873,9 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
 
     // Another one, in the air over it, goes down onto its top; the first one,
     // with nothing but the ground under it, onto that.
-    let height = |s: &Stage, i: usize| s.app.store.as_ref().and_then(|st| st.premises.first()?.data.props.get(i).map(|p| p.height_above_ground())).ok_or("the prop is gone");
+    let height = |s: &Stage, i: usize| {
+        s.app.store.as_ref().and_then(|st| st.premises.first()?.data.props.get(i).map(|p| p.height_above_ground())).ok_or("the prop is gone")
+    };
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
     doc.data.props[i].offset[2] = 1.4;
     doc.data.props.push(Prop::new("prop_am_workbench_metal_01a", "Second", [0.0, -3.1, 3.0]));
@@ -864,7 +929,10 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let like = picture_of_the_place(s, out, "7-picture.png")?;
     ensure(like < 12.0, &format!("the picture is not what the view shows: {like:.1}"))?;
     s.click("Undo")?;
-    ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
+    ensure(
+        s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)),
+        "\"Undo\" left the picture in the file",
+    )?;
     println!("ok  the property is photographed as the view shows it");
     coloured(s, out)?;
     studio_pictures(s, out)?;
@@ -930,7 +998,11 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let props = |s: &Stage| s.app.cur_props().to_vec();
     let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, tried: false };
     let before = s.app.lib.user.clone();
-    s.app.lib.user.extend([piece("made_up_wall", "Made-up wall", [1.0, 0.2]), piece("made_up_floor", "Made-up floor", [1.5, 1.5]), piece("made_up_door", "Made-up door", [0.95, 0.06])]);
+    s.app.lib.user.extend([
+        piece("made_up_wall", "Made-up wall", [1.0, 0.2]),
+        piece("made_up_floor", "Made-up floor", [1.5, 1.5]),
+        piece("made_up_door", "Made-up door", [0.95, 0.06]),
+    ]);
     s.app.sel = Sel::None;
     s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
     s.app.view3d.camera.pitch = -35.0;
@@ -988,7 +1060,10 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.drag(on(0.0, 1.0), on(-1.0, 2.0));
     s.settle();
     let now = s.app.site_at().ok_or("the room is nowhere")?;
-    ensure((now[0] - place[0] + 1.0).abs() < 0.06 && (now[1] - place[1] - 1.0).abs() < 0.06 && s.app.site.doorways()[0].wall == 1, &format!("the room went from {place:?} to {now:?}"))?;
+    ensure(
+        (now[0] - place[0] + 1.0).abs() < 0.06 && (now[1] - place[1] - 1.0).abs() < 0.06 && s.app.site.doorways()[0].wall == 1,
+        &format!("the room went from {place:?} to {now:?}"),
+    )?;
     s.drag(on(-1.0, 2.0), on(0.0, 1.0));
     s.settle();
     s.app.settings.plan_view = false;
@@ -998,7 +1073,10 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let made = props(s);
     let walls = made.iter().filter(|p| p.label == "Wall").count();
     let doors: Vec<usize> = (0..made.len()).filter(|i| made[*i].label == "Door").collect();
-    ensure(walls > 40 && made.len() - walls == 13 && doors.len() == 1, &format!("{walls} walls, {} doors and {} others were built", doors.len(), made.len() - walls))?;
+    ensure(
+        walls > 40 && made.len() - walls == 13 && doors.len() == 1,
+        &format!("{walls} walls, {} doors and {} others were built", doors.len(), made.len() - walls),
+    )?;
     ensure(made.iter().all(|p| p.swing.is_some() == (p.label == "Door")), "the door has no hinge, or a wall has one")?;
     ensure(s.app.chosen().len() == made.len() && !s.app.site.open, "what was built is not chosen")?;
     s.save(out, "8-built.png")?;
@@ -1177,10 +1255,12 @@ fn picture_of_the_place(s: &mut Stage, out: Option<&Path>, name: &str) -> Result
         [c.r(), c.g(), c.b()]
     };
     let taken = |x: f32, y: f32| img.get_pixel((x * 512.0) as u32, (y * 512.0) as u32).0;
-    let off: f64 = (0..PARTS * PARTS).map(|n| {
-        let (a, b) = (mean(&view, n % PARTS, n / PARTS), mean(&taken, n % PARTS, n / PARTS));
-        (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0
-    }).sum();
+    let off: f64 = (0..PARTS * PARTS)
+        .map(|n| {
+            let (a, b) = (mean(&view, n % PARTS, n / PARTS), mean(&taken, n % PARTS, n / PARTS));
+            (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0
+        })
+        .sum();
     Ok(off / (PARTS * PARTS) as f64)
 }
 
@@ -1256,7 +1336,8 @@ fn studio_pictures(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     }
     ensure(s.app.studio.way == studio::Round::Here, "in a room the series does not turn on the spot")?;
     let all = take(s, "All round", 9)?;
-    let side = all.iter().filter(|p| !one.contains(p)).map(|p| image::open(p).map(|i| i.to_rgb8())).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    let side =
+        all.iter().filter(|p| !one.contains(p)).map(|p| image::open(p).map(|i| i.to_rgb8())).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     ensure((1..side.len()).all(|k| side[k] != side[k - 1]), "two pictures of the series are the same")?;
     if let Some(d) = out {
         let mut sheet = image::RgbImage::new(4 * 480, 2 * 270);
@@ -1343,7 +1424,13 @@ fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let put = props(s)?.pop().ok_or("the room was not added")?;
     // Its floor's middle is where the middle of the view meets the ground, and
     // as far over it as a floor has to be.
-    ensure(put.model == format!("0x{ROOM:016x}") && (put.offset[0] - 23.0).abs() < 0.11 && (put.offset[1] + 29.0).abs() < 0.11 && (put.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02, &format!("it was put at {:?}", put.offset))?;
+    ensure(
+        put.model == format!("0x{ROOM:016x}")
+            && (put.offset[0] - 23.0).abs() < 0.11
+            && (put.offset[1] + 29.0).abs() < 0.11
+            && (put.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02,
+        &format!("it was put at {:?}", put.offset),
+    )?;
     ensure(s.sees("Nothing of the world is in it") && s.sees("1.2 m wide, 3 cm over the ground"), "it is not said how the room stands")?;
     s.save(out, "5-room.png")?;
     s.click("Look inside")?;
@@ -1357,7 +1444,13 @@ fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Metal workbench")?;
     models_are_ready(s, 20)?;
     let bench = props(s)?.pop().ok_or("the workbench was not added")?;
-    ensure((bench.offset[0] - 25.0).abs() < 0.2 && bench.offset[1] > -28.0 && bench.offset[1] < -23.0 && (bench.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02, &format!("the workbench is not on the room's floor: {:?}", bench.offset))?;
+    ensure(
+        (bench.offset[0] - 25.0).abs() < 0.2
+            && bench.offset[1] > -28.0
+            && bench.offset[1] < -23.0
+            && (bench.height_above_ground() - crate::rooms::AIR as f64).abs() < 0.02,
+        &format!("the workbench is not on the room's floor: {:?}", bench.offset),
+    )?;
 
     // Moved into the house, it says so.
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
@@ -1394,10 +1487,19 @@ fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.join_room(i + 1, &room, &behind);
     s.settle();
     let p = props(s)?;
-    let (way, door) = (room.ways(scene3d::prop_origin(p[i + 1].offset), p[i + 1].heading as f32)[0], s.app.store.as_ref().and_then(|st| st.premises.first()?.data.doors.first()).map(|d| d.offset).ok_or("the door is gone")?);
+    let (way, door) = (
+        room.ways(scene3d::prop_origin(p[i + 1].offset), p[i + 1].heading as f32)[0],
+        s.app.store.as_ref().and_then(|st| st.premises.first()?.data.doors.first()).map(|d| d.offset).ok_or("the door is gone")?,
+    );
     let (x, y) = (way.at.x - door[0] as f32, way.at.y - door[1] as f32);
-    ensure(x.abs() < 0.05 && (0.0..=crate::rooms::BEHIND + 0.05).contains(&y) && way.out.y < -0.99 && way.at.z.abs() < 0.3, &format!("the doorway is at {way:?}, the door at {door:?}"))?;
-    ensure(s.sees("which the mod cannot open yet") && s.sees("Through the door, once something can open it"), "it is not said that the room is behind the door")?;
+    ensure(
+        x.abs() < 0.05 && (0.0..=crate::rooms::BEHIND + 0.05).contains(&y) && way.out.y < -0.99 && way.at.z.abs() < 0.3,
+        &format!("the doorway is at {way:?}, the door at {door:?}"),
+    )?;
+    ensure(
+        s.sees("which the mod cannot open yet") && s.sees("Through the door, once something can open it"),
+        "it is not said that the room is behind the door",
+    )?;
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
     doc.data.props.truncate(i);
     s.app.sel = Sel::None;
@@ -1440,7 +1542,10 @@ fn packages(s: &mut Stage, out: Option<&Path>) -> Result<tempfile::TempDir, Stri
     put(&folder.join("shop.json"), b"{}")?;
     put(&there.join("b-conflict.mmgta"), &package("b.conflict", "1.0.0", "Harbour store", "prop.yard", |_| ()))?;
     put(&there.join("c-build.mmgta"), &package("c.build", "2.0.0", "Loft of another build", "prop.loft", |m| m.game_builds = vec!["0123456789abcdef".into()]))?;
-    put(&there.join("d-missing.mmgta"), &package("d.missing", "1.0.0", "Extension", "prop.ext", |m| m.dependencies = vec![("not.there".into(), "1.2".into())]))?;
+    put(
+        &there.join("d-missing.mmgta"),
+        &package("d.missing", "1.0.0", "Extension", "prop.ext", |m| m.dependencies = vec![("not.there".into(), "1.2".into())]),
+    )?;
     put(&there.join("e-damaged.vodka"), b"PK\x03\x04 and nothing more")?;
     let (one, two) = (dir.path().join("yard-1.mmgta"), dir.path().join("yard-2.mmgta"));
     put(&one, &package("a.yard", "1.0.0", "Workshop yard", "prop.yard", |_| ()))?;
@@ -1522,7 +1627,10 @@ fn export(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
 
     s.click("Export\u{2026}")?;
     s.rest();
-    ensure(s.sees("1.0.0 went out last") && s.app.export.draft.meta.version == "1.0.1" && s.sees("a.yard, 1.0 or newer"), "the next version does not go on from the last")?;
+    ensure(
+        s.sees("1.0.0 went out last") && s.app.export.draft.meta.version == "1.0.1" && s.sees("a.yard, 1.0 or newer"),
+        "the next version does not go on from the last",
+    )?;
     s.click_start("Only these, as a change")?;
     let second = dir.path().join("second.mmgta");
     s.app.export_to(&second);
@@ -1542,7 +1650,10 @@ fn export(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
 /// Two made-up vehicles as the reader gives them: a van by name, 2 x 5 x 2 m
 /// with its origin off the middle, and a boat.
 fn make_vehicles(dir: &Path) -> std::io::Result<()> {
-    let boxes = [(crate::vehicles::model_key(VAN), 1, [-1.0, -2.0, -0.4], [1.0, 3.0, 1.6], [230, 20, 200, 255]), (BOAT, 0, [-1.5, -5.0, -1.0], [1.5, 5.0, 1.0], [20, 60, 230, 255])];
+    let boxes = [
+        (crate::vehicles::model_key(VAN), 1, [-1.0, -2.0, -0.4], [1.0, 3.0, 1.6], [230, 20, 200, 255]),
+        (BOAT, 0, [-1.5, -5.0, -1.0], [1.5, 5.0, 1.0], [20, 60, 230, 255]),
+    ];
     for (key, _, lo, hi, color) in boxes {
         let scene = crate::propmodels::box_scene(lo, hi, color, (color[0] == 230).then_some(0));
         std::fs::write(dir.join(format!("0x{key:016x}.mmscene")), &scene)?;
@@ -1640,7 +1751,12 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("rooms")?;
     models_are_ready(s, 300)?;
     let all = s.app.rooms.of.list.as_ref().ok_or("there is no list of rooms")?.all.clone();
-    println!("ok  {} rooms of the game found and pictured in {:.1} s, {} with a way in", all.len(), t.elapsed().as_secs_f64(), all.iter().filter(|r| r.doorway().is_some()).count());
+    println!(
+        "ok  {} rooms of the game found and pictured in {:.1} s, {} with a way in",
+        all.len(),
+        t.elapsed().as_secs_f64(),
+        all.iter().filter(|r| r.doorway().is_some()).count()
+    );
     ensure(all.len() > 20, "the list is too short")?;
     s.save(out, "rooms.png")?;
     // High over everything, where nothing of the world is near.
@@ -1663,7 +1779,11 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     }
     println!("ok  every one is closed around its middle; the doorways of {whole} of {} are as listed", all.len());
     // One like a bedroom, on the ground before the place.
-    let bed = all.iter().filter(|r| r.doorway().is_some_and(|o| o.width < 1.5)).min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs())).ok_or("no room with a doorway")?;
+    let bed = all
+        .iter()
+        .filter(|r| r.doorway().is_some_and(|o| o.width < 1.5))
+        .min_by(|a, b| (a.area - 15.0).abs().total_cmp(&(b.area - 15.0).abs()))
+        .ok_or("no room with a doorway")?;
     let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
     doc.data.props.clear();
     s.app.sel = Sel::None;
@@ -1673,7 +1793,13 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.add_in_view(&bed.name());
     models_are_ready(s, 60)?;
     let (_, fit) = s.app.room_fit().ok_or("the room is not selected")?;
-    println!("    {} of {:.1} m2 before the place: {}; way in: {}", bed.name(), bed.area, roombook::describe(fit, &Default::default())[0].1, roombook::describe(fit, &Default::default())[1].1);
+    println!(
+        "    {} of {:.1} m2 before the place: {}; way in: {}",
+        bed.name(),
+        bed.area,
+        roombook::describe(fit, &Default::default())[0].1,
+        roombook::describe(fit, &Default::default())[1].1
+    );
     let t = Instant::now();
     s.app.clear_the_room(0, bed);
     let took = t.elapsed().as_secs_f64();
@@ -1687,7 +1813,11 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
         fit = s.app.room_fit().ok_or("the room is not selected")?.1;
         *t = start.elapsed().as_secs_f64() * 1000.0;
     }
-    println!("    a clear spot looked for in {took:.2} s: at {at:?}: {}; way in: {}", roombook::describe(fit, &Default::default())[0].1, roombook::describe(fit, &Default::default())[1].1);
+    println!(
+        "    a clear spot looked for in {took:.2} s: at {at:?}: {}; way in: {}",
+        roombook::describe(fit, &Default::default())[0].1,
+        roombook::describe(fit, &Default::default())[1].1
+    );
     println!("    a room is checked in {:.2} ms, and in {:.3} ms while nothing moves", asked[0], asked[1]);
     ensure(asked[1] < 1.0, "a room is checked anew in every frame")?;
     ensure(fit.is_some_and(|f| f.is_clear()), "no clear spot was found")?;
@@ -1701,7 +1831,13 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.settle();
     s.app.take_picture = Some(studio::Shoot::Listing);
     s.settle();
-    let taken = s.app.store.as_ref().and_then(|st| Some(st.premises_dir().join(&st.premises.first()?.data.picture))).filter(|p| p.is_file()).ok_or("no picture was taken")?;
+    let taken = s
+        .app
+        .store
+        .as_ref()
+        .and_then(|st| Some(st.premises_dir().join(&st.premises.first()?.data.picture)))
+        .filter(|p| p.is_file())
+        .ok_or("no picture was taken")?;
     if let Some(dir) = out {
         std::fs::copy(&taken, dir.join("room-picture.png")).map_err(|e| e.to_string())?;
     }
@@ -1734,14 +1870,18 @@ fn real_garage(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(list.all.len() > 100, "the list is too short")?;
     s.save(out, "vehicles.png")?;
     // One of every kind, in full detail.
-    let one: Vec<(String, String, [f32; 3])> = (0..list.kinds.len()).filter_map(|k| list.all.iter().find(|v| v.kind == k).map(|v| (list.kinds[k].clone(), v.name(), v.size))).collect();
+    let one: Vec<(String, String, [f32; 3])> =
+        (0..list.kinds.len()).filter_map(|k| list.all.iter().find(|v| v.kind == k).map(|v| (list.kinds[k].clone(), v.name(), v.size))).collect();
     let t = Instant::now();
     for (kind, name, size) in &one {
         s.app.showroom.look_at = Some(name.clone());
         garage_is_ready(s, 60)?;
         let shape = s.app.showroom.garage.models.shape(name).ok_or(format!("{kind}: {name} has no model"))?;
         // The game's own box may be larger: rotors turn, doors open.
-        ensure((0..3).all(|k| shape.size[k] > size[k] * 0.3 && shape.size[k] < size[k] * 3.0), &format!("{kind}: {name} measures {:?}, the game says {size:?}", shape.size))?;
+        ensure(
+            (0..3).all(|k| shape.size[k] > size[k] * 0.3 && shape.size[k] < size[k] * 3.0),
+            &format!("{kind}: {name} measures {:?}, the game says {size:?}", shape.size),
+        )?;
         if ["Coupes", "Aircraft", "Boats", "Motorcycles"].contains(&kind.as_str()) {
             s.save(out, &format!("vehicle-{}.png", kind.to_lowercase()))?;
         }

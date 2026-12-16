@@ -215,7 +215,11 @@ pub fn shader_header(v: ShaderVersion, stage: Stage) -> String {
             "#define LEVEL(t, uv) 0.0\n"
         });
         // The way a surface faces whose mesh does not say: towards the camera.
-        s.push_str(if v.is_new_shader_interface() { "#define FACING(p) normalize(cross(dFdx(p), dFdy(p)))\n" } else { "#define FACING(p) vec3(0.0, 0.0, 1.0)\n" });
+        s.push_str(if v.is_new_shader_interface() {
+            "#define FACING(p) normalize(cross(dFdx(p), dFdy(p)))\n"
+        } else {
+            "#define FACING(p) vec3(0.0, 0.0, 1.0)\n"
+        });
     }
     s
 }
@@ -317,7 +321,17 @@ impl GpuTexture {
                 let (l, w, h, data) = (l as i32, w as i32, h as i32, &tex.data[at]);
                 match format {
                     Some((f, _)) => gl.compressed_tex_image_2d(glow::TEXTURE_2D, l, f as i32, w, h, 0, data.len() as i32, data),
-                    None => gl.tex_image_2d(glow::TEXTURE_2D, l, glow::RGBA as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(data))),
+                    None => gl.tex_image_2d(
+                        glow::TEXTURE_2D,
+                        l,
+                        glow::RGBA as i32,
+                        w,
+                        h,
+                        0,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        glow::PixelUnpackData::Slice(Some(data)),
+                    ),
                 }
             }
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::REPEAT as i32);
@@ -663,17 +677,35 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_light_color", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured", "u_lamps", "u_lamp", "u_lamp_color"],
+                &[
+                    "u_mvp",
+                    "u_model",
+                    "u_normal_mat",
+                    "u_color",
+                    "u_camera",
+                    "u_light",
+                    "u_ambient",
+                    "u_light_color",
+                    "u_fog",
+                    "u_fog_color",
+                    "u_clip",
+                    "u_hole",
+                    "u_box_lo",
+                    "u_box_hi",
+                    "u_hide",
+                    "u_walk",
+                    "u_tex",
+                    "u_tex1",
+                    "u_tex2",
+                    "u_tex3",
+                    "u_textured",
+                    "u_lamps",
+                    "u_lamp",
+                    "u_lamp_color",
+                ],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
-            let sky = Program::new(
-                gl,
-                version,
-                SKY_VS,
-                SKY_FS,
-                &["a_pos"],
-                &["u_forward", "u_right", "u_up", "u_sky", "u_horizon", "u_ground"],
-            )?;
+            let sky = Program::new(gl, version, SKY_VS, SKY_FS, &["a_pos"], &["u_forward", "u_right", "u_up", "u_sky", "u_horizon", "u_ground"])?;
             let (verts, idx) = mesh::unit_box();
             let floats = mesh::solid_floats(verts.iter().map(|v| (&v.pos, &v.normal, mesh::WHITE3)));
             let mut pages = Pages::default();
@@ -766,25 +798,32 @@ impl Renderer {
             // A texture is used only when it is valid and the mesh has one UV
             // per vertex; otherwise the mesh draws untextured.
             let gpu = match m.data.validate() {
-                Ok(()) if !m.data.indices.is_empty() => match m.texture.as_ref().filter(|_| d.uvs.len() == d.positions.len()).and_then(|t| self.textures.get(gl, t)) {
-                    Some(t) => {
-                        let floats = mesh::textured_floats(
-                            (0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])),
-                        );
-                        // Ground shows its first texture alone when one of the others cannot be shown.
-                        let more = d.layers.as_ref().and_then(|l| Some((l, [self.textures.get(gl, &l.textures[0])?, self.textures.get(gl, &l.textures[1])?, self.textures.get(gl, &l.textures[2])?])));
-                        match more {
-                            Some((l, more)) => unsafe { self.pages.upload(gl, &mesh::layered_floats(&floats, &l.weights), &d.indices, mesh::LAYERED_FLOATS, Some(t)) }.map(|g| GpuMesh { more: Some(more), ..g }).ok(),
-                            None => unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok(),
+                Ok(()) if !m.data.indices.is_empty() => {
+                    match m.texture.as_ref().filter(|_| d.uvs.len() == d.positions.len()).and_then(|t| self.textures.get(gl, t)) {
+                        Some(t) => {
+                            let floats = mesh::textured_floats((0..d.positions.len()).map(|i| (&d.positions[i], &d.normals[i], d.vertex_color(i), &d.uvs[i])));
+                            // Ground shows its first texture alone when one of the others cannot be shown.
+                            let more = d.layers.as_ref().and_then(|l| {
+                                Some((
+                                    l,
+                                    [self.textures.get(gl, &l.textures[0])?, self.textures.get(gl, &l.textures[1])?, self.textures.get(gl, &l.textures[2])?],
+                                ))
+                            });
+                            match more {
+                                Some((l, more)) => {
+                                    unsafe { self.pages.upload(gl, &mesh::layered_floats(&floats, &l.weights), &d.indices, mesh::LAYERED_FLOATS, Some(t)) }
+                                        .map(|g| GpuMesh { more: Some(more), ..g })
+                                        .ok()
+                                }
+                                None => unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::TEXTURED_FLOATS, Some(t)) }.ok(),
+                            }
+                        }
+                        None => {
+                            let floats = mesh::solid_floats(d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))));
+                            unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::SOLID_FLOATS, None) }.ok()
                         }
                     }
-                    None => {
-                        let floats = mesh::solid_floats(
-                            d.positions.iter().zip(&d.normals).enumerate().map(|(i, (p, n))| (p, n, d.vertex_color(i))),
-                        );
-                        unsafe { self.pages.upload(gl, &floats, &d.indices, mesh::SOLID_FLOATS, None) }.ok()
-                    }
-                },
+                }
                 _ => None,
             };
             cache.insert(id, version, gpu);
@@ -872,7 +911,9 @@ impl Renderer {
             let mut later: Vec<(&crate::frame::MeshDraw, &GpuMesh)> = Vec::new();
             if !see_through {
                 seen.retain(|s| {
-                    if s.0.surface.blends() { later.push(*s); }
+                    if s.0.surface.blends() {
+                        later.push(*s);
+                    }
                     !s.0.surface.blends()
                 });
                 // Solids may come in any order: those with the same page, picture
@@ -1045,7 +1086,17 @@ impl Renderer {
 
     /// Draws one mesh and sets only what differs from `last`, the draw before it.
     #[allow(clippy::too_many_arguments)]
-    unsafe fn draw_after(&self, gl: &glow::Context, last: &mut Option<Drawn>, mesh: &GpuMesh, view_proj: &Mat4, model: &Mat4, normal_mat: &Mat4, color: [f32; 4], surface: Surface) {
+    unsafe fn draw_after(
+        &self,
+        gl: &glow::Context,
+        last: &mut Option<Drawn>,
+        mesh: &GpuMesh,
+        view_proj: &Mat4,
+        model: &Mat4,
+        normal_mat: &Mat4,
+        color: [f32; 4],
+        surface: Surface,
+    ) {
         let now = Drawn {
             vao: mesh.page.vao,
             texture: mesh.tex.as_ref().map(|t| t.texture),
@@ -1154,7 +1205,11 @@ impl PixelSize {
         });
         let radius = long[0] + long[1] + long[2];
         let away = (middle - self.camera).length() - radius;
-        if away <= 0.0 { f32::INFINITY } else { 2.0 * radius * self.scale / away }
+        if away <= 0.0 {
+            f32::INFINITY
+        } else {
+            2.0 * radius * self.scale / away
+        }
     }
 }
 
@@ -1171,10 +1226,10 @@ mod tests {
         assert_eq!(s.take(2), Some(4..6));
         s.give(0..4);
         s.give(4..6);
-        assert_eq!(s.free, [0..7]);
+        assert_eq!(s.free.as_slice(), std::slice::from_ref(&(0..7)));
         s.give(7..10);
         assert!(s.is_empty());
-        assert_eq!(s.free, [0..10]);
+        assert_eq!(s.free.as_slice(), std::slice::from_ref(&(0..10)));
         assert_eq!(s.take(0), Some(0..0));
         s.give(0..0);
         assert!(s.is_empty());

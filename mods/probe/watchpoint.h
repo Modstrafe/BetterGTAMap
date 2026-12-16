@@ -21,10 +21,10 @@ namespace probe {
 struct WatchHit {
     uint32_t thread = 0;
     int slot = 0;
-    uint64_t order = 0;   // 1 for the first hit since the last clear
-    uint64_t rip = 0;     // the instruction AFTER the one that touched the address
-    uint64_t value = 0;   // what the address held right after
-    uint64_t reg[16] = {};  // rax rcx rdx rbx rsp rbp rsi rdi r8..r15
+    uint64_t order = 0;        // 1 for the first hit since the last clear
+    uint64_t rip = 0;          // the instruction AFTER the one that touched the address
+    uint64_t value = 0;        // what the address held right after
+    uint64_t reg[16] = {};     // rax rcx rdx rbx rsp rbp rsi rdi r8..r15
     uint64_t frames[32] = {};  // return addresses, innermost first
     int frame_count = 0;
     uint64_t stack[16] = {};  // the words at rsp

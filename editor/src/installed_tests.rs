@@ -110,8 +110,16 @@ fn one_of_each(d: &tempfile::TempDir) -> Vec<(&'static str, State)> {
         ("10-twice.mmgta", made("a.good", "2.0.0", &["prop.t"]).bytes(), State::Twice),
         // Waits for one that comes later by name, which is there.
         ("11-waits.mmgta", made("a.waits", "1", &["prop.w"]).with(|m| m.manifest.dependencies = vec![("z.last".into(), "1.5".into())]).bytes(), State::On),
-        ("12-missing.mmgta", made("a.missing", "1", &["prop.m"]).with(|m| m.manifest.dependencies = vec![("not.there".into(), String::new())]).bytes(), State::PackageMissing),
-        ("13-too-old.mmgta", made("a.tooold", "1", &["prop.o"]).with(|m| m.manifest.dependencies = vec![("z.last".into(), "3".into())]).bytes(), State::PackageMissing),
+        (
+            "12-missing.mmgta",
+            made("a.missing", "1", &["prop.m"]).with(|m| m.manifest.dependencies = vec![("not.there".into(), String::new())]).bytes(),
+            State::PackageMissing,
+        ),
+        (
+            "13-too-old.mmgta",
+            made("a.tooold", "1", &["prop.o"]).with(|m| m.manifest.dependencies = vec![("z.last".into(), "3".into())]).bytes(),
+            State::PackageMissing,
+        ),
         ("14-clash.mmgta", made("a.clash", "1", &["prop.k"]).with(|m| m.manifest.conflicts = vec!["a.old".into()]).bytes(), State::Incompatible),
         ("15-id-catalog.mmgta", made("a.id1", "1", &["prop.shipped"]).bytes(), State::IdTaken),
         ("16-id-premises.mmgta", made("a.id2", "1", &["prop.free1", "prop.own"]).bytes(), State::IdTaken),
@@ -124,7 +132,11 @@ fn one_of_each(d: &tempfile::TempDir) -> Vec<(&'static str, State)> {
         ("22-model.mmgta", made("a.bad3", "1", &["prop.r"]).with(|m| m.properties[0]["props"] = json!([{"model": "a b"}])).bytes(), State::BadContent),
         ("23-many.mmgta", made("a.bad4", "1", &["p"; 17]).bytes(), State::BadContent),
         ("24-last.mmgta", made("z.last", "2.0", &["prop.z"]).bytes(), State::On),
-        ("25-needs-refused.mmgta", made("a.chain", "1", &["prop.y"]).with(|m| m.manifest.dependencies = vec![("a.missing".into(), String::new())]).bytes(), State::PackageMissing),
+        (
+            "25-needs-refused.mmgta",
+            made("a.chain", "1", &["prop.y"]).with(|m| m.manifest.dependencies = vec![("a.missing".into(), String::new())]).bytes(),
+            State::PackageMissing,
+        ),
         ("disabled/off.mmgta", made("a.off", "1", &["prop.off"]).bytes(), State::Off),
         ("disabled/off-damaged.vodka", b"nothing".to_vec(), State::Off),
     ];
@@ -251,7 +263,8 @@ fn agrees(program: &std::ffi::OsStr, d: &tempfile::TempDir, want: Vec<(&'static 
     let out = std::process::Command::new(program).arg("--mod-folder").arg(d.path()).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let theirs: Vec<(&str, &str)> = report["packages"].as_array().unwrap().iter().map(|p| (p["file"].as_str().unwrap(), p["state"].as_str().unwrap())).collect();
+    let theirs: Vec<(&str, &str)> =
+        report["packages"].as_array().unwrap().iter().map(|p| (p["file"].as_str().unwrap(), p["state"].as_str().unwrap())).collect();
     let ours: Vec<(&str, &str)> = want
         .iter()
         .map(|(n, s)| {

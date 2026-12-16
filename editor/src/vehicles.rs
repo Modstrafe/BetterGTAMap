@@ -39,8 +39,8 @@ pub fn is_body(piece: u8) -> bool {
 fn tone(piece: u8, paint: [u8; 3]) -> Color32 {
     match piece {
         p if is_body(p) => Color32::from_rgb(paint[0], paint[1], paint[2]),
-        35 => Color32::from_gray(52),        // tyres
-        42..=57 => Color32::from_gray(96),   // seats, panels and the like inside
+        35 => Color32::from_gray(52),      // tyres
+        42..=57 => Color32::from_gray(96), // seats, panels and the like inside
         _ => Color32::from_gray(150),
     }
 }
@@ -187,7 +187,11 @@ impl Garage {
             let pictures: Pictures = Box::new(move || {
                 let style = vodka_view3d::Style { sky: BACKDROP, horizon: BACKDROP, ground: BACKDROP, ..Default::default() };
                 let studio = Studio { cell: CELL, angle: &photo::FRONT_QUARTER, style, kept: folder.is_none().then(|| at.with_file_name("vehicles_v2.png")) };
-                studio.sheet(&names, folder.as_deref(), gamedetect::coarse_vehicles, |_, s| vodka_view3d::Scene { meshes: painted(s, WHITE), hide_grid: true, ..Default::default() })
+                studio.sheet(&names, folder.as_deref(), gamedetect::coarse_vehicles, |_, s| vodka_view3d::Scene {
+                    meshes: painted(s, WHITE),
+                    hide_grid: true,
+                    ..Default::default()
+                })
             });
             Ok((list, pictures))
         });

@@ -172,9 +172,7 @@ Bindings Bindings::load(const Title& title, const json::Value& doc) {
             b.problems.push_back("tick: unknown kind \"" + kind + "\"");
         }
     }
-    if (!tick.is_object() || tick["kind"].as_str().empty()) {
-        b.problems.push_back("tick: none in the build file");
-    }
+    if (!tick.is_object() || tick["kind"].as_str().empty()) { b.problems.push_back("tick: none in the build file"); }
 
     for (const json::Member& m : doc["procs"].o) {
         if (!m.second.is_array()) {
@@ -246,9 +244,7 @@ ProcRun::Eval ProcRun::eval(const json::Value& expr) {
             out.bits = expr.b ? 1 : 0;
             return out;
         case json::Value::Type::String: break;
-        default:
-            fail("an expression is neither a number nor a string");
-            return out;
+        default: fail("an expression is neither a number nor a string"); return out;
     }
     std::string_view s = expr.s;
     if (s.rfind("f:", 0) == 0) {

@@ -74,10 +74,7 @@ pub fn user_library_file() -> Option<PathBuf> {
 
 impl Settings {
     pub fn load() -> Settings {
-        settings_file()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        settings_file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
 
     pub fn save(&self) -> Result<(), String> {

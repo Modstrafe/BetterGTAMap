@@ -35,15 +35,7 @@ impl WorldRegion {
     /// Build a region from CSV text already in memory.
     pub fn from_csv(csv: &str) -> WorldRegion {
         let tiles = world::parse_world_tiles(csv);
-        let focus = world::bounds(&tiles)
-            .map(|(min, max)| {
-                [
-                    (min[0] + max[0]) * 0.5,
-                    (min[1] + max[1]) * 0.5,
-                    (min[2] + max[2]) * 0.5,
-                ]
-            })
-            .unwrap_or([0.0; 3]);
+        let focus = world::bounds(&tiles).map(|(min, max)| [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5, (min[2] + max[2]) * 0.5]).unwrap_or([0.0; 3]);
         WorldRegion { tiles, focus }
     }
 
@@ -75,14 +67,7 @@ impl WorldRegion {
             .into_iter()
             .enumerate()
             .map(|(i, t)| {
-                let shifted = WorldTile {
-                    center: [
-                        t.center[0] - self.focus[0],
-                        t.center[1] - self.focus[1],
-                        t.center[2] - self.focus[2],
-                    ],
-                    size: t.size,
-                };
+                let shifted = WorldTile { center: [t.center[0] - self.focus[0], t.center[1] - self.focus[1], t.center[2] - self.focus[2]], size: t.size };
                 shifted.into_box(i as u64)
             })
             .collect::<Vec<BoxItem>>();
@@ -128,10 +113,7 @@ impl WorldRegion {
             if far && (t.size[0] + t.size[1]) < min_coarse_footprint {
                 continue;
             }
-            let shifted = WorldTile {
-                center: [dx, dy, t.center[2] - self.focus[2]],
-                size: t.size,
-            };
+            let shifted = WorldTile { center: [dx, dy, t.center[2] - self.focus[2]], size: t.size };
             scene.boxes.push(shifted.into_box(id));
             id += 1;
         }
@@ -248,9 +230,7 @@ mod tests {
         assert!(g.cell_count() >= 2, "tiles span several cells");
         for radius in [20.0f32, 60.0, 200.0, 4000.0] {
             let mut a = g.near(&r.tiles, r.focus, radius);
-            let mut b = r.near(radius).iter()
-                .map(|t| r.tiles.iter().position(|x| x == *t).unwrap())
-                .collect::<Vec<_>>();
+            let mut b = r.near(radius).iter().map(|t| r.tiles.iter().position(|x| x == *t).unwrap()).collect::<Vec<_>>();
             a.sort_unstable();
             b.sort_unstable();
             assert_eq!(a, b, "grid.near must equal brute-force near at r={radius}");

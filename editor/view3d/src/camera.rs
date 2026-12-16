@@ -55,12 +55,7 @@ pub fn fly_from_keys(k: Keys, looking: bool) -> Fly {
         return Fly { fast: k.shift, ..Fly::default() };
     }
     let axis = |pos: bool, neg: bool| (pos as i32 - neg as i32) as f32;
-    Fly {
-        forward: axis(k.w, k.s),
-        right: axis(k.d, k.a),
-        up: axis(k.e || k.space, k.q || (k.ctrl && looking)),
-        fast: k.shift,
-    }
+    Fly { forward: axis(k.w, k.s), right: axis(k.d, k.a), up: axis(k.e || k.space, k.q || (k.ctrl && looking)), fast: k.shift }
 }
 
 pub const MIN_PITCH: f32 = -89.0;
@@ -90,15 +85,7 @@ pub struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera {
-            position: Vec3::new(0.0, -12.0, 7.0),
-            heading: 0.0,
-            pitch: -28.0,
-            fov_y: 60.0,
-            near: 0.05,
-            far: 5000.0,
-            speed: 6.0,
-        }
+        Camera { position: Vec3::new(0.0, -12.0, 7.0), heading: 0.0, pitch: -28.0, fov_y: 60.0, near: 0.05, far: 5000.0, speed: 6.0 }
     }
 }
 
@@ -140,10 +127,7 @@ impl Camera {
             return None;
         }
         let (nx, ny) = (c[0] / c[3], c[1] / c[3]);
-        Some(Pos2::new(
-            rect.left() + (nx + 1.0) * 0.5 * rect.width(),
-            rect.top() + (1.0 - ny) * 0.5 * rect.height(),
-        ))
+        Some(Pos2::new(rect.left() + (nx + 1.0) * 0.5 * rect.width(), rect.top() + (1.0 - ny) * 0.5 * rect.height()))
     }
 
     /// The ray from the camera through the screen point `pos` of `rect`.
@@ -531,11 +515,7 @@ mod tests {
             let mut c = Camera { heading: h, ..Camera::default() };
             c.frame_bounds(min, max, aspect_of(r));
             for i in 0..8 {
-                let p = Vec3::new(
-                    if i & 1 == 0 { min.x } else { max.x },
-                    if i & 2 == 0 { min.y } else { max.y },
-                    if i & 4 == 0 { min.z } else { max.z },
-                );
+                let p = Vec3::new(if i & 1 == 0 { min.x } else { max.x }, if i & 2 == 0 { min.y } else { max.y }, if i & 4 == 0 { min.z } else { max.z });
                 let s = c.project(r, p).expect("in front");
                 assert!(r.contains(s), "corner {p:?} at {s:?} outside for heading {h}");
             }

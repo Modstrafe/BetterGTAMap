@@ -164,17 +164,17 @@ wchar_t symbol(std::wstring_view name) {
         wchar_t code;
     };
     static const Named table[] = {
-        {L"home", 0xE80F},     {L"house", 0xEA8A},    {L"car", 0xE804},      {L"garage", 0xE7EC},
-        {L"bag", 0xE719},      {L"shop", 0xE719},     {L"cart", 0xE7BF},     {L"key", 0xE8D7},
-        {L"info", 0xE946},     {L"settings", 0xE713}, {L"list", 0xE8FD},     {L"star", 0xE735},
-        {L"heart", 0xEB51},    {L"lock", 0xE72E},     {L"globe", 0xE774},    {L"pin", 0xE707},
-        {L"tag", 0xE8EC},      {L"bank", 0xE825},     {L"card", 0xE8C7},     {L"phone", 0xE717},
-        {L"back", 0xE76B},     {L"next", 0xE76C},     {L"check", 0xE73E},    {L"building", 0xE731},
-        {L"estate", 0xE913},   {L"train", 0xEB4D},    {L"bus", 0xE806},      {L"ship", 0xE7E3},
-        {L"gauge", 0xEC4A},    {L"wrench", 0xE90F},   {L"shield", 0xEA18},   {L"person", 0xE77B},
-        {L"gamepad", 0xE7FC},  {L"food", 0xED56},     {L"fire", 0xECAD},     {L"leaf", 0xEC0A},
-        {L"bolt", 0xE945},     {L"music", 0xE7F6},    {L"laptop", 0xE7F8},   {L"book", 0xE82D},
-        {L"like", 0xE8E1},     {L"calculator", 0xE8EF},
+        {L"home", 0xE80F},    {L"house", 0xEA8A},      {L"car", 0xE804},    {L"garage", 0xE7EC},
+        {L"bag", 0xE719},     {L"shop", 0xE719},       {L"cart", 0xE7BF},   {L"key", 0xE8D7},
+        {L"info", 0xE946},    {L"settings", 0xE713},   {L"list", 0xE8FD},   {L"star", 0xE735},
+        {L"heart", 0xEB51},   {L"lock", 0xE72E},       {L"globe", 0xE774},  {L"pin", 0xE707},
+        {L"tag", 0xE8EC},     {L"bank", 0xE825},       {L"card", 0xE8C7},   {L"phone", 0xE717},
+        {L"back", 0xE76B},    {L"next", 0xE76C},       {L"check", 0xE73E},  {L"building", 0xE731},
+        {L"estate", 0xE913},  {L"train", 0xEB4D},      {L"bus", 0xE806},    {L"ship", 0xE7E3},
+        {L"gauge", 0xEC4A},   {L"wrench", 0xE90F},     {L"shield", 0xEA18}, {L"person", 0xE77B},
+        {L"gamepad", 0xE7FC}, {L"food", 0xED56},       {L"fire", 0xECAD},   {L"leaf", 0xEC0A},
+        {L"bolt", 0xE945},    {L"music", 0xE7F6},      {L"laptop", 0xE7F8}, {L"book", 0xE82D},
+        {L"like", 0xE8E1},    {L"calculator", 0xE8EF},
     };
     for (const Named& n : table) {
         if (name == n.name) return n.code;
@@ -226,8 +226,15 @@ class Painter {
 public:
     Painter(Gdiplus::Graphics& g, const PhoneTheme& theme, const PhonePalette& palette, Images& images, float s,
             float width, float height)
-        : g_(g), theme_(theme), p_(palette), images_(images), s_(s), w_(width), h_(height),
-          family_(theme.font.c_str()), icons_(theme.icon_font.c_str()) {
+        : g_(g),
+          theme_(theme),
+          p_(palette),
+          images_(images),
+          s_(s),
+          w_(width),
+          h_(height),
+          family_(theme.font.c_str()),
+          icons_(theme.icon_font.c_str()) {
         has_icons_ = icons_.IsAvailable() != FALSE;
     }
 
@@ -247,7 +254,8 @@ public:
     void fill_gradient(float x, float y, float w, float h, float radius, Color top, Color bottom) {
         Gdiplus::GraphicsPath path;
         round_rect(path, rect(x, y, w, h), radius * s_);
-        Gdiplus::LinearGradientBrush brush(PointF(0.0f, (y - 1.0f) * s_), PointF(0.0f, (y + h + 1.0f) * s_), top, bottom);
+        Gdiplus::LinearGradientBrush brush(PointF(0.0f, (y - 1.0f) * s_), PointF(0.0f, (y + h + 1.0f) * s_), top,
+                                           bottom);
         brush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
         g_.FillPath(&brush, &path);
     }
@@ -271,9 +279,9 @@ public:
         flags |= Gdiplus::StringFormatFlagsLineLimit;
         format.SetFormatFlags(flags);
         format.SetTrimming(wrap ? Gdiplus::StringTrimmingEllipsisWord : Gdiplus::StringTrimmingEllipsisCharacter);
-        format.SetAlignment(align == Align::Left ? Gdiplus::StringAlignmentNear
-                                                 : align == Align::Center ? Gdiplus::StringAlignmentCenter
-                                                                          : Gdiplus::StringAlignmentFar);
+        format.SetAlignment(align == Align::Left     ? Gdiplus::StringAlignmentNear
+                            : align == Align::Center ? Gdiplus::StringAlignmentCenter
+                                                     : Gdiplus::StringAlignmentFar);
         format.SetLineAlignment(top ? Gdiplus::StringAlignmentNear : Gdiplus::StringAlignmentCenter);
         Gdiplus::SolidBrush brush(color);
         g_.DrawString(value.c_str(), static_cast<INT>(value.size()), &font, rect(x, y, w, h), &format, &brush);
@@ -288,8 +296,8 @@ public:
         format.SetFormatFlags(format.GetFormatFlags() | Gdiplus::StringFormatFlagsMeasureTrailingSpaces |
                               Gdiplus::StringFormatFlagsNoWrap);
         RectF box;
-        g_.MeasureString(value.c_str(), static_cast<INT>(value.size()), &font, RectF(0, 0, 100000.0f, 1000.0f),
-                         &format, &box);
+        g_.MeasureString(value.c_str(), static_cast<INT>(value.size()), &font, RectF(0, 0, 100000.0f, 1000.0f), &format,
+                         &box);
         return box.Width / s_ + 0.5f;
     }
 
@@ -300,8 +308,8 @@ public:
                            Gdiplus::UnitPixel);
         Gdiplus::StringFormat format(Gdiplus::StringFormat::GenericTypographic());
         RectF box;
-        g_.MeasureString(value.c_str(), static_cast<INT>(value.size()), &font, RectF(0, 0, w * s_, 100000.0f),
-                         &format, &box);
+        g_.MeasureString(value.c_str(), static_cast<INT>(value.size()), &font, RectF(0, 0, w * s_, 100000.0f), &format,
+                         &box);
         return box.Height / s_ + 1.0f;
     }
 
@@ -334,7 +342,8 @@ public:
         const float ih = static_cast<float>(image->GetHeight());
         const float k = std::max(box.Width / iw, box.Height / ih);
         Gdiplus::TextureBrush brush(image, Gdiplus::WrapModeClamp);
-        Gdiplus::Matrix place(k, 0.0f, 0.0f, k, box.X + (box.Width - iw * k) / 2.0f, box.Y + (box.Height - ih * k) / 2.0f);
+        Gdiplus::Matrix place(k, 0.0f, 0.0f, k, box.X + (box.Width - iw * k) / 2.0f,
+                              box.Y + (box.Height - ih * k) / 2.0f);
         brush.SetTransform(&place);
         Gdiplus::GraphicsPath path;
         round_rect(path, box, radius * s_);
@@ -395,8 +404,7 @@ void status_bar(Painter& p, const PhoneTheme& theme, Rgb ink) {
 }
 
 void footer(Painter& p, const PhoneView& view, Rgb ink) {
-    p.text(view.hint, 12.0f, p.height() - 40.0f, p.width() - 24.0f, 18.0f, 10.5f, false, col(ink, 150),
-           Align::Center);
+    p.text(view.hint, 12.0f, p.height() - 40.0f, p.width() - 24.0f, 18.0f, 10.5f, false, col(ink, 150), Align::Center);
     p.fill(p.width() / 2.0f - 56.0f, p.height() - 14.0f, 112.0f, 4.5f, 2.25f, col(ink, 120));
 }
 
@@ -531,7 +539,8 @@ void paint_home(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
         const Rgb color = tile.color ? tile.color : accent;
         p.art(tile.icon, tile.glyph.empty() ? tile.label : tile.glyph, color, x, y, icon, icon, icon * 0.27f,
               icon * 0.46f);
-        if (tile.selected) p.stroke(x - 3.0f, y - 3.0f, icon + 6.0f, icon + 6.0f, icon * 0.27f + 3.0f, col(c.text), 2.2f);
+        if (tile.selected)
+            p.stroke(x - 3.0f, y - 3.0f, icon + 6.0f, icon + 6.0f, icon * 0.27f + 3.0f, col(c.text), 2.2f);
         if (!tile.badge.empty()) {
             const float bw = std::max(20.0f, p.measure(tile.badge, 10.5f, true) + 12.0f);
             p.fill(x + icon - bw + 7.0f, y - 7.0f, bw, 20.0f, 10.0f, col(theme.bad));
@@ -553,11 +562,13 @@ void paint_tabs(Painter& p, const PhoneView& view, Rgb accent, float y) {
     }
     // The row slides so the chosen tab is in view.
     float chosen_left = 0.0f;
-    for (int k = 0; k < view.tab && k < static_cast<int>(widths.size()); ++k) chosen_left += widths[static_cast<size_t>(k)] + 8.0f;
+    for (int k = 0; k < view.tab && k < static_cast<int>(widths.size()); ++k)
+        chosen_left += widths[static_cast<size_t>(k)] + 8.0f;
     const float room = p.width() - 24.0f;
     float shift = 0.0f;
     if (total - 8.0f > room && view.tab >= 0 && view.tab < static_cast<int>(widths.size())) {
-        shift = std::clamp(chosen_left - (room - widths[static_cast<size_t>(view.tab)]) / 2.0f, 0.0f, total - 8.0f - room);
+        shift =
+            std::clamp(chosen_left - (room - widths[static_cast<size_t>(view.tab)]) / 2.0f, 0.0f, total - 8.0f - room);
     }
     p.clip(0.0f, y - 2.0f, p.width(), 36.0f);
     float x = 12.0f - shift;
@@ -582,7 +593,7 @@ void paint_list(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
     const Rgb accent = view.accent ? view.accent : theme.accent;
     p.fill(0.0f, 0.0f, p.width(), p.height(), 0.0f, col(c.screen));
     float y = view.chrome == PhoneView::Chrome::Web ? web_header(p, theme, view, accent, true)
-                                                     : app_header(p, theme, view, accent, true);
+                                                    : app_header(p, theme, view, accent, true);
     y += 12.0f;
     if (view.tabs.size() > 1) {
         paint_tabs(p, view, accent, y);
@@ -628,7 +639,8 @@ void paint_list(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
         } else if (view.chrome == PhoneView::Chrome::Web) {
             p.stroke(x + 0.5f, top + 0.5f, w - 1.0f, h - 1.0f, card.compact ? 12.0f : 18.0f, col(c.line), 1.0f);
         }
-        const float right_w = card.right.empty() ? 0.0f : p.measure(card.right, card.compact ? 12.5f : 14.0f, true) + 2.0f;
+        const float right_w =
+            card.right.empty() ? 0.0f : p.measure(card.right, card.compact ? 12.5f : 14.0f, true) + 2.0f;
         const Rgb right_ink = card.good ? theme.good : (card.compact ? c.text_dim : c.text);
         if (card.compact) {
             const float left_room = w - 28.0f - (right_w > 0.0f ? std::min(right_w, w * 0.6f) + 10.0f : 0.0f);
@@ -648,7 +660,8 @@ void paint_list(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
         const float text_w = w - 86.0f - 14.0f;
         p.text(card.title, text_x, top + 13.0f, text_w, 22.0f, 15.0f, true, col(c.text, alpha));
         p.text(card.subtitle, text_x, top + 34.0f, text_w, 18.0f, 12.0f, false, col(c.text_dim, alpha));
-        p.text(card.right, text_x, top + 54.0f, text_w, 20.0f, 14.0f, true, col(card.good ? theme.good : accent, alpha));
+        p.text(card.right, text_x, top + 54.0f, text_w, 20.0f, 14.0f, true,
+               col(card.good ? theme.good : accent, alpha));
     }
     p.unclip();
     if (total > room) {
@@ -665,7 +678,7 @@ void paint_detail(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
     const Rgb accent = view.accent ? view.accent : theme.accent;
     p.fill(0.0f, 0.0f, p.width(), p.height(), 0.0f, col(c.screen));
     float y = view.chrome == PhoneView::Chrome::Web ? web_header(p, theme, view, accent, false)
-                                                     : app_header(p, theme, view, accent, false);
+                                                    : app_header(p, theme, view, accent, false);
     y += 12.0f;
     const PhoneCard& hero = view.hero;
     const Rgb color = hero.color ? hero.color : accent;
@@ -695,8 +708,8 @@ void paint_detail(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
         buttons_top -= 6.0f;
     }
     if (buttons_top - y > 16.0f) {
-        p.text(view.body, 18.0f, y, p.width() - 36.0f, buttons_top - y, 13.0f, false, col(c.text_dim), Align::Left, true,
-               true);
+        p.text(view.body, 18.0f, y, p.width() - 36.0f, buttons_top - y, 13.0f, false, col(c.text_dim), Align::Left,
+               true, true);
     }
     footer(p, view, c.text);
 }
@@ -705,9 +718,10 @@ void paint_sheet(Painter& p, const PhoneTheme& theme, const PhoneView& view) {
     const PhonePalette& c = p.palette();
     const Rgb accent = view.accent ? view.accent : theme.accent;
     p.fill(0.0f, 0.0f, p.width(), p.height(), 0.0f, Color(150, 0, 0, 0));
-    const float text_h = view.sheet_text.empty()
-                             ? 0.0f
-                             : std::min(120.0f, p.measure_wrapped(view.sheet_text, p.width() - 48.0f, 13.5f, false) + 6.0f);
+    const float text_h =
+        view.sheet_text.empty()
+            ? 0.0f
+            : std::min(120.0f, p.measure_wrapped(view.sheet_text, p.width() - 48.0f, 13.5f, false) + 6.0f);
     const float buttons_h = static_cast<float>(view.sheet_buttons.size()) * 56.0f;
     const float h = 30.0f + 34.0f + text_h + 14.0f + buttons_h + 30.0f;
     const float top = p.height() - h;
@@ -761,14 +775,16 @@ void paint_phone(Gdiplus::Graphics& g, const PhoneView& view, const PhoneTheme& 
     const float h = static_cast<float>(theme.height);
     const float corner = static_cast<float>(theme.corner);
     const float bezel = static_cast<float>(theme.bezel);
-    const RectF body((kPad) * s, (kPad) * s, w * s, h * s);
+    const RectF body((kPad)*s, (kPad)*s, w * s, h * s);
 
     if (theme.shadow) {
         for (int k = 12; k >= 1; --k) {
             const float grow = static_cast<float>(k) * 2.0f * s;
             Gdiplus::GraphicsPath path;
-            round_rect(path, RectF(body.X - grow, body.Y - grow + 8.0f * s, body.Width + grow * 2.0f, body.Height + grow * 2.0f),
-                       corner * s + grow);
+            round_rect(
+                path,
+                RectF(body.X - grow, body.Y - grow + 8.0f * s, body.Width + grow * 2.0f, body.Height + grow * 2.0f),
+                corner * s + grow);
             Gdiplus::SolidBrush brush(Color(static_cast<BYTE>(4 + (12 - k)), 0, 0, 0));
             g.FillPath(&brush, &path);
         }
@@ -776,7 +792,8 @@ void paint_phone(Gdiplus::Graphics& g, const PhoneView& view, const PhoneTheme& 
     {
         Gdiplus::GraphicsPath path;
         round_rect(path, body, corner * s);
-        Gdiplus::LinearGradientBrush brush(PointF(body.X, body.Y - 1.0f), PointF(body.X + body.Width, body.Y + body.Height + 1.0f),
+        Gdiplus::LinearGradientBrush brush(PointF(body.X, body.Y - 1.0f),
+                                           PointF(body.X + body.Width, body.Y + body.Height + 1.0f),
                                            col(mix(theme.body, 0xFFFFFF, 0.10)), col(theme.body));
         g.FillPath(&brush, &path);
         Gdiplus::Pen edge(col(theme.body_edge), 1.4f * s);
@@ -955,9 +972,9 @@ bool PhoneOverlay::create(HINSTANCE instance, const PhoneTheme& theme, const fs:
     wc.lpszClassName = kPhoneClass;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassExW(&wc);  // fails harmlessly when another mod registered it
-    impl_->hwnd = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kPhoneClass, L"",
-        WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
+    impl_->hwnd =
+        CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                        kPhoneClass, L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
     if (impl_->hwnd && theme.dim > 0) {
         WNDCLASSEXW dim{};
         dim.cbSize = sizeof dim;
@@ -966,9 +983,9 @@ bool PhoneOverlay::create(HINSTANCE instance, const PhoneTheme& theme, const fs:
         dim.lpszClassName = kDimClass;
         dim.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
         RegisterClassExW(&dim);
-        impl_->dim = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kDimClass, L"",
-            WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
+        impl_->dim =
+            CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                            kDimClass, L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
     }
     return impl_->hwnd != nullptr;
 }
@@ -1202,7 +1219,8 @@ void paint_prompts(Gdiplus::Graphics& g, const std::vector<Prompt>& lines, const
         const RectF cap_box(cap_x, y, cap, cap);
         if (style.shadow > 0) {
             Gdiplus::GraphicsPath under;
-            round_rect(under, RectF(cap_box.X, cap_box.Y + 1.6f * s, cap, cap), static_cast<float>(style.cap_corner) * s);
+            round_rect(under, RectF(cap_box.X, cap_box.Y + 1.6f * s, cap, cap),
+                       static_cast<float>(style.cap_corner) * s);
             Gdiplus::SolidBrush shade(Color(static_cast<BYTE>(style.shadow), 0, 0, 0));
             g.FillPath(&shade, &under);
         }
@@ -1314,9 +1332,9 @@ bool PromptOverlay::create(HINSTANCE instance, const PromptStyle& style) {
     wc.hInstance = instance;
     wc.lpszClassName = kPromptClass;
     RegisterClassExW(&wc);
-    impl_->hwnd = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kPromptClass, L"",
-        WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
+    impl_->hwnd =
+        CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                        kPromptClass, L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr, instance, nullptr);
     return impl_->hwnd != nullptr;
 }
 
@@ -1401,16 +1419,16 @@ bool save_window_picture(HWND window, const fs::path& file) {
     if (!window || !ensure_gdiplus() || !GetClientRect(window, &client) || client.right <= 0 || client.bottom <= 0) {
         return false;
     }
-    POINT origin{0, 0};
-    ClientToScreen(window, &origin);
-    HDC screen = GetDC(nullptr);
+    HDC screen = GetDC(nullptr);  // only for the kind of bitmap; nothing is read from it
     if (!screen) return false;
     HDC memory = CreateCompatibleDC(screen);
     HBITMAP bitmap = CreateCompatibleBitmap(screen, client.right, client.bottom);
     bool ok = memory && bitmap;
     if (ok) {
         HGDIOBJ before = SelectObject(memory, bitmap);
-        ok = BitBlt(memory, 0, 0, client.right, client.bottom, screen, origin.x, origin.y, SRCCOPY | CAPTUREBLT) != 0;
+        // The window draws itself: a copy of the screen would hold whatever lies over it.
+        constexpr UINT kClientAsDrawn = 3;  // PW_CLIENTONLY | PW_RENDERFULLCONTENT
+        ok = PrintWindow(window, memory, kClientAsDrawn) != 0;
         SelectObject(memory, before);
     }
     if (ok) {

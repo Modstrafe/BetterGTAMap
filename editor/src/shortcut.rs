@@ -77,7 +77,8 @@ mod tests {
             $f = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $env:LINK_TO_READ)); \
             $s = $f.ParseName((Split-Path -Leaf $env:LINK_TO_READ)).GetLink; \
             $s.Path; $s.WorkingDirectory; $s.Description";
-        let o = std::process::Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", ask]).env("LINK_TO_READ", &link).output().unwrap();
+        let o =
+            std::process::Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", ask]).env("LINK_TO_READ", &link).output().unwrap();
         let said = String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n");
         // A folder for temporary files may be named by a short name.
         let long = |p: &Path| std::fs::canonicalize(p).unwrap();

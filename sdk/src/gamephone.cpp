@@ -63,7 +63,8 @@ GamePhoneSpec GamePhoneSpec::read(const Title& title, const json::Value& build_f
     if (number(screen["alloc_size"], value)) spec.screen_alloc_size = static_cast<uint32_t>(value);
     const json::Value& name = screen["name"];
     if (name.is_object()) {
-        if (!offset(name["at"], spec.screen_name_at) || !number(name["value"], value)) return fail("bad \"screen\".\"name\"");
+        if (!offset(name["at"], spec.screen_name_at) || !number(name["value"], value))
+            return fail("bad \"screen\".\"name\"");
         spec.screen_name = static_cast<uint32_t>(value);
     }
     if (!offset(screen["link"], spec.screen_link_at)) return fail("bad \"screen\".\"link\"");

@@ -67,10 +67,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        View {
-            center: [0.0, 4.0],
-            scale: 40.0,
-        }
+        View { center: [0.0, 4.0], scale: 40.0 }
     }
 }
 
@@ -79,18 +76,12 @@ pub const MAX_SCALE: f64 = 400.0;
 
 impl View {
     /// Metres to screen, given the canvas centre on screen. North is up.
-    pub fn to_screen(&self, w: [f64; 2], screen_center: [f64; 2]) -> [f64; 2] {
-        [
-            screen_center[0] + (w[0] - self.center[0]) * self.scale,
-            screen_center[1] - (w[1] - self.center[1]) * self.scale,
-        ]
+    pub fn to_screen(self, w: [f64; 2], screen_center: [f64; 2]) -> [f64; 2] {
+        [screen_center[0] + (w[0] - self.center[0]) * self.scale, screen_center[1] - (w[1] - self.center[1]) * self.scale]
     }
 
-    pub fn to_world(&self, s: [f64; 2], screen_center: [f64; 2]) -> [f64; 2] {
-        [
-            self.center[0] + (s[0] - screen_center[0]) / self.scale,
-            self.center[1] - (s[1] - screen_center[1]) / self.scale,
-        ]
+    pub fn to_world(self, s: [f64; 2], screen_center: [f64; 2]) -> [f64; 2] {
+        [self.center[0] + (s[0] - screen_center[0]) / self.scale, self.center[1] - (s[1] - screen_center[1]) / self.scale]
     }
 
     /// Zooms by `factor`, keeping the plan point under `cursor` where it is.

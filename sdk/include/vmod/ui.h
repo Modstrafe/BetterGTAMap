@@ -137,8 +137,9 @@ bool game_window_settled(HWND game);
 bool window_settled(bool framed, const RECT& window, const RECT& monitor, uint64_t process_ms,
                     uint64_t settle_ms = kSettleMs);
 
-/// Saves what the screen shows where the inside of the window is, as a PNG
-/// (or a .bmp). For notes on how the game looks; nothing of the game is read.
+/// Saves the inside of the window as the window itself draws it, as a PNG (or a
+/// .bmp). Never a copy of the screen: what other programs show over the window
+/// is not in it. For notes on how the game looks; nothing of the game is read.
 bool save_window_picture(HWND window, const std::filesystem::path& file);
 
 }  // namespace vmod

@@ -18,13 +18,33 @@ int key_from_name(std::string_view raw) {
         int vk;
     };
     static const Named table[] = {
-        {"up", VK_UP},         {"down", VK_DOWN},       {"left", VK_LEFT},     {"right", VK_RIGHT},
-        {"enter", VK_RETURN},  {"return", VK_RETURN},   {"backspace", VK_BACK}, {"esc", VK_ESCAPE},
-        {"escape", VK_ESCAPE}, {"space", VK_SPACE},     {"tab", VK_TAB},       {"insert", VK_INSERT},
-        {"delete", VK_DELETE}, {"home", VK_HOME},       {"end", VK_END},       {"pgup", VK_PRIOR},
-        {"pgdn", VK_NEXT},     {"pause", VK_PAUSE},     {"multiply", VK_MULTIPLY},
-        {"add", VK_ADD},       {"subtract", VK_SUBTRACT}, {"divide", VK_DIVIDE}, {"decimal", VK_DECIMAL},
-        {"ctrl", VK_CONTROL},  {"control", VK_CONTROL}, {"shift", VK_SHIFT},   {"alt", VK_MENU},
+        {"up", VK_UP},
+        {"down", VK_DOWN},
+        {"left", VK_LEFT},
+        {"right", VK_RIGHT},
+        {"enter", VK_RETURN},
+        {"return", VK_RETURN},
+        {"backspace", VK_BACK},
+        {"esc", VK_ESCAPE},
+        {"escape", VK_ESCAPE},
+        {"space", VK_SPACE},
+        {"tab", VK_TAB},
+        {"insert", VK_INSERT},
+        {"delete", VK_DELETE},
+        {"home", VK_HOME},
+        {"end", VK_END},
+        {"pgup", VK_PRIOR},
+        {"pgdn", VK_NEXT},
+        {"pause", VK_PAUSE},
+        {"multiply", VK_MULTIPLY},
+        {"add", VK_ADD},
+        {"subtract", VK_SUBTRACT},
+        {"divide", VK_DIVIDE},
+        {"decimal", VK_DECIMAL},
+        {"ctrl", VK_CONTROL},
+        {"control", VK_CONTROL},
+        {"shift", VK_SHIFT},
+        {"alt", VK_MENU},
     };
     for (const Named& n : table) {
         if (name == n.name) return n.vk;
@@ -48,9 +68,15 @@ std::wstring key_label(int vk) {
     switch (vk) {
         case VK_SPACE: return L"Space";
         case VK_RETURN: return L"Enter";
-        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: return L"Ctrl";
-        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: return L"Shift";
-        case VK_MENU: case VK_LMENU: case VK_RMENU: return L"Alt";
+        case VK_CONTROL:
+        case VK_LCONTROL:
+        case VK_RCONTROL: return L"Ctrl";
+        case VK_SHIFT:
+        case VK_LSHIFT:
+        case VK_RSHIFT: return L"Shift";
+        case VK_MENU:
+        case VK_LMENU:
+        case VK_RMENU: return L"Alt";
         case VK_BACK: return L"Bksp";
         case VK_ESCAPE: return L"Esc";
         case VK_TAB: return L"Tab";
@@ -146,10 +172,20 @@ uint32_t pad_button_from_name(std::string_view raw) {
         uint32_t bit;
     };
     static const Named table[] = {
-        {"dpad_up", kPadUp}, {"dpad_down", kPadDown}, {"dpad_left", kPadLeft}, {"dpad_right", kPadRight},
-        {"start", kPadStart}, {"back", kPadBack},     {"ls", kPadLS},          {"rs", kPadRS},
-        {"lb", kPadLB},       {"rb", kPadRB},         {"a", kPadA},            {"b", kPadB},
-        {"x", kPadX},         {"y", kPadY},
+        {"dpad_up", kPadUp},
+        {"dpad_down", kPadDown},
+        {"dpad_left", kPadLeft},
+        {"dpad_right", kPadRight},
+        {"start", kPadStart},
+        {"back", kPadBack},
+        {"ls", kPadLS},
+        {"rs", kPadRS},
+        {"lb", kPadLB},
+        {"rb", kPadRB},
+        {"a", kPadA},
+        {"b", kPadB},
+        {"x", kPadX},
+        {"y", kPadY},
     };
     for (const Named& n : table) {
         if (name == n.name) return n.bit;
@@ -212,9 +248,9 @@ struct Hold {
     KeyHold::Mode mode = KeyHold::Mode::None;
     int keys[8] = {};
     int count = 0;
-    bool ours[256] = {};      // downs we swallowed: their repeats and their release are ours too
-    bool pressed[256] = {};   // pressed since last asked
-    ULONGLONG idle_since = 0; // nothing to hold since then, yet a key of ours is still down
+    bool ours[256] = {};       // downs we swallowed: their repeats and their release are ours too
+    bool pressed[256] = {};    // pressed since last asked
+    ULONGLONG idle_since = 0;  // nothing to hold since then, yet a key of ours is still down
     // Keys pressed for the game on purpose (`tap`).
     struct Tap {
         int vk = 0;
@@ -249,8 +285,8 @@ void send_key(int vk, bool up) {
     input.type = INPUT_KEYBOARD;
     input.ki.wVk = static_cast<WORD>(vk);
     input.ki.wScan = static_cast<WORD>(MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC));
-    const bool extended = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE || vk == VK_RCONTROL ||
-                          vk == VK_RMENU;
+    const bool extended =
+        (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE || vk == VK_RCONTROL || vk == VK_RMENU;
     input.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | (extended ? KEYEVENTF_EXTENDEDKEY : 0u);
     input.ki.dwExtraInfo = kOwnInput;
     SendInput(1, &input, sizeof input);
@@ -299,12 +335,12 @@ bool KeyHold::keeps(Mode mode, const int* keys, int count, int vk, bool alt_down
         }
         return false;
     }
-    if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU) return false;        // Alt
+    if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU) return false;  // Alt
     if (vk == VK_LWIN || vk == VK_RWIN || vk == VK_APPS || vk == VK_SLEEP) return false;
-    if (vk >= VK_F1 && vk <= VK_F24) return false;                             // the layer's keys, ours to open
+    if (vk >= VK_F1 && vk <= VK_F24) return false;                              // the layer's keys, ours to open
     if (vk == VK_CAPITAL || vk == VK_NUMLOCK || vk == VK_SCROLL) return false;  // their lights would lie
     if (vk == VK_SNAPSHOT || vk == VK_PAUSE) return false;
-    if (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2) return false;           // browser, volume, media
+    if (vk >= VK_BROWSER_BACK && vk <= VK_LAUNCH_APP2) return false;  // browser, volume, media
     return true;
 }
 

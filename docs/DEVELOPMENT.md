@@ -29,7 +29,7 @@ tools\test.ps1                        # every test that needs no game
 - `tools\build.ps1` needs CMake and Ninja on PATH and Visual Studio (C++ workload) or MinGW-w64. It builds the mods, the probe, the lab modules and the tests.
 - `build\vmod_unit.exe` runs the unit tests of the SDK and the shop's logic, among them every rule of the premises files and of `live.json` (`tests\unit\estate_tests.cpp`). It is a console program and opens no window.
 - `tools\test.ps1` runs the unit tests, then the test host `vmod_host`: a stand-in for the layer that loads the built mods, maps a fake title and plays whole sessions, the hot reload loop included. **It shows small windows for a few seconds**: the host's stand-in for the game's window and the mod's own phone under test. Do not run it while somebody is using the PC. The phone's screens are saved as pictures in `build\stage\`.
-- The premises editor VodkaEdit (Rust, in `editor\`) is not part of `tools\build.ps1`. Build it with `cargo build --release` in `editor\`. How to use it: [EDITOR.md](EDITOR.md).
+- The premises editor MapMaster Studio (Rust, in `editor\`) is not part of `tools\build.ps1`. Build it with `cargo build --release` in `editor\`. How to use it: [EDITOR.md](EDITOR.md).
 
 ## Install into the layer's mods folder, and remove (P-02)
 

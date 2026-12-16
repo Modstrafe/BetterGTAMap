@@ -242,7 +242,11 @@ impl EditorApp {
             if ui.add_enabled(!s.busy(), egui::Button::new("Find")).on_hover_text("Looks for vodka.exe and larp.exe on the drives of this computer").clicked() {
                 s.look_for_the_mod(&ctx);
             }
-            if ui.add_enabled(s.manager.is_some(), egui::Button::new("Install...")).on_hover_text("Choose a .mmgta or .vodka file. You see what is in it first.").clicked() {
+            if ui
+                .add_enabled(s.manager.is_some(), egui::Button::new("Install..."))
+                .on_hover_text("Choose a .mmgta or .vodka file. You see what is in it first.")
+                .clicked()
+            {
                 what = Some(Do::Pick);
             }
         });
@@ -409,7 +413,10 @@ fn contents(ui: &mut Ui, c: &Contents) {
             let list: Vec<String> = m.dependencies.iter().map(|(id, v)| format!("{id} {v}").trim_end().to_string()).collect();
             line("Needs", list.join(", "));
         }
-        line("Holds", format!("{} propert{}, {} picture(s), {} door plan(s)", c.properties.len(), if c.properties.len() == 1 { "y" } else { "ies" }, c.pictures, c.doors));
+        line(
+            "Holds",
+            format!("{} propert{}, {} picture(s), {} door plan(s)", c.properties.len(), if c.properties.len() == 1 { "y" } else { "ies" }, c.pictures, c.doors),
+        );
     });
     for p in &c.properties {
         ui.horizontal(|ui| {

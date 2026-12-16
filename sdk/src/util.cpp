@@ -192,11 +192,16 @@ std::optional<int64_t> parse_int(std::string_view text) {
         if (text.empty() || text.size() > 16) return std::nullopt;
         for (char c : text) {
             unsigned digit;
-            if (c >= '0' && c <= '9') digit = static_cast<unsigned>(c - '0');
-            else if (c >= 'a' && c <= 'f') digit = static_cast<unsigned>(c - 'a' + 10);
-            else if (c >= 'A' && c <= 'F') digit = static_cast<unsigned>(c - 'A' + 10);
-            else if (c == '_') continue;
-            else return std::nullopt;
+            if (c >= '0' && c <= '9')
+                digit = static_cast<unsigned>(c - '0');
+            else if (c >= 'a' && c <= 'f')
+                digit = static_cast<unsigned>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F')
+                digit = static_cast<unsigned>(c - 'A' + 10);
+            else if (c == '_')
+                continue;
+            else
+                return std::nullopt;
             value = (value << 4) | digit;
         }
     } else {

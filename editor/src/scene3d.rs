@@ -93,20 +93,12 @@ pub fn drag_to_offset(old: [f64; 3], shift: [f32; 3], center: [f32; 3]) -> [f64;
 /// A world point (a position: the middle of a standing character) as the
 /// point on the ground below it, in the scene.
 pub fn feet_in_scene(place: [f64; 3], world: [f64; 3]) -> [f32; 3] {
-    [
-        (world[0] - place[0]) as f32,
-        (world[1] - place[1]) as f32,
-        (world[2] - place[2]) as f32,
-    ]
+    [(world[0] - place[0]) as f32, (world[1] - place[1]) as f32, (world[2] - place[2]) as f32]
 }
 
 /// The camera position for "Look from the player".
 pub fn player_eye(place: [f64; 3], player: [f64; 3]) -> [f32; 3] {
-    [
-        (player[0] - place[0]) as f32,
-        (player[1] - place[1]) as f32,
-        (player[2] - place[2] + GROUND_BELOW_POSITION + EYE_ABOVE_POSITION) as f32,
-    ]
+    [(player[0] - place[0]) as f32, (player[1] - place[1]) as f32, (player[2] - place[2] + GROUND_BELOW_POSITION + EYE_ABOVE_POSITION) as f32]
 }
 
 /// How far the view sees, metres (the far clip plane).
@@ -158,11 +150,7 @@ pub fn drop_offset(hit: [f32; 3]) -> [f64; 3] {
 
 /// A scene point as a world point.
 pub fn scene_to_world(place: [f64; 3], p: [f32; 3]) -> [f64; 3] {
-    [
-        place[0] + p[0] as f64,
-        place[1] + p[1] as f64,
-        place[2] + p[2] as f64 - GROUND_BELOW_POSITION,
-    ]
+    [place[0] + p[0] as f64, place[1] + p[1] as f64, place[2] + p[2] as f64 - GROUND_BELOW_POSITION]
 }
 
 /// The place's new position for "Move place here" on a ground point (world):
@@ -175,11 +163,7 @@ pub fn place_on_ground(ground: [f64; 3]) -> [f64; 3] {
 /// The camera position that keeps the same world view after the place moved
 /// from `old` to `new` (scene coordinates are relative to the place).
 pub fn camera_after_move(camera: [f32; 3], old: [f64; 3], new: [f64; 3]) -> [f32; 3] {
-    [
-        (camera[0] as f64 + old[0] - new[0]) as f32,
-        (camera[1] as f64 + old[1] - new[1]) as f32,
-        (camera[2] as f64 + old[2] - new[2]) as f32,
-    ]
+    [(camera[0] as f64 + old[0] - new[0]) as f32, (camera[1] as f64 + old[1] - new[1]) as f32, (camera[2] as f64 + old[2] - new[2]) as f32]
 }
 
 /// "Top view": straight above `target` (a scene point on the ground),
@@ -190,11 +174,7 @@ pub fn top_view_position(target: [f32; 3], camera_z: f32) -> [f32; 3] {
 
 /// A position in the world as a scene point: the inverse of [`scene_to_world`].
 pub fn world_to_scene(place: [f64; 3], world: [f64; 3]) -> [f32; 3] {
-    [
-        (world[0] - place[0]) as f32,
-        (world[1] - place[1]) as f32,
-        (world[2] - place[2] + GROUND_BELOW_POSITION) as f32,
-    ]
+    [(world[0] - place[0]) as f32, (world[1] - place[1]) as f32, (world[2] - place[2] + GROUND_BELOW_POSITION) as f32]
 }
 
 /// Reads "x y" or "x y z" as a person types or pastes it: the numbers may be
@@ -415,7 +395,9 @@ impl Inspection {
             scene.hide_grid = false;
         }
         if !self.labels {
-            for b in &mut scene.boxes { b.label.clear(); }
+            for b in &mut scene.boxes {
+                b.label.clear();
+            }
         }
     }
 }
@@ -485,28 +467,14 @@ impl Default for GeomInspect {
 impl GeomInspect {
     /// Run all analyses over the merged scene meshes at the probe point.
     pub fn analyze(&mut self, meshes: &[vodka_view3d::MeshInstance]) {
-        let params = vodka_view3d::ClassifyParams {
-            coverage_margin: 2.0,
-            clearance: self.clearance.max(0.0),
-            confirmed_interior: self.confirmed,
-        };
-        self.result = Some(vodka_view3d::analyze_instances(
-            meshes,
-            self.probe,
-            params,
-            self.cell.max(0.25),
-            self.slope_deg,
-            self.region_radius.max(0.0),
-        ));
+        let params = vodka_view3d::ClassifyParams { coverage_margin: 2.0, clearance: self.clearance.max(0.0), confirmed_interior: self.confirmed };
+        self.result = Some(vodka_view3d::analyze_instances(meshes, self.probe, params, self.cell.max(0.25), self.slope_deg, self.region_radius.max(0.0)));
         let z = self.probe[2];
         let r = self.region_radius.max(1.0);
         let near = vodka_view3d::merge_instances_near(meshes, self.probe, r);
         let line = |from, to, color| vodka_view3d::Line { from, to, color, on_top: true };
         let cut = egui::Color32::from_rgb(255, 120, 90);
-        self.section_lines = vodka_view3d::cross_section_z(&near, z)
-            .into_iter()
-            .map(|[a, b]| line([a[0], a[1], z], [b[0], b[1], z], cut))
-            .collect();
+        self.section_lines = vodka_view3d::cross_section_z(&near, z).into_iter().map(|[a, b]| line([a[0], a[1], z], [b[0], b[1], z], cut)).collect();
         // One layer of cells, crossed out where something is in them.
         let full = egui::Color32::from_rgb(240, 200, 90);
         let cell = self.cell.max(0.25);
@@ -661,7 +629,16 @@ mod tests {
         let p = place();
         let mut marks = HashMap::new();
         marks.insert(p.props[1].key, PropReport { key: p.props[1].key.to_string(), state: PropState::Failed, error: "x".into() });
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[1], hidden: &Default::default(), selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput {
+            place: &p,
+            lib: &lib,
+            models: &Default::default(),
+            selected_props: &[1],
+            hidden: &Default::default(),
+            selected_door: None,
+            marks: &marks,
+            player: None,
+        });
         assert_eq!(s.boxes.len(), 2);
         let sofa = &s.boxes[0];
         let lsize = lib.find("prop_am_sofa_01a_3s").unwrap().size;
@@ -683,7 +660,16 @@ mod tests {
         assert!((other.center[2] - (0.5 + UNKNOWN_SIZE[2] * 0.5)).abs() < 1e-6);
         // Loading too.
         marks.get_mut(&p.props[1].key).unwrap().state = PropState::Loading;
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: None, marks: &marks, player: None });
+        let s = build_scene(&SceneInput {
+            place: &p,
+            lib: &lib,
+            models: &Default::default(),
+            selected_props: &[],
+            hidden: &Default::default(),
+            selected_door: None,
+            marks: &marks,
+            player: None,
+        });
         assert_eq!(s.boxes[1].state, BoxState::Loading);
         assert!(s.boxes.iter().all(|b| !b.selected));
     }
@@ -693,7 +679,16 @@ mod tests {
         let (lib, _) = Library::load(None);
         let p = place();
         let marks = HashMap::new();
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: Some(0), marks: &marks, player: None });
+        let s = build_scene(&SceneInput {
+            place: &p,
+            lib: &lib,
+            models: &Default::default(),
+            selected_props: &[],
+            hidden: &Default::default(),
+            selected_door: Some(0),
+            marks: &marks,
+            player: None,
+        });
         assert_eq!(s.markers.len(), 2);
         assert_eq!(s.markers[0].kind, MarkerKind::Origin);
         assert_eq!(s.markers[0].position, [0.0, 0.0, 0.0]);
@@ -701,7 +696,16 @@ mod tests {
         assert_eq!(s.markers[1].position, [0.0, -4.0, 0.0]);
         assert_eq!(s.markers[1].label, "Front");
         let pl = Live { time: String::new(), in_world: true, position: [103.0, 196.0, 31.5], heading: 45.0 };
-        let s = build_scene(&SceneInput { place: &p, lib: &lib, models: &Default::default(), selected_props: &[], hidden: &Default::default(), selected_door: None, marks: &marks, player: Some(&pl) });
+        let s = build_scene(&SceneInput {
+            place: &p,
+            lib: &lib,
+            models: &Default::default(),
+            selected_props: &[],
+            hidden: &Default::default(),
+            selected_door: None,
+            marks: &marks,
+            player: Some(&pl),
+        });
         let m = s.markers.iter().find(|m| m.kind == MarkerKind::Player).unwrap();
         // Relative to the place; the player's feet 1.5 m above the place's ground.
         assert_eq!(m.position, [3.0, -4.0, 1.5]);
@@ -823,7 +827,7 @@ mod tests {
         assert_eq!(speed_scale(f32::NAN), 1.0);
         assert_eq!(speed_scale(-5.0), 1.0);
         // The wheel's top speed times the height factor: several hundred m/s and more.
-        assert!(vodka_view3d::camera::MAX_SPEED >= 500.0);
+        const { assert!(vodka_view3d::camera::MAX_SPEED >= 500.0) };
         let g = Ground::new(|_, _| Some(10.0));
         assert_eq!(height_above_ground([0.0, 0.0, 40.0], Some(&g)), 30.0);
         assert_eq!(height_above_ground([0.0, 0.0, 40.0], None), 40.0);
@@ -842,14 +846,8 @@ mod tests {
     fn box_instance(min: [f32; 3], max: [f32; 3]) -> vodka_view3d::MeshInstance {
         let [x0, y0, z0] = min;
         let [x1, y1, z1] = max;
-        let p = [
-            [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
-            [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
-        ];
-        let idx = [
-            0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
-            1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
-        ];
+        let p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+        let idx = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
         vodka_view3d::MeshInstance {
             id: 1,
             version: 0,

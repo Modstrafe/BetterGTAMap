@@ -4,9 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub const CATEGORIES: [&str; 8] = [
-    "workshop", "furniture", "seating", "bed", "kitchen", "lighting", "outdoor", "other",
-];
+pub const CATEGORIES: [&str; 8] = ["workshop", "furniture", "seating", "bed", "kitchen", "lighting", "outdoor", "other"];
 
 /// The library shipped with the editor, built into the program.
 pub const BUILTIN_JSON: &str = include_str!("../data/props.json");
@@ -57,16 +55,15 @@ impl Library {
         let builtin: Vec<LibProp> = serde_json::from_str(BUILTIN_JSON).unwrap_or_default();
         let mut err = None;
         let user = match user_file {
-            Some(p) if p.exists() => match std::fs::read_to_string(p)
-                .map_err(|e| e.to_string())
-                .and_then(|t| serde_json::from_str::<Vec<LibProp>>(&t).map_err(|e| e.to_string()))
-            {
-                Ok(v) => v,
-                Err(e) => {
-                    err = Some(format!("Could not read {}: {e}", p.display()));
-                    Vec::new()
+            Some(p) if p.exists() => {
+                match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Vec<LibProp>>(&t).map_err(|e| e.to_string())) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        err = Some(format!("Could not read {}: {e}", p.display()));
+                        Vec::new()
+                    }
                 }
-            },
+            }
             _ => Vec::new(),
         };
         (Library { builtin, user }, err)
@@ -79,17 +76,11 @@ impl Library {
 
     /// Looks a model up, the shipped library first.
     pub fn find(&self, model: &str) -> Option<&LibProp> {
-        self.builtin
-            .iter()
-            .chain(self.user.iter())
-            .find(|p| p.model.eq_ignore_ascii_case(model))
+        self.builtin.iter().chain(self.user.iter()).find(|p| p.model.eq_ignore_ascii_case(model))
     }
 
     pub fn all(&self) -> impl Iterator<Item = (&LibProp, bool)> {
-        self.builtin
-            .iter()
-            .map(|p| (p, false))
-            .chain(self.user.iter().map(|p| (p, true)))
+        self.builtin.iter().map(|p| (p, false)).chain(self.user.iter().map(|p| (p, true)))
     }
 
     pub fn contains(&self, model: &str) -> bool {
@@ -124,11 +115,7 @@ impl Library {
 
 /// A valid model name: letters, digits, `_`, `-` and `.`.
 pub fn model_name_is_valid(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+    !name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
 }
 
 fn is_comment(line: &str) -> bool {
@@ -156,45 +143,18 @@ pub fn parse_import_line(line: &str) -> Option<(String, String)> {
 /// description matches when it starts with the keyword.
 const KEYWORDS: [(&str, &[&str]); 7] = [
     ("bed", &["bed", "mattress", "bunk"]),
-    (
-        "kitchen",
-        &[
-            "fridge", "cooker", "stove", "oven", "sink", "kitchen", "microwave", "kettle",
-            "dishwasher", "toaster", "freezer",
-        ],
-    ),
-    (
-        "workshop",
-        &[
-            "tool", "tyre", "tire", "workbench", "worklight", "jack", "hoist", "compressor",
-            "wrench", "welder", "vice", "anvil",
-        ],
-    ),
+    ("kitchen", &["fridge", "cooker", "stove", "oven", "sink", "kitchen", "microwave", "kettle", "dishwasher", "toaster", "freezer"]),
+    ("workshop", &["tool", "tyre", "tire", "workbench", "worklight", "jack", "hoist", "compressor", "wrench", "welder", "vice", "anvil"]),
     ("lighting", &["lamp", "light", "chandelier", "lantern", "candle"]),
-    (
-        "seating",
-        &["sofa", "couch", "chair", "stool", "bench", "lounger", "seat", "armchair", "settee"],
-    ),
-    (
-        "furniture",
-        &[
-            "table", "desk", "shelf", "shelves", "cabinet", "wardrobe", "dresser", "drawer",
-            "cupboard", "bookcase", "rug", "tv",
-        ],
-    ),
-    (
-        "outdoor",
-        &["parasol", "umbrella", "cone", "barrel", "fence", "plant", "bbq", "grill", "pool", "hedge"],
-    ),
+    ("seating", &["sofa", "couch", "chair", "stool", "bench", "lounger", "seat", "armchair", "settee"]),
+    ("furniture", &["table", "desk", "shelf", "shelves", "cabinet", "wardrobe", "dresser", "drawer", "cupboard", "bookcase", "rug", "tv"]),
+    ("outdoor", &["parasol", "umbrella", "cone", "barrel", "fence", "plant", "bbq", "grill", "pool", "hedge"]),
 ];
 
 /// Guesses a category from a model name and its description.
 pub fn guess_category(name: &str, desc: &str) -> &'static str {
     let text = format!("{name} {desc}").to_ascii_lowercase();
-    let words: Vec<&str> = text
-        .split(|c: char| !c.is_ascii_alphabetic())
-        .filter(|w| !w.is_empty())
-        .collect();
+    let words: Vec<&str> = text.split(|c: char| !c.is_ascii_alphabetic()).filter(|w| !w.is_empty()).collect();
     for (cat, kws) in KEYWORDS.iter() {
         if words.iter().any(|w| kws.iter().any(|k| w.starts_with(k))) {
             return cat;
@@ -205,7 +165,11 @@ pub fn guess_category(name: &str, desc: &str) -> &'static str {
 
 /// Whether it is a lamp, as far as its category or its name says.
 pub fn is_lamp(lib: &Library, model: &str) -> bool {
-    lib.find(model).is_some_and(|p| p.category == "lighting") || model.to_ascii_lowercase().split(|c: char| !c.is_ascii_alphabetic()).any(|w| ["light", "lamp", "worklight", "lantern", "chandelier", "candle"].contains(&w))
+    lib.find(model).is_some_and(|p| p.category == "lighting")
+        || model
+            .to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .any(|w| ["light", "lamp", "worklight", "lantern", "chandelier", "candle"].contains(&w))
 }
 
 /// A library entry for an imported name: not tried in the game yet.
@@ -240,10 +204,7 @@ mod tests {
     #[test]
     fn import_line_parser() {
         assert_eq!(parse_import_line("prop_bed_01"), Some(("prop_bed_01".into(), "".into())));
-        assert_eq!(
-            parse_import_line("  prop_fridge_01 | a tall fridge | seen in the hotel "),
-            Some(("prop_fridge_01".into(), "a tall fridge".into()))
-        );
+        assert_eq!(parse_import_line("  prop_fridge_01 | a tall fridge | seen in the hotel "), Some(("prop_fridge_01".into(), "a tall fridge".into())));
         assert_eq!(parse_import_line(""), None);
         assert_eq!(parse_import_line("   "), None);
         assert_eq!(parse_import_line("# a comment"), None);

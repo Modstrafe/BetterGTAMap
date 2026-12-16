@@ -39,8 +39,9 @@ bool same(const Item& a, const Item& b) {
     };
     const auto same_way = [](const transition::Spec& x, const transition::Spec& y) {
         return x.id == y.id && x.label == y.label && x.access == y.access && x.entrance == y.entrance &&
-               x.entrance_heading == y.entrance_heading && x.entrance_radius == y.entrance_radius && x.inside == y.inside &&
-               x.inside_heading == y.inside_heading && x.exit == y.exit && x.exit_radius == y.exit_radius;
+               x.entrance_heading == y.entrance_heading && x.entrance_radius == y.entrance_radius &&
+               x.inside == y.inside && x.inside_heading == y.inside_heading && x.exit == y.exit &&
+               x.exit_radius == y.exit_radius;
     };
     return a.name == b.name && a.price == b.price && a.place == b.place && a.description == b.description &&
            a.picture == b.picture && a.position == b.position && a.heading == b.heading && a.for_sale == b.for_sale &&
@@ -79,8 +80,10 @@ Changes changes_of(const Catalog& before, const Catalog& after) {
     for (const Item& item : after.items) {
         if (item.type != "property") continue;
         const Item* old = before.find(item.id);
-        if (!old) out.added.push_back(item.id);
-        else if (!same(*old, item)) out.changed.push_back(item.id);
+        if (!old)
+            out.added.push_back(item.id);
+        else if (!same(*old, item))
+            out.changed.push_back(item.id);
     }
     for (const Item& item : before.items) {
         if (item.type == "property" && !after.find(item.id)) out.removed.push_back(item.id);

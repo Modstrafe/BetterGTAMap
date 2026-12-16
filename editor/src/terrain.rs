@@ -356,7 +356,11 @@ fn run_extreme(src: &[f32], r: usize, min: bool) -> Vec<f32> {
             none
         } else {
             let v = src[p - r];
-            if v.is_finite() { v } else { none }
+            if v.is_finite() {
+                v
+            } else {
+                none
+            }
         }
     };
     let mut fwd = vec![none; total];
@@ -371,7 +375,11 @@ fn run_extreme(src: &[f32], r: usize, min: bool) -> Vec<f32> {
         .map(|i| {
             // Window in padded positions: i ..= i + 2r.
             let v = pick(back[i], fwd[i + 2 * r]);
-            if v.is_finite() { v } else { f32::NAN }
+            if v.is_finite() {
+                v
+            } else {
+                f32::NAN
+            }
         })
         .collect()
 }
@@ -528,7 +536,9 @@ fn raised_blobs(z: &[f32], ground: &[f32], water: &[bool], n: usize, in_built: i
                 rise += (z[k] - ground[k]) as f64;
                 built += in_built(k) as u32;
                 heights.push(z[k].round() as i32);
-                for (ok, nb, inner) in [(i > 0, k.wrapping_sub(1), false), (i + 1 < n, k + 1, true), (j > 0, k.wrapping_sub(n), false), (j + 1 < n, k + n, true)] {
+                for (ok, nb, inner) in
+                    [(i > 0, k.wrapping_sub(1), false), (i + 1 < n, k + 1, true), (j > 0, k.wrapping_sub(n), false), (j + 1 < n, k + n, true)]
+                {
                     if !ok || !z[nb].is_finite() {
                         continue;
                     }
@@ -588,12 +598,7 @@ pub fn look(t: &Tile) -> Look {
     let mut ground = bare_ground(&z, n, ((GROUND_RADIUS / step).round() as usize).max(1));
     let nb4 = |k: usize| -> [Option<usize>; 4] {
         let (i, j) = (k % n, k / n);
-        [
-            (i > 0).then(|| k - 1),
-            (i + 1 < n).then(|| k + 1),
-            (j > 0).then(|| k - n),
-            (j + 1 < n).then(|| k + n),
-        ]
+        [(i > 0).then(|| k - 1), (i + 1 < n).then(|| k + 1), (j > 0).then(|| k - n), (j + 1 < n).then(|| k + n)]
     };
 
     // Patches: land samples joined where the step between them is small.
@@ -858,8 +863,7 @@ impl<'a> Blocky<'a> {
                 }
                 let q = me.quad(i, j);
                 let p = q.map(|(ci, slot)| me.corner_pos(ci, slot));
-                let tris: [[usize; 3]; 2] =
-                    if split_00_11(p[0][2], p[1][2], p[2][2], p[3][2]) { [[0, 1, 3], [0, 3, 2]] } else { [[0, 1, 2], [1, 3, 2]] };
+                let tris: [[usize; 3]; 2] = if split_00_11(p[0][2], p[1][2], p[2][2], p[3][2]) { [[0, 1, 3], [0, 3, 2]] } else { [[0, 1, 2], [1, 3, 2]] };
                 for t in tris {
                     let n = cross(sub(p[t[1]], p[t[0]]), sub(p[t[2]], p[t[0]]));
                     for v in t {
@@ -1091,11 +1095,7 @@ pub fn mesh_id(key: TileKey) -> u64 {
 /// Where a tile's mesh origin sits in the scene of a place: worked out in
 /// f64 first, so the small f32 numbers stay exact far from the map's centre.
 pub fn tile_offset(x0: f64, y0: f64, place: [f64; 3]) -> [f32; 3] {
-    [
-        (x0 - place[0]) as f32,
-        (y0 - place[1]) as f32,
-        (GROUND_BELOW_POSITION - place[2]) as f32,
-    ]
+    [(x0 - place[0]) as f32, (y0 - place[1]) as f32, (GROUND_BELOW_POSITION - place[2]) as f32]
 }
 
 /// One tile in a place's scene.
@@ -1194,7 +1194,13 @@ pub fn fake_world_height(place: [f64; 3], x: f64, y: f64) -> f32 {
         (true, true) => near + (far - near) * t,
         (false, _) if t < 0.5 => near,
         (_, false) if t >= 0.5 => far,
-        _ => if near.is_finite() { near } else { far },
+        _ => {
+            if near.is_finite() {
+                near
+            } else {
+                far
+            }
+        }
     }
 }
 
@@ -1202,7 +1208,7 @@ fn fake_land(place: [f64; 3], dx: f64, dy: f64) -> f32 {
     let g = place[2] - GROUND_BELOW_POSITION;
     // Small holes (no ground found), one in a few hundred 64 m squares.
     let (hx, hy) = ((dx / 64.0).floor() as i64, (dy / 64.0).floor() as i64);
-    if hash2(hx, hy) % 397 == 0 && (dx - hx as f64 * 64.0 - 32.0).abs() < 4.0 && (dy - hy as f64 * 64.0 - 32.0).abs() < 4.0 {
+    if hash2(hx, hy).is_multiple_of(397) && (dx - hx as f64 * 64.0 - 32.0).abs() < 4.0 && (dy - hy as f64 * 64.0 - 32.0).abs() < 4.0 {
         return f32::NAN;
     }
     let rolling = 12.0 * (dx / 230.0).sin() * (dy / 310.0).cos() + 5.0 * ((dx + dy) / 97.0).sin();
@@ -1219,7 +1225,7 @@ fn fake_land(place: [f64; 3], dx: f64, dy: f64) -> f32 {
         if edge < FAKE_TOWN_HALF - 40.0 {
             let (bx, by) = ((dx / 64.0).floor(), (dy / 64.0).floor());
             let r = hash2(bx as i64 + 7, by as i64 - 3);
-            if r % 5 != 0 {
+            if !r.is_multiple_of(5) {
                 let half_w = 10.0 + (r >> 8) as f64 % 14.0;
                 let half_d = 10.0 + (r >> 16) as f64 % 14.0;
                 let top = 6.0 + (r >> 24) as f64 % 55.0;
@@ -1284,10 +1290,7 @@ pub fn write_fake_world(dir: &Path, place: [f64; 3], tiles: u32) -> std::io::Res
 
 #[cfg(test)]
 pub fn test_dir(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("target")
-        .join("test-tmp")
-        .join(format!("{name}-{}", std::process::id()));
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("test-tmp").join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -1318,8 +1321,7 @@ mod tests {
         assert_eq!(parse_file_name("t_1_2.vmt.tmp"), None);
         assert_eq!(parse_file_name("x_1_2.vmt"), None);
         // Mesh ids differ for neighbours, also across zero.
-        let ids: std::collections::HashSet<u64> =
-            [(-1, -1), (-1, 0), (0, -1), (0, 0), (1, 0), (0, 1)].iter().map(|k| mesh_id(*k)).collect();
+        let ids: std::collections::HashSet<u64> = [(-1, -1), (-1, 0), (0, -1), (0, 0), (1, 0), (0, 1)].iter().map(|k| mesh_id(*k)).collect();
         assert_eq!(ids.len(), 6);
     }
 
@@ -1517,7 +1519,9 @@ mod tests {
         // Away from the pole and the wood there are no walls on the hill.
         let stray = walls.iter().filter(|&&i| {
             let p = m.positions[i];
-            !on_edge(p) && !((37.0..=43.0).contains(&p[0]) && (37.0..=43.0).contains(&p[1])) && !((87.0..=103.0).contains(&p[0]) && (87.0..=103.0).contains(&p[1]))
+            !on_edge(p)
+                && !((37.0..=43.0).contains(&p[0]) && (37.0..=43.0).contains(&p[1]))
+                && !((87.0..=103.0).contains(&p[0]) && (87.0..=103.0).contains(&p[1]))
         });
         assert_eq!(stray.count(), 0);
         // Plants are green.
@@ -1628,12 +1632,18 @@ mod tests {
     fn running_extremes_and_the_bare_ground() {
         // The fast running min / max agrees with the plain one, NaN ignored.
         for r in 1..6usize {
-            let v: Vec<f32> = (0..37).map(|i| if hash2(i, r as i64) % 7 == 0 { f32::NAN } else { (hash2(i, 9) % 100) as f32 }).collect();
+            let v: Vec<f32> = (0..37).map(|i| if hash2(i, r as i64).is_multiple_of(7) { f32::NAN } else { (hash2(i, 9) % 100) as f32 }).collect();
             for min in [true, false] {
                 let fast = run_extreme(&v, r, min);
                 for i in 0..v.len() {
                     let w: Vec<f32> = v[i.saturating_sub(r)..(i + r + 1).min(v.len())].iter().copied().filter(|x| x.is_finite()).collect();
-                    let want = if w.is_empty() { f32::NAN } else if min { w.iter().copied().fold(f32::MAX, f32::min) } else { w.iter().copied().fold(f32::MIN, f32::max) };
+                    let want = if w.is_empty() {
+                        f32::NAN
+                    } else if min {
+                        w.iter().copied().fold(f32::MAX, f32::min)
+                    } else {
+                        w.iter().copied().fold(f32::MIN, f32::max)
+                    };
                     assert_eq!(fast[i].to_bits(), want.to_bits(), "r {r} i {i} min {min}");
                 }
             }

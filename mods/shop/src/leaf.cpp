@@ -51,9 +51,11 @@ bool parse(const Value& value, std::optional<Spec>* out, std::string* problem) {
     }
     if (!value.is_object()) return fail("not a JSON object");
     Spec s;
-    if (!point(value["hinge"], &s.hinge) || !point(value["edge"], &s.edge)) return fail("\"hinge\" and \"edge\" are not [x, y]");
+    if (!point(value["hinge"], &s.hinge) || !point(value["edge"], &s.edge))
+        return fail("\"hinge\" and \"edge\" are not [x, y]");
     if (s.width() < 0.3f || s.width() > 10.0f) return fail("the door is not between 0.3 and 10 metres wide");
-    if (!number(value["angle"], -170, 170, &s.angle) || std::fabs(s.angle) < 10) return fail("\"angle\" is not between 10 and 170 degrees");
+    if (!number(value["angle"], -170, 170, &s.angle) || std::fabs(s.angle) < 10)
+        return fail("\"angle\" is not between 10 and 170 degrees");
     if (!number(value["radius"], 0.5, 15, &s.radius)) return fail("\"radius\" is not between 0.5 and 15 metres");
     if (!value["both"].is_null() && !value["both"].is_bool()) return fail("\"both\" is neither true nor false");
     s.both = value["both"].as_bool(false);
@@ -63,13 +65,15 @@ bool parse(const Value& value, std::optional<Spec>* out, std::string* problem) {
 
 Pose pose(const Pose& closed, const Spec& spec, float open) {
     const auto before = turned(spec.hinge, closed.heading), after = turned(spec.hinge, closed.heading + open);
-    return {{closed.at[0] + before[0] - after[0], closed.at[1] + before[1] - after[1], closed.at[2]}, closed.heading + open};
+    return {{closed.at[0] + before[0] - after[0], closed.at[1] + before[1] - after[1], closed.at[2]},
+            closed.heading + open};
 }
 
 float wanted(const Pose& closed, const Spec& spec, const std::optional<Vec>& player, float wanted) {
     if (!player) return wanted;
     const auto hinge = turned(spec.hinge, closed.heading), edge = turned(spec.edge, closed.heading);
-    const float x = (*player)[0] - closed.at[0] - (hinge[0] + edge[0]) / 2, y = (*player)[1] - closed.at[1] - (hinge[1] + edge[1]) / 2;
+    const float x = (*player)[0] - closed.at[0] - (hinge[0] + edge[0]) / 2,
+                y = (*player)[1] - closed.at[1] - (hinge[1] + edge[1]) / 2;
     const bool near = std::hypot(x, y) <= spec.radius + (wanted != 0 ? kMargin : 0.0f) &&
                       std::fabs((*player)[2] - closed.at[2]) <= kStorey + (wanted != 0 ? kMargin : 0.0f);
     if (!near) return 0;

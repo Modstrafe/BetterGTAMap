@@ -173,9 +173,24 @@ mod tests {
     use std::sync::Arc;
 
     fn mesh(id: u64, size: f32, texture: Option<u8>) -> MeshInstance {
-        let data = MeshData { positions: vec![[0.0; 3], [size, 0.0, 0.0], [0.0, size, 0.0]], normals: vec![[0.0, 0.0, 1.0]; 3], indices: vec![0, 1, 2], ..Default::default() };
+        let data = MeshData {
+            positions: vec![[0.0; 3], [size, 0.0, 0.0], [0.0, size, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
         let texture = texture.map(|v| Arc::new(TextureData::rgba8(1, 1, vec![v; 4])));
-        MeshInstance { id, version: 1, data: Arc::new(data), offset: [0.0; 3], heading: 0.0, basis: None, surface: Default::default(), color: Color32::from_rgba_unmultiplied(255, 255, 255, 90), texture }
+        MeshInstance {
+            id,
+            version: 1,
+            data: Arc::new(data),
+            offset: [0.0; 3],
+            heading: 0.0,
+            basis: None,
+            surface: Default::default(),
+            color: Color32::from_rgba_unmultiplied(255, 255, 255, 90),
+            texture,
+        }
     }
 
     #[test]

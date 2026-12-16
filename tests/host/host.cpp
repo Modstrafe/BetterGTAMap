@@ -154,7 +154,7 @@ DWORD WINAPI game_window_thread(void*) {
 }
 
 struct Seen {
-    HWND first = nullptr;   // what larp's `title_window` finds
+    HWND first = nullptr;     // what larp's `title_window` finds
     HWND of_a_mod = nullptr;  // a visible window of the SDK
 };
 
@@ -242,7 +242,8 @@ Threads count_threads(const Image& image) {
             if (WaitForSingleObject(thread, 0) == WAIT_TIMEOUT) {
                 ++threads.all;
                 uintptr_t start = 0;
-                if (query && query(thread, 9 /* ThreadQuerySetWin32StartAddress */, &start, sizeof start, nullptr) >= 0 &&
+                if (query &&
+                    query(thread, 9 /* ThreadQuerySetWin32StartAddress */, &start, sizeof start, nullptr) >= 0 &&
                     start >= image.base && start - image.base < image.size) {
                     ++threads.of_image;
                 }
@@ -481,7 +482,8 @@ int wmain(int argc, wchar_t** argv) {
             check(opened, "the recording opens without the probe's DLL " + error);
             if (opened) {
                 const std::string steps = offline.run("snaps");
-                check(has(steps, "step two") && has(steps, "step four"), "each snapshot carries the step it was taken at");
+                check(has(steps, "step two") && has(steps, "step four"),
+                      "each snapshot carries the step it was taken at");
                 const std::string flags = offline.run("flag 1,3 2,4 i64");
                 check(has(flags, "111000 (0x") && has(flags, "-> 222000 (0x") && has(flags, "t+0x"),
                       "comparing the steps finds the money in the title's data");
@@ -645,9 +647,11 @@ int wmain(int argc, wchar_t** argv) {
         return finish();
     }
 
-    check(wait_for([] { return status()["tick_running"].as_bool(); }, 15000), "the mod's tick runs on the title's thread");
+    check(wait_for([] { return status()["tick_running"].as_bool(); }, 15000),
+          "the mod's tick runs on the title's thread");
     Value st = status();
-    check(st["build"].as_str() == "00000000fa4e7173", "the build is read from the module's name: " + st["build"].as_str());
+    check(st["build"].as_str() == "00000000fa4e7173",
+          "the build is read from the module's name: " + st["build"].as_str());
     check(st["bindings_loaded"].as_bool(), "the build file is loaded");
     check(st["problems"].a.empty(), "every address in the build file resolves");
     for (const Value& p : st["problems"].a) std::printf("      problem: %s\n", p.as_str().c_str());
@@ -734,8 +738,10 @@ int wmain(int argc, wchar_t** argv) {
                 FreeLibrary(old);
                 ++freed;
             }
-            expect(GetModuleHandleW(L"VodkaShop.dll") == nullptr && freed == 1, "one FreeLibrary, and the module is gone");
-            expect(count_threads(image).of_image == 0 && windows_of(old) == 0, "and nothing runs or shows where it was");
+            expect(GetModuleHandleW(L"VodkaShop.dll") == nullptr && freed == 1,
+                   "one FreeLibrary, and the module is gone");
+            expect(count_threads(image).of_image == 0 && windows_of(old) == 0,
+                   "and nothing runs or shows where it was");
             expect(frames_go_on(20) && fake_frame2_bad() == 0, "the title's frames go on without the mod");
 
             const HMODULE again = LoadLibraryW(shop_file.c_str());
@@ -756,16 +762,18 @@ int wmain(int argc, wchar_t** argv) {
             } else {
                 const int spawned = fake_spawn_count();
                 st = act("deliver car.alpha", &queued);
-                expect(queued && st["last_ok"].as_bool() && fake_spawn_count() == spawned + 1 && owns(st, "prop.garage"),
-                       "an owned car is delivered after the reload");
+                expect(
+                    queued && st["last_ok"].as_bool() && fake_spawn_count() == spawned + 1 && owns(st, "prop.garage"),
+                    "an owned car is delivered after the reload");
             }
             if (cycle == std::min(3, cycles)) first_usage = usage_now();
             if (cycle == cycles) last_usage = usage_now();
-            std::printf("  cycle %2d: %s (shutdown took %lu ms)\n", cycle, g_failed == failed_at_start ? "ok" : "FAILED",
-                        took);
+            std::printf("  cycle %2d: %s (shutdown took %lu ms)\n", cycle,
+                        g_failed == failed_at_start ? "ok" : "FAILED", took);
         }
         check(g_failed == failed_before,
-              std::to_string(cycles) + " time(s) stopped, unloaded and loaded again, each time checked for what was left");
+              std::to_string(cycles) +
+                  " time(s) stopped, unloaded and loaded again, each time checked for what was left");
         check(slowest < 5000, "the slowest shutdown took " + std::to_string(slowest) + " ms");
         // Nothing may pile up from one reload to the next. Counted from the
         // third cycle on, when everything that is made once has been made.
@@ -776,13 +784,16 @@ int wmain(int argc, wchar_t** argv) {
             std::printf("%d check(s), %d failed\n", g_checks, g_failed);
             return 1;
         }
-        std::printf("  cycle %d -> %d: handles %lu -> %lu, GDI %lu -> %lu, USER %lu -> %lu, threads %lu -> %lu, "
-                    "private memory %lu -> %lu KB\n",
-                    std::min(3, cycles), cycles, first_usage.handles, last_usage.handles, first_usage.gdi, last_usage.gdi, first_usage.user, last_usage.user,
-                    static_cast<unsigned long>(first_usage.threads), static_cast<unsigned long>(last_usage.threads),
-                    static_cast<unsigned long>(first_usage.private_kb), static_cast<unsigned long>(last_usage.private_kb));
+        std::printf(
+            "  cycle %d -> %d: handles %lu -> %lu, GDI %lu -> %lu, USER %lu -> %lu, threads %lu -> %lu, "
+            "private memory %lu -> %lu KB\n",
+            std::min(3, cycles), cycles, first_usage.handles, last_usage.handles, first_usage.gdi, last_usage.gdi,
+            first_usage.user, last_usage.user, static_cast<unsigned long>(first_usage.threads),
+            static_cast<unsigned long>(last_usage.threads), static_cast<unsigned long>(first_usage.private_kb),
+            static_cast<unsigned long>(last_usage.private_kb));
         const int span = std::max(1, cycles - std::min(3, cycles));
-        check(last_usage.handles <= first_usage.handles + 8 && last_usage.gdi <= first_usage.gdi + 4 && last_usage.user <= first_usage.user + 4,
+        check(last_usage.handles <= first_usage.handles + 8 && last_usage.gdi <= first_usage.gdi + 4 &&
+                  last_usage.user <= first_usage.user + 4,
               "no handles, GDI objects or windows pile up");
         check(last_usage.threads <= first_usage.threads + 2, "no threads pile up");
         check(last_usage.private_kb <= first_usage.private_kb + static_cast<size_t>(span) * 256,
@@ -816,7 +827,8 @@ int wmain(int argc, wchar_t** argv) {
         auto quoted = [](const fs::path& path) { return "\"" + vmod::narrow(path.wstring()) + "\""; };
         bool queued = false;
         st = act("buy car.alpha", &queued);
-        check(queued && st["last_ok"].as_bool() && owns(st, "car.alpha"), "something is bought before the mod is swapped");
+        check(queued && st["last_ok"].as_bool() && owns(st, "car.alpha"),
+              "something is bought before the mod is swapped");
 
         std::string listed = ask("loaded");
         check(has(listed, "VodkaShop.dll") && has(listed, "loaded when the game started"),
@@ -824,11 +836,15 @@ int wmain(int argc, wchar_t** argv) {
         std::printf("%s", listed.c_str());
 
         // What must not work.
-        std::string odd = ask("unload nosuch.dll\nunload kernel32.dll\nunload VodkaProbe.dll\nunload ..\\VodkaShop.dll\n"
-                              "load nosuch.dll\nload " + quoted(fresh_build));
+        std::string odd =
+            ask("unload nosuch.dll\nunload kernel32.dll\nunload VodkaProbe.dll\nunload ..\\VodkaShop.dll\n"
+                "load nosuch.dll\nload " +
+                quoted(fresh_build));
         check(has(odd, "nosuch.dll is not loaded"), "a mod that is not there cannot be unloaded");
-        check(has(odd, "kernel32.dll does not export vmod_shutdown"), "a DLL that cannot be asked to stop stays loaded");
-        check(has(odd, "VodkaProbe.dll is the game, its title or the probe itself"), "the probe does not unload itself");
+        check(has(odd, "kernel32.dll does not export vmod_shutdown"),
+              "a DLL that cannot be asked to stop stays loaded");
+        check(has(odd, "VodkaProbe.dll is the game, its title or the probe itself"),
+              "the probe does not unload itself");
         check(has(odd, "unload NAME: the mod's file name"), "a path is not a mod's name");
         check(has(odd, "load: no such file"), "a file that is not there is not loaded");
         check(has(odd, "a module called VodkaShop.dll is in the process already"),
@@ -842,7 +858,8 @@ int wmain(int argc, wchar_t** argv) {
         std::string gone = ask("unload VodkaShop.dll");
         check(has(gone, "unloaded VodkaShop.dll"), "the probe stops and unloads the mod the layer loaded");
         std::printf("%s", gone.c_str());
-        check(GetModuleHandleW(L"VodkaShop.dll") == nullptr && find_shop() == nullptr && count_threads(image).of_image == 0,
+        check(GetModuleHandleW(L"VodkaShop.dll") == nullptr && find_shop() == nullptr &&
+                  count_threads(image).of_image == 0,
               "its module and its threads are gone");
         check(frames_go_on(20) && fake_frame2_bad() == 0, "the title's frames go on without it");
 
@@ -855,7 +872,8 @@ int wmain(int argc, wchar_t** argv) {
                   same_path(copy.parent_path(), fs::absolute(probe_dir / "hot")),
               "from a copy in the probe's own folder");
         bind_shop(find_shop());
-        check(shop != nullptr && g_exec != nullptr && same_path(vmod::module_path(shop), copy), "the copy is what is mapped");
+        check(shop != nullptr && g_exec != nullptr && same_path(vmod::module_path(shop), copy),
+              "the copy is what is mapped");
         if (!g_exec) {
             stop = true;
             WaitForSingleObject(game, 2000);
@@ -866,12 +884,14 @@ int wmain(int argc, wchar_t** argv) {
         if (writable != INVALID_HANDLE_VALUE) CloseHandle(writable);
         check(wait_for([] { return status()["tick_running"].as_bool(); }, 15000), "the new build's tick runs");
         st = status();
-        check(same_path(vmod::widen(st["data"].as_str()), folder), "the copy uses the mod's own folder: " + st["data"].as_str());
+        check(same_path(vmod::widen(st["data"].as_str()), folder),
+              "the copy uses the mod's own folder: " + st["data"].as_str());
         check(owns(st, "car.alpha") && st["problems"].a.empty(), "what was bought before the swap is still owned");
         const std::string log = vmod::read_file(folder / "VodkaShop.log").value_or("");
         check(has(log, "its folder was given by whoever loaded it"), "and writes its log there, under the mod's name");
         st = act("buy prop.garage", &queued);
-        check(queued && st["last_ok"].as_bool() && fake_unlock_count() == 1, "a purchase goes through in the new build");
+        check(queued && st["last_ok"].as_bool() && fake_unlock_count() == 1,
+              "a purchase goes through in the new build");
         std::string twice = ask("load " + quoted(fresh_build));
         check(has(twice, "VodkaShop.dll is loaded already"), "a mod is not loaded twice");
 
@@ -883,8 +903,9 @@ int wmain(int argc, wchar_t** argv) {
             const bool swapped = has(again, "unloaded VodkaShop.dll") && has(again, "loaded VodkaShop.dll at 0x");
             copy = vmod::widen(line_after(again, "the copy: "));
             bind_shop(find_shop());
-            check(swapped && g_exec != nullptr && same_path(vmod::module_path(shop), copy) && !same_path(copy, old_copy),
-                  "reload " + std::to_string(n) + ": the mod is swapped for a fresh copy");
+            check(
+                swapped && g_exec != nullptr && same_path(vmod::module_path(shop), copy) && !same_path(copy, old_copy),
+                "reload " + std::to_string(n) + ": the mod is swapped for a fresh copy");
             if (!swapped) std::printf("%s", again.c_str());
             if (!g_exec) {
                 stop = true;
@@ -913,7 +934,8 @@ int wmain(int argc, wchar_t** argv) {
         const std::wstring expected = argc > 4 ? argv[4] : L"swapped";
         bool queued = false;
         st = act("buy car.alpha", &queued);
-        check(queued && st["last_ok"].as_bool() && owns(st, "car.alpha"), "something is bought before anyone swaps the mod");
+        check(queued && st["last_ok"].as_bool() && owns(st, "car.alpha"),
+              "something is bought before anyone swaps the mod");
         // From here somebody else (tools\reload.ps1, through the probe) may
         // swap the mod at any moment: nothing of it is held or called.
         const HMODULE first = shop;
@@ -971,7 +993,8 @@ int wmain(int argc, wchar_t** argv) {
 
         st = act("buy prop.garage", &queued);
         check(queued && st["last_ok"].as_bool(), "buy prop.garage: " + st["last_message"].as_str());
-        check(fake_unlock_count() == 1 && fake_last_unlock() == vmod::joaat("garage_a"), "the game unlocked that property");
+        check(fake_unlock_count() == 1 && fake_last_unlock() == vmod::joaat("garage_a"),
+              "the game unlocked that property");
         check(fake_money() == 825'000, "money after the property: " + std::to_string(fake_money()));
 
         st = act("buy car.yacht", &queued);

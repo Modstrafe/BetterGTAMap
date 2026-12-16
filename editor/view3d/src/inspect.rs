@@ -21,7 +21,7 @@ use crate::scene::{MeshData, MeshInstance};
 /// Iterate a mesh's triangles as `[a, b, c]` corner points (world/mesh frame).
 /// Indices out of range are skipped.
 pub fn triangles(mesh: &MeshData) -> impl Iterator<Item = [Vec3; 3]> + '_ {
-    mesh.indices.chunks_exact(3).filter_map(move |t| {
+    mesh.indices.as_chunks::<3>().0.iter().filter_map(move |t| {
         let g = |i: u32| mesh.positions.get(i as usize).copied().map(Vec3::from);
         Some([g(t[0])?, g(t[1])?, g(t[2])?])
     })
@@ -147,10 +147,7 @@ pub fn vertical_hits(mesh: &MeshData, x: f32, y: f32) -> Vec<f32> {
 /// `floor_z` is matched with a small tolerance so passing a known floor height
 /// returns the headroom above *that* floor, not zero.
 pub fn headroom_above(mesh: &MeshData, x: f32, y: f32, floor_z: f32) -> Option<f32> {
-    vertical_hits(mesh, x, y)
-        .into_iter()
-        .find(|&z| z > floor_z + 1e-3)
-        .map(|z| z - floor_z)
+    vertical_hits(mesh, x, y).into_iter().find(|&z| z > floor_z + 1e-3).map(|z| z - floor_z)
 }
 
 // --- Object-placement validation (box vs geometry) ---------------------------
@@ -478,7 +475,7 @@ pub fn merge_instances_near(instances: &[MeshInstance], center: [f32; 3], radius
     let mut out = MeshData::default();
     for inst in instances {
         let wv = inst.scene_positions();
-        for tri in inst.data.indices.chunks_exact(3) {
+        for tri in inst.data.indices.as_chunks::<3>().0 {
             let idx = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
             if idx.iter().any(|&i| i >= wv.len()) {
                 continue;
@@ -535,11 +532,7 @@ pub fn analyze_instances(
     walk_slope_deg: f32,
     region_radius: f32,
 ) -> SceneAnalysis {
-    let mesh = if region_radius > 0.0 {
-        merge_instances_near(instances, probe, region_radius)
-    } else {
-        merge_instances(instances)
-    };
+    let mesh = if region_radius > 0.0 { merge_instances_near(instances, probe, region_radius) } else { merge_instances(instances) };
     let grid = match mesh.bounds() {
         // The part of the neighbourhood that has something in it: triangles may
         // reach far out of it.
@@ -569,10 +562,7 @@ mod tests {
     /// A clearly SYNTHETIC unit box [0,0,0]..[1,1,1], 12 triangles, flat-shaded.
     /// Not authentic game data.
     fn unit_box() -> MeshData {
-        let p = [
-            [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0],
-        ];
+        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]];
         let idx = [
             0, 2, 1, 0, 3, 2, // bottom (z=0), normal -z
             4, 5, 6, 4, 6, 7, // top (z=1), normal +z
@@ -611,7 +601,7 @@ mod tests {
     fn walkable_surface_finds_only_the_top_face() {
         let m = unit_box();
         let r = walkable_surface(&m, 5.0); // near-flat only
-        // Only the top face (z=1, +Z normal) qualifies: area 1 m², 2 triangles.
+                                           // Only the top face (z=1, +Z normal) qualifies: area 1 m², 2 triangles.
         assert_eq!(r.triangles, 2);
         assert!((r.floor_area - 1.0).abs() < 1e-4, "floor area {}", r.floor_area);
         assert!((r.surface_area - 1.0).abs() < 1e-4, "surface area {}", r.surface_area);
@@ -706,14 +696,8 @@ mod tests {
         let m = unit_box();
         assert!((enclosed_volume(&m) - 1.0).abs() < 1e-4, "volume {}", enclosed_volume(&m));
         // A 2x3x4 box encloses 24 m³.
-        let p = [
-            [0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0], [0.0, 3.0, 0.0],
-            [0.0, 0.0, 4.0], [2.0, 0.0, 4.0], [2.0, 3.0, 4.0], [0.0, 3.0, 4.0],
-        ];
-        let idx = [
-            0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
-            1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
-        ];
+        let p = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 4.0], [2.0, 0.0, 4.0], [2.0, 3.0, 4.0], [0.0, 3.0, 4.0]];
+        let idx = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
         let big = MeshData::flat_from_triangles(&p, &idx);
         assert!((enclosed_volume(&big) - 24.0).abs() < 1e-3, "volume {}", enclosed_volume(&big));
     }
@@ -789,24 +773,14 @@ mod tests {
     fn region_crop_bounds_analysis_to_the_probe_neighbourhood() {
         // A room at the origin and a far-away box 100 m east. A tight region
         // radius must exclude the far box from the merged mesh and analysis.
-        let scene = [
-            instance(unit_box(), [0.0, 0.0, 0.0], 0.0),
-            instance(unit_box(), [100.0, 0.0, 0.0], 0.0),
-        ];
+        let scene = [instance(unit_box(), [0.0, 0.0, 0.0], 0.0), instance(unit_box(), [100.0, 0.0, 0.0], 0.0)];
         let cropped = merge_instances_near(&scene, [0.5, 0.5, 0.5], 5.0);
         assert_eq!(cropped.indices.len() / 3, 12, "only the near room survives");
         for p in &cropped.positions {
             assert!(p[0] < 10.0, "no far-box vertices leaked in");
         }
         // The region-bounded analysis still classifies the near room correctly.
-        let r = analyze_instances(
-            &scene,
-            [0.5, 0.5, 0.5],
-            ClassifyParams::default(),
-            0.25,
-            5.0,
-            5.0,
-        );
+        let r = analyze_instances(&scene, [0.5, 0.5, 0.5], ClassifyParams::default(), 0.25, 5.0, 5.0);
         assert_eq!(r.class, SpaceClass::EmptyEnclosed);
         assert_eq!(r.triangles, 12);
         assert!((r.enclosed_volume - 1.0).abs() < 1e-3);

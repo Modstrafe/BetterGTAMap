@@ -102,7 +102,13 @@ pub fn picture(scene: &Scene, camera: &Camera, style: &Style, size: [u32; 2]) ->
 
 /// The same for several cameras. `each` gets every picture as soon as it is
 /// taken; an error from it ends the series.
-pub fn pictures(scene: &Scene, cameras: &[Camera], style: &Style, size: [u32; 2], each: &mut (dyn FnMut(RgbaImage) -> Result<(), String> + Send)) -> Result<(), String> {
+pub fn pictures(
+    scene: &Scene,
+    cameras: &[Camera],
+    style: &Style,
+    size: [u32; 2],
+    each: &mut (dyn FnMut(RgbaImage) -> Result<(), String> + Send),
+) -> Result<(), String> {
     let mut all = |gl: &glow::Context| cameras.iter().try_for_each(|c| each(smooth(gl, scene, c, style, size)?));
     std::thread::scope(|s| s.spawn(|| crate::headless::with_gl(size[0], size[1], |gl| all(gl))).join())
         .map_err(|_| "taking the picture stopped unexpectedly".to_string())?
@@ -209,7 +215,11 @@ mod tests {
         let mut taken = 0;
         let end = pictures(&scene, &[down; 5], &Style::default(), [64, 64], &mut |_| {
             taken += 1;
-            if taken == 2 { Err("enough".into()) } else { Ok(()) }
+            if taken == 2 {
+                Err("enough".into())
+            } else {
+                Ok(())
+            }
         });
         assert_eq!((taken, end), (2, Err("enough".to_string())));
     }

@@ -78,8 +78,8 @@ inline constexpr native::FunctionSpec kStashBalance{
 inline constexpr native::FunctionSpec kTotalBalance{
     "total balance", 0xB7CA30, "48 83 EC 28 48 8B 05 FD A3 FD 09 48 85 C0 74 17 8B 88 9C 00 00 00 E8 85 E6 52 04"};
 /// entity* (uint32 handle).
-inline constexpr native::FunctionSpec kEntityOfHandle{"entity of handle", 0x50AB0D0,
-                                                      "48 83 EC 28 E8 17 00 00 00 48 85 C0 74 09 48 8B 40 18 48 83 C4 28 C3"};
+inline constexpr native::FunctionSpec kEntityOfHandle{
+    "entity of handle", 0x50AB0D0, "48 83 EC 28 E8 17 00 00 00 48 85 C0 74 09 48 8B 40 18 48 83 C4 28 C3"};
 /// int32 (inventory*, uint32 item): how many the inventory holds.
 inline constexpr native::FunctionSpec kItemCount{"item count", 0xD15860,
                                                  "56 57 48 81 EC F8 00 00 00 89 D6 8B 51 30 48 89 CF 85 D2"};
@@ -109,7 +109,7 @@ struct Settings {
     uint32_t program_range_count = 0x144;
     uint32_t program_ranges = 0x148;  // 24-byte ranges: module +0, first token u32 +0x10, end u32 +0x14
     uint32_t module_types = 0x30;     // pointer to 136-byte type records, the hash at +0x10
-    uint32_t task_status = 0x12;  // u8
+    uint32_t task_status = 0x12;      // u8
     uint8_t status_done = 5;
     uint32_t task_error = 0x20;   // u64, 0 when all went well
     uint32_t task_entity = 0x28;  // 16 bytes
@@ -119,14 +119,14 @@ struct Settings {
     uint64_t teleport_flags[4] = {0, 0, 0, 0};
     float teleport_float = 0.0f;
 
-    unsigned poll_ms = 50;          // between two looks at a task
-    unsigned timeout_ms = 15000;    // a task not done by then is given up (and stays pinned)
+    unsigned poll_ms = 50;            // between two looks at a task
+    unsigned timeout_ms = 15000;      // a task not done by then is given up (and stays pinned)
     unsigned same_script_ms = 10000;  // how long a step waits for its script to come by again
 
     /// Money. The game's own callers of the take function pass the entity of
     /// the player's handle plus 0x190 (t+0x30C3393, t+0x5A1C061); its +8 is
     /// what the give function takes (Kerosene: entity +0x198).
-    uint32_t player_handle = 0x9C;     // in the local player's info (also in the getters' bytes)
+    uint32_t player_handle = 0x9C;  // in the local player's info (also in the getters' bytes)
     uint32_t inventory_part = 0x190;
     uint32_t inventory_query = 0x8;
     /// The game's own limit of pocket cash per character [public]: above it
@@ -138,13 +138,13 @@ struct Settings {
 struct Init {
     /// One line per thing looked for, for the log.
     std::vector<std::string> notes;
-    bool can_read = false;      // PLAYER_PED_ID, GET_ENTITY_COORDS, GET_ENTITY_HEADING
-    bool can_teleport = false;  // and SET_ENTITY_COORDS
-    bool can_spawn = false;     // VI_CREATE_OBJECT_ASYNC, pin, unpin
-    bool can_delete = false;    // DELETE_ENTITY
-    bool can_turn = false;      // SET_ENTITY_HEADING
-    bool can_ground = false;    // GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD
-    bool can_freeze = false;    // FREEZE_ENTITY_POSITION
+    bool can_read = false;        // PLAYER_PED_ID, GET_ENTITY_COORDS, GET_ENTITY_HEADING
+    bool can_teleport = false;    // and SET_ENTITY_COORDS
+    bool can_spawn = false;       // VI_CREATE_OBJECT_ASYNC, pin, unpin
+    bool can_delete = false;      // DELETE_ENTITY
+    bool can_turn = false;        // SET_ENTITY_HEADING
+    bool can_ground = false;      // GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD
+    bool can_freeze = false;      // FREEZE_ENTITY_POSITION
     bool can_read_money = false;  // the four balance getters
     bool can_pay = false;         // and the entity, count, take and give functions
 };
@@ -393,7 +393,7 @@ void set_settings(const Settings& settings);
 /// The money functions and globals, without any check.
 struct MoneyPlaces {
     uintptr_t pocket = 0, bank = 0, stash = 0, total = 0;
-    uintptr_t player_info = 0;     // the global that points at the local player's info
+    uintptr_t player_info = 0;  // the global that points at the local player's info
     uintptr_t entity_of_handle = 0;
     uintptr_t item_count = 0;
     uintptr_t take = 0;

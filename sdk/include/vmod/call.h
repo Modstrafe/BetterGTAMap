@@ -17,26 +17,26 @@ uint64_t call_win64(uintptr_t function, const uint64_t* args, size_t count, unsi
 
 /// The same, but a fault inside the call is caught: false, and its code in
 /// `fault` (MSVC builds; other compilers do not catch it).
-bool call_win64_guarded(uintptr_t function, const uint64_t* args, size_t count, unsigned float_mask,
-                        bool float_return, uint64_t* result, uint32_t* fault);
+bool call_win64_guarded(uintptr_t function, const uint64_t* args, size_t count, unsigned float_mask, bool float_return,
+                        uint64_t* result, uint32_t* fault);
 
 /// The call context RAGE script commands ("natives") take, as GTA V and
 /// Red Dead Redemption 2 lay it out. Every command has the one signature
 /// `void handler(NativeContext*)`: arguments and results are 8-byte slots.
 /// ASSUMPTION for this title until checked against its code.
 struct NativeContext {
-    uint64_t* result;      // +0x00
-    uint32_t arg_count;    // +0x08
+    uint64_t* result;    // +0x00
+    uint32_t arg_count;  // +0x08
     uint32_t pad0;
-    uint64_t* args;        // +0x10
-    uint32_t data_count;   // +0x18
+    uint64_t* args;       // +0x10
+    uint32_t data_count;  // +0x18
     uint32_t pad1;
-    uint64_t reserved[28]; // vector write-back buffers in the titles above
+    uint64_t reserved[28];  // vector write-back buffers in the titles above
 };
 
 /// Calls a script command handler; up to 32 argument slots, `result_count`
 /// result slots copied to `results`.
-bool call_native_guarded(uintptr_t handler, const uint64_t* args, size_t count, uint64_t* results,
-                         size_t result_count, uint32_t* fault);
+bool call_native_guarded(uintptr_t handler, const uint64_t* args, size_t count, uint64_t* results, size_t result_count,
+                         uint32_t* fault);
 
 }  // namespace vmod

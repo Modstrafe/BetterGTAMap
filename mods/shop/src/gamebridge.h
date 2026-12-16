@@ -103,20 +103,20 @@ struct PhoneEvent {
 
 /// Where our listings are while the app is up.
 struct Shown {
-    int first = -1;              // the list index of our first listing; -1: none shown
-    int count = 0;               // how many of ours follow it
-    int sheet = -1;              // which of ours has the sheet up; -1: none
-    bool sheet_owned = false;    // and whether it is owned already
+    int first = -1;                // the list index of our first listing; -1: none shown
+    int count = 0;                 // how many of ours follow it
+    int sheet = -1;                // which of ours has the sheet up; -1: none
+    bool sheet_owned = false;      // and whether it is owned already
     uint64_t sheet_closed_at = 0;  // ms (GetTickCount64) when our sheet last closed; 0: never
 };
 
 enum class Action {
-    Pass,        // not ours: the script gets the event
-    Swallow,     // ours, nothing to do
-    OpenSheet,   // put the sheet up for `listing`
+    Pass,       // not ours: the script gets the event
+    Swallow,    // ours, nothing to do
+    OpenSheet,  // put the sheet up for `listing`
     CloseSheet,
-    Buy,         // `listing`
-    Go,          // `listing`: Set Destination or View on Map
+    Buy,  // `listing`
+    Go,   // `listing`: Set Destination or View on Map
 };
 
 struct Decision {

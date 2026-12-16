@@ -63,8 +63,10 @@ void test_distance() {
     p = stream::plan({{0, 0, 0}, {1000, 0, 0}}, {at(1010), at(1020, Phase::Live), at(500)}, l);
     CHECK(p.make == std::vector<size_t>{0} && p.remove.empty());
     // What failed or cannot be taken away is left alone, wanted or not.
-    p = stream::plan(kHere, {at(1, Phase::Failed), at(900, Phase::Stuck), at(900, Phase::Stuck, false),
-                             at(900, Phase::Making), at(900, Phase::Removing)}, l);
+    p = stream::plan(kHere,
+                     {at(1, Phase::Failed), at(900, Phase::Stuck), at(900, Phase::Stuck, false), at(900, Phase::Making),
+                      at(900, Phase::Removing)},
+                     l);
     CHECK(p.make.empty() && p.remove.empty() && p.live == 4);
 }
 

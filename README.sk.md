@@ -24,7 +24,7 @@ Stav k 13. 12. 2026, VODKA 0.6.3, build hry `b99f876b74d4a77f`:
 | Kópia priečinkov so savmi pri štarte hry, skôr než mód môže čokoľvek zmeniť | len testy bez hry |
 | Ktorý save je načítaný | **nezisťuje sa** – slot je meno v `shop.json` |
 | Autá, šperky, ďalšie obchody | zatiaľ nie |
-| Editor priestorov VodkaEdit | pozri [docs/EDITOR.md](docs/EDITOR.md) |
+| Editor priestorov MapMaster Studio | pozri [docs/EDITOR.md](docs/EDITOR.md) |
 
 Známe nedostatky:
 
@@ -42,7 +42,7 @@ Známe nedostatky:
 - „Set Destination“ aj „View on Map“ ťa presunú priamo k nehnuteľnosti, kúpenej aj nekúpenej, takže si ju pred kúpou môžeš pozrieť.
 - Platí sa hotovosťou z vrecka. Vlastníctvo si mód zapisuje do vlastného súboru, jedného pre každý save slot, nikdy do herného savu.
 - Na kúpenej nehnuteľnosti mód postaví objekty (náradie, nábytok) a pri každom štarte hry ich postaví znova.
-- Nová nehnuteľnosť je záznam v `catalog.json` alebo samostatný súbor v `premises\`: nová DLL netreba. Také súbory vie písať editor priestorov VodkaEdit (`editor\`).
+- Nová nehnuteľnosť je záznam v `catalog.json` alebo samostatný súbor v `premises\`: nová DLL netreba. Také súbory vie písať editor priestorov MapMaster Studio (`editor\`).
 - Jedna DLL na mód, C++20, bez cudzích knižníc, runtime pribalený.
 - SDK (`sdk/`) a šablóna módu (`mods/hello/`) pre ďalšie módy.
 
@@ -117,7 +117,7 @@ Nastavenia `"keys"`, `"pad"` a `"game_phone"` zo starších verzií už v hre ne
 
 ## Pridanie nehnuteľnosti
 
-Nehnuteľnosť je buď záznam s `"type": "property"` v `catalog.json` (čo ktoré pole robí, opisujú komentáre na jeho začiatku), alebo samostatný súbor `mods\VodkaShop\premises\<id>.json`, pri ktorom netreba meniť `catalog.json` ani DLL. Taký súbor napíšeš ručne alebo editorom priestorov **VodkaEdit**, malým desktopovým programom v priečinku repozitára `editor\`, napísaným v Ruste. Ako ho zostaviť a používať: [docs/EDITOR.md](docs/EDITOR.md).
+Nehnuteľnosť je buď záznam s `"type": "property"` v `catalog.json` (čo ktoré pole robí, opisujú komentáre na jeho začiatku), alebo samostatný súbor `mods\VodkaShop\premises\<id>.json`, pri ktorom netreba meniť `catalog.json` ani DLL. Taký súbor napíšeš ručne alebo editorom priestorov **MapMaster Studio**, malým desktopovým programom v priečinku repozitára `editor\`, napísaným v Ruste. Ako ho zostaviť a používať: [docs/EDITOR.md](docs/EDITOR.md).
 
 Súbor priestoru napísaný ručne:
 
@@ -152,7 +152,7 @@ mods/shop/           VodkaShop
   src/               katalóg, súbory priestorov, evidencia, nákup, appka Real Estate,
                      objekty a presun, live.json, DLL
   data/              to, čo ide hráčovi: shop.json, catalog.json, theme.json, images/, builds/<build>.json
-editor/              VodkaEdit – editor priestorov (Rust); pozri docs/EDITOR.md
+editor/              MapMaster Studio – editor priestorov (Rust); pozri docs/EDITOR.md
 tests/               testy bez hry: jednotkové, falošná hra, falošný launcher
 tools/               build.ps1, test.ps1, package.ps1, install.ps1 (zostavu do mods\ vedľa vodka.exe),
                      reload.ps1 (nový build módu počas behu hry, pre vývojárov),
@@ -249,6 +249,6 @@ Hodnoty v ukážke sú vymyslené, okrem tých v časti `known` skutočného sú
 
 - [docs/kb/](docs/kb/README.md) – nálezy s označením OVERENÉ alebo PREDPOKLAD, mapa funkcií, formáty súborov, rozhodnutia, slepé uličky, postupy a ďalšie kroky.
 - [CONTRIBUTING.md](CONTRIBUTING.md) – príprava, build, testy, balíky, zvyklosti a pravidlá pre dôkazy (anglicky).
-- [docs/EDITOR.md](docs/EDITOR.md) – editor priestorov VodkaEdit.
+- [docs/EDITOR.md](docs/EDITOR.md) – editor priestorov MapMaster Studio.
 - [docs/MODDING.md](docs/MODDING.md) – obchody a tovar v `catalog.json`, obrázky, build súbor, nový mód (anglicky). Jeho časti o vlastnom mobile módu, jeho klávesoch a `theme.json` platia len pre testovací program, nie pre hru.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) – mapovanie hry: sonda, záznamy pamäte, hra bez človeka pri klávesnici (anglicky).

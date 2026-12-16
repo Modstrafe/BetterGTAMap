@@ -90,15 +90,7 @@ impl Writer {
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| v.get("seq").and_then(Value::as_u64))
             .unwrap_or(0);
-        Writer {
-            path,
-            folder: folder.to_path_buf(),
-            seq,
-            last: None,
-            last_active: false,
-            last_props: 0,
-            last_write: None,
-        }
+        Writer { path, folder: folder.to_path_buf(), seq, last: None, last_active: false, last_props: 0, last_write: None }
     }
 
     pub fn folder(&self) -> &Path {
@@ -144,8 +136,7 @@ impl Writer {
             }
         }
         let seq = self.seq + 1;
-        write_atomic(&self.path, &preview_text(seq, place, go))
-            .map_err(|e| format!("could not write {}: {e}", self.path.display()))?;
+        write_atomic(&self.path, &preview_text(seq, place, go)).map_err(|e| format!("could not write {}: {e}", self.path.display()))?;
         self.seq = seq;
         self.last = Some(content);
         self.last_active = place.is_some();
@@ -241,11 +232,7 @@ pub fn parse_state(text: &str) -> Option<State> {
                 .collect()
         })
         .unwrap_or_default();
-    let count = |name: &str, s: PropState| {
-        o.get(name)
-            .and_then(Value::as_u64)
-            .unwrap_or_else(|| props.iter().filter(|p| p.state == s).count() as u64)
-    };
+    let count = |name: &str, s: PropState| o.get(name).and_then(Value::as_u64).unwrap_or_else(|| props.iter().filter(|p| p.state == s).count() as u64);
     Some(State {
         time: text_of(o.get("time")),
         seq,
@@ -279,7 +266,12 @@ pub enum Status {
     Waiting,
     /// The mod has the file, but the player is not in the world yet.
     NotInWorld,
-    Showing { shown: u64, total: u64, loading: u64, failed: u64 },
+    Showing {
+        shown: u64,
+        total: u64,
+        loading: u64,
+        failed: u64,
+    },
 }
 
 impl Status {
@@ -322,12 +314,7 @@ pub fn combine(live: &live::Status, state: Option<&State>, sent_seq: u64, sent_p
     if !s.in_world {
         return Status::NotInWorld;
     }
-    Status::Showing {
-        shown: s.shown,
-        total: (sent_props as u64).max(s.shown + s.loading + s.failed),
-        loading: s.loading,
-        failed: s.failed,
-    }
+    Status::Showing { shown: s.shown, total: (sent_props as u64).max(s.shown + s.loading + s.failed), loading: s.loading, failed: s.failed }
 }
 
 #[cfg(test)]
@@ -539,12 +526,7 @@ mod tests {
 
     #[test]
     fn status_combination() {
-        let fresh = live::Status::Fresh(live::Live {
-            time: String::new(),
-            in_world: true,
-            position: [0.0; 3],
-            heading: 0.0,
-        });
+        let fresh = live::Status::Fresh(live::Live { time: String::new(), in_world: true, position: [0.0; 3], heading: 0.0 });
         let s = parse_state(GOOD).unwrap();
         // A state without a fresh live.json is stale.
         assert_eq!(combine(&live::Status::Stale, Some(&s), 17, 3), Status::GameNotRunning);
@@ -561,10 +543,7 @@ mod tests {
         assert_eq!(st, Status::Showing { shown: 1, total: 3, loading: 1, failed: 1 });
         assert_eq!(st.text(), "Showing 1 of 3, 1 loading, 1 failed");
         assert!(st.is_current());
-        assert_eq!(
-            Status::Showing { shown: 12, total: 14, loading: 1, failed: 1 }.text(),
-            "Showing 12 of 14, 1 loading, 1 failed"
-        );
+        assert_eq!(Status::Showing { shown: 12, total: 14, loading: 1, failed: 1 }.text(), "Showing 12 of 14, 1 loading, 1 failed");
         assert_eq!(Status::Showing { shown: 5, total: 5, loading: 0, failed: 0 }.text(), "Showing 5 of 5");
         // Not in the world yet.
         let mut away = s.clone();
@@ -572,7 +551,7 @@ mod tests {
         assert_eq!(combine(&fresh, Some(&away), 17, 3), Status::NotInWorld);
         assert_eq!(Status::NotInWorld.text(), "Player not in the world yet");
         // A fresh but unreadable live.json still means the game runs.
-        assert_eq!(combine(&live::Status::Unreadable, Some(&s), 17, 3).is_current(), true);
+        assert!(combine(&live::Status::Unreadable, Some(&s), 17, 3).is_current());
     }
 
     #[test]

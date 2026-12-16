@@ -120,9 +120,7 @@ const char* kHelp =
 Probe::Probe() : memory_(&live_memory()) {
     try {
         buffer_ = static_cast<uint8_t*>(page_alloc(kChunk + kOverlap));
-    } catch (const std::bad_alloc&) {
-        buffer_ = nullptr;
-    }
+    } catch (const std::bad_alloc&) { buffer_ = nullptr; }
 }
 
 Probe::~Probe() { page_free(buffer_); }
@@ -131,8 +129,8 @@ Probe::~Probe() { page_free(buffer_); }
 
 const Probe::Type* Probe::type_named(const std::string& name) {
     static const Type types[] = {
-        {"i8", 1, false, true},  {"u8", 1, false, false},  {"i16", 2, false, true}, {"u16", 2, false, false},
-        {"i32", 4, false, true}, {"u32", 4, false, false}, {"i64", 8, false, true}, {"u64", 8, false, false},
+        {"i8", 1, false, true},  {"u8", 1, false, false},  {"i16", 2, false, true},  {"u16", 2, false, false},
+        {"i32", 4, false, true}, {"u32", 4, false, false}, {"i64", 8, false, true},  {"u64", 8, false, false},
         {"f32", 4, true, true},  {"f64", 8, true, true},   {"ptr", 8, false, false},
     };
     for (const Type& t : types) {
@@ -415,8 +413,8 @@ BOOL CALLBACK list_window(HWND hwnd, LPARAM param) {
     out += format("0x%llX  %s%s%s  %ld,%ld %ldx%ld  style 0x%lX ex 0x%lX  [%s] \"%s\"\n",
                   static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(hwnd)),
                   IsWindowVisible(hwnd) ? "visible" : "hidden", IsIconic(hwnd) ? " minimized" : "",
-                  GetForegroundWindow() == hwnd ? " FOREGROUND" : "", r.left, r.top, r.right - r.left,
-                  r.bottom - r.top, static_cast<unsigned long>(GetWindowLongW(hwnd, GWL_STYLE)),
+                  GetForegroundWindow() == hwnd ? " FOREGROUND" : "", r.left, r.top, r.right - r.left, r.bottom - r.top,
+                  static_cast<unsigned long>(GetWindowLongW(hwnd, GWL_STYLE)),
                   static_cast<unsigned long>(GetWindowLongW(hwnd, GWL_EXSTYLE)), vmod::narrow(cls).c_str(),
                   vmod::narrow(title).c_str());
     return TRUE;
@@ -570,8 +568,8 @@ std::string Probe::cmd_scan(const std::vector<std::string>& a) {
         if (capped) break;
     }
     return format("%zu hit(s)%s in %.1f MB of writable memory, %llu ms\n", hits_.size(),
-                  capped ? " (stopped at the limit: narrow it with `next`)" : "", static_cast<double>(bytes) / 1048576.0,
-                  static_cast<unsigned long long>(GetTickCount64() - started));
+                  capped ? " (stopped at the limit: narrow it with `next`)" : "",
+                  static_cast<double>(bytes) / 1048576.0, static_cast<unsigned long long>(GetTickCount64() - started));
 }
 
 std::string Probe::cmd_next(const std::vector<std::string>& a) {
@@ -617,8 +615,10 @@ std::string Probe::cmd_chain(const std::vector<std::string>& a) {
     if (a.size() < 2 || !address_of(a[1], address, error)) return "chain ADDR [DEPTH] [MAXOFF] [N]: " + error + "\n";
     if (!title_) return "the title is not mapped yet\n";
     if (title_->contains(static_cast<uintptr_t>(address))) {
-        return format("the address is in the title's own data, no path is needed:\n    {\"address\": {\"rva\": \"0x%llx\"}, \"chain\": []}\n",
-                      static_cast<unsigned long long>(address - title_->base));
+        return format(
+            "the address is in the title's own data, no path is needed:\n    {\"address\": {\"rva\": \"0x%llx\"}, "
+            "\"chain\": []}\n",
+            static_cast<unsigned long long>(address - title_->base));
     }
     const size_t depth = std::min<size_t>(count_arg(a, 2, 4), 7);
     const uint64_t max_offset = count_arg(a, 3, 0x400);
@@ -626,10 +626,10 @@ std::string Probe::cmd_chain(const std::vector<std::string>& a) {
     constexpr size_t kWidth = 400;  // places followed per level
 
     struct Node {
-        uintptr_t place;   // where the pointer is
-        uint64_t offset;   // what is added to it
-        int parent;        // the node this one leads to (-1: the address itself)
-        bool fixed;        // the place is in the title's module
+        uintptr_t place;  // where the pointer is
+        uint64_t offset;  // what is added to it
+        int parent;       // the node this one leads to (-1: the address itself)
+        bool fixed;       // the place is in the title's module
     };
     PageVector<Node> nodes;
     struct Target {
@@ -644,7 +644,8 @@ std::string Probe::cmd_chain(const std::vector<std::string>& a) {
     size_t found = 0;
     const ULONGLONG started = GetTickCount64();
     for (size_t level = 1; level <= depth && !targets.empty(); ++level) {
-        std::sort(targets.begin(), targets.end(), [](const Target& x, const Target& y) { return x.address < y.address; });
+        std::sort(targets.begin(), targets.end(),
+                  [](const Target& x, const Target& y) { return x.address < y.address; });
         const uint64_t lowest = targets.front().address - std::min(targets.front().address, max_offset);
         const uint64_t highest = targets.back().address;
         PageVector<Node> level_nodes;
@@ -697,8 +698,8 @@ std::string Probe::cmd_chain(const std::vector<std::string>& a) {
         out += format("# level %zu: %zu pointer(s), %zu of them in the title's own data\n", level, level_nodes.size(),
                       fixed_here);
     }
-    return out + format("# %zu path(s) shown, %llu ms\n", found,
-                        static_cast<unsigned long long>(GetTickCount64() - started));
+    return out +
+           format("# %zu path(s) shown, %llu ms\n", found, static_cast<unsigned long long>(GetTickCount64() - started));
 }
 
 // ---- code and bytes ----------------------------------------------------------
@@ -725,7 +726,8 @@ std::string Probe::cmd_pattern(const std::vector<std::string>& a) {
     if (!title_) return "the title is not mapped yet\n";
     const size_t count = 30;
     auto pattern = pattern_of(a, 1);
-    if (!pattern || pattern->bytes.empty() || pattern->bytes.size() > kOverlap) return "pat PATTERN...: hex bytes, ?? for any\n";
+    if (!pattern || pattern->bytes.empty() || pattern->bytes.size() > kOverlap)
+        return "pat PATTERN...: hex bytes, ?? for any\n";
     const size_t length = pattern->bytes.size();
     std::string out;
     size_t found = 0;
@@ -755,21 +757,24 @@ std::string Probe::cmd_xref(const std::vector<std::string>& a) {
     size_t found = 0;
     for (const vmod::Section& s : title_->sections) {
         if (!s.executable) continue;
-        read_region(Region{s.begin, s.size, 0, 0, title_->base}, 8, [&](const uint8_t* data, size_t size, uintptr_t base, size_t fresh) {
-            for (size_t k = 0; k < fresh && k + 4 <= size; ++k) {
-                int32_t rel;
-                std::memcpy(&rel, data + k, 4);
-                if (base + k + 4 + static_cast<int64_t>(rel) != target) continue;
-                ++found;
-                if (found > shown) continue;
-                // The operand is at k; show the bytes that lead up to it.
-                std::string lead;
-                for (size_t b = k >= 3 ? k - 3 : 0; b < k; ++b) lead += format("%02X ", data[b]);
-                const char* kind = k >= 1 && data[k - 1] == 0xE8 ? "  call" : k >= 1 && data[k - 1] == 0xE9 ? "  jmp" : "";
-                out += format("t+0x%llx  %s[rel32]%s\n", static_cast<unsigned long long>(base + k - title_->base),
-                              lead.c_str(), kind);
-            }
-        });
+        read_region(Region{s.begin, s.size, 0, 0, title_->base}, 8,
+                    [&](const uint8_t* data, size_t size, uintptr_t base, size_t fresh) {
+                        for (size_t k = 0; k < fresh && k + 4 <= size; ++k) {
+                            int32_t rel;
+                            std::memcpy(&rel, data + k, 4);
+                            if (base + k + 4 + static_cast<int64_t>(rel) != target) continue;
+                            ++found;
+                            if (found > shown) continue;
+                            // The operand is at k; show the bytes that lead up to it.
+                            std::string lead;
+                            for (size_t b = k >= 3 ? k - 3 : 0; b < k; ++b) lead += format("%02X ", data[b]);
+                            const char* kind = k >= 1 && data[k - 1] == 0xE8   ? "  call"
+                                               : k >= 1 && data[k - 1] == 0xE9 ? "  jmp"
+                                                                               : "";
+                            out += format("t+0x%llx  %s[rel32]%s\n",
+                                          static_cast<unsigned long long>(base + k - title_->base), lead.c_str(), kind);
+                        }
+                    });
     }
     return out + format("%zu reference(s)\n", found);
 }
@@ -807,12 +812,14 @@ std::string Probe::cmd_find(const std::vector<std::string>& a, const std::string
         bytes += read_region(r, length - 1, [&](const uint8_t* data, size_t size, uintptr_t base, size_t fresh) {
             const uint8_t* at = data;
             const uint8_t* end = data + std::min(fresh, size);
-            while (at < end && (at = static_cast<const uint8_t*>(std::memchr(at, first, static_cast<size_t>(end - at))))) {
+            while (at < end &&
+                   (at = static_cast<const uint8_t*>(std::memchr(at, first, static_cast<size_t>(end - at))))) {
                 size_t k = static_cast<size_t>(at - data);
                 if (k + length <= size && fits(at, *pattern)) {
                     ++found;
                     if (found <= kShown) {
-                        out += format("0x%llX  %s\n", static_cast<unsigned long long>(base + k), where(base + k).c_str());
+                        out +=
+                            format("0x%llX  %s\n", static_cast<unsigned long long>(base + k), where(base + k).c_str());
                     }
                 }
                 ++at;
@@ -861,13 +868,15 @@ bool Probe::snapshot(const std::string& label, Recorder::Result& out, std::strin
         const std::string name = format("%02zu", recorder_->taken() + 1);
         const bool ok = recorder_->take(name, label, title_, out, error);
         if (!out.file.empty()) {
-            std::string notes = format("snapshot %s  %s\n", name.c_str(), vmod::timestamp_iso().c_str()) + label + "\n\n";
-            notes += format("%zu region(s), %.1f MB: %llu page(s) of zeros, %llu known, %llu new (%.1f MB written), "
-                            "%llu missing, %u ms\n\n",
-                            out.regions, static_cast<double>(out.pages) * kPage / 1048576.0,
-                            static_cast<unsigned long long>(out.zero), static_cast<unsigned long long>(out.known),
-                            static_cast<unsigned long long>(out.fresh), static_cast<double>(out.bytes_written) / 1048576.0,
-                            static_cast<unsigned long long>(out.missing), out.ms);
+            std::string notes =
+                format("snapshot %s  %s\n", name.c_str(), vmod::timestamp_iso().c_str()) + label + "\n\n";
+            notes += format(
+                "%zu region(s), %.1f MB: %llu page(s) of zeros, %llu known, %llu new (%.1f MB written), "
+                "%llu missing, %u ms\n\n",
+                out.regions, static_cast<double>(out.pages) * kPage / 1048576.0,
+                static_cast<unsigned long long>(out.zero), static_cast<unsigned long long>(out.known),
+                static_cast<unsigned long long>(out.fresh), static_cast<double>(out.bytes_written) / 1048576.0,
+                static_cast<unsigned long long>(out.missing), out.ms);
             notes += cmd_info() + "\n" + cmd_windows();
             vmod::write_file_atomic(recorder_->dir() / (name + ".txt"), notes);
         }
@@ -915,7 +924,8 @@ std::string Probe::cmd_snaps() const {
         FileTimeToLocalFileTime(&utc, &local);
         FileTimeToSystemTime(&local, &st);
         out += format("%c%2zu  %-6s %02u:%02u:%02u  %8.1f MB  ", k == current_ ? '*' : ' ', k + 1, snap.name().c_str(),
-                      st.wHour, st.wMinute, st.wSecond, static_cast<double>(snap.header().page_count) * kPage / 1048576.0) +
+                      st.wHour, st.wMinute, st.wSecond,
+                      static_cast<double>(snap.header().page_count) * kPage / 1048576.0) +
                snap.label() + "\n";
     }
     return out;
@@ -992,7 +1002,8 @@ std::string Probe::cmd_flag(const std::vector<std::string>& a) {
             for (size_t k = 0; k + step <= kPage; k += step) {
                 if (std::memcmp(p_off + k, p_on + k, step) == 0) continue;
                 bool steady = true;
-                for (size_t i = 1; i < off.size() && steady; ++i) steady = std::memcmp(content[i] + k, p_off + k, step) == 0;
+                for (size_t i = 1; i < off.size() && steady; ++i)
+                    steady = std::memcmp(content[i] + k, p_off + k, step) == 0;
                 for (size_t i = 1; i < on.size() && steady; ++i) {
                     steady = std::memcmp(content[off.size() + i] + k, p_on + k, step) == 0;
                 }
@@ -1022,10 +1033,10 @@ std::string Probe::cmd_flag(const std::vector<std::string>& a) {
         std::rotate(last_.begin(), last_.begin() + from, last_.begin() + to);
     }
 
-    std::string out = format("%zu place(s)%s hold one value in {%s} and another in {%s}; %zu of them in the title's own data\n"
-                             "(%zu of %zu page(s) differed)\n",
-                             hits_.size(), capped ? " (stopped at the limit)" : "", a[1].c_str(), a[2].c_str(), fixed,
-                             differing, pages);
+    std::string out = format(
+        "%zu place(s)%s hold one value in {%s} and another in {%s}; %zu of them in the title's own data\n"
+        "(%zu of %zu page(s) differed)\n",
+        hits_.size(), capped ? " (stopped at the limit)" : "", a[1].c_str(), a[2].c_str(), fixed, differing, pages);
     // Where they are, by block of memory: a state often lives in one object.
     struct Block {
         uintptr_t base;
@@ -1128,7 +1139,8 @@ namespace {
 
 bool poke(uint64_t address, const void* bytes, size_t size) {
     SIZE_T done = 0;
-    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(address), bytes, size, &done) && done == size;
+    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(address), bytes, size, &done) &&
+           done == size;
 }
 
 }  // namespace
@@ -1200,7 +1212,8 @@ std::string Probe::cmd_copy(const std::vector<std::string>& a) {
     if (!memory_->read_exact(static_cast<uintptr_t>(from), bytes.data(), count)) {
         return format("0x%llX: cannot be read\n", static_cast<unsigned long long>(from));
     }
-    if (!poke(to, bytes.data(), count)) return format("0x%llX: cannot be written\n", static_cast<unsigned long long>(to));
+    if (!poke(to, bytes.data(), count))
+        return format("0x%llX: cannot be written\n", static_cast<unsigned long long>(to));
     return format("0x%llX <- 0x%llX: %zu byte(s) copied\n", static_cast<unsigned long long>(to),
                   static_cast<unsigned long long>(from), count);
 }
@@ -1294,9 +1307,9 @@ size_t threads_started_in(const Image& image) {
     using Query = LONG(NTAPI*)(HANDLE, int, void*, ULONG, ULONG*);
     constexpr int kWin32StartAddress = 9;  // ThreadQuerySetWin32StartAddress
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    const auto query = ntdll ? reinterpret_cast<Query>(reinterpret_cast<void*>(
-                                   GetProcAddress(ntdll, "NtQueryInformationThread")))
-                             : nullptr;
+    const auto query =
+        ntdll ? reinterpret_cast<Query>(reinterpret_cast<void*>(GetProcAddress(ntdll, "NtQueryInformationThread")))
+              : nullptr;
     if (!query) return 0;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snap == INVALID_HANDLE_VALUE) return 0;
@@ -1331,7 +1344,8 @@ HMODULE own_module() {
 
 /// A copy `load` made: <name>.hot-<process>-<number>.dll.
 bool is_shadow(const std::filesystem::path& file) {
-    return file.filename().wstring().find(L".hot-") != std::wstring::npos && _wcsicmp(file.extension().c_str(), L".dll") == 0;
+    return file.filename().wstring().find(L".hot-") != std::wstring::npos &&
+           _wcsicmp(file.extension().c_str(), L".dll") == 0;
 }
 
 }  // namespace
@@ -1356,14 +1370,16 @@ Probe::LoadedMod* Probe::find_loaded(const std::string& name) {
 }
 
 std::string Probe::cmd_load(const std::vector<std::string>& a) {
-    if (a.size() < 2 || a.size() > 3) return "load PATH [FOLDER]: the mod's DLL, and the folder it keeps its files in\n";
+    if (a.size() < 2 || a.size() > 3)
+        return "load PATH [FOLDER]: the mod's DLL, and the folder it keeps its files in\n";
     const std::filesystem::path original = full_path(a[1]);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(original, ec)) return "load: no such file: " + text_of(original) + "\n";
     const std::string name = text_of(original.filename());
     if (find_loaded(name)) return "load: " + name + " is loaded already (`reload` puts a new build in its place)\n";
     if (GetModuleHandleW(original.filename().c_str())) {
-        return "load: a module called " + name + " is in the process already (`unload " + name + "` first, or `reload`)\n";
+        return "load: a module called " + name + " is in the process already (`unload " + name +
+               "` first, or `reload`)\n";
     }
     const std::filesystem::path data = a.size() > 2 ? full_path(a[2]) : original.parent_path() / original.stem();
 
@@ -1443,7 +1459,8 @@ bool Probe::unload_mod(const std::string& given, std::string& out) {
         return false;
     }
     if (shutdown && shutdown() == 0) {
-        out += "unload: " + name + " cannot stop now (its vmod_shutdown answered 0; its log says why): it stays loaded\n";
+        out +=
+            "unload: " + name + " cannot stop now (its vmod_shutdown answered 0; its log says why): it stays loaded\n";
         return false;
     }
     // The mod's word is taken for its hooks and windows. Its threads can be
@@ -1454,7 +1471,8 @@ bool Probe::unload_mod(const std::string& given, std::string& out) {
         threads = threads_started_in(image);
     }
     if (threads != 0) {
-        out += format("unload: %zu thread(s) that %s started are still running: it stays loaded\n", threads, name.c_str());
+        out +=
+            format("unload: %zu thread(s) that %s started are still running: it stays loaded\n", threads, name.c_str());
         return false;
     }
 
@@ -1469,7 +1487,8 @@ bool Probe::unload_mod(const std::string& given, std::string& out) {
         gone = !image_of(module, now) || !same_file(now.file, image.file);
     }
     if (!gone) {
-        out += "unload: " + name + " has stopped, but Windows keeps it mapped (it is pinned, or another module needs it)\n";
+        out += "unload: " + name +
+               " has stopped, but Windows keeps it mapped (it is pinned, or another module needs it)\n";
         return false;
     }
     // (`load` holds a mod twice, the layer once.)
@@ -1477,7 +1496,8 @@ bool Probe::unload_mod(const std::string& given, std::string& out) {
            (freed > (ours ? 2 : 1) ? format(", held %d times", freed) : "") + ")\n";
     if (ours) {
         std::error_code ec;
-        if (!std::filesystem::remove(ours->shadow, ec)) out += "  its copy could not be removed: " + text_of(ours->shadow) + "\n";
+        if (!std::filesystem::remove(ours->shadow, ec))
+            out += "  its copy could not be removed: " + text_of(ours->shadow) + "\n";
         loaded_.erase(loaded_.begin() + (ours - loaded_.data()));
     }
     return true;
@@ -1491,7 +1511,8 @@ std::string Probe::cmd_unload(const std::vector<std::string>& a) {
 }
 
 std::string Probe::cmd_reload(const std::vector<std::string>& a) {
-    if (a.size() < 2 || a.size() > 3) return "reload PATH [FOLDER]: the mod's new DLL, and the folder it keeps its files in\n";
+    if (a.size() < 2 || a.size() > 3)
+        return "reload PATH [FOLDER]: the mod's new DLL, and the folder it keeps its files in\n";
     const std::filesystem::path original = full_path(a[1]);
     std::error_code ec;
     // Before anything is taken out: with no new build there would be no mod.
@@ -1516,7 +1537,8 @@ std::string Probe::cmd_reload(const std::vector<std::string>& a) {
     if (!folder.empty()) load.push_back(folder);
     const std::string loaded = cmd_load(load);
     if (was_there && loaded.rfind("loaded ", 0) != 0) {
-        return out + loaded + "reload: " + name + " is out and its new build did not come in: the game runs without it (`load` brings it back)\n";
+        return out + loaded + "reload: " + name +
+               " is out and its new build did not come in: the game runs without it (`load` brings it back)\n";
     }
     return out + loaded;
 }
@@ -1540,10 +1562,12 @@ std::string Probe::cmd_loaded() {
         const size_t count = std::min<size_t>(bytes / sizeof(HMODULE), std::size(modules));
         for (size_t k = 0; k < count; ++k) {
             const uintptr_t base = reinterpret_cast<uintptr_t>(modules[k]);
-            const bool ours = std::any_of(loaded_.begin(), loaded_.end(), [&](const LoadedMod& m) { return m.base == base; });
+            const bool ours =
+                std::any_of(loaded_.begin(), loaded_.end(), [&](const LoadedMod& m) { return m.base == base; });
             if (ours || !GetProcAddress(modules[k], "vmod_shutdown")) continue;
             const std::filesystem::path file = vmod::module_path(modules[k]);
-            out += text_of(file.filename()) + "  " + hex_of(base) + "  loaded when the game started, from " + text_of(file) + "\n";
+            out += text_of(file.filename()) + "  " + hex_of(base) + "  loaded when the game started, from " +
+                   text_of(file) + "\n";
         }
     }
     return out.empty() ? "no mod that can be unloaded is loaded\n" : out;

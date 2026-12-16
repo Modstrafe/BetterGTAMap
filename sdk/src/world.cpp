@@ -189,8 +189,10 @@ Init init(const Title& title, const Settings& settings) {
     for (const native::FunctionSpec* spec : {&kPin, &kUnpin}) {
         const Resolved found = native::bind_function(title, *spec);
         (spec == &kPin ? g_pin : g_unpin) = found.ok() ? found.address : 0;
-        if (found.ok()) std::snprintf(line, sizeof line, "%s: t+0x%llX", spec->name, ull(spec->rva));
-        else std::snprintf(line, sizeof line, "%s: NOT bound: %s", spec->name, found.error.c_str());
+        if (found.ok())
+            std::snprintf(line, sizeof line, "%s: t+0x%llX", spec->name, ull(spec->rva));
+        else
+            std::snprintf(line, sizeof line, "%s: NOT bound: %s", spec->name, found.error.c_str());
         out.notes.push_back(line);
     }
     if (settings.tls_index >= 0) {
@@ -212,16 +214,17 @@ Init init(const Title& title, const Settings& settings) {
 
     // Money: each function by its bytes; the two globals from those bytes.
     testing::MoneyPlaces money;
-    const native::FunctionSpec* const money_specs[] = {&kPocketBalance, &kBankBalance,     &kStashBalance,
-                                                       &kTotalBalance,  &kEntityOfHandle,  &kItemCount,
-                                                       &kTakeItem,      &kGiveItem};
+    const native::FunctionSpec* const money_specs[] = {&kPocketBalance,  &kBankBalance, &kStashBalance, &kTotalBalance,
+                                                       &kEntityOfHandle, &kItemCount,   &kTakeItem,     &kGiveItem};
     uintptr_t* const money_slots[] = {&money.pocket,           &money.bank,       &money.stash, &money.total,
                                       &money.entity_of_handle, &money.item_count, &money.take,  &money.give};
     for (size_t k = 0; k < sizeof money_specs / sizeof money_specs[0]; ++k) {
         const Resolved found = native::bind_function(title, *money_specs[k]);
         *money_slots[k] = found.ok() ? found.address : 0;
-        if (found.ok()) std::snprintf(line, sizeof line, "%s: t+0x%llX", money_specs[k]->name, ull(money_specs[k]->rva));
-        else std::snprintf(line, sizeof line, "%s: NOT bound: %s", money_specs[k]->name, found.error.c_str());
+        if (found.ok())
+            std::snprintf(line, sizeof line, "%s: t+0x%llX", money_specs[k]->name, ull(money_specs[k]->rva));
+        else
+            std::snprintf(line, sizeof line, "%s: NOT bound: %s", money_specs[k]->name, found.error.c_str());
         out.notes.push_back(line);
     }
     if (money.pocket) {
@@ -252,8 +255,8 @@ Init init(const Title& title, const Settings& settings) {
     }
     g_money = money;
     out.can_read_money = money.pocket && money.bank && money.stash && money.total;
-    out.can_pay = out.can_read_money && money.player_info && money.entity_of_handle && money.item_count &&
-                  money.take && money.give && money.no_transaction;
+    out.can_pay = out.can_read_money && money.player_info && money.entity_of_handle && money.item_count && money.take &&
+                  money.give && money.no_transaction;
     return out;
 }
 
@@ -575,8 +578,10 @@ void request_step(const Work& work) {
     Spawn& spawn = *work->spawn;
     const Script script = running_script();
     if (!script.ok) {
-        if (GetTickCount64() - work->started > s.same_script_ms) fail(work, "no usable script: " + script.error);
-        else again(work, request_step, s.poll_ms);
+        if (GetTickCount64() - work->started > s.same_script_ms)
+            fail(work, "no usable script: " + script.error);
+        else
+            again(work, request_step, s.poll_ms);
         return;
     }
     const Token token = find_token(script.program, kObjectTaskType);
@@ -800,12 +805,9 @@ void payment_call_step(const PayWork& work) {
     const uint8_t flags = 0;
     const bool take = payment.amount > 0;
     const uint64_t amount = static_cast<uint64_t>(take ? payment.amount : -payment.amount);
-    const uint64_t args[6] = {take ? purse.inventory : purse.query,
-                              reinterpret_cast<uintptr_t>(&transaction),
-                              kCashItem,
-                              amount,
-                              take ? kReasonUsed : kReasonPickup,
-                              take ? 0 : reinterpret_cast<uintptr_t>(&flags)};
+    const uint64_t args[6] = {
+        take ? purse.inventory : purse.query, reinterpret_cast<uintptr_t>(&transaction),     kCashItem, amount,
+        take ? kReasonUsed : kReasonPickup,   take ? 0 : reinterpret_cast<uintptr_t>(&flags)};
     native::trace("pay %d: %s %llu (reason %08X)", payment.tag, take ? "take" : "give", ull(amount),
                   static_cast<unsigned>(args[4]));
     native::sync_trace();
@@ -841,8 +843,8 @@ void payment_poll_step(const PayWork& work) {
         return;
     }
     if (waited > s.payment_timeout_ms) {
-        payment_fail(work, "transaction " + std::to_string(payment.transaction) + " was made, but no balance moved in " +
-                               std::to_string(s.payment_timeout_ms) + " ms");
+        payment_fail(work, "transaction " + std::to_string(payment.transaction) +
+                               " was made, but no balance moved in " + std::to_string(s.payment_timeout_ms) + " ms");
         return;
     }
     payment_again(work, payment_poll_step, s.poll_ms);
@@ -976,8 +978,10 @@ SpawnHandle spawn_object(std::string_view model, uint64_t key, const Vec3& posit
         std::lock_guard<std::mutex> lock(g_mutex);
         g_spawns.push_back(work->spawn);
     }
-    if (!g_bound[kCreateObject].ok() || !g_pin || !g_unpin) fail(work, "the prop native or pin/unpin is not bound");
-    else again(work, request_step, 0);
+    if (!g_bound[kCreateObject].ok() || !g_pin || !g_unpin)
+        fail(work, "the prop native or pin/unpin is not bound");
+    else
+        again(work, request_step, 0);
     return work->spawn;
 }
 
@@ -1003,8 +1007,10 @@ RemovalHandle remove(const Entity& entity, int tag) {
         }
         g_removals.push_back(work->removal);
     }
-    if (!known) finish_removal(work, State::Failed, "not made by this mod");
-    else if (!g_bound[kDelete].ok()) finish_removal(work, State::Failed, "DELETE_ENTITY is not bound");
+    if (!known)
+        finish_removal(work, State::Failed, "not made by this mod");
+    else if (!g_bound[kDelete].ok())
+        finish_removal(work, State::Failed, "DELETE_ENTITY is not bound");
     else if (!native::run_in_script([work] { removal_step(work); })) {
         finish_removal(work, State::Failed, "the runner is not running");
     }

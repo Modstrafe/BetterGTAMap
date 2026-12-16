@@ -105,18 +105,18 @@ Gate gate_of(const std::string& property, const Vec& position, bool owned, const
 bool in_circle(const Vec& at, const Vec& centre, float radius);
 
 struct Settings {
-    uint64_t stand_ms = 700;      // in the circle, without walking on
-    float stand_metres = 0.8f;    // a move that is still standing
+    uint64_t stand_ms = 700;    // in the circle, without walking on
+    float stand_metres = 0.8f;  // a move that is still standing
     uint64_t cool_down_ms = 3000;
-    uint64_t wait_ms = 15000;     // for the objects at the other end
-    uint64_t arrive_ms = 3000;    // from the move until the player is seen there
-    uint64_t watch_ms = 3000;     // after that, for a fall
+    uint64_t wait_ms = 15000;   // for the objects at the other end
+    uint64_t arrive_ms = 3000;  // from the move until the player is seen there
+    uint64_t watch_ms = 3000;   // after that, for a fall
     float fall_metres = 3.0f;
-    float jump_metres = 20.0f;    // between two looks: the player was moved by something else
+    float jump_metres = 20.0f;  // between two looks: the player was moved by something else
 };
 
 struct Sample {
-    uint64_t now = 0;  // milliseconds
+    uint64_t now = 0;    // milliseconds
     bool known = false;  // false: in a menu, loading, or not read
     Vec at{0, 0, 0};
     std::optional<bool> in_vehicle;  // empty: cannot be told
@@ -135,10 +135,10 @@ struct Move {
 };
 
 struct Step {
-    std::optional<Move> move;     // to be made now
-    std::optional<Vec> needed;    // objects around this place are needed
-    std::string note;             // for the log; empty: nothing new
-    bool warning = false;         // the note is about something that went wrong
+    std::optional<Move> move;   // to be made now
+    std::optional<Vec> needed;  // objects around this place are needed
+    std::string note;           // for the log; empty: nothing new
+    bool warning = false;       // the note is about something that went wrong
 };
 
 class Walker {

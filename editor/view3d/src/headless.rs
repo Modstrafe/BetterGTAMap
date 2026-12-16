@@ -18,14 +18,7 @@ use glow::HasContext as _;
 /// Render `scene` through the production renderer into a `width`×`height`
 /// off-screen framebuffer and return RGBA8 pixels (top-left origin, 4 bytes per
 /// pixel). The caller owns the (windowless) glow context.
-pub fn render_offscreen(
-    gl: &glow::Context,
-    scene: &Scene,
-    camera: &Camera,
-    style: &Style,
-    width: u32,
-    height: u32,
-) -> Result<Vec<u8>, String> {
+pub fn render_offscreen(gl: &glow::Context, scene: &Scene, camera: &Camera, style: &Style, width: u32, height: u32) -> Result<Vec<u8>, String> {
     if width == 0 || height == 0 {
         return Err("zero-size framebuffer".into());
     }
@@ -74,12 +67,7 @@ pub fn render_offscreen(
             eprintln!("a texture could not be shown: {e}");
         }
         let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32));
-        let info = egui::PaintCallbackInfo {
-            viewport: full,
-            clip_rect: full,
-            pixels_per_point: 1.0,
-            screen_size_px: [width, height],
-        };
+        let info = egui::PaintCallbackInfo { viewport: full, clip_rect: full, pixels_per_point: 1.0, screen_size_px: [width, height] };
         r.paint(gl, &info, &data, &cache);
         gl.flush();
 
@@ -87,15 +75,7 @@ pub fn render_offscreen(
         // a conventional top-left image.
         let mut raw = vec![0u8; (width * height * 4) as usize];
         gl.read_buffer(glow::COLOR_ATTACHMENT0);
-        gl.read_pixels(
-            0,
-            0,
-            width as i32,
-            height as i32,
-            glow::RGBA,
-            glow::UNSIGNED_BYTE,
-            glow::PixelPackData::Slice(Some(&mut raw)),
-        );
+        gl.read_pixels(0, 0, width as i32, height as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut raw)));
         let row = (width * 4) as usize;
         let mut out = vec![0u8; raw.len()];
         for y in 0..height as usize {

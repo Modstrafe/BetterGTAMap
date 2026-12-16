@@ -397,7 +397,10 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
             let k = c.take(4)?;
             let color = egui::Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3]);
             if layered {
-                let mut more = || -> Result<_, String> { let t = c.i32()?; Ok(textures.get(t as usize).ok_or_else(|| format!("model {m}: texture index {t} out of range ({})", textures.len()))?.clone()) };
+                let mut more = || -> Result<_, String> {
+                    let t = c.i32()?;
+                    Ok(textures.get(t as usize).ok_or_else(|| format!("model {m}: texture index {t} out of range ({})", textures.len()))?.clone())
+                };
                 let further = [more()?, more()?, more()?];
                 let weights = c.take(vcount as usize * 4)?.chunks_exact(4).map(|w| [w[0], w[1], w[2]]).collect();
                 data.layers = Some(vodka_view3d::scene::Layers { textures: further, weights });
@@ -564,15 +567,8 @@ mod tests {
 
     #[test]
     fn loads_textured_and_untextured_meshes() {
-        let verts = vec![
-            [0.0, 0.0, 0.0, 0.0, 0.0],
-            [2.0, 0.0, 0.0, 1.0, 0.0],
-            [0.0, 2.0, 0.0, 0.0, 1.0],
-        ];
-        let scene = build(
-            &[[200, 100, 50, 255]],
-            &[(verts.clone(), vec![0, 1, 2], 0), (verts.clone(), vec![0, 1, 2], -1)],
-        );
+        let verts = vec![[0.0, 0.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 1.0, 0.0], [0.0, 2.0, 0.0, 0.0, 1.0]];
+        let scene = build(&[[200, 100, 50, 255]], &[(verts.clone(), vec![0, 1, 2], 0), (verts.clone(), vec![0, 1, 2], -1)]);
         let w = load_mmscene(&scene).expect("load");
         assert_eq!(w.instances.len(), 2);
         assert_eq!(w.textured, 1);

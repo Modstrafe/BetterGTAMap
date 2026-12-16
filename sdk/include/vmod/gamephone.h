@@ -24,12 +24,12 @@
 namespace vmod {
 
 struct GamePhoneState {
-    bool found = false;   // the home screen's object is known
-    bool open = false;    // the phone is up
-    bool home = false;    // and its home screen has the keys (no app is open)
-    int index = -1;       // the chosen app, counted along the rows from 0
-    uint32_t app = 0;     // that app's id (a hash); 0 until the choice first moves
-    int count = 0;        // apps on the home screen
+    bool found = false;  // the home screen's object is known
+    bool open = false;   // the phone is up
+    bool home = false;   // and its home screen has the keys (no app is open)
+    int index = -1;      // the chosen app, counted along the rows from 0
+    uint32_t app = 0;    // that app's id (a hash); 0 until the choice first moves
+    int count = 0;       // apps on the home screen
     bool operator==(const GamePhoneState&) const = default;
 };
 
@@ -59,7 +59,7 @@ struct GamePhoneSpec {
     uint32_t index_at = 0;
     uint32_t app_at = 0;
     uint32_t count_at = 0;
-    uint32_t home_at = 0;     // a byte, non-zero while the home screen has the keys
+    uint32_t home_at = 0;  // a byte, non-zero while the home screen has the keys
 
     /// Where the game's heap is.
     uintptr_t search_begin = 0x1'0000'0000ull;

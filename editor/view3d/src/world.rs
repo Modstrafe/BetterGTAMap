@@ -75,10 +75,7 @@ pub fn parse_world_tiles(csv: &str) -> Vec<WorldTile> {
         if !ok || it.next().is_some() {
             continue;
         }
-        out.push(WorldTile {
-            center: [v[0], v[1], v[2]],
-            size: [v[3].max(0.0), v[4].max(0.0), v[5].max(0.0)],
-        });
+        out.push(WorldTile { center: [v[0], v[1], v[2]], size: [v[3].max(0.0), v[4].max(0.0), v[5].max(0.0)] });
     }
     out
 }
@@ -99,11 +96,7 @@ pub fn bounds(tiles: &[WorldTile]) -> Option<([f32; 3], [f32; 3])> {
 
 /// Load tiles straight into boxes with sequential ids starting at `first_id`.
 pub fn tiles_to_boxes(tiles: &[WorldTile], first_id: BoxId) -> Vec<BoxItem> {
-    tiles
-        .iter()
-        .enumerate()
-        .map(|(i, t)| t.into_box(first_id + i as BoxId))
-        .collect()
+    tiles.iter().enumerate().map(|(i, t)| t.into_box(first_id + i as BoxId)).collect()
 }
 
 #[cfg(test)]

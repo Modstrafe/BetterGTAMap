@@ -157,7 +157,8 @@ void parse_category(const Value& source, const std::string& fallback_name, Catal
     category.id = source["id"].as_str();
     category.name = source["name"].as_str(category.id.empty() ? fallback_name : category.id);
     for (const Value& entry : source["items"].a) {
-        std::optional<Item> item = parse_item(entry, category.name.empty() ? app.name : category.name, seen, c.warnings);
+        std::optional<Item> item =
+            parse_item(entry, category.name.empty() ? app.name : category.name, seen, c.warnings);
         if (!item) continue;
         item->app = app_index;
         if (item->glyph.empty()) item->glyph = app.glyph;

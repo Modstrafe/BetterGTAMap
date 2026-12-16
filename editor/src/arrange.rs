@@ -222,7 +222,16 @@ mod tests {
         let back = from_text(&to_text(&[a.clone(), at(0.0, 0.0, 0.0, 0.0)], &[0])).unwrap();
         assert_eq!(back, vec![a.clone()]);
         assert_ne!(back[0].key, a.key);
-        for bad in ["", "hello", "{}", "[1]", r#"{"kind":"mapmaster.props","props":[]}"#, r#"{"kind":"mapmaster.props","props":[7]}"#, r#"{"kind":"mapmaster.props","props":[{"model":"","offset":[0,0,0]}]}"#, r#"{"kind":"mapmaster.props","props":[{"model":"a","offset":[1e9,0,0]}]}"#] {
+        for bad in [
+            "",
+            "hello",
+            "{}",
+            "[1]",
+            r#"{"kind":"mapmaster.props","props":[]}"#,
+            r#"{"kind":"mapmaster.props","props":[7]}"#,
+            r#"{"kind":"mapmaster.props","props":[{"model":"","offset":[0,0,0]}]}"#,
+            r#"{"kind":"mapmaster.props","props":[{"model":"a","offset":[1e9,0,0]}]}"#,
+        ] {
             assert!(from_text(bad).is_none(), "{bad}");
         }
     }

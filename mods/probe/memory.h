@@ -28,9 +28,13 @@ struct PageAllocator {
     T* allocate(size_t count) { return static_cast<T*>(page_alloc(count * sizeof(T))); }
     void deallocate(T* pages, size_t) { page_free(pages); }
     template <class U>
-    bool operator==(const PageAllocator<U>&) const { return true; }
+    bool operator==(const PageAllocator<U>&) const {
+        return true;
+    }
     template <class U>
-    bool operator!=(const PageAllocator<U>&) const { return false; }
+    bool operator!=(const PageAllocator<U>&) const {
+        return false;
+    }
 };
 template <class T>
 using PageVector = std::vector<T, PageAllocator<T>>;

@@ -47,11 +47,7 @@ impl V3 {
         self.x * o.x + self.y * o.y + self.z * o.z
     }
     fn cross(self, o: V3) -> V3 {
-        V3::new(
-            self.y * o.z - self.z * o.y,
-            self.z * o.x - self.x * o.z,
-            self.x * o.y - self.y * o.x,
-        )
+        V3::new(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
     }
     fn len(self) -> f32 {
         self.dot(self).sqrt()
@@ -83,11 +79,7 @@ impl Tex {
         let x = ((uu * self.w as f32) as u32).min(self.w - 1);
         let y = ((vv * self.h as f32) as u32).min(self.h - 1);
         let i = ((y * self.w + x) * 4) as usize;
-        [
-            self.rgba[i] as f32 / 255.0,
-            self.rgba[i + 1] as f32 / 255.0,
-            self.rgba[i + 2] as f32 / 255.0,
-        ]
+        [self.rgba[i] as f32 / 255.0, self.rgba[i + 1] as f32 / 255.0, self.rgba[i + 2] as f32 / 255.0]
     }
 }
 
@@ -193,11 +185,7 @@ impl Scene {
         let mut lo = V3::new(f32::MAX, f32::MAX, f32::MAX);
         let mut hi = V3::new(f32::MIN, f32::MIN, f32::MIN);
         let mut any = false;
-        let iter: Vec<&Mesh> = if which.is_empty() {
-            self.meshes.iter().collect()
-        } else {
-            which.iter().filter_map(|&i| self.meshes.get(i)).collect()
-        };
+        let iter: Vec<&Mesh> = if which.is_empty() { self.meshes.iter().collect() } else { which.iter().filter_map(|&i| self.meshes.get(i)).collect() };
         for m in iter {
             for v in &m.verts {
                 any = true;
@@ -264,18 +252,12 @@ impl Scene {
         };
 
         let mut drawn = 0usize;
-        let render_set: Vec<&Mesh> = if which.is_empty() {
-            self.meshes.iter().collect()
-        } else {
-            which.iter().filter_map(|&i| self.meshes.get(i)).collect()
-        };
+        let render_set: Vec<&Mesh> = if which.is_empty() { self.meshes.iter().collect() } else { which.iter().filter_map(|&i| self.meshes.get(i)).collect() };
         for m in render_set {
             let tex = if m.tex >= 0 { self.textures.get(m.tex as usize) } else { None };
             for tri in m.indices.chunks_exact(3) {
                 let (ia, ib, ic) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-                let (Some(&a), Some(&b), Some(&c)) =
-                    (m.verts.get(ia), m.verts.get(ib), m.verts.get(ic))
-                else {
+                let (Some(&a), Some(&b), Some(&c)) = (m.verts.get(ia), m.verts.get(ib), m.verts.get(ic)) else {
                     continue;
                 };
                 let wa = V3::new(a[0], a[1], a[2]);
@@ -364,11 +346,7 @@ mod tests {
         b.extend_from_slice(&0u32.to_le_bytes()); // 0 textures
         b.extend_from_slice(&1u32.to_le_bytes()); // 1 mesh
         b.extend_from_slice(&3u32.to_le_bytes()); // 3 verts
-        for v in [
-            [0.0f32, 0.0, 0.0, 0.0, 0.0],
-            [10.0, 0.0, 0.0, 1.0, 0.0],
-            [0.0, 10.0, 5.0, 0.0, 1.0],
-        ] {
+        for v in [[0.0f32, 0.0, 0.0, 0.0, 0.0], [10.0, 0.0, 0.0, 1.0, 0.0], [0.0, 10.0, 5.0, 0.0, 1.0]] {
             for f in v {
                 b.extend_from_slice(&f.to_le_bytes());
             }
@@ -422,12 +400,7 @@ mod tests {
         b.extend_from_slice(&mmtx);
         b.extend_from_slice(&1u32.to_le_bytes()); // 1 mesh
         b.extend_from_slice(&4u32.to_le_bytes()); // 4 verts
-        for v in [
-            [0.0f32, 0.0, 0.0, 0.0, 0.0],
-            [20.0, 0.0, 0.0, 1.0, 0.0],
-            [20.0, 20.0, 0.0, 1.0, 1.0],
-            [0.0, 20.0, 0.0, 0.0, 1.0],
-        ] {
+        for v in [[0.0f32, 0.0, 0.0, 0.0, 0.0], [20.0, 0.0, 0.0, 1.0, 0.0], [20.0, 20.0, 0.0, 1.0, 1.0], [0.0, 20.0, 0.0, 0.0, 1.0]] {
             for f in v {
                 b.extend_from_slice(&f.to_le_bytes());
             }
@@ -440,10 +413,7 @@ mod tests {
         let s = Scene::parse(&b).unwrap();
         let (img, drawn) = s.render(128, None);
         assert!(drawn >= 1);
-        let reddish = img
-            .pixels()
-            .filter(|p| p.0[0] > p.0[1] + 20 && p.0[0] > p.0[2] + 20)
-            .count();
+        let reddish = img.pixels().filter(|p| p.0[0] > p.0[1] + 20 && p.0[0] > p.0[2] + 20).count();
         assert!(reddish > 20, "textured quad shows red pixels, got {reddish}");
     }
 

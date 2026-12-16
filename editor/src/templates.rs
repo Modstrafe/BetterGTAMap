@@ -12,21 +12,9 @@ pub struct Template {
 }
 
 pub const TEMPLATES: [Template; 3] = [
-    Template {
-        name: "Workshop yard",
-        about: "Eleven workshop props in three rows, as placed in the game at Bayside.",
-        build: workshop_yard,
-    },
-    Template {
-        name: "Pool lounge",
-        about: "Sofa, coffee table, lamp, speaker, cooler, parasol and a lounger.",
-        build: pool_lounge,
-    },
-    Template {
-        name: "Empty",
-        about: "No props; position taken from the player when the game is running.",
-        build: empty,
-    },
+    Template { name: "Workshop yard", about: "Eleven workshop props in three rows, as placed in the game at Bayside.", build: workshop_yard },
+    Template { name: "Pool lounge", about: "Sofa, coffee table, lamp, speaker, cooler, parasol and a lounger.", build: pool_lounge },
+    Template { name: "Empty", about: "No props; position taken from the player when the game is running.", build: empty },
 ];
 
 fn prop(lib: &Library, short: &str, offset: [f64; 3]) -> Prop {
@@ -84,13 +72,7 @@ fn pool_lounge(lib: &Library) -> Premises {
 }
 
 fn empty(_lib: &Library) -> Premises {
-    Premises {
-        id: "prop.new_place".into(),
-        name: "New place".into(),
-        kind: "house".into(),
-        price: 1000,
-        ..Default::default()
-    }
+    Premises { id: "prop.new_place".into(), name: "New place".into(), kind: "house".into(), price: 1000, ..Default::default() }
 }
 
 #[cfg(test)]

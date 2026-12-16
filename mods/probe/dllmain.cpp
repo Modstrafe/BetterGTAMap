@@ -117,13 +117,9 @@ void layout(HWND hwnd) {
 LRESULT CALLBACK proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
         case kUpdate:
-        case WM_TIMER:
-            layout(hwnd);
-            return 0;
-        case WM_NCHITTEST:
-            return HTTRANSPARENT;
-        case WM_ERASEBKGND:
-            return 1;
+        case WM_TIMER: layout(hwnd); return 0;
+        case WM_NCHITTEST: return HTTRANSPARENT;
+        case WM_ERASEBKGND: return 1;
         case WM_PAINT: {
             std::wstring text;
             {
@@ -153,8 +149,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
             EndPaint(hwnd, &ps);
             return 0;
         }
-        default:
-            return DefWindowProcW(hwnd, message, wparam, lparam);
+        default: return DefWindowProcW(hwnd, message, wparam, lparam);
     }
 }
 
@@ -296,7 +291,8 @@ std::string mark(probe::Probe& probe, Recording& rec) {
         // is of, and nothing about how the game is shown changes for it.
         const fs::path file = probe.record_dir() / (std::string(name) + ".png");
         const bool saved = vmod::save_window_picture(vmod::find_game_window(note::g_window.load()), file);
-        out += saved ? "picture " + file.string() + "\n" : std::string("no picture: the game's window could not be copied\n");
+        out += saved ? "picture " + file.string() + "\n"
+                     : std::string("no picture: the game's window could not be copied\n");
         if (!saved) VWARN("step %zu: no picture", n);
     }
     note::show(fill(rec.text_saving, rec, n, {}));
@@ -357,7 +353,9 @@ DWORD WINAPI main_thread(void*) {
     probe.set_record_root(data / "rec", options);
     if (fs::exists(data / "lab.on")) {
         probe.set_writing(true);
-        VWARN("lab.on is there: the probe may write to the title's memory (w, wb, cp, alloc) and swap mods (load, unload, reload)");
+        VWARN(
+            "lab.on is there: the probe may write to the title's memory (w, wb, cp, alloc) and swap mods (load, "
+            "unload, reload)");
         // The copies `load` maps are kept in the probe's own folder: in the
         // mods folder itself the next game would load them as mods.
         probe.set_shadow_dir(data / "hot");
@@ -384,9 +382,7 @@ DWORD WINAPI main_thread(void*) {
             if (down && !rec.was_down) {
                 try {
                     mark(probe, rec);
-                } catch (const std::exception&) {
-                    VWARN("a step failed for lack of memory");
-                }
+                } catch (const std::exception&) { VWARN("a step failed for lack of memory"); }
             }
             rec.was_down = down;
         }
@@ -424,9 +420,7 @@ DWORD WINAPI main_thread(void*) {
                     try {
                         // `mark` is the recording key, sent as a command.
                         result = line == "mark" ? mark(probe, rec) : probe.run(line);
-                    } catch (const std::exception&) {
-                        result = "the command ran out of memory\n";
-                    }
+                    } catch (const std::exception&) { result = "the command ran out of memory\n"; }
                     VLOG("%s -> %zu byte(s), %llu ms", line.c_str(), result.size(),
                          static_cast<unsigned long long>(GetTickCount64() - started));
                     out += "> " + line + "\n" + result;

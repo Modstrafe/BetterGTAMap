@@ -1,6 +1,6 @@
 # Live preview: the editor's place, shown in the running game
 
-What you lay out in VodkaEdit appears in the running game at once, so the game
+What you lay out in MapMaster Studio appears in the running game at once, so the game
 itself is the 3D view of the place. The link is two small files in the mod's
 folder (`<game>\mods\VodkaShop\`), next to `live.json`. Nothing else is shared:
 no network, no memory of another program.

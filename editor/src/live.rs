@@ -110,22 +110,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vodkaedit-live-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(read(&dir, SystemTime::now()), Status::Missing);
-        std::fs::write(
-            dir.join("live.json"),
-            r#"{"time":"x","in_world":true,"position":[1,2,3],"heading":0}"#,
-        )
-        .unwrap();
+        std::fs::write(dir.join("live.json"), r#"{"time":"x","in_world":true,"position":[1,2,3],"heading":0}"#).unwrap();
         let fresh = read(&dir, SystemTime::now());
         assert!(fresh.player().is_some());
         // Ten seconds later, the same file is stale.
         let later = SystemTime::now() + Duration::from_secs(10);
         assert_eq!(read(&dir, later), Status::Stale);
         // Out of the world (loading, menu): no player marker.
-        std::fs::write(
-            dir.join("live.json"),
-            r#"{"time":"x","in_world":false,"position":[1,2,3],"heading":0}"#,
-        )
-        .unwrap();
+        std::fs::write(dir.join("live.json"), r#"{"time":"x","in_world":false,"position":[1,2,3],"heading":0}"#).unwrap();
         assert!(read(&dir, SystemTime::now()).player().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }

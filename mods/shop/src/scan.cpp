@@ -453,9 +453,9 @@ namespace native = vmod::native;
 namespace world = vmod::world;
 using native::Vec3;
 
-constexpr uint64_t kLookEveryMs = 500;   // a script job asks whether the player is in the world
-constexpr uint64_t kNoAnswerMs = 2000;   // a job not run by then: no script runs (menu, loading)
-constexpr float kThrownMetres = 15.0f;   // the player this far from where they were put: moved by the game
+constexpr uint64_t kLookEveryMs = 500;  // a script job asks whether the player is in the world
+constexpr uint64_t kNoAnswerMs = 2000;  // a job not run by then: no script runs (menu, loading)
+constexpr float kThrownMetres = 15.0f;  // the player this far from where they were put: moved by the game
 constexpr uint64_t kProgressEveryMs = 60000;
 
 /// How far above the ground the player is released when a scan ends, metres.
@@ -520,14 +520,14 @@ struct Worker {
     size_t next = 0;
     uint32_t frame = 0;
     bool frame_known = false;
-    int pass = 0;            // 0: every sample; 1, 2: the missing ones again
+    int pass = 0;                   // 0: every sample; 1, 2: the missing ones again
     int missing[3] = {-1, -1, -1};  // after each pass
     int tile_events = 0;
     ULONGLONG event_at = 0;
     Vec3 seen_at;
     ULONGLONG stable_since = 0;
-    float land_z = 0;   // Landing: the ground the player must come down to
-    int land_tries = 0; // Landing: how often the player was released again
+    float land_z = 0;    // Landing: the ground the player must come down to
+    int land_tries = 0;  // Landing: how often the player was released again
 };
 
 void step(const std::shared_ptr<Worker>& w);
@@ -570,9 +570,10 @@ void finish_tile(const std::shared_ptr<Worker>& w, bool sampled, ULONGLONG now) 
         }
     }
     w->heights.clear();
-    native::trace("scan: tile %d %d: %s after %u ms (height %d: z %.0f), %d of %d answered (missing %d, %d, %d), level %.2f",
-                  r.key.ix, r.key.iy, r.ground ? "ground" : "NO GROUND", r.ms, r.rung + 1, w->put.z, r.answered,
-                  w->n * w->n, w->missing[0], w->missing[1], w->missing[2], r.level);
+    native::trace(
+        "scan: tile %d %d: %s after %u ms (height %d: z %.0f), %d of %d answered (missing %d, %d, %d), level %.2f",
+        r.key.ix, r.key.iy, r.ground ? "ground" : "NO GROUND", r.ms, r.rung + 1, w->put.z, r.answered, w->n * w->n,
+        w->missing[0], w->missing[1], w->missing[2], r.level);
     w->missing[0] = w->missing[1] = w->missing[2] = -1;
     if (r.ground) w->fallback = r.level;
     {
@@ -652,8 +653,9 @@ void step(const std::shared_ptr<Worker>& w) {
             }
             w->moved = true;
             w->begun = true;
-            native::trace("scan: the player stood at %.2f %.2f %.2f (ground %.2f), heading %.3f; frozen, the scan begins",
-                          at->x, at->y, at->z, w->fallback, w->home_heading);
+            native::trace(
+                "scan: the player stood at %.2f %.2f %.2f (ground %.2f), heading %.3f; frozen, the scan begins", at->x,
+                at->y, at->z, w->fallback, w->home_heading);
             w->phase = Phase::Next;
             schedule(w, 0);
             return;
@@ -717,7 +719,8 @@ void step(const std::shared_ptr<Worker>& w) {
         }
         case Phase::Move: {
             const auto o = origin(w->cur);
-            w->put = Vec3{static_cast<float>(o[0] + kTile / 2), static_cast<float>(o[1] + kTile / 2), w->rungs[w->rung]};
+            w->put =
+                Vec3{static_cast<float>(o[0] + kTile / 2), static_cast<float>(o[1] + kTile / 2), w->rungs[w->rung]};
             if (!world::set_entity_position(*ped, w->put)) {
                 native::trace_warn("scan: SET_ENTITY_COORDS could not be called: the scan stops");
                 add_note(*w, "the player could not be moved: stopped");
@@ -811,7 +814,8 @@ void step(const std::shared_ptr<Worker>& w) {
             for (; w->next < end; ++w->next) {
                 const int k = w->order[w->next];
                 const int i = k % w->n, j = k / w->n;
-                if (const auto z = hit_at(static_cast<float>(o[0] + i * s) + off, static_cast<float>(o[1] + j * s) + off, kProbeZ)) {
+                if (const auto z = hit_at(static_cast<float>(o[0] + i * s) + off,
+                                          static_cast<float>(o[1] + j * s) + off, kProbeZ)) {
                     w->heights[static_cast<size_t>(k)] = *z;
                 }
             }
@@ -871,8 +875,8 @@ void step(const std::shared_ptr<Worker>& w) {
                 return;
             }
             world::freeze_entity(*ped, true);
-            native::trace("scan: the player is back (health %d at %.0f %.0f %.0f) and frozen again", health ? *health : -1,
-                          at->x, at->y, at->z);
+            native::trace("scan: the player is back (health %d at %.0f %.0f %.0f) and frozen again",
+                          health ? *health : -1, at->x, at->y, at->z);
             if (w->want_stop.load()) {
                 give_back(*w);
                 w->phase = Phase::Restore;
@@ -927,9 +931,10 @@ void step(const std::shared_ptr<Worker>& w) {
                               now_at ? now_at->x : 0.0f, now_at ? now_at->y : 0.0f, now_at ? now_at->z : 0.0f,
                               static_cast<unsigned long long>(now - w->since));
             } else {
-                native::trace_warn("scan: the ground where the player stood did not answer in %u ms; the player was put "
-                                   "back there and unfrozen anyway",
-                                   limit);
+                native::trace_warn(
+                    "scan: the ground where the player stood did not answer in %u ms; the player was put "
+                    "back there and unfrozen anyway",
+                    limit);
                 add_note(*w, "the ground where the player stood did not answer: put back without it");
             }
             w->moved = false;
@@ -948,8 +953,9 @@ void step(const std::shared_ptr<Worker>& w) {
             }
             if (!landed && !leaving && w->land_tries < 3) {
                 ++w->land_tries;
-                native::trace_warn("scan: the player hangs %.2f m above the ground after the release; released again (%d)",
-                                   feet - w->land_z, w->land_tries);
+                native::trace_warn(
+                    "scan: the player hangs %.2f m above the ground after the release; released again (%d)",
+                    feet - w->land_z, w->land_tries);
                 world::freeze_entity(*ped, false);
                 world::set_entity_position(*ped, Vec3{w->home.x, w->home.y, w->land_z + kLandDrop});
                 world::set_entity_heading(*ped, w->home_heading);
@@ -959,16 +965,21 @@ void step(const std::shared_ptr<Worker>& w) {
                 return;
             }
             if (landed) {
-                native::trace("scan: the player is back at %.2f %.2f %.2f, came down in %llu ms and is free", at->x, at->y,
-                              at->z, static_cast<unsigned long long>(now - w->since));
+                native::trace("scan: the player is back at %.2f %.2f %.2f, came down in %llu ms and is free", at->x,
+                              at->y, at->z, static_cast<unsigned long long>(now - w->since));
             } else if (leaving) {
-                native::trace("scan: the player is back at %.2f %.2f %.2f and released; the mod is leaving, the landing was not waited for",
-                              at->x, at->y, at->z);
+                native::trace(
+                    "scan: the player is back at %.2f %.2f %.2f and released; the mod is leaving, the landing was not "
+                    "waited for",
+                    at->x, at->y, at->z);
             } else {
-                native::trace_warn("scan: the player still hangs %.2f m above the ground at %.2f %.2f %.2f: it may be "
-                                   "stuck until the game is started again",
-                                   feet - w->land_z, at->x, at->y, at->z);
-                add_note(*w, "the player does not come down where the scan put it back: if it cannot move, start the game again");
+                native::trace_warn(
+                    "scan: the player still hangs %.2f m above the ground at %.2f %.2f %.2f: it may be "
+                    "stuck until the game is started again",
+                    feet - w->land_z, at->x, at->y, at->z);
+                add_note(*w,
+                         "the player does not come down where the scan put it back: if it cannot move, start the game "
+                         "again");
             }
             w->moved = false;
             w->restored = true;
@@ -1002,8 +1013,8 @@ Request g_wanted;  // the last good version; not active when none
 
 std::shared_ptr<Worker> g_worker;  // the scan that runs or ran last
 bool g_started_any = false;
-int64_t g_started_seq = 0;         // the seq a worker was last started for
-std::string g_start_error;         // why the asked scan cannot start
+int64_t g_started_seq = 0;  // the seq a worker was last started for
+std::string g_start_error;  // why the asked scan cannot start
 bool g_told_stop = false;
 bool g_told_end = false;
 std::filesystem::path g_cache;
@@ -1070,8 +1081,8 @@ void check_file() {
         }
         return;
     }
-    const uint64_t time = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) |
-                          data.ftLastWriteTime.dwLowDateTime;
+    const uint64_t time =
+        (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
     const uint64_t size = (static_cast<uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
     g_present = true;
     g_seen = true;
@@ -1091,10 +1102,10 @@ void check_file() {
     if (r.seq != g_wanted.seq || r.active != g_wanted.active) {
         if (r.active) {
             VLOG("scan: scan.json seq %lld asks for %s, step %.0f m, tiles to %s%s", static_cast<long long>(r.seq),
-                 r.all ? "the whole map" : ("radius " + std::to_string(static_cast<int>(r.radius)) + " m around " +
-                                            std::to_string(static_cast<int>(r.cx)) + " " +
-                                            std::to_string(static_cast<int>(r.cy)))
-                                               .c_str(),
+                 r.all ? "the whole map"
+                       : ("radius " + std::to_string(static_cast<int>(r.radius)) + " m around " +
+                          std::to_string(static_cast<int>(r.cx)) + " " + std::to_string(static_cast<int>(r.cy)))
+                             .c_str(),
                  r.step, r.cache.c_str(),
                  r.seeds.empty() ? "" : (", " + std::to_string(r.seeds.size()) + " seed(s)").c_str());
         } else {
@@ -1174,11 +1185,13 @@ bool begin(const Request& r) {
     w->start = starts[0];
     w->plan = Plan(options, std::move(known), starts);
     w->levels = std::move(levels);
-    VLOG("scan: seq %lld: %zu tile file(s) in the folder (%zu coarser than %.0f m), %zu empty tile(s) known; %zu tile(s) "
-         "skipped, %zu to visit now, %zu allowed in all (listed in %llu ms)",
-         static_cast<long long>(r.seq), files, coarser, r.step, g_empty.size(),
-         w->plan.skipped_ground + w->plan.skipped_empty, w->plan.queued(), w->plan.allowed_total(),
-         static_cast<unsigned long long>(GetTickCount64() - t0));
+    VLOG(
+        "scan: seq %lld: %zu tile file(s) in the folder (%zu coarser than %.0f m), %zu empty tile(s) known; %zu "
+        "tile(s) "
+        "skipped, %zu to visit now, %zu allowed in all (listed in %llu ms)",
+        static_cast<long long>(r.seq), files, coarser, r.step, g_empty.size(),
+        w->plan.skipped_ground + w->plan.skipped_empty, w->plan.queued(), w->plan.allowed_total(),
+        static_cast<unsigned long long>(GetTickCount64() - t0));
     g_cache = cache;
     g_worker = w;
     g_tiles_written = 0;
@@ -1266,9 +1279,12 @@ Report make_report() {
     } else if (g_wanted.active) {
         r.all = g_wanted.all;
         r.step = g_wanted.step;
-        if (!g_start_error.empty()) notes.push_back(g_start_error);
-        else if (!native::runner_started()) notes.push_back("the mod's world side is not up: no scan can run");
-        else notes.push_back("starting");
+        if (!g_start_error.empty())
+            notes.push_back(g_start_error);
+        else if (!native::runner_started())
+            notes.push_back("the mod's world side is not up: no scan can run");
+        else
+            notes.push_back("starting");
     }
     if (g_wanted.active && !r.in_world && native::runner_started()) {
         notes.push_back("the player is not in the world: the scan waits");
@@ -1301,14 +1317,15 @@ void log_progress(bool final_line) {
     const Report r = make_report();
     const double minutes = static_cast<double>(GetTickCount64() - g_began) / 60000.0;
     const double per_minute = minutes > 0 ? static_cast<double>(r.stops_done) / minutes : 0.0;
-    VLOG("scan: %s%llu stop(s) in %.1f min (%.1f a minute, %.2f s each): %llu tile(s) written, %llu empty, %llu "
-         "skipped, %llu queued, %d event(s)%s%s",
-         final_line ? "ended: " : "", static_cast<unsigned long long>(r.stops_done), minutes, per_minute,
-         r.seconds_per_stop, static_cast<unsigned long long>(r.tiles_written),
-         static_cast<unsigned long long>(r.tiles_empty), static_cast<unsigned long long>(r.tiles_skipped),
-         static_cast<unsigned long long>(r.queued), r.events,
-         r.eta_s >= 0 && !final_line ? (", about " + std::to_string(r.eta_s / 60) + " min left").c_str() : "",
-         r.note.empty() ? "" : (" (" + r.note + ")").c_str());
+    VLOG(
+        "scan: %s%llu stop(s) in %.1f min (%.1f a minute, %.2f s each): %llu tile(s) written, %llu empty, %llu "
+        "skipped, %llu queued, %d event(s)%s%s",
+        final_line ? "ended: " : "", static_cast<unsigned long long>(r.stops_done), minutes, per_minute,
+        r.seconds_per_stop, static_cast<unsigned long long>(r.tiles_written),
+        static_cast<unsigned long long>(r.tiles_empty), static_cast<unsigned long long>(r.tiles_skipped),
+        static_cast<unsigned long long>(r.queued), r.events,
+        r.eta_s >= 0 && !final_line ? (", about " + std::to_string(r.eta_s / 60) + " min left").c_str() : "",
+        r.note.empty() ? "" : (" (" + r.note + ")").c_str());
 }
 
 void manage() {
@@ -1397,7 +1414,9 @@ void stop(unsigned timeout_ms) {
         if (w->finished.load() && w->restored.load()) {
             VLOG("scan: the mod stops: the player was put back and unfrozen");
         } else if (w->moved.load()) {
-            VWARN("scan: the mod stops and the player could not be put back in time: they may stay frozen where they are");
+            VWARN(
+                "scan: the mod stops and the player could not be put back in time: they may stay frozen where they "
+                "are");
         }
     }
     drain();

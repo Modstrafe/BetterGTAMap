@@ -20,8 +20,8 @@ namespace {
 
 struct Player {
     uint64_t pad[6];
-    int64_t cash;    // +0x30
-    float pos[3];    // +0x38
+    int64_t cash;  // +0x30
+    float pos[3];  // +0x38
     float heading;
 };
 struct World {
@@ -130,8 +130,10 @@ void frame_body(FrameContext* context) {
 }
 
 void frame2_body(uint64_t a, float b) {
-    if (a == 1234 && b == 5.5f) ++g_frame2_ok;
-    else ++g_frame2_bad;
+    if (a == 1234 && b == 5.5f)
+        ++g_frame2_ok;
+    else
+        ++g_frame2_bad;
 }
 
 // ---- hand-assembled code -------------------------------------------------------
@@ -165,7 +167,7 @@ int32_t rel32(size_t at, const void* target) {
 
 void thunk(int id, const void* target) {
     size_t at = kThunks + static_cast<size_t>(id - 1) * 16;
-    put(at, {0xE9});                                           // jmp target
+    put(at, {0xE9});  // jmp target
     put32(at, rel32(at, target));
     put(at, {0xCC, 0xCC, 0xF0, static_cast<unsigned char>(id)});  // a tag that tells the thunks apart
 }

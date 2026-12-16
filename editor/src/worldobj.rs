@@ -10,10 +10,7 @@ use crate::worldregion::WorldRegion;
 /// The 12 edges of a cube whose 8 corners are indexed by
 /// `i = (x?4) | (y?2) | (z?1)` — each edge joins two corners differing in one
 /// axis bit.
-const CUBE_EDGES: [(usize, usize); 12] = [
-    (0, 1), (0, 2), (0, 4), (1, 3), (1, 5), (2, 3),
-    (2, 6), (3, 7), (4, 5), (4, 6), (5, 7), (6, 7),
-];
+const CUBE_EDGES: [(usize, usize); 12] = [(0, 1), (0, 2), (0, 4), (1, 3), (1, 5), (2, 3), (2, 6), (3, 7), (4, 5), (4, 6), (5, 7), (6, 7)];
 
 /// Emit the tiles within `radius` metres of the focus as an OBJ wireframe, in
 /// scene space. Open in any viewer (Blender, MeshLab, an online OBJ viewer) to
@@ -30,10 +27,7 @@ pub fn region_wireframe_obj(region: &WorldRegion, radius: f32) -> String {
         for &sx in &[-1.0f32, 1.0] {
             for &sy in &[-1.0f32, 1.0] {
                 for &sz in &[-1.0f32, 1.0] {
-                    s.push_str(&format!(
-                        "v {:.3} {:.3} {:.3}\n",
-                        c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]
-                    ));
+                    s.push_str(&format!("v {:.3} {:.3} {:.3}\n", c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]));
                 }
             }
         }

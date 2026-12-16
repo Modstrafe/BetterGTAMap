@@ -300,7 +300,9 @@ pub fn offer(plan: Plan, door: Option<&Record>, caps: &Table) -> Offer {
                     say(Verdict::No, "Something solid is right behind the door".into())
                 }
                 (Plan::UnlockAndModify, Space::HollowShell) => say(Verdict::No, "There is no room behind it to change: only the outside was modelled".into()),
-                (Plan::Unlock, Space::HollowShell) => say(Verdict::PlanOnly, "Behind it is a hollow shell: a player would fall or see through the walls".into()),
+                (Plan::Unlock, Space::HollowShell) => {
+                    say(Verdict::PlanOnly, "Behind it is a hollow shell: a player would fall or see through the walls".into())
+                }
                 (Plan::BuildInterior, Space::Furnished | Space::Empty) => say(Verdict::PlanOnly, "A room is there already: changing it needs less".into()),
                 (Plan::Unlock | Plan::UnlockAndModify | Plan::BuildInterior, Space::NoData | Space::NotEnclosed) => {
                     say(Verdict::PlanOnly, "What is behind it is not known well enough".into())

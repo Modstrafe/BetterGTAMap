@@ -1,6 +1,6 @@
-# VodkaEdit: the premises editor
+# MapMaster Studio: the premises editor
 
-VodkaEdit is a small desktop program for laying out the properties that VodkaShop sells in the game's Real Estate app. You work outside the game: pick a place, give it a name, a kind and a price, drop props from a library onto a plan, and save. Each property is one file that the mod reads the next time the game starts. No DLL has to be rebuilt.
+MapMaster Studio is a small desktop program for laying out the properties that VodkaShop sells in the game's Real Estate app. You work outside the game: pick a place, give it a name, a kind and a price, drop props from a library onto a plan, and save. Each property is one file that the mod reads the next time the game starts. No DLL has to be rebuilt.
 
 This page says what state the editor is in, how to build it, and how to use it together with the game. Keys, file formats, the checks and the coordinate rules are in [editor/README.md](../editor/README.md).
 
@@ -37,7 +37,7 @@ The editor is built from third-party Rust libraries (eframe/egui, serde, serde_j
 ## Use it with the game
 
 1. **Install the mod** (with the setup of a release, see [INSTALL.md](INSTALL.md), or `tools\install.ps1` from the source). The mod's folder is `mods\VodkaShop` beside `vodka.exe`; the install makes an empty `premises` folder in it.
-2. **Start VodkaEdit** and pick that folder as the mod folder. It is remembered in `%APPDATA%\VodkaEdit\settings.json`.
+2. **Start MapMaster Studio** and pick that folder as the mod folder. It is remembered in `%APPDATA%\VodkaEdit\settings.json`.
 3. **New place**: from a template (Workshop yard, Pool lounge, Empty) or by duplicating one. Set the name, the kind (house, apartment, garage, workshop, lounge, shop, other), whether it is for sale, the price (at most $19,999: the game's pocket holds $20,000 and must hold more than the price), the area, and a square picture of your own.
 4. **Where it is.** Start the game with the mod and walk to the spot. While the game runs, the mod writes the player's position to `live.json` twice a second and the editor shows it: "Set place to player's position" takes it over. Without the game, type the three numbers.
 5. **Props.** Click a model in the library to add it, drag it on the plan, press R to turn it. The plan is in metres, north up. "Put at player's position" places the selected prop where the player stands in the game.

@@ -82,7 +82,7 @@ mod imp {
                 let value = match kind {
                     REG_DWORD if data.len() == 4 => Value::from(u32::from_le_bytes(data.try_into().expect("four bytes"))),
                     REG_SZ => {
-                        let w: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
+                        let w: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
                         Value::from(String::from_utf16_lossy(&w))
                     }
                     _ => continue,
@@ -103,7 +103,19 @@ mod imp {
             let Some(entry) = entry else { return Ok(()) };
             let mut raw = 0;
             // SAFETY: as above.
-            done(unsafe { RegCreateKeyExW(root.0, wide(KEY).as_ptr(), 0, std::ptr::null(), REG_OPTION_NON_VOLATILE, KEY_ALL_ACCESS, std::ptr::null(), &mut raw, std::ptr::null_mut()) })?;
+            done(unsafe {
+                RegCreateKeyExW(
+                    root.0,
+                    wide(KEY).as_ptr(),
+                    0,
+                    std::ptr::null(),
+                    REG_OPTION_NON_VOLATILE,
+                    KEY_ALL_ACCESS,
+                    std::ptr::null(),
+                    &mut raw,
+                    std::ptr::null_mut(),
+                )
+            })?;
             let key = Key(raw);
             for (name, value) in entry {
                 let (kind, data) = match value {
@@ -137,7 +149,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let r = Registry::File(d.path().join("registry.dat"));
         assert_eq!(r.read().unwrap(), None);
-        let e = |v: &str| Entry::from([("DisplayName".into(), Value::from("MapMaster \u{e1}")), ("DisplayVersion".into(), v.into()), ("EstimatedSize".into(), 12345.into())]);
+        let e = |v: &str| {
+            Entry::from([("DisplayName".into(), Value::from("MapMaster \u{e1}")), ("DisplayVersion".into(), v.into()), ("EstimatedSize".into(), 12345.into())])
+        };
         r.set(Some(&e("1"))).unwrap();
         assert_eq!(r.read().unwrap(), Some(e("1")));
         r.set(Some(&Entry::from([("DisplayName".into(), "x".into())]))).unwrap();

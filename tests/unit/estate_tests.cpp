@@ -66,7 +66,8 @@ void test_catalog_fields() {
     CHECK(item && item->place == "Vice Beach" && item->picture == "images/garage.png" && item->has_position());
     CHECK(item && item->position[0] == 10.5f && item->position[1] == -20.0f && item->position[2] == 3.25f);
     CHECK(item && item->heading == 90.0f && item->props.size() == 2);
-    CHECK(item && item->props[0].model == "prop_a" && item->props[0].offset[2] == 3.0f && item->props[0].heading == 45.0f);
+    CHECK(item && item->props[0].model == "prop_a" && item->props[0].offset[2] == 3.0f &&
+          item->props[0].heading == 45.0f);
     CHECK(item && item->props[1].model == "prop_b" && item->props[1].offset[0] == 0.0f);
     CHECK(item && item->inputs.count("key") == 0);  // no "unlock": still a property
     const shop::Item* pic = c.find("prop.pic");
@@ -265,8 +266,9 @@ std::string premises_text(const std::string& key = {}, const std::string& value 
         {"description", "\"A yard.\""},
         {"position", "[-461.0, 1223.5, 3.1]"},
         {"heading", "0"},
-        {"props", "[{\"model\": \"prop_am_workbench_metal_01a\", \"offset\": [0.7, 6.5, -1.1], \"heading\": 0, "
-                  "\"label\": \"Workbench\"}]"},
+        {"props",
+         "[{\"model\": \"prop_am_workbench_metal_01a\", \"offset\": [0.7, 6.5, -1.1], \"heading\": 0, "
+         "\"label\": \"Workbench\"}]"},
         {"doors", "[{\"label\": \"Front door\", \"offset\": [0, 0, 0], \"locked\": false}]"},
         {"notes", "\"\""},
         {"editor_only", "{\"zoom\": 3}"},
@@ -279,7 +281,8 @@ std::string premises_text(const std::string& key = {}, const std::string& value 
         out += (first ? "  \"" : ",\n  \"") + field.first + "\": " + v;
         first = false;
     }
-    if (!key.empty() && std::none_of(std::begin(fields), std::end(fields), [&](const auto& f) { return f.first == key; })) {
+    if (!key.empty() &&
+        std::none_of(std::begin(fields), std::end(fields), [&](const auto& f) { return f.first == key; })) {
         out += ",\n  \"" + key + "\": " + value;
     }
     return out + "\n}\n";
@@ -378,7 +381,8 @@ void write_text(const fs::path& path, const std::string& text) {
 
 void test_premises_folder() {
     std::printf("estate: premises folder\n");
-    const fs::path dir = fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "premises";
+    const fs::path dir =
+        fs::temp_directory_path() / ("vmod-unit-" + std::to_string(GetCurrentProcessId())) / "premises";
     std::error_code ec;
     fs::remove_all(dir, ec);
     {
@@ -389,11 +393,11 @@ void test_premises_folder() {
     fs::create_directories(dir, ec);
     write_text(dir / "b_second.json", premises_text("id", "\"prop.second\""));
     write_text(dir / "a_first.json", premises_text());
-    write_text(dir / "c_same.json", premises_text());          // the id of a_first
-    write_text(dir / "d_broken.json", "{ \"format\": 1, ");   // does not parse
+    write_text(dir / "c_same.json", premises_text());        // the id of a_first
+    write_text(dir / "d_broken.json", "{ \"format\": 1, ");  // does not parse
     write_text(dir / "e_format.JSON", premises_text("format", "7"));
     write_text(dir / "notes.txt", "not a premises file");
-    fs::create_directories(dir / "sub.json", ec);               // a folder, not a file
+    fs::create_directories(dir / "sub.json", ec);  // a folder, not a file
     shop::Catalog c = shop::Catalog::parse(json_of(kEstate));
     const shop::PremisesLoad load = c.add_premises_folder(dir);
     CHECK(load.files == 5 && load.loaded == 2 && load.skipped() == 3 && load.warnings.size() == 3);
@@ -460,12 +464,12 @@ void test_live() {
 
     q = p;
     q.x += 1;
-    CHECK(live::due(true, 0, p, p));                     // the first write
-    CHECK(!live::due(false, 100, p, q));                 // at most twice a second
-    CHECK(live::due(false, live::kMinGapMs, p, q));      // moved
-    CHECK(!live::due(false, 1999, p, p));                // nothing new
-    CHECK(live::due(false, live::kAliveMs, p, p));       // alive
-    CHECK(!live::due(false, 1000, out, out));            // still out: not in a loop
+    CHECK(live::due(true, 0, p, p));                 // the first write
+    CHECK(!live::due(false, 100, p, q));             // at most twice a second
+    CHECK(live::due(false, live::kMinGapMs, p, q));  // moved
+    CHECK(!live::due(false, 1999, p, p));            // nothing new
+    CHECK(live::due(false, live::kAliveMs, p, p));   // alive
+    CHECK(!live::due(false, 1000, out, out));        // still out: not in a loop
 }
 
 }  // namespace

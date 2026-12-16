@@ -62,8 +62,13 @@ impl EditorApp {
         let e = &mut self.export;
         let made = e.ready();
         e.notes.clear();
-        let place = |id: &String| store.premises.iter().position(|d| d.data.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("{id} is not in this project any more"));
-        let done = made.wrong().map_or(Ok(()), Err).and_then(|()| made.properties.iter().map(place).collect::<Result<Vec<_>, _>>()).and_then(|at| crate::package::export(store, &at, path, &made.meta, &self.lib, &self.caps));
+        let place =
+            |id: &String| store.premises.iter().position(|d| d.data.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("{id} is not in this project any more"));
+        let done = made
+            .wrong()
+            .map_or(Ok(()), Err)
+            .and_then(|()| made.properties.iter().map(place).collect::<Result<Vec<_>, _>>())
+            .and_then(|at| crate::package::export(store, &at, path, &made.meta, &self.lib, &self.caps));
         let sum = match done {
             Ok(s) => s,
             Err(why) => {
@@ -105,167 +110,189 @@ impl EditorApp {
         let creator = &self.creator;
         let e = &mut self.export;
         let (mut open, mut write, mut put_in) = (true, false, false);
-        egui::Window::new("Export a package").id(egui::Id::unique("export")).default_pos([270.0, 90.0]).default_width(430.0).resizable(false).open(&mut open).show(ctx, |ui| {
-            if let Some(why) = &e.unreadable {
-                ui.label(egui::RichText::new(format!("What went out before is not known, and this will not be remembered: {why}")).color(AMBER).small());
-            }
-            if !e.all.is_empty() {
-                let mut take = None;
-                ui.horizontal(|ui| {
-                    ui.label("Package");
-                    let now = if e.draft.last.is_some() { e.draft.meta.id.as_str() } else { "a new one" };
-                    egui::ComboBox::from_id_salt("made").width(250.0).selected_text(now).show_ui(ui, |ui| {
-                        for m in &e.all {
-                            if ui.selectable_label(e.draft.meta.id == m.meta.id, format!("{}  {}", m.meta.id, m.last.as_deref().unwrap_or_default())).clicked() {
-                                take = Some(m.clone());
-                            }
-                        }
-                        if let Some(p) = open_one {
-                            if ui.selectable_label(e.draft.last.is_none(), "a new one").clicked() {
-                                take = Some(Made { meta: Meta::for_property(p, creator), properties: vec![p.id.clone()], last: None });
-                            }
-                        }
-                    });
-                });
-                take.into_iter().for_each(|m| e.take(m));
-            }
-            let wide = |text| egui::TextEdit::singleline(text).desired_width(300.0);
-            egui::Grid::new("package").num_columns(2).show(ui, |ui| {
-                let m = &mut e.draft.meta;
-                ui.label("Name");
-                ui.add(wide(&mut m.name));
-                ui.end_row();
-                ui.label("ID").on_hover_text("Stays the same in every version: by it the mod knows what to update");
-                ui.add_enabled(e.draft.last.is_none(), wide(&mut m.id)).on_disabled_hover_text("It went out under this ID. Another ID is another package: choose \"a new one\"");
-                ui.end_row();
-                ui.label("Version");
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut m.version).desired_width(80.0));
-                    if let Some(last) = &e.draft.last {
-                        ui.label(egui::RichText::new(format!("{last} went out last")).color(WEAK).small());
-                    }
-                });
-                ui.end_row();
-                ui.label("Creator");
-                ui.add(wide(&mut m.creator));
-                ui.end_row();
-                ui.label("Description");
-                ui.add(egui::TextEdit::multiline(&mut m.description).desired_rows(2).desired_width(300.0));
-                ui.end_row();
-            });
-            ui.separator();
-            ui.label("Properties in it");
-            egui::ScrollArea::vertical().id_salt("package properties").max_height(120.0).show(ui, |ui| {
-                for (id, name) in &properties {
-                    let mut on = e.draft.has(id);
-                    if ui.checkbox(&mut on, format!("{name}  ({id})")).changed() {
-                        e.draft.properties.retain(|p| !p.eq_ignore_ascii_case(id));
-                        if on {
-                            e.draft.properties.push(id.clone());
-                        }
-                    }
+        egui::Window::new("Export a package")
+            .id(egui::Id::unique("export"))
+            .default_pos([270.0, 90.0])
+            .default_width(430.0)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                if let Some(why) = &e.unreadable {
+                    ui.label(egui::RichText::new(format!("What went out before is not known, and this will not be remembered: {why}")).color(AMBER).small());
                 }
-                let gone = |p: &String| !properties.iter().any(|(id, _)| id.eq_ignore_ascii_case(p));
-                let mut drop = None;
-                for p in e.draft.properties.iter().filter(|p| gone(p)) {
+                if !e.all.is_empty() {
+                    let mut take = None;
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(format!("{p} is not in this project any more")).color(RED));
-                        if ui.small_button("Leave it out").clicked() {
-                            drop = Some(p.clone());
+                        ui.label("Package");
+                        let now = if e.draft.last.is_some() { e.draft.meta.id.as_str() } else { "a new one" };
+                        egui::ComboBox::from_id_salt("made").width(250.0).selected_text(now).show_ui(ui, |ui| {
+                            for m in &e.all {
+                                if ui
+                                    .selectable_label(e.draft.meta.id == m.meta.id, format!("{}  {}", m.meta.id, m.last.as_deref().unwrap_or_default()))
+                                    .clicked()
+                                {
+                                    take = Some(m.clone());
+                                }
+                            }
+                            if let Some(p) = open_one {
+                                if ui.selectable_label(e.draft.last.is_none(), "a new one").clicked() {
+                                    take = Some(Made { meta: Meta::for_property(p, creator), properties: vec![p.id.clone()], last: None });
+                                }
+                            }
+                        });
+                    });
+                    take.into_iter().for_each(|m| e.take(m));
+                }
+                let wide = |text| egui::TextEdit::singleline(text).desired_width(300.0);
+                egui::Grid::new("package").num_columns(2).show(ui, |ui| {
+                    let m = &mut e.draft.meta;
+                    ui.label("Name");
+                    ui.add(wide(&mut m.name));
+                    ui.end_row();
+                    ui.label("ID").on_hover_text("Stays the same in every version: by it the mod knows what to update");
+                    ui.add_enabled(e.draft.last.is_none(), wide(&mut m.id))
+                        .on_disabled_hover_text("It went out under this ID. Another ID is another package: choose \"a new one\"");
+                    ui.end_row();
+                    ui.label("Version");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut m.version).desired_width(80.0));
+                        if let Some(last) = &e.draft.last {
+                            ui.label(egui::RichText::new(format!("{last} went out last")).color(WEAK).small());
                         }
                     });
-                }
-                if let Some(d) = drop {
-                    e.draft.properties.retain(|p| *p != d);
-                }
-            });
-            if let Some(last) = &e.draft.last {
-                ui.checkbox(&mut e.change, format!("Only these, as a change to {last}")).on_hover_text("A smaller file for those who have that version. Everything else of it stays as it is. Put in through \"Packages\"");
-            }
-            ui.separator();
-            let m = &mut e.draft.meta;
-            let mut known: Vec<(String, String)> = e.all.iter().filter_map(|o| Some((o.meta.id.clone(), o.last.clone()?))).chain(installed).filter(|(id, _)| !id.eq_ignore_ascii_case(&m.id)).collect();
-            known.sort();
-            known.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
-            let pick = |ui: &mut Ui, salt: &str| {
-                let mut got = None;
-                ui.add_enabled_ui(!known.is_empty(), |ui| {
-                    egui::ComboBox::from_id_salt(salt).width(24.0).selected_text("").show_ui(ui, |ui| {
-                        for k in &known {
-                            if ui.selectable_label(false, format!("{}  {}", k.0, k.1)).clicked() {
-                                got = Some(k.clone());
+                    ui.end_row();
+                    ui.label("Creator");
+                    ui.add(wide(&mut m.creator));
+                    ui.end_row();
+                    ui.label("Description");
+                    ui.add(egui::TextEdit::multiline(&mut m.description).desired_rows(2).desired_width(300.0));
+                    ui.end_row();
+                });
+                ui.separator();
+                ui.label("Properties in it");
+                egui::ScrollArea::vertical().id_salt("package properties").max_height(120.0).show(ui, |ui| {
+                    for (id, name) in &properties {
+                        let mut on = e.draft.has(id);
+                        if ui.checkbox(&mut on, format!("{name}  ({id})")).changed() {
+                            e.draft.properties.retain(|p| !p.eq_ignore_ascii_case(id));
+                            if on {
+                                e.draft.properties.push(id.clone());
                             }
                         }
-                    }).response.on_hover_text("Packages of this project and those in the mod's folder");
+                    }
+                    let gone = |p: &String| !properties.iter().any(|(id, _)| id.eq_ignore_ascii_case(p));
+                    let mut drop = None;
+                    for p in e.draft.properties.iter().filter(|p| gone(p)) {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(format!("{p} is not in this project any more")).color(RED));
+                            if ui.small_button("Leave it out").clicked() {
+                                drop = Some(p.clone());
+                            }
+                        });
+                    }
+                    if let Some(d) = drop {
+                        e.draft.properties.retain(|p| *p != d);
+                    }
                 });
-                got
-            };
-            ui.label("Needs these packages").on_hover_text("Without them, or with an older version, the mod does not take this one and says why");
-            let mut out = None;
-            for (n, (id, v)) in m.dependencies.iter().enumerate() {
+                if let Some(last) = &e.draft.last {
+                    ui.checkbox(&mut e.change, format!("Only these, as a change to {last}"))
+                        .on_hover_text("A smaller file for those who have that version. Everything else of it stays as it is. Put in through \"Packages\"");
+                }
+                ui.separator();
+                let m = &mut e.draft.meta;
+                let mut known: Vec<(String, String)> = e
+                    .all
+                    .iter()
+                    .filter_map(|o| Some((o.meta.id.clone(), o.last.clone()?)))
+                    .chain(installed)
+                    .filter(|(id, _)| !id.eq_ignore_ascii_case(&m.id))
+                    .collect();
+                known.sort();
+                known.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+                let pick = |ui: &mut Ui, salt: &str| {
+                    let mut got = None;
+                    ui.add_enabled_ui(!known.is_empty(), |ui| {
+                        egui::ComboBox::from_id_salt(salt)
+                            .width(24.0)
+                            .selected_text("")
+                            .show_ui(ui, |ui| {
+                                for k in &known {
+                                    if ui.selectable_label(false, format!("{}  {}", k.0, k.1)).clicked() {
+                                        got = Some(k.clone());
+                                    }
+                                }
+                            })
+                            .response
+                            .on_hover_text("Packages of this project and those in the mod's folder");
+                    });
+                    got
+                };
+                ui.label("Needs these packages").on_hover_text("Without them, or with an older version, the mod does not take this one and says why");
+                let mut out = None;
+                for (n, (id, v)) in m.dependencies.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(if v.is_empty() { id.clone() } else { format!("{id}, {v} or newer") });
+                        out = ui.small_button("Remove").clicked().then_some(n).or(out);
+                    });
+                }
+                out.into_iter().for_each(|n| drop(m.dependencies.remove(n)));
                 ui.horizontal(|ui| {
-                    ui.label(if v.is_empty() { id.clone() } else { format!("{id}, {v} or newer") });
-                    out = ui.small_button("Remove").clicked().then_some(n).or(out);
+                    ui.add(egui::TextEdit::singleline(&mut e.need.0).desired_width(190.0).hint_text("package ID"));
+                    ui.add(egui::TextEdit::singleline(&mut e.need.1).desired_width(70.0).hint_text("any version"));
+                    if let Some(k) = pick(ui, "known needs") {
+                        e.need = k;
+                    }
+                    let fine = crate::package::v2::package_id_is_valid(&e.need.0) && (e.need.1.is_empty() || made::version_is_valid(&e.need.1));
+                    if ui.add_enabled(fine, egui::Button::new("Needs it")).clicked() {
+                        m.dependencies.retain(|(id, _)| !id.eq_ignore_ascii_case(&e.need.0));
+                        m.dependencies.push(std::mem::take(&mut e.need));
+                    }
                 });
-            }
-            out.into_iter().for_each(|n| drop(m.dependencies.remove(n)));
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut e.need.0).desired_width(190.0).hint_text("package ID"));
-                ui.add(egui::TextEdit::singleline(&mut e.need.1).desired_width(70.0).hint_text("any version"));
-                if let Some(k) = pick(ui, "known needs") {
-                    e.need = k;
+                ui.label("Does not go with").on_hover_text("The mod takes only one of the two");
+                let mut out = None;
+                for (n, id) in m.conflicts.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(id);
+                        out = ui.small_button("Remove").clicked().then_some(n).or(out);
+                    });
                 }
-                let fine = crate::package::v2::package_id_is_valid(&e.need.0) && (e.need.1.is_empty() || made::version_is_valid(&e.need.1));
-                if ui.add_enabled(fine, egui::Button::new("Needs it")).clicked() {
-                    m.dependencies.retain(|(id, _)| !id.eq_ignore_ascii_case(&e.need.0));
-                    m.dependencies.push(std::mem::take(&mut e.need));
-                }
-            });
-            ui.label("Does not go with").on_hover_text("The mod takes only one of the two");
-            let mut out = None;
-            for (n, id) in m.conflicts.iter().enumerate() {
+                out.into_iter().for_each(|n| drop(m.conflicts.remove(n)));
                 ui.horizontal(|ui| {
-                    ui.label(id);
-                    out = ui.small_button("Remove").clicked().then_some(n).or(out);
+                    ui.add(egui::TextEdit::singleline(&mut e.clash).desired_width(190.0).hint_text("package ID"));
+                    if let Some(k) = pick(ui, "known clashes") {
+                        e.clash = k.0;
+                    }
+                    if ui.add_enabled(crate::package::v2::package_id_is_valid(&e.clash), egui::Button::new("Refuses it")).clicked() {
+                        m.conflicts.retain(|id| !id.eq_ignore_ascii_case(&e.clash));
+                        m.conflicts.push(std::mem::take(&mut e.clash));
+                    }
                 });
-            }
-            out.into_iter().for_each(|n| drop(m.conflicts.remove(n)));
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut e.clash).desired_width(190.0).hint_text("package ID"));
-                if let Some(k) = pick(ui, "known clashes") {
-                    e.clash = k.0;
+                ui.separator();
+                let ready = e.ready();
+                // Right after it went out the same version is no mistake yet.
+                let just_out = e.written.is_some() && ready.last.as_ref() == Some(&ready.meta.version);
+                let wrong = ready.wrong();
+                if !just_out {
+                    for n in ready.notes(&e.all) {
+                        ui.label(egui::RichText::new(n).color(AMBER).small());
+                    }
+                    if let Some(w) = &wrong {
+                        ui.label(egui::RichText::new(w).color(RED).small());
+                    }
                 }
-                if ui.add_enabled(crate::package::v2::package_id_is_valid(&e.clash), egui::Button::new("Refuses it")).clicked() {
-                    m.conflicts.retain(|id| !id.eq_ignore_ascii_case(&e.clash));
-                    m.conflicts.push(std::mem::take(&mut e.clash));
+                ui.horizontal(|ui| {
+                    write = ui.add_enabled(wrong.is_none(), egui::Button::new("Write the file...")).clicked();
+                    if e.written.is_some() {
+                        put_in = ui.button("Look at it in \"Packages\"").on_hover_text("From there it can be put into the mod's folder").clicked();
+                    }
+                });
+                if let Some((text, bad)) = &e.said {
+                    ui.label(egui::RichText::new(text).color(if *bad { RED } else { GREEN }));
                 }
-            });
-            ui.separator();
-            let ready = e.ready();
-            // Right after it went out the same version is no mistake yet.
-            let just_out = e.written.is_some() && ready.last.as_ref() == Some(&ready.meta.version);
-            let wrong = ready.wrong();
-            if !just_out {
-                for n in ready.notes(&e.all) {
+                for n in &e.notes {
                     ui.label(egui::RichText::new(n).color(AMBER).small());
                 }
-                if let Some(w) = &wrong {
-                    ui.label(egui::RichText::new(w).color(RED).small());
-                }
-            }
-            ui.horizontal(|ui| {
-                write = ui.add_enabled(wrong.is_none(), egui::Button::new("Write the file...")).clicked();
-                if e.written.is_some() {
-                    put_in = ui.button("Look at it in \"Packages\"").on_hover_text("From there it can be put into the mod's folder").clicked();
-                }
             });
-            if let Some((text, bad)) = &e.said {
-                ui.label(egui::RichText::new(text).color(if *bad { RED } else { GREEN }));
-            }
-            for n in &e.notes {
-                ui.label(egui::RichText::new(n).color(AMBER).small());
-            }
-        });
         self.export.open = open;
         if write {
             let name = format!("{}-{}.mmgta", self.export.draft.meta.id, self.export.draft.meta.version);

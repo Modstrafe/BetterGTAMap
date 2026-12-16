@@ -428,8 +428,8 @@ void Menu::fill_detail(PhoneView& v, const Status& status) {
     if (!owned) {
         v.buttons.push_back(button(std::string(tr(lang, Text::BuyFor)) + " " + price, true, false, !why.empty()));
     } else if (item->redeliver) {
-        v.buttons.push_back(
-            button(tr(lang, item->type == "vehicle" ? Text::CallButton : Text::UnlockButton), true, false, !why.empty()));
+        v.buttons.push_back(button(tr(lang, item->type == "vehicle" ? Text::CallButton : Text::UnlockButton), true,
+                                   false, !why.empty()));
     }
     if (!v.buttons.empty() && !why.empty()) {
         v.note = widen(why);
@@ -445,7 +445,8 @@ void Menu::fill_detail(PhoneView& v, const Status& status) {
         v.sheet_title = widen(item->name);
         std::string text = std::string(tr(lang, Text::BuyFor)) + " " + price + "?";
         if (status.money_known) {
-            text += std::string(" ") + tr(lang, Text::YouHave) + " " + format_money(status.money, catalog.currency) + ".";
+            text +=
+                std::string(" ") + tr(lang, Text::YouHave) + " " + format_money(status.money, catalog.currency) + ".";
         }
         v.sheet_text = widen(text);
         v.sheet_buttons.push_back(button(tr(lang, Text::Yes), true, sheet_button_ == 0));
@@ -498,7 +499,8 @@ std::string Menu::dump() {
     auto buttons = [](const std::vector<PhoneButton>& list) {
         std::string out;
         for (const PhoneButton& b : list) {
-            out += std::string(b.selected ? "> " : "  ") + "(" + narrow(b.label) + ")" + (b.dim ? "  (dim)" : "") + "\n";
+            out +=
+                std::string(b.selected ? "> " : "  ") + "(" + narrow(b.label) + ")" + (b.dim ? "  (dim)" : "") + "\n";
         }
         return out;
     };

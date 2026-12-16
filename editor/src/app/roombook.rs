@@ -20,7 +20,9 @@ pub(super) enum To {
 pub(super) enum Of {
     Room,
     /// A door of a building; `walled`: the wall goes on behind it.
-    Building { walled: bool },
+    Building {
+        walled: bool,
+    },
 }
 
 /// Something a room can be joined to.
@@ -79,7 +81,8 @@ impl EditorApp {
         let rows: Vec<usize> = list.all.iter().enumerate().filter(|(_, r)| fits(r)).map(|(i, _)| i).collect();
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.rooms.open_only, "With a way in").on_hover_text("Leaves out those closed all round");
-            ui.label(egui::RichText::new(format!("{} room{}", rows.len(), if rows.len() == 1 { "" } else { "s" })).color(WEAK)).on_hover_text("Whole rooms of the game in one piece: floor, walls and ceiling are solid. None was tried in the game yet.");
+            ui.label(egui::RichText::new(format!("{} room{}", rows.len(), if rows.len() == 1 { "" } else { "s" })).color(WEAK))
+                .on_hover_text("Whole rooms of the game in one piece: floor, walls and ceiling are solid. None was tried in the game yet.");
             if let Some(e) = &self.rooms.of.sheet_error {
                 ui.label(egui::RichText::new("No pictures").color(AMBER)).on_hover_text(e);
             }
@@ -106,13 +109,24 @@ impl EditorApp {
                                 p.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(44, 50, 58));
                             }
                         }
-                        p.text(rect.left_top() + Vec2::new(5.0, 3.0), Align2::LEFT_TOP, format!("{:.0} m²", room.area), FontId::proportional(11.5), Color32::from_white_alpha(215));
+                        p.text(
+                            rect.left_top() + Vec2::new(5.0, 3.0),
+                            Align2::LEFT_TOP,
+                            format!("{:.0} m²", room.area),
+                            FontId::proportional(11.5),
+                            Color32::from_white_alpha(215),
+                        );
                         if r.hovered() {
                             p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
                         }
                         let way = room.doorway().map_or("closed all round".to_owned(), |o| format!("doorway {:.1} x {:.1} m", o.width, o.height));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), format!("{way}, {:.0} m²", room.area)));
-                        let r = r.on_hover_text(format!("{:.0} m² of floor, {:.2} m high, {way}\n{}\nNot tried in the game. Click to add, or drag onto the view.", room.area, room.height, room.name()));
+                        let r = r.on_hover_text(format!(
+                            "{:.0} m² of floor, {:.2} m high, {way}\n{}\nNot tried in the game. Click to add, or drag onto the view.",
+                            room.area,
+                            room.height,
+                            room.name()
+                        ));
                         if r.clicked() {
                             pick = Some(room.name());
                         }
@@ -136,7 +150,8 @@ impl EditorApp {
         let solid = self.models.get(&p.model).and_then(|m| m.collision.as_ref());
         // A doorway that leads into another room is no way in.
         let taken = self.joined(i);
-        let open = Room { openings: room.openings.iter().enumerate().filter(|(n, _)| !taken.iter().any(|t| t.0 == *n)).map(|(_, o)| *o).collect(), ..room.clone() };
+        let open =
+            Room { openings: room.openings.iter().enumerate().filter(|(n, _)| !taken.iter().any(|t| t.0 == *n)).map(|(_, o)| *o).collect(), ..room.clone() };
         let fit = solid.zip(self.world.as_ref()).map(|(own, w)| {
             let (at, heading) = (scene3d::prop_origin(p.offset), p.heading as f32);
             // Asked in every frame, and nothing has moved in most of them.
@@ -200,23 +215,32 @@ impl EditorApp {
     /// their building. The floor is the one behind the door, where it was measured.
     fn doors_in(&self) -> impl Iterator<Item = (usize, &Door, Passage)> {
         let place = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).map(|d| &d.data);
-        place.into_iter().flat_map(|place| place.doors.iter().enumerate().filter_map(|(n, d)| {
-            let known = d.survey(place.position);
-            let up = known.as_ref().map_or(0.0, |r| r.step.unwrap_or(0.0).max(r.sill)) as f32;
-            // Kept 1 m above the foot, and so is the place above the ground.
-            let [x, y, z] = d.offset.map(|v| v as f32);
-            let out = Vec3::new(0.0, -1.0, 0.0).rotated_z(d.heading? as f32);
-            let width = known.and_then(|r| r.size).map_or(0.9, |s| s[0] as f32);
-            Some((n, d, Passage { at: Vec3::new(x, y, z + up + rooms::AIR), out, width }))
-        }))
+        place.into_iter().flat_map(|place| {
+            place.doors.iter().enumerate().filter_map(|(n, d)| {
+                let known = d.survey(place.position);
+                let up = known.as_ref().map_or(0.0, |r| r.step.unwrap_or(0.0).max(r.sill)) as f32;
+                // Kept 1 m above the foot, and so is the place above the ground.
+                let [x, y, z] = d.offset.map(|v| v as f32);
+                let out = Vec3::new(0.0, -1.0, 0.0).rotated_z(d.heading? as f32);
+                let width = known.and_then(|r| r.size).map_or(0.9, |s| s[0] as f32);
+                Some((n, d, Passage { at: Vec3::new(x, y, z + up + rooms::AIR), out, width }))
+            })
+        })
     }
 
     /// Which openings of the room that is prop `i` lead to what.
     fn joined(&self, i: usize) -> Vec<(usize, To)> {
         let Some((_, p, room)) = self.rooms_but(usize::MAX).find(|r| r.0 == i) else { return Vec::new() };
         let own = room.ways(scene3d::prop_origin(p.offset), p.heading as f32);
-        let others: Vec<(To, Passage)> = self.rooms_but(i)
-            .flat_map(|(n, p, r)| r.ways(scene3d::prop_origin(p.offset), p.heading as f32).into_iter().zip(&r.openings).filter(|(_, o)| o.is_doorway()).map(move |(w, _)| (To::Room(n), w)))
+        let others: Vec<(To, Passage)> = self
+            .rooms_but(i)
+            .flat_map(|(n, p, r)| {
+                r.ways(scene3d::prop_origin(p.offset), p.heading as f32)
+                    .into_iter()
+                    .zip(&r.openings)
+                    .filter(|(_, o)| o.is_doorway())
+                    .map(move |(w, _)| (To::Room(n), w))
+            })
             .chain(self.doors_in().map(|(n, _, w)| (To::Door(n), w)))
             .collect();
         own.iter().enumerate().filter_map(|(n, w)| Some((n, others.iter().find(|(_, o)| o.meets(w))?.0))).collect()
@@ -228,14 +252,20 @@ impl EditorApp {
         let door = |d: &Door| format!("the door \"{}\"", d.label);
         let place = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).map(|d| &d.data);
         let own = self.rooms_but(usize::MAX).find(|r| r.0 == i).map_or_else(Vec::new, |(_, p, r)| r.ways(scene3d::prop_origin(p.offset), p.heading as f32));
-        let with = self.joined(i).iter().filter_map(|(k, to)| Some(match *to {
-            To::Room(n) => (self.rooms_but(i).find(|r| r.0 == n).map(|(_, p, r)| named(p, r))?, Of::Room),
-            To::Door(n) => {
-                let (_, d, way) = self.doors_in().find(|d| d.0 == n)?;
-                let wall = |r: &vodka_view3d::Ray| self.world.as_ref()?.collision.cast_map(r, place?.position);
-                (door(d), Of::Building { walled: way.is_walled(&own[*k], wall) })
-            }
-        })).collect();
+        let with = self
+            .joined(i)
+            .iter()
+            .filter_map(|(k, to)| {
+                Some(match *to {
+                    To::Room(n) => (self.rooms_but(i).find(|r| r.0 == n).map(|(_, p, r)| named(p, r))?, Of::Room),
+                    To::Door(n) => {
+                        let (_, d, way) = self.doors_in().find(|d| d.0 == n)?;
+                        let wall = |r: &vodka_view3d::Ray| self.world.as_ref()?.collision.cast_map(r, place?.position);
+                        (door(d), Of::Building { walled: way.is_walled(&own[*k], wall) })
+                    }
+                })
+            })
+            .collect();
         // From room to room, until one has a way out.
         let (mut seen, mut next, mut shut) = (vec![i], vec![i], true);
         while let Some(n) = next.pop().filter(|_| shut) {
@@ -257,7 +287,16 @@ impl EditorApp {
             let taken = self.joined(n);
             let ways = r.ways(scene3d::prop_origin(p.offset), p.heading as f32);
             for (k, w) in ways.into_iter().enumerate().filter(|(k, _)| r.openings[*k].is_doorway() && !taken.iter().any(|t| t.0 == *k)) {
-                offers.push(Offer { to: To::Room(n), label: format!("{}: the doorway of {:.1} m{}", named(p, r), w.width, if r.openings.len() > 1 { format!(" ({})", k + 1) } else { String::new() }), passage: w });
+                offers.push(Offer {
+                    to: To::Room(n),
+                    label: format!(
+                        "{}: the doorway of {:.1} m{}",
+                        named(p, r),
+                        w.width,
+                        if r.openings.len() > 1 { format!(" ({})", k + 1) } else { String::new() }
+                    ),
+                    passage: w,
+                });
             }
         }
         let doors: Vec<_> = self.doors_in().collect();
@@ -351,20 +390,26 @@ pub(super) fn describe(fit: Option<Fit>, joints: &Joints) -> [(Color32, String);
     };
     let behind = joints.with.iter().any(|w| w.1 != Of::Room);
     let inside = match f.blocked {
-        0 if f.is_clear() && behind && f.roofed < 0.95 => (AMBER, format!("Nothing of the world is in it, but {:.0} % of it has no roof of the building over it: it sticks out", (1.0 - f.roofed) * 100.0)),
+        0 if f.is_clear() && behind && f.roofed < 0.95 => {
+            (AMBER, format!("Nothing of the world is in it, but {:.0} % of it has no roof of the building over it: it sticks out", (1.0 - f.roofed) * 100.0))
+        }
         0 if f.is_clear() => (GREEN, "Nothing of the world is in it".to_owned()),
         0 => (AMBER, "Something one sees but does not bump into is in it: plants or a bit of ground, for example".to_owned()),
         n => (RED, format!("The world reaches into it, at {:.0} % of what was looked at", (n as f32 * 100.0 / f.looked.max(1) as f32).max(1.0))),
     };
     let way = match f.way {
-        _ if joints.with.iter().any(|w| w.1 == Of::Building { walled: true }) => (RED, "None: the wall goes on behind the door, so there is no opening to the room".to_owned()),
+        _ if joints.with.iter().any(|w| w.1 == Of::Building { walled: true }) => {
+            (RED, "None: the wall goes on behind the door, so there is no opening to the room".to_owned())
+        }
         _ if joints.shut && !joints.with.is_empty() => (RED, "None: neither this room nor those joined to it have a doorway left".to_owned()),
         Way::NoDoorway if behind => (AMBER, "Through the door, once something can open it".to_owned()),
         Way::NoDoorway if !joints.with.is_empty() => (GREEN, "Through what it is joined to".to_owned()),
         Way::NoDoorway => (AMBER, "None: it is closed all round".to_owned()),
         Way::Blocked => (RED, "Something stands before the doorway".to_owned()),
         Way::Out { width, step: None } => (RED, format!("{width:.1} m wide, but there is no ground before it")),
-        Way::Out { width, step: Some(s) } if s.abs() < 0.35 => (GREEN, format!("{width:.1} m wide, {:.0} cm {} the ground", s.abs() * 100.0, if s < 0.0 { "under" } else { "over" })),
+        Way::Out { width, step: Some(s) } if s.abs() < 0.35 => {
+            (GREEN, format!("{width:.1} m wide, {:.0} cm {} the ground", s.abs() * 100.0, if s < 0.0 { "under" } else { "over" }))
+        }
         Way::Out { width, step: Some(s) } => (AMBER, format!("{width:.1} m wide, but {:.1} m {} the ground", s.abs(), if s < 0.0 { "under" } else { "over" })),
     };
     [inside, way]

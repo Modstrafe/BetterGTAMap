@@ -32,10 +32,11 @@ void test_reading() {
     CHECK(ok && s && s->angle == 90 && s->radius == 2 && !s->both && near(s->width(), 1));
     s = read(R"({"hinge": [0, 0], "edge": [0, 1.2], "angle": -75, "radius": 3.5, "both": true})", &ok);
     CHECK(ok && s && s->angle == -75 && s->radius == 3.5f && s->both);
-    for (const char* bad : {"7", "{}", R"({"hinge": [0, 0]})", R"({"hinge": [0, 0], "edge": [0.1, 0]})",
-                            R"({"hinge": [0, 0, 0], "edge": [1, 0]})", R"({"hinge": [0, "x"], "edge": [1, 0]})",
-                            R"({"hinge": [0, 0], "edge": [1, 0], "angle": 5})", R"({"hinge": [0, 0], "edge": [1, 0], "angle": 200})",
-                            R"({"hinge": [0, 0], "edge": [1, 0], "radius": 0})", R"({"hinge": [0, 0], "edge": [1, 0], "both": 1})"}) {
+    for (const char* bad :
+         {"7", "{}", R"({"hinge": [0, 0]})", R"({"hinge": [0, 0], "edge": [0.1, 0]})",
+          R"({"hinge": [0, 0, 0], "edge": [1, 0]})", R"({"hinge": [0, "x"], "edge": [1, 0]})",
+          R"({"hinge": [0, 0], "edge": [1, 0], "angle": 5})", R"({"hinge": [0, 0], "edge": [1, 0], "angle": 200})",
+          R"({"hinge": [0, 0], "edge": [1, 0], "radius": 0})", R"({"hinge": [0, 0], "edge": [1, 0], "both": 1})"}) {
         std::string why;
         CHECK(!read(bad, &ok, &why) && !ok && why.find("swing") != std::string::npos);
     }
@@ -73,7 +74,9 @@ void test_when() {
     s.hinge = {-0.5f, 0};
     s.edge = {0.5f, 0};
     const Pose closed{{100, 50, 10}, 90};
-    const auto at = [&](float x, float y, float z, float before) { return leaf::wanted(closed, s, Vec{x, y, z}, before); };
+    const auto at = [&](float x, float y, float z, float before) {
+        return leaf::wanted(closed, s, Vec{x, y, z}, before);
+    };
     CHECK(at(105, 50, 10, 0) == 0 && at(101.9f, 50, 11, 0) == 90);
     CHECK(at(102.4f, 50, 10, 0) == 0 && at(102.4f, 50, 10, 90) == 90 && at(102.7f, 50, 10, 90) == 0);
     CHECK(at(101, 50, 13.5f, 0) == 0);  // the floor above
@@ -86,7 +89,8 @@ void test_when() {
         CHECK(std::fabs(open) == 90 && (edge[0] - 100) * (x - 100) < 0);
         CHECK(at(200 - x, 50, 10, open) == open);
     }
-    CHECK(leaf::step(0, 90, 0.1f) == 13 && leaf::step(85, 90, 0.1f) == 90 && leaf::step(90, -90, 5) == 64 && leaf::step(3, 0, 0.1f) == 0);
+    CHECK(leaf::step(0, 90, 0.1f) == 13 && leaf::step(85, 90, 0.1f) == 90 && leaf::step(90, -90, 5) == 64 &&
+          leaf::step(3, 0, 0.1f) == 0);
 }
 
 }  // namespace

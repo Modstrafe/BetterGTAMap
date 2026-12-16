@@ -206,7 +206,10 @@ impl Plan {
                 let ways = [(size[0], size[1], 0.0), (size[1], size[0], 90.0)];
                 let fit = ways.iter().filter_map(|(pw, pd, turn)| Some((spread(w, *pw)?, spread(d, *pd)?, *pw, *pd, *turn)));
                 let Some((xs, ys, pw, pd, turn)) = fit.min_by_key(|f| f.0.len() * f.1.len()) else {
-                    return Err(format!("The {name} piece ({:.2} x {:.2} m) is bigger than the part of the {name} it must fill ({w:.2} x {d:.2} m)", size[0], size[1]));
+                    return Err(format!(
+                        "The {name} piece ({:.2} x {:.2} m) is bigger than the part of the {name} it must fill ({w:.2} x {d:.2} m)",
+                        size[0], size[1]
+                    ));
                 };
                 if b.pieces.len() + xs.len() * ys.len() > most {
                     return Err(too_many(most));
@@ -348,7 +351,11 @@ impl Plan {
                 let (left, right) = (length / 2.0 + d.at - d.width / 2.0, length / 2.0 + d.at + d.width / 2.0);
                 for (open, gap) in [(outer[0] || !beside[0], left), (outer[1] || !beside[1], length - right)] {
                     if !open && gap < thick - 1e-6 {
-                        b.notes.push(format!("The doorway in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it", k + 1, thick - gap));
+                        b.notes.push(format!(
+                            "The doorway in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it",
+                            k + 1,
+                            thick - gap
+                        ));
                     }
                 }
                 stretches.push((from.0, left, 0.0, [from.1, false]));
@@ -388,7 +395,10 @@ impl Plan {
                     starts[0] = starts[0].clamp(low, high);
                 }
                 if over > 0.01 {
-                    b.notes.push(format!("{name}: a piece is {over:.2} m longer than the stretch and sticks out{}", if over_door { " over the walls beside it" } else { " past the corner" }));
+                    b.notes.push(format!(
+                        "{name}: a piece is {over:.2} m longer than the stretch and sticks out{}",
+                        if over_door { " over the walls beside it" } else { " past the corner" }
+                    ));
                 }
                 overlap(&mut b.notes, &name, &[(&starts, long), (&rows, size[2])]);
                 if b.pieces.len() + starts.len() * rows.len() > most {
@@ -399,11 +409,7 @@ impl Plan {
                 for z in &rows {
                     for s in &starts {
                         let t = a + s + long / 2.0;
-                        let middle = [
-                            o[k][0] + dir[0] * t + dir[1] * thick / 2.0,
-                            o[k][1] + dir[1] * t - dir[0] * thick / 2.0,
-                            low + z + size[2] / 2.0,
-                        ];
+                        let middle = [o[k][0] + dir[0] * t + dir[1] * thick / 2.0, o[k][1] + dir[1] * t - dir[0] * thick / 2.0, low + z + size[2] / 2.0];
                         b.pieces.push(Piece::plain(Part::Wall, middle, geom::wrap_heading(heading)));
                     }
                 }
@@ -515,7 +521,8 @@ mod tests {
     fn a_door_hangs_in_the_doorway_and_opens_into_the_room() {
         for size in [[0.98, 0.06, 2.1], [0.06, 0.98, 2.1]] {
             for (wall, right) in [(0, false), (1, true), (2, false), (3, true)] {
-                let p = Plan { doorways: vec![Doorway { wall, at: 0.3, width: 1.0, height: 2.1 }], wall: Some([0.5, 0.2, 0.7]), leaf: Some(size), right, ..plan() };
+                let p =
+                    Plan { doorways: vec![Doorway { wall, at: 0.3, width: 1.0, height: 2.1 }], wall: Some([0.5, 0.2, 0.7]), leaf: Some(size), right, ..plan() };
                 let b = p.build(256).unwrap();
                 let l: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Leaf).collect();
                 assert_eq!(l.len(), 1);
@@ -540,7 +547,12 @@ mod tests {
 
     #[test]
     fn doors_that_are_a_pair_or_do_not_fit() {
-        let door = |width: f64, height: f64, leaf: Size| Plan { doorways: vec![Doorway { wall: 0, at: 0.0, width, height }], leaf: Some(leaf), wall: Some([1.0, 0.2, 1.0]), ..plan() };
+        let door = |width: f64, height: f64, leaf: Size| Plan {
+            doorways: vec![Doorway { wall: 0, at: 0.0, width, height }],
+            leaf: Some(leaf),
+            wall: Some([1.0, 0.2, 1.0]),
+            ..plan()
+        };
         let p = door(2.0, 2.1, [0.99, 0.05, 2.1]);
         let b = p.build(256).unwrap();
         let l: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Leaf).collect();
@@ -627,7 +639,8 @@ mod tests {
 
     #[test]
     fn a_corner_left_out_and_doorways() {
-        let mut p = Plan { form: Form::Corner([2.0, 2.5]), width: 5.0, depth: 6.5, height: 3.2, wall: Some([1.0, 0.15, 1.1]), floor: Some([1.0, 1.0, 0.1]), ..plan() };
+        let mut p =
+            Plan { form: Form::Corner([2.0, 2.5]), width: 5.0, depth: 6.5, height: 3.2, wall: Some([1.0, 0.15, 1.1]), floor: Some([1.0, 1.0, 0.1]), ..plan() };
         p.doorways = vec![
             Doorway { wall: 0, at: 0.5, width: 1.1, height: 2.1 },
             Doorway { wall: 5, at: -1.0, width: 1.0, height: 2.0 },

@@ -141,7 +141,7 @@ impl Face {
 
     /// Opens the removal. When this is the installed setup itself, a new one
     /// takes over, because a program cannot remove itself.
-    fn to_removal(&mut self) {
+    fn open_removal(&mut self) {
         let exe = std::env::current_exe().ok();
         let own = self.installed.as_ref().zip(exe.as_ref()).is_some_and(|(i, e)| e.parent() == Some(&i.app));
         if let (true, Some(exe)) = (own, exe) {
@@ -327,7 +327,7 @@ impl Face {
                     ui.ctx().request_repaint();
                 }
                 if self.installed.is_some() && ui.button("Remove MapMaster...").clicked() {
-                    self.to_removal();
+                    self.open_removal();
                 }
                 self.close |= ui.button("Close").clicked();
             }

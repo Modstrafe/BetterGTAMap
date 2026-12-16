@@ -55,40 +55,56 @@ impl EditorApp {
         }
         let (mut open, mut done) = (true, None);
         let p = &mut self.paint;
-        egui::Window::new("Colour a surface").id(egui::Id::unique("colour a surface")).default_pos([270.0, 340.0]).default_width(290.0).resizable(false).open(&mut open).show(ctx, |ui| {
-            match p.chosen {
-                None => {
-                    ui.label("Click a surface in the view.");
+        egui::Window::new("Colour a surface")
+            .id(egui::Id::unique("colour a surface"))
+            .default_pos([270.0, 340.0])
+            .default_width(290.0)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                match p.chosen {
+                    None => {
+                        ui.label("Click a surface in the view.");
+                    }
+                    Some((keys, size)) => {
+                        ui.label(format!(
+                            "A part of {:.1} x {:.1} x {:.1} m, {}",
+                            size[0],
+                            size[1],
+                            size[2],
+                            if keys.texture.is_some() { "with a texture" } else { "in one colour" }
+                        ));
+                        ui.radio_value(&mut p.by_texture, false, "This part, wherever the model stands");
+                        ui.add_enabled_ui(keys.texture.is_some(), |ui| ui.radio_value(&mut p.by_texture, true, "Everything with this texture"));
+                        let of = p.of().unwrap_or(keys.part);
+                        let has = p.colours.get(of);
+                        ui.horizontal(|ui| {
+                            let picked = ui.color_edit_button_srgb(&mut p.color).changed();
+                            // Once coloured, it follows the picker.
+                            if ui.button("Colour it").clicked() || (picked && has.is_some()) {
+                                done = Some(p.colours.set(of, Some(p.color)));
+                            }
+                            if ui.add_enabled(has.is_some(), egui::Button::new("As it was")).clicked() {
+                                done = Some(p.colours.set(of, None));
+                            }
+                        });
+                    }
                 }
-                Some((keys, size)) => {
-                    ui.label(format!("A part of {:.1} x {:.1} x {:.1} m, {}", size[0], size[1], size[2], if keys.texture.is_some() { "with a texture" } else { "in one colour" }));
-                    ui.radio_value(&mut p.by_texture, false, "This part, wherever the model stands");
-                    ui.add_enabled_ui(keys.texture.is_some(), |ui| ui.radio_value(&mut p.by_texture, true, "Everything with this texture"));
-                    let of = p.of().unwrap_or(keys.part);
-                    let has = p.colours.get(of);
+                if p.colours.len() > 0 {
+                    ui.separator();
                     ui.horizontal(|ui| {
-                        let picked = ui.color_edit_button_srgb(&mut p.color).changed();
-                        // Once coloured, it follows the picker.
-                        if ui.button("Colour it").clicked() || (picked && has.is_some()) {
-                            done = Some(p.colours.set(of, Some(p.color)));
-                        }
-                        if ui.add_enabled(has.is_some(), egui::Button::new("As it was")).clicked() {
-                            done = Some(p.colours.set(of, None));
+                        ui.label(egui::RichText::new(format!("{} with a colour of yours", p.colours.len())).color(WEAK).small());
+                        if ui.small_button("All as they were").clicked() {
+                            done = Some(p.colours.clear());
                         }
                     });
                 }
-            }
-            if p.colours.len() > 0 {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(format!("{} with a colour of yours", p.colours.len())).color(WEAK).small());
-                    if ui.small_button("All as they were").clicked() {
-                        done = Some(p.colours.clear());
-                    }
-                });
-            }
-            ui.label(egui::RichText::new("For looking, and for pictures taken here. The game shows its own colours; nothing of this is exported.").color(WEAK).small());
-        });
+                ui.label(
+                    egui::RichText::new("For looking, and for pictures taken here. The game shows its own colours; nothing of this is exported.")
+                        .color(WEAK)
+                        .small(),
+                );
+            });
         // Also after a click in the window, when the view does not hear the key.
         let esc = !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(Key::Escape));
         if !open || esc {

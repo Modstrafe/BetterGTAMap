@@ -227,7 +227,9 @@ impl EditorApp {
             .default_open(!place.transitions.is_empty())
             .open((asked || made).then_some(true))
             .show(ui, |ui| {
-                ui.label(egui::RichText::new("Who stands in the circle is moved inside, and back the same way. It is a move: no door opens.").color(WEAK).small());
+                ui.label(
+                    egui::RichText::new("Who stands in the circle is moved inside, and back the same way. It is a move: no door opens.").color(WEAK).small(),
+                );
                 if let Some(s) = status {
                     ui.label(egui::RichText::new(format!("The mod: {s}")).color(WEAK).small());
                 }
@@ -252,14 +254,16 @@ impl EditorApp {
                         });
                         ui.horizontal(|ui| {
                             ui.label("For");
-                            ui.selectable_value(&mut t.everyone, false, "the owner").on_hover_text("Only after the property is bought. The way out is open to everyone");
+                            ui.selectable_value(&mut t.everyone, false, "the owner")
+                                .on_hover_text("Only after the property is bought. The way out is open to everyone");
                             ui.selectable_value(&mut t.everyone, true, "everyone");
                         });
                         let mut here = None;
                         let mut row = |ui: &mut Ui, name: &str, color, spot, at: [f64; 3], heading: f64| {
                             ui.horizontal(|ui| {
                                 ui.add_sized([58.0, 18.0], egui::Label::new(egui::RichText::new(name).color(color)));
-                                if ui.selectable_label(tool == Tool::Spot(Some(n), spot), "Place").on_hover_text("Then click the spot in the 3D view").clicked() {
+                                if ui.selectable_label(tool == Tool::Spot(Some(n), spot), "Place").on_hover_text("Then click the spot in the 3D view").clicked()
+                                {
                                     take = Some(Tool::Spot(Some(n), spot));
                                 }
                                 if ui.small_button("Look").on_hover_text("Look from there, as the player would").clicked() {
@@ -290,7 +294,14 @@ impl EditorApp {
                             }
                         };
                         let circle = |r: &mut f64, ui: &mut Ui, name: &str| {
-                            ui.add(egui::DragValue::new(r).speed(0.05).range(transitions::MIN_RADIUS..=transitions::MAX_RADIUS).fixed_decimals(1).suffix(" m").prefix(name));
+                            ui.add(
+                                egui::DragValue::new(r)
+                                    .speed(0.05)
+                                    .range(transitions::MIN_RADIUS..=transitions::MAX_RADIUS)
+                                    .fixed_decimals(1)
+                                    .suffix(" m")
+                                    .prefix(name),
+                            );
                         };
                         ui.horizontal(|ui| {
                             turn(&mut t.entrance_heading, ui, "looks, outside ");
@@ -323,7 +334,11 @@ impl EditorApp {
                 }
                 let room = place.transitions.len() < transitions::MAX_PER_PROPERTY;
                 let add = ui.add_enabled(room, egui::Button::new("Add an entrance").selected(matches!(tool, Tool::Spot(None, _))));
-                if add.on_hover_text("Two clicks in the 3D view: where one goes in, then where the player arrives").on_disabled_hover_text("A property has at most 8").clicked() {
+                if add
+                    .on_hover_text("Two clicks in the 3D view: where one goes in, then where the player arrives")
+                    .on_disabled_hover_text("A property has at most 8")
+                    .clicked()
+                {
                     take = Some(Tool::Spot(None, Spot::Entrance));
                 }
             });

@@ -131,7 +131,9 @@ fn nothing_of_the_player_is_touched() {
     for p in ["saves/ownership.json", "packages/a.mmgta", "premises/prop.json", "VodkaShop.log"] {
         assert_eq!(lab.text(&shop.join(p)), "the player's");
     }
-    assert!(lab.mods().join("OtherMod.dll").is_file() && lab.app().join("my project/premises/a.json").is_file() && lab.c.local.join("MapMaster/cache/x").is_file());
+    assert!(
+        lab.mods().join("OtherMod.dll").is_file() && lab.app().join("my project/premises/a.json").is_file() && lab.c.local.join("MapMaster/cache/x").is_file()
+    );
     assert!(!lab.mods().join("VodkaShop.dll").exists() && !lab.app().join(STUDIO).exists() && !shop.join("shop.json.new").exists());
 
     // With the question answered the other way, the changed file goes too.

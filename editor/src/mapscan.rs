@@ -69,10 +69,7 @@ pub const MAX_FAKE_TILES: u32 = 200;
 fn fake_map_beside(folder: &Path, real: Option<&Path>, place: [f64; 3], tiles: Option<u32>) -> Result<usize, String> {
     if let Some(real) = real {
         if is_inside(folder, real) {
-            return Err(format!(
-                "{} is the folder for real tiles from the game; made-up tiles go elsewhere",
-                real.display()
-            ));
+            return Err(format!("{} is the folder for real tiles from the game; made-up tiles go elsewhere", real.display()));
         }
     }
     let written = match tiles {
@@ -111,7 +108,7 @@ impl MapGround {
 
     /// Nothing to pick against.
     pub fn is_empty(&self) -> bool {
-        self.tiles.is_empty() && self.overview.as_ref().map_or(true, |o| o.tile_count() == 0)
+        self.tiles.is_empty() && self.overview.as_ref().is_none_or(|o| o.tile_count() == 0)
     }
 
     /// The same ground in the scene of a place at `place` (scene z 0 is the
@@ -119,8 +116,7 @@ impl MapGround {
     pub fn for_scene(self: &Arc<Self>, place: [f64; 3]) -> vodka_view3d::Ground {
         let g = self.clone();
         vodka_view3d::Ground::new(move |x, y| {
-            g.height_at(place[0] + x as f64, place[1] + y as f64)
-                .map(|h| (h - place[2] + crate::model::GROUND_BELOW_POSITION) as f32)
+            g.height_at(place[0] + x as f64, place[1] + y as f64).map(|h| (h - place[2] + crate::model::GROUND_BELOW_POSITION) as f32)
         })
     }
 }
@@ -569,11 +565,22 @@ pub enum ScanStatus {
     GameNotRunning,
     NoAnswer,
     NotInWorld,
-    Scanning { done: u64, total: u64 },
+    Scanning {
+        done: u64,
+        total: u64,
+    },
     /// The whole map: stops done of all stops, and tiles written so far.
-    ScanningAll { stops_done: u64, stops_total: u64, tiles: u64 },
-    Done { total: u64 },
-    DoneAll { tiles: u64 },
+    ScanningAll {
+        stops_done: u64,
+        stops_total: u64,
+        tiles: u64,
+    },
+    Done {
+        total: u64,
+    },
+    DoneAll {
+        tiles: u64,
+    },
 }
 
 impl ScanStatus {

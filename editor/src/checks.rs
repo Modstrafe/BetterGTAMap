@@ -50,10 +50,7 @@ fn check_id(id: &str, other_ids: &[&str], out: &mut Vec<Issue>) {
     if id.trim().is_empty() {
         out.push(err(Target::Field("id"), "The id is missing"));
     } else if !id_is_valid(id) {
-        out.push(err(
-            Target::Field("id"),
-            "The id may only use letters, digits, '.', '_' and '-'",
-        ));
+        out.push(err(Target::Field("id"), "The id may only use letters, digits, '.', '_' and '-'"));
     } else if other_ids.contains(&id) {
         out.push(err(Target::Field("id"), format!("The id '{id}' is used by another file too")));
     }
@@ -63,9 +60,7 @@ fn check_price(price: i64, for_sale: bool, out: &mut Vec<Issue>) {
     if price > POCKET_LIMIT {
         out.push(err(
             Target::Field("price"),
-            format!(
-                "Price ${price} cannot be paid: the pocket holds at most $20,000 and must hold more than the price (max ${POCKET_LIMIT})"
-            ),
+            format!("Price ${price} cannot be paid: the pocket holds at most $20,000 and must hold more than the price (max ${POCKET_LIMIT})"),
         ));
     }
     if price < 0 {
@@ -82,30 +77,18 @@ fn check_picture(name: &str, picture: Option<Picture>, out: &mut Vec<Issue>) {
         return;
     }
     match picture {
-        Some(Picture::Missing) | None => out.push(err(
-            Target::Field("picture"),
-            format!("The picture '{name}' is not beside the file"),
-        )),
-        Some(Picture::Unreadable) => out.push(err(
-            Target::Field("picture"),
-            format!("The picture '{name}' is not a readable PNG or JPG"),
-        )),
-        Some(Picture::Size(w, h)) if w != h => out.push(warn(
-            Target::Field("picture"),
-            format!("The picture is {w}x{h}, not square: the game shows it at 512x512"),
-        )),
+        Some(Picture::Missing) | None => out.push(err(Target::Field("picture"), format!("The picture '{name}' is not beside the file"))),
+        Some(Picture::Unreadable) => out.push(err(Target::Field("picture"), format!("The picture '{name}' is not a readable PNG or JPG"))),
+        Some(Picture::Size(w, h)) if w != h => {
+            out.push(warn(Target::Field("picture"), format!("The picture is {w}x{h}, not square: the game shows it at 512x512")))
+        }
         Some(Picture::Size(..)) => {}
     }
 }
 
 /// Checks one premises. `other_ids` are the ids of all the other premises
 /// files; `picture` is what was found for its picture (`None` if not looked up).
-pub fn check_premises(
-    p: &Premises,
-    other_ids: &[&str],
-    lib: &Library,
-    picture: Option<Picture>,
-) -> Vec<Issue> {
+pub fn check_premises(p: &Premises, other_ids: &[&str], lib: &Library, picture: Option<Picture>) -> Vec<Issue> {
     let mut out = Vec::new();
     if p.name.trim().is_empty() {
         out.push(err(Target::Field("name"), "The name is missing"));
@@ -116,10 +99,7 @@ pub fn check_premises(
     }
     check_price(p.price, p.for_sale, &mut out);
     if p.position == [0.0, 0.0, 0.0] {
-        out.push(err(
-            Target::Field("position"),
-            "No position: set it from the player's position or type it in",
-        ));
+        out.push(err(Target::Field("position"), "No position: set it from the player's position or type it in"));
     }
     check_picture(&p.picture, picture, &mut out);
 
@@ -135,18 +115,9 @@ pub fn check_premises(
         let name = if first && alike > 1 { format!("{name} and {} more", alike - 1) } else { name };
         match lib.find(&prop.model) {
             _ if !first => {}
-            None if prop.model.starts_with("0x") => out.push(warn(
-                Target::Prop(i),
-                format!("{name}: a model known by its number only, not tried in the game"),
-            )),
-            None => out.push(warn(
-                Target::Prop(i),
-                format!("{name}: model '{}' is not in the library", prop.model),
-            )),
-            Some(lp) if !lp.tried => out.push(warn(
-                Target::Prop(i),
-                format!("{name}: model '{}' is not tried in the game", prop.model),
-            )),
+            None if prop.model.starts_with("0x") => out.push(warn(Target::Prop(i), format!("{name}: a model known by its number only, not tried in the game"))),
+            None => out.push(warn(Target::Prop(i), format!("{name}: model '{}' is not in the library", prop.model))),
+            Some(lp) if !lp.tried => out.push(warn(Target::Prop(i), format!("{name}: model '{}' is not tried in the game", prop.model))),
             _ => {}
         }
         let door = prop.swing.as_ref().and_then(|s| s.problem()).or_else(|| crate::swing::Swing::parse(prop.extra.get("swing")?).err());
@@ -155,10 +126,7 @@ pub fn check_premises(
         }
         let d = dist2([prop.offset[0], prop.offset[1]], [0.0, 0.0]);
         if d > MAX_PROP_DISTANCE {
-            out.push(warn(
-                Target::Prop(i),
-                format!("{name} is {d:.0} m from the position (more than {MAX_PROP_DISTANCE:.0} m)"),
-            ));
+            out.push(warn(Target::Prop(i), format!("{name} is {d:.0} m from the position (more than {MAX_PROP_DISTANCE:.0} m)")));
         }
     }
 
@@ -186,20 +154,10 @@ pub fn check_premises(
     }
 
     if p.kind == "house" || p.kind == "apartment" {
-        let has = |cat: &str| {
-            p.props
-                .iter()
-                .any(|pr| lib.find(&pr.model).map(|l| l.category == cat).unwrap_or(false))
-        };
+        let has = |cat: &str| p.props.iter().any(|pr| lib.find(&pr.model).map(|l| l.category == cat).unwrap_or(false));
         let missing: Vec<&str> = ["bed", "kitchen"].into_iter().filter(|c| !has(c)).collect();
         if !missing.is_empty() {
-            out.push(warn(
-                Target::Field("kind"),
-                format!(
-                    "A full home needs a bed and the basics of a kitchen: no {} prop yet",
-                    missing.join(" or ")
-                ),
-            ));
+            out.push(warn(Target::Field("kind"), format!("A full home needs a bed and the basics of a kitchen: no {} prop yet", missing.join(" or "))));
         }
     }
 

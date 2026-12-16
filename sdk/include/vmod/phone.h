@@ -35,12 +35,12 @@ Rgb rgb_from_text(std::string_view text, Rgb fallback);
 
 /// The colours of one kind of screen.
 struct PhonePalette {
-    Rgb screen = 0x0F1117;        // the page behind everything
-    Rgb surface = 0x1A1D26;       // cards, fields
+    Rgb screen = 0x0F1117;   // the page behind everything
+    Rgb surface = 0x1A1D26;  // cards, fields
     Rgb surface_selected = 0x272B38;
     Rgb text = 0xF3F4F8;
     Rgb text_dim = 0x9299A8;
-    Rgb line = 0x2A2E3A;          // hairlines and outlines
+    Rgb line = 0x2A2E3A;  // hairlines and outlines
 };
 
 struct PhoneTheme {
@@ -52,16 +52,16 @@ struct PhoneTheme {
     std::string anchor = "bottom-right";
     int margin_x = 64;
     int margin_y = 28;
-    int corner = 46;              // of the body
-    int bezel = 9;                // body around the screen
-    double scale = 1.0;           // on top of the window's own
+    int corner = 46;     // of the body
+    int bezel = 9;       // body around the screen
+    double scale = 1.0;  // on top of the window's own
 
     Rgb body = 0x08090C;
     Rgb body_edge = 0x3A3D48;
     Rgb accent = 0xEC4899;
     Rgb good = 0x34D399;
     Rgb bad = 0xF87171;
-    PhonePalette dark;            // apps
+    PhonePalette dark;                                                               // apps
     PhonePalette light{0xF4F5F7, 0xFFFFFF, 0xE9EBF0, 0x14161C, 0x6B7280, 0xDADDE4};  // web pages
 
     std::wstring font = L"Segoe UI";
@@ -71,7 +71,7 @@ struct PhoneTheme {
     /// A picture behind the home screen (a file beside the mod); empty: a
     /// gradient of the accent colour.
     std::wstring wallpaper;
-    int columns = 3;              // of the home screen
+    int columns = 3;  // of the home screen
     bool clock = true;
     bool shadow = true;
     bool animate = true;
@@ -99,12 +99,12 @@ struct PromptStyle {
     int text_stretch = 90;  // the text's width in percent: between the font's two widths
     int text_shift = 1;     // the text moved down against the cap's middle
     bool bold = true;
-    int row = 52;      // from one line to the next
-    int cap = 28;      // the key cap's side
+    int row = 52;  // from one line to the next
+    int cap = 28;  // the key cap's side
     int cap_corner = 6;
-    int right = 40;    // from the window's right edge to the cap's
-    int bottom = 30;   // from the window's bottom edge to the lowest cap's
-    int gap = 12;      // between the text and the cap
+    int right = 40;   // from the window's right edge to the cap's
+    int bottom = 30;  // from the window's bottom edge to the lowest cap's
+    int gap = 12;     // between the text and the cap
     Rgb text = 0xFFFFFF;
     Rgb cap_color = 0xFFFFFF;
     Rgb cap_text = 0x16181D;
@@ -145,10 +145,10 @@ private:
 /// An app on the home screen.
 struct PhoneTile {
     std::wstring label;
-    std::wstring icon;            // picture file; empty: `glyph` on `color`
-    std::wstring glyph;           // a symbol name ("car"), or text drawn as it is
-    Rgb color = 0;                // 0: the theme's accent
-    std::wstring badge;           // a small count at the corner
+    std::wstring icon;   // picture file; empty: `glyph` on `color`
+    std::wstring glyph;  // a symbol name ("car"), or text drawn as it is
+    Rgb color = 0;       // 0: the theme's accent
+    std::wstring badge;  // a small count at the corner
     bool selected = false;
     bool operator==(const PhoneTile&) const = default;
 };
@@ -157,14 +157,14 @@ struct PhoneTile {
 struct PhoneCard {
     std::wstring title;
     std::wstring subtitle;
-    std::wstring right;           // a price, a state
-    std::wstring image;           // picture file; empty: `glyph` on `color`
+    std::wstring right;  // a price, a state
+    std::wstring image;  // picture file; empty: `glyph` on `color`
     std::wstring glyph;
     Rgb color = 0;
-    bool compact = false;         // no picture: a line of a settings page
+    bool compact = false;  // no picture: a line of a settings page
     bool selected = false;
     bool dim = false;
-    bool good = false;            // `right` in the "good" colour (owned)
+    bool good = false;  // `right` in the "good" colour (owned)
     bool operator==(const PhoneCard&) const = default;
 };
 
@@ -188,23 +188,23 @@ struct PhoneView {
     // web page's address bar and banner.
     std::wstring title;
     std::wstring subtitle;
-    std::wstring address;         // web pages
-    std::wstring balance;         // the money, shown as a pill
-    std::wstring glyph;           // the app's symbol, beside its title
-    std::wstring icon;            // or its picture
-    Rgb accent = 0;               // 0: the theme's
+    std::wstring address;  // web pages
+    std::wstring balance;  // the money, shown as a pill
+    std::wstring glyph;    // the app's symbol, beside its title
+    std::wstring icon;     // or its picture
+    Rgb accent = 0;        // 0: the theme's
 
     std::vector<std::wstring> tabs;
     int tab = 0;
 
-    std::vector<PhoneTile> tiles;     // Home
-    std::vector<PhoneCard> cards;     // List
-    std::wstring empty;               // List with no cards
-    PhoneCard hero;                   // Detail
-    std::wstring body;                // Detail: the description
-    std::wstring note;                // Detail: why the button is dim
+    std::vector<PhoneTile> tiles;  // Home
+    std::vector<PhoneCard> cards;  // List
+    std::wstring empty;            // List with no cards
+    PhoneCard hero;                // Detail
+    std::wstring body;             // Detail: the description
+    std::wstring note;             // Detail: why the button is dim
     bool note_bad = false;
-    std::vector<PhoneButton> buttons; // Detail
+    std::vector<PhoneButton> buttons;  // Detail
 
     // A sheet that slides over the screen to ask a question.
     bool sheet = false;
@@ -216,7 +216,7 @@ struct PhoneView {
     std::wstring toast;
     bool toast_bad = false;
 
-    std::wstring hint;            // the keys, at the bottom
+    std::wstring hint;  // the keys, at the bottom
 
     bool operator==(const PhoneView&) const = default;
 };

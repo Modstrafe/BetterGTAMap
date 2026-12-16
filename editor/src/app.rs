@@ -1,27 +1,24 @@
 //! The editor window: premises list, top-down plan, properties, library,
 //! checks and the vehicles screen.
 
+use crate::capability::Status;
 use crate::checks::{check_premises, check_vehicle, Issue, Picture, Severity, Target};
 use crate::folder;
 use crate::gamedetect::Region;
 use crate::geom::{self, View};
-use crate::scene3d;
 use crate::library::{self, LibProp, Library, CATEGORIES};
 use crate::live;
 use crate::mapscan;
 use crate::model::{self, Door, Premises, Prop, Vehicle, KINDS, POCKET_LIMIT};
 use crate::overview;
 use crate::preview::{self, PropReport, PropState};
-use crate::capability::Status;
+use crate::scene3d;
 use crate::settings::{self, user_library_file, Settings};
 use crate::store::{import_picture, picture_state, Doc, Store};
 use crate::templates::TEMPLATES;
 use crate::theme::{apply_theme, ACCENT, AMBER, GREEN, RED, WEAK};
 use crate::worldload::World;
-use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Key, Modifiers, Pos2, Rect, Sense, Shape,
-    Stroke, StrokeKind, Ui, Vec2,
-};
+use eframe::egui::{self, Align, Align2, Color32, CornerRadius, FontId, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,10 +39,7 @@ const GAME_NOT_RUNNING: &str = "Start the game with the mod: live.json must be f
 
 pub fn run(folder_arg: Option<PathBuf>) -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("MapMaster Studio")
-            .with_inner_size([1300.0, 740.0])
-            .with_min_inner_size([960.0, 600.0]),
+        viewport: egui::ViewportBuilder::default().with_title("MapMaster Studio").with_inner_size([1300.0, 740.0]).with_min_inner_size([960.0, 600.0]),
         // The 3D view needs a depth buffer.
         depth_buffer: 24,
         ..Default::default()
@@ -93,14 +87,27 @@ enum Dialog {
     DeletePremises(usize),
     DeleteVehicle(usize),
     Template,
-    Folder { text: String },
-    AddModel { model: String, label: String, category: usize, w: f64, d: f64, tried: bool },
-    Import { text: String },
+    Folder {
+        text: String,
+    },
+    AddModel {
+        model: String,
+        label: String,
+        category: usize,
+        w: f64,
+        d: f64,
+        tried: bool,
+    },
+    Import {
+        text: String,
+    },
     Unsaved(Pending),
     /// "Scan the whole map": asks first, because the game cannot be played meanwhile.
     ScanAll,
     /// What the mod can do in the game, and how sure that is.
-    Capabilities { filter: String },
+    Capabilities {
+        filter: String,
+    },
 }
 
 struct PicCache {
@@ -230,15 +237,15 @@ pub struct EditorApp {
 
 mod build;
 mod entrances;
-mod leaf;
-mod garage;
-mod packages;
-mod group;
-mod roombook;
-pub mod snapshot;
 mod export;
+mod garage;
+mod group;
+mod leaf;
+mod packages;
 mod paint;
 mod picture;
+mod roombook;
+pub mod snapshot;
 mod studio;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
@@ -292,7 +299,9 @@ impl EditorApp {
                 "Synthetic fixture"
             } else if std::env::var_os(mapscan::MAP_DIR_ENV).is_some() {
                 "Custom map · unverified"
-            } else { "Height scan · approximate" },
+            } else {
+                "Height scan · approximate"
+            },
             creator: "Anonymous".into(),
             caps: crate::capability::Table::built_in(),
             caps_note: None,
@@ -446,11 +455,7 @@ impl EditorApp {
             }
         }
         let mut msg = if resolved.moved {
-            format!(
-                "Opened the mod folder {} (found in {}): {n} premises, {v} vehicles",
-                folder.display(),
-                picked.display()
-            )
+            format!("Opened the mod folder {} (found in {}): {n} premises, {v} vehicles", folder.display(), picked.display())
         } else {
             format!("Opened {}: {n} premises, {v} vehicles", folder.display())
         };
@@ -520,10 +525,7 @@ impl EditorApp {
         }
         let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         let state = picture_state(dir, name);
-        self.pictures.insert(
-            path,
-            PicCache { checked: now, modified, state, tex: None, tex_failed: false },
-        );
+        self.pictures.insert(path, PicCache { checked: now, modified, state, tex: None, tex_failed: false });
         state
     }
 
@@ -564,10 +566,7 @@ impl EditorApp {
     }
 
     fn poll_live(&mut self) {
-        let due = self
-            .live_polled
-            .map(|t| t.elapsed() >= Duration::from_millis(500))
-            .unwrap_or(true);
+        let due = self.live_polled.map(|t| t.elapsed() >= Duration::from_millis(500)).unwrap_or(true);
         if !due {
             return;
         }
@@ -577,11 +576,12 @@ impl EditorApp {
             None => live::Status::Missing,
         };
         match (&self.store, self.preview_on) {
-            (Some(s), true) => match preview::read_state(&s.folder) {
-                Ok(st) => self.preview_state = st,
+            (Some(s), true) => {
                 // Half-written or broken: keep what we had, try again later.
-                Err(()) => {}
-            },
+                if let Ok(st) = preview::read_state(&s.folder) {
+                    self.preview_state = st;
+                }
+            }
             _ => self.preview_state = None,
         }
         // The map scan's answer; new tiles are looked for when it says more
@@ -663,11 +663,7 @@ impl EditorApp {
     /// inactive file when the switch is off or no place is selected).
     fn preview_tick(&mut self, ctx: &egui::Context) {
         let Some(store) = self.store.as_ref() else { return };
-        let place = if self.preview_on {
-            self.cur.and_then(|i| store.premises.get(i)).map(|d| &d.data)
-        } else {
-            None
-        };
+        let place = if self.preview_on { self.cur.and_then(|i| store.premises.get(i)).map(|d| &d.data) } else { None };
         let now = Instant::now();
         if place.is_some() && self.preview.is_none() {
             self.preview = Some(preview::Writer::new(&store.folder));
@@ -712,10 +708,7 @@ impl EditorApp {
 
     /// Whether the game's report answers the last (active) file written.
     fn preview_is_current(&self) -> bool {
-        self.preview_on
-            && self.cur.is_some()
-            && self.preview.as_ref().is_some_and(|w| w.active())
-            && self.preview_status().is_current()
+        self.preview_on && self.cur.is_some() && self.preview.as_ref().is_some_and(|w| w.active()) && self.preview_status().is_current()
     }
 
     /// What the game reports for each prop of the selected place, by key.
@@ -725,10 +718,7 @@ impl EditorApp {
         if !self.preview_is_current() {
             return out;
         }
-        let (Some(st), Some(d)) = (
-            self.preview_state.as_ref(),
-            self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)),
-        ) else {
+        let (Some(st), Some(d)) = (self.preview_state.as_ref(), self.cur.and_then(|i| self.store.as_ref()?.premises.get(i))) else {
             return out;
         };
         for pr in &d.data.props {
@@ -794,10 +784,7 @@ impl EditorApp {
     }
 
     fn fix_selection(&mut self) {
-        let (np, nd) = self
-            .cur_doc()
-            .map(|d| (d.data.props.len(), d.data.doors.len()))
-            .unwrap_or((0, 0));
+        let (np, nd) = self.cur_doc().map(|d| (d.data.props.len(), d.data.doors.len())).unwrap_or((0, 0));
         self.sel = match self.sel {
             Sel::Prop(i) if i < np => Sel::Prop(i),
             Sel::Door(i) if i < nd => Sel::Door(i),
@@ -864,11 +851,7 @@ impl EditorApp {
         let Some(store) = self.store.as_mut() else { return };
         let ids: Vec<String> = store.vehicles.iter().map(|d| d.data.id.clone()).collect();
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
-        let v = Vehicle {
-            id: model::unique_id("car.new_car", &refs),
-            name: "New car".into(),
-            ..Default::default()
-        };
+        let v = Vehicle { id: model::unique_id("car.new_car", &refs), name: "New car".into(), ..Default::default() };
         store.vehicles.push(Doc::new_unsaved(v));
         self.cur_vehicle = Some(store.vehicles.len() - 1);
     }
@@ -906,11 +889,7 @@ impl EditorApp {
         let y = geom::snap(at[1], 0.1);
         // Do not drop it exactly onto another prop.
         for _ in 0..20 {
-            if d.data
-                .props
-                .iter()
-                .any(|p| geom::dist2([p.offset[0], p.offset[1]], [x, y]) < 0.3 && (p.offset[2] - o[2]).abs() < 0.1)
-            {
+            if d.data.props.iter().any(|p| geom::dist2([p.offset[0], p.offset[1]], [x, y]) < 0.3 && (p.offset[2] - o[2]).abs() < 0.1) {
                 x = geom::snap(x + 0.5, 0.1);
             } else {
                 break;
@@ -970,12 +949,7 @@ impl EditorApp {
         let Some(d) = self.cur.and_then(|i| self.store.as_ref()?.premises.get(i)) else { return };
         let mut min = [0.0f64, 0.0];
         let mut max = [0.0f64, 0.0];
-        let pts = d
-            .data
-            .props
-            .iter()
-            .map(|p| p.offset)
-            .chain(d.data.doors.iter().map(|p| p.offset));
+        let pts = d.data.props.iter().map(|p| p.offset).chain(d.data.doors.iter().map(|p| p.offset));
         for o in pts {
             min = [min[0].min(o[0] - 1.0), min[1].min(o[1] - 1.0)];
             max = [max[0].max(o[0] + 1.0), max[1].max(o[1] + 1.0)];
@@ -991,9 +965,7 @@ impl EditorApp {
                 return;
             }
         }
-        self.say(format!(
-            "Imported {added} model(s) as 'not tried in the game'; {skipped} line(s) skipped (known models or not a model name)"
-        ));
+        self.say(format!("Imported {added} model(s) as 'not tried in the game'; {skipped} line(s) skipped (known models or not a model name)"));
     }
 
     fn save_user_library(&self) -> Result<(), String> {
@@ -1015,10 +987,7 @@ impl EditorApp {
         if ctx.text_edit_focused() {
             return;
         }
-        let redo = ctx.input_mut(|i| {
-            i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
-                || i.consume_key(Modifiers::COMMAND, Key::Y)
-        });
+        let redo = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y));
         let undo = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Z));
         if redo {
             self.redo();
@@ -1036,7 +1005,8 @@ impl EditorApp {
             self.choose_all();
         }
         // The clipboard comes as events of its own, not as keys.
-        let clipboard: Vec<egui::Event> = ctx.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))).cloned().collect());
+        let clipboard: Vec<egui::Event> =
+            ctx.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))).cloned().collect());
         for e in clipboard {
             match e {
                 egui::Event::Paste(text) => self.paste(&text, ctx),
@@ -1149,11 +1119,19 @@ impl EditorApp {
                 ctx.request_screenshot(move |img| {
                     let pixels: Vec<u8> = img.pixels().iter().flat_map(|p| p.to_array()).collect();
                     let result = std::fs::File::create_new(path).and_then(|file| {
-                        image::write_buffer_with_format(&mut std::io::BufWriter::new(file), &pixels,
-                            img.width() as u32, img.height() as u32, image::ColorType::Rgba8,
-                            image::ImageFormat::Png).map_err(std::io::Error::other)
+                        image::write_buffer_with_format(
+                            &mut std::io::BufWriter::new(file),
+                            &pixels,
+                            img.width() as u32,
+                            img.height() as u32,
+                            image::ColorType::Rgba8,
+                            image::ImageFormat::Png,
+                        )
+                        .map_err(std::io::Error::other)
                     });
-                    if let Err(e) = result { eprintln!("Screenshot failed: {e}"); }
+                    if let Err(e) = result {
+                        eprintln!("Screenshot failed: {e}");
+                    }
                     window.send_viewport_cmd(egui::ViewportCommand::Close);
                 });
             }
@@ -1186,35 +1164,19 @@ impl EditorApp {
         } else if self.store.is_none() {
             egui::CentralPanel::default().show(ui, |ui| self.welcome(ui));
         } else {
-            egui::Panel::left("list")
-                .resizable(true)
-                .default_size(250.0)
-                .size_range(200.0..=420.0)
-                .show(ui, |ui| {
-                    if self.tab == Tab::Premises && !self.cur_props().is_empty() {
-                        egui::Panel::bottom("contents").resizable(true).default_size(280.0).size_range(110.0..=600.0).show(ui, |ui| self.contents_panel(ui));
-                    }
-                    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.left_panel(ui));
-                });
+            egui::Panel::left("list").resizable(true).default_size(250.0).size_range(200.0..=420.0).show(ui, |ui| {
+                if self.tab == Tab::Premises && !self.cur_props().is_empty() {
+                    egui::Panel::bottom("contents").resizable(true).default_size(280.0).size_range(110.0..=600.0).show(ui, |ui| self.contents_panel(ui));
+                }
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.left_panel(ui));
+            });
             match self.tab {
                 Tab::Premises if self.cur.is_some() => {
-                    egui::Panel::right("props")
-                        .resizable(true)
-                        .default_size(340.0)
-                        .size_range(290.0..=520.0)
-                        .show(ui, |ui| self.right_panel(ui));
-                    egui::CentralPanel::default()
-                        .frame(egui::Frame::NONE)
-                        .show(ui, |ui| {
-                            egui::Panel::bottom("checks")
-                                .resizable(true)
-                                .default_size(120.0)
-                                .size_range(60.0..=320.0)
-                                .show(ui, |ui| self.checks_panel(ui));
-                            egui::CentralPanel::default()
-                                .frame(egui::Frame::NONE)
-                                .show(ui, |ui| self.centre(ui));
-                        });
+                    egui::Panel::right("props").resizable(true).default_size(340.0).size_range(290.0..=520.0).show(ui, |ui| self.right_panel(ui));
+                    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                        egui::Panel::bottom("checks").resizable(true).default_size(120.0).size_range(60.0..=320.0).show(ui, |ui| self.checks_panel(ui));
+                        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.centre(ui));
+                    });
                 }
                 Tab::Premises => {
                     egui::CentralPanel::default().show(ui, |ui| self.empty_premises(ui));
@@ -1266,14 +1228,9 @@ impl EditorApp {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("MapMaster Studio").strong().size(16.0).color(ACCENT));
             ui.separator();
-            let folder = self
-                .store
-                .as_ref()
-                .map(|s| s.folder.display().to_string())
-                .unwrap_or_else(|| "No mod folder".into());
+            let folder = self.store.as_ref().map(|s| s.folder.display().to_string()).unwrap_or_else(|| "No mod folder".into());
             let width = (ui.available_width() - 880.0).clamp(72.0, 340.0);
-            ui.add_sized([width, 20.0], egui::Label::new(egui::RichText::new(&folder).color(WEAK)).truncate())
-                .on_hover_text(&folder);
+            ui.add_sized([width, 20.0], egui::Label::new(egui::RichText::new(&folder).color(WEAK)).truncate()).on_hover_text(&folder);
             if ui.button("Folder...").on_hover_text("Open another mod folder").clicked() {
                 let text = self.store.as_ref().map(|s| s.folder.display().to_string()).unwrap_or_default();
                 self.dialog = Some(Dialog::Folder { text });
@@ -1281,14 +1238,11 @@ impl EditorApp {
             if self.store.is_some() && ui.button("Reload").on_hover_text("Read the files again from the disk").clicked() {
                 self.guarded(Pending::Reload);
             }
-            if ui
-                .button("Capabilities")
-                .on_hover_text("What the mod can do in the game, and how sure that is")
-                .clicked()
-            {
+            if ui.button("Capabilities").on_hover_text("What the mod can do in the game, and how sure that is").clicked() {
                 self.dialog = Some(Dialog::Capabilities { filter: String::new() });
             }
-            if ui.selectable_label(self.packages.open, "Packages").on_hover_text("What is installed for the mod: install, update, switch off, remove").clicked() {
+            if ui.selectable_label(self.packages.open, "Packages").on_hover_text("What is installed for the mod: install, update, switch off, remove").clicked()
+            {
                 self.toggle_packages(ui.ctx());
             }
             if self.store.is_none() || self.packages.open {
@@ -1429,8 +1383,7 @@ impl EditorApp {
                 if self.preview_on && self.preview_status().is_current() {
                     if let Some(note) = self.preview_state.as_ref().map(|s| s.note.trim()).filter(|n| !n.is_empty()) {
                         ui.separator();
-                        ui.label(egui::RichText::new(format!("Game: {note}")).color(AMBER).small())
-                            .on_hover_text("A note from the mod about the live preview");
+                        ui.label(egui::RichText::new(format!("Game: {note}")).color(AMBER).small()).on_hover_text("A note from the mod about the live preview");
                     }
                 }
             });
@@ -1473,11 +1426,7 @@ impl EditorApp {
 
     fn left_panel(&mut self, ui: &mut Ui) {
         ui.add_space(6.0);
-        let (np, nv) = self
-            .store
-            .as_ref()
-            .map(|s| (s.premises.len(), s.vehicles.len()))
-            .unwrap_or((0, 0));
+        let (np, nv) = self.store.as_ref().map(|s| (s.premises.len(), s.vehicles.len())).unwrap_or((0, 0));
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.tab, Tab::Premises, format!("Premises ({np})"));
             ui.selectable_value(&mut self.tab, Tab::Vehicles, format!("Vehicles ({nv})"));
@@ -1535,10 +1484,12 @@ impl EditorApp {
                     {
                         self.open_export();
                     }
-                    if ui.add_enabled(!self.preview_on, egui::Button::new("Import…"))
+                    if ui
+                        .add_enabled(!self.preview_on, egui::Button::new("Import…"))
                         .on_disabled_hover_text("Turn off live preview before importing")
                         .on_hover_text("Unpacks a package into this folder so that it can be edited. Use an offline project.")
-                        .clicked() {
+                        .clicked()
+                    {
                         if let Some(path) = rfd::FileDialog::new().add_filter("MapMaster package", &["mmgta", "vodka"]).pick_file() {
                             match crate::package::import(self.store.as_mut().unwrap(), &path) {
                                 Ok(added) => {
@@ -1660,11 +1611,7 @@ impl EditorApp {
     // Right: properties and library
 
     fn right_panel(&mut self, ui: &mut Ui) {
-        egui::Panel::bottom("library")
-            .resizable(true)
-            .default_size(300.0)
-            .size_range(150.0..=600.0)
-            .show(ui, |ui| self.library_panel(ui));
+        egui::Panel::bottom("library").resizable(true).default_size(300.0).size_range(150.0..=600.0).show(ui, |ui| self.library_panel(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(6.0);
@@ -2011,7 +1958,14 @@ impl EditorApp {
                 look_in = true;
             }
             let loaded = room.as_ref().is_some_and(|r| r.1.is_some());
-            if room.is_some() && ui.add_enabled(loaded, egui::Button::new("Find a clear spot")).on_hover_text("Moves and turns the room to the nearest place where nothing of the world is in it and its doorway leads out onto the ground").clicked() {
+            if room.is_some()
+                && ui
+                    .add_enabled(loaded, egui::Button::new("Find a clear spot"))
+                    .on_hover_text(
+                        "Moves and turns the room to the nearest place where nothing of the world is in it and its doorway leads out onto the ground",
+                    )
+                    .clicked()
+            {
                 clear = true;
             }
             if room.is_some() {
@@ -2026,7 +1980,9 @@ impl EditorApp {
                     })
                     .response
                     .on_hover_text("Moves and turns the room so that its doorway leads into another room, or is behind a door of a building")
-                    .on_disabled_hover_text("Nothing to join it to: add another room with a doorway, or a door with \"Inspect door\" and \"Add to this property\"");
+                    .on_disabled_hover_text(
+                        "Nothing to join it to: add another room with a doorway, or a door with \"Inspect door\" and \"Add to this property\"",
+                    );
                 });
             }
             if ui.button("Put down").on_hover_text("Lets it down on the floor, table or ground under it (End key)").clicked() {
@@ -2177,19 +2133,16 @@ impl EditorApp {
                 return;
             }
             if ui.button("Add model...").on_hover_text("Add a model name by hand to your own library").clicked() {
-                self.dialog = Some(Dialog::AddModel {
-                    model: String::new(),
-                    label: String::new(),
-                    category: 7,
-                    w: 0.8,
-                    d: 0.8,
-                    tried: false,
-                });
+                self.dialog = Some(Dialog::AddModel { model: String::new(), label: String::new(), category: 7, w: 0.8, d: 0.8, tried: false });
             }
             if ui.button("Import names...").on_hover_text("One model per line; a line may be: name | what it is | anything").clicked() {
                 self.dialog = Some(Dialog::Import { text: String::new() });
             }
-            if ui.add_enabled(self.cur.is_some(), egui::Button::new("Build a room...")).on_hover_text("Walls, floor and ceiling of your own size, or stairs, from models of this library").clicked() {
+            if ui
+                .add_enabled(self.cur.is_some(), egui::Button::new("Build a room..."))
+                .on_hover_text("Walls, floor and ceiling of your own size, or stairs, from models of this library")
+                .clicked()
+            {
                 self.open_site();
             }
         });
@@ -2206,10 +2159,7 @@ impl EditorApp {
             .all()
             .filter(|(p, _)| self.lib_cat.map(|c| p.category == c).unwrap_or(true))
             .filter(|(p, _)| {
-                needle.is_empty()
-                    || p.model.to_lowercase().contains(&needle)
-                    || p.label.to_lowercase().contains(&needle)
-                    || p.category.contains(&needle)
+                needle.is_empty() || p.model.to_lowercase().contains(&needle) || p.label.to_lowercase().contains(&needle) || p.category.contains(&needle)
             })
             .map(|(p, u)| (p.clone(), u))
             .collect();
@@ -2331,66 +2281,58 @@ impl EditorApp {
         let picking = self.tool == Tool::Probe;
         let mut pick = false;
         let g = &mut self.geom;
-        egui::CollapsingHeader::new("Geometry inspection")
-            .id_salt("geom_inspect")
-            .default_open(g.show)
-            .show(ui, |ui| {
-                g.show = true;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Probe");
-                    for (i, axis) in ["x", "y", "z"].iter().enumerate() {
-                        ui.add(
-                            egui::DragValue::new(&mut g.probe[i])
-                                .speed(0.25)
-                                .prefix(format!("{axis} "))
-                                .suffix(" m"),
-                        );
-                    }
-                    if ui.button("Analyze").clicked() {
-                        g.run = true;
-                    }
-                    if ui.selectable_label(picking, "Pick in the view").on_hover_text("Then click a floor: the probe goes 1.2 m above it").clicked() {
-                        pick = true;
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::Slider::new(&mut g.clearance, 0.1..=2.0).text("clearance"))
-                        .on_hover_text("Half-size of the box tested around the probe for obstructions.");
-                    ui.add(egui::Slider::new(&mut g.slope_deg, 0.0..=60.0).text("walk slope°"));
-                    ui.add(egui::Slider::new(&mut g.region_radius, 5.0..=120.0).text("region"))
-                        .on_hover_text("Only geometry within this distance of the probe is analysed.");
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut g.confirmed, "Known interior").on_hover_text(
-                        "External metadata confirms a real interior here. Geometry alone cannot \
-                         establish this, so leave it off unless you know.",
-                    );
-                    ui.checkbox(&mut g.marker, "Show probe");
-                    ui.checkbox(&mut g.section, "Show cut").on_hover_text("The walls cut at the probe's height, as on a floor plan");
-                    ui.checkbox(&mut g.occupied, "Show occupied cells");
-                    ui.add(egui::DragValue::new(&mut g.cell).range(0.25..=5.0).speed(0.05).prefix("cell ").suffix(" m"));
-                });
-                match g.result {
-                    Some(r) => {
-                        let (label, color) = scene3d::space_label(r.class);
-                        ui.colored_label(color, label);
-                        ui.small(format!(
-                            "{} triangles · walkable floor {:.1} m² · occupancy {:.0}% · enclosed {:.1} m³{}",
-                            r.triangles,
-                            r.walkable_floor_area,
-                            r.occupancy_fill * 100.0,
-                            r.enclosed_volume,
-                            match r.headroom {
-                                Some(h) => format!(" · headroom {h:.2} m"),
-                                None => String::new(),
-                            },
-                        ));
-                    }
-                    None => {
-                        ui.small("Set a probe point and press Analyze to classify and measure the space.");
-                    }
+        egui::CollapsingHeader::new("Geometry inspection").id_salt("geom_inspect").default_open(g.show).show(ui, |ui| {
+            g.show = true;
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Probe");
+                for (i, axis) in ["x", "y", "z"].iter().enumerate() {
+                    ui.add(egui::DragValue::new(&mut g.probe[i]).speed(0.25).prefix(format!("{axis} ")).suffix(" m"));
+                }
+                if ui.button("Analyze").clicked() {
+                    g.run = true;
+                }
+                if ui.selectable_label(picking, "Pick in the view").on_hover_text("Then click a floor: the probe goes 1.2 m above it").clicked() {
+                    pick = true;
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                ui.add(egui::Slider::new(&mut g.clearance, 0.1..=2.0).text("clearance"))
+                    .on_hover_text("Half-size of the box tested around the probe for obstructions.");
+                ui.add(egui::Slider::new(&mut g.slope_deg, 0.0..=60.0).text("walk slope°"));
+                ui.add(egui::Slider::new(&mut g.region_radius, 5.0..=120.0).text("region"))
+                    .on_hover_text("Only geometry within this distance of the probe is analysed.");
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut g.confirmed, "Known interior").on_hover_text(
+                    "External metadata confirms a real interior here. Geometry alone cannot \
+                         establish this, so leave it off unless you know.",
+                );
+                ui.checkbox(&mut g.marker, "Show probe");
+                ui.checkbox(&mut g.section, "Show cut").on_hover_text("The walls cut at the probe's height, as on a floor plan");
+                ui.checkbox(&mut g.occupied, "Show occupied cells");
+                ui.add(egui::DragValue::new(&mut g.cell).range(0.25..=5.0).speed(0.05).prefix("cell ").suffix(" m"));
+            });
+            match g.result {
+                Some(r) => {
+                    let (label, color) = scene3d::space_label(r.class);
+                    ui.colored_label(color, label);
+                    ui.small(format!(
+                        "{} triangles · walkable floor {:.1} m² · occupancy {:.0}% · enclosed {:.1} m³{}",
+                        r.triangles,
+                        r.walkable_floor_area,
+                        r.occupancy_fill * 100.0,
+                        r.enclosed_volume,
+                        match r.headroom {
+                            Some(h) => format!(" · headroom {h:.2} m"),
+                            None => String::new(),
+                        },
+                    ));
+                }
+                None => {
+                    ui.small("Set a probe point and press Analyze to classify and measure the space.");
+                }
+            }
+        });
         if pick {
             self.tool = if picking { Tool::Select } else { Tool::Probe };
         }
@@ -2408,12 +2350,13 @@ impl EditorApp {
             if !self.settings.plan_view {
                 let inspect = &mut self.inspection;
                 ui.checkbox(&mut inspect.labels, "Labels");
-                if !matches!(self.sel, Sel::Prop(_)) { inspect.solo = false; }
+                if !matches!(self.sel, Sel::Prop(_)) {
+                    inspect.solo = false;
+                }
                 ui.add_enabled_ui(matches!(self.sel, Sel::Prop(_)), |ui| {
                     ui.checkbox(&mut inspect.solo, "Solo prop");
                 });
-                ui.checkbox(&mut inspect.cut, "Slice map")
-                    .on_hover_text("Visual cut only. Ground placement still uses the full height scan.");
+                ui.checkbox(&mut inspect.cut, "Slice map").on_hover_text("Visual cut only. Ground placement still uses the full height scan.");
                 self.world_state(ui);
             }
         });
@@ -2628,11 +2571,10 @@ impl EditorApp {
                     ui.label(egui::RichText::new(t).color(color).small()).on_hover_text(hover);
                 }
                 ui.separator();
-                ui.add(egui::Label::new(
-                    egui::RichText::new("Right mouse button: look   W A S D: move   Shift: faster   Wheel: speed")
-                        .color(WEAK)
-                        .small(),
-                ).truncate())
+                ui.add(
+                    egui::Label::new(egui::RichText::new("Right mouse button: look   W A S D: move   Shift: faster   Wheel: speed").color(WEAK).small())
+                        .truncate(),
+                )
                 .on_hover_text(
                     "Click a prop to select it. Drag a selected prop to move it along the ground; Shift+drag changes its height. \
                      E or Space: up, Q: down. Higher up you fly faster. T: top view.",
@@ -3025,13 +2967,7 @@ impl EditorApp {
         }
 
         // Alt + left drag goes around the selected prop, else around the place.
-        self.view3d.pivot = Some(
-            scene
-                .boxes
-                .iter()
-                .find(|b| b.selected)
-                .map_or([0.0, 0.0, 1.0], |b| b.center),
-        );
+        self.view3d.pivot = Some(scene.boxes.iter().find(|b| b.selected).map_or([0.0, 0.0, 1.0], |b| b.center));
         self.view3d.navigation = self.top_view.is_none() && !self.move_place && self.tool == Tool::Select;
 
         let seen = ui.available_rect_before_wrap().intersect(ui.clip_rect());
@@ -3053,8 +2989,7 @@ impl EditorApp {
 
         // Arrow keys nudge the selection; they must not move the keyboard
         // focus away from the view.
-        let (any_pressed, primary_pressed, released) =
-            ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_pressed(), i.pointer.any_released()));
+        let (any_pressed, primary_pressed, released) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_pressed(), i.pointer.any_released()));
         let in_view = pointer.is_some_and(|p| rect.contains(p));
         if any_pressed && in_view {
             if let Some(id) = ctx.memory(|m| m.focused()) {
@@ -3178,7 +3113,13 @@ impl EditorApp {
         // ---- over the picture
         let painter = ui.painter_at(rect);
         if no_props && payload.is_none() {
-            painter.text(rect.center() + Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, "Add props from the library on the right", FontId::proportional(14.0), WEAK);
+            painter.text(
+                rect.center() + Vec2::new(0.0, 40.0),
+                Align2::CENTER_CENTER,
+                "Add props from the library on the right",
+                FontId::proportional(14.0),
+                WEAK,
+            );
         }
         // The hovered prop's label, and what the game says about it.
         let hovered = ev.hovered.filter(|id| is_prop(*id) && self.drag3d.is_none());
@@ -3289,7 +3230,9 @@ impl EditorApp {
             ui.add_enabled_ui(!solid.is_empty(), |ui| {
                 use crate::collision::{Show, Stops, LEGEND};
                 ui.horizontal(|ui| {
-                    ui.label("Collision").on_hover_text("What is solid in the game, whatever it looks like").on_disabled_hover_text("No collision is loaded here");
+                    ui.label("Collision")
+                        .on_hover_text("What is solid in the game, whatever it looks like")
+                        .on_disabled_hover_text("No collision is loaded here");
                     for (s, name) in [(Show::Off, "hidden"), (Show::Over, "on top"), (Show::Only, "alone")] {
                         ui.selectable_value(&mut l.collision, s, name);
                     }
@@ -3305,7 +3248,8 @@ impl EditorApp {
                 });
                 if solid.has_things() {
                     let mut things = !l.map_only;
-                    ui.checkbox(&mut things, "also of objects").on_hover_text("Furniture, lamps, stalls, fences: what stands on the map instead of being part of it");
+                    ui.checkbox(&mut things, "also of objects")
+                        .on_hover_text("Furniture, lamps, stalls, fences: what stands on the map instead of being part of it");
                     l.map_only = !things;
                 }
                 for (n, (color, says)) in LEGEND.iter().enumerate() {
@@ -3672,13 +3616,11 @@ impl EditorApp {
                 _ => None,
             };
             if let Some((t, bc)) = badge {
-                let corner = pts.iter().fold(Pos2::new(f32::NEG_INFINITY, f32::INFINITY), |a, p| {
-                    Pos2::new(a.x.max(p.x), a.y.min(p.y))
-                });
+                let corner = pts.iter().fold(Pos2::new(f32::NEG_INFINITY, f32::INFINITY), |a, p| Pos2::new(a.x.max(p.x), a.y.min(p.y)));
                 painter.circle(corner, 7.5, bc, Stroke::new(1.0, Color32::BLACK));
                 painter.text(corner, Align2::CENTER_CENTER, t, FontId::proportional(11.0), Color32::BLACK);
             }
-            let label =if pr.label.is_empty() { pr.model.as_str() } else { pr.label.as_str() };
+            let label = if pr.label.is_empty() { pr.model.as_str() } else { pr.label.as_str() };
             let box_w = (size[0].min(size[1]) * view.scale) as f32;
             if selected || box_w > 34.0 {
                 let galley = painter.layout_no_wrap(label.to_string(), font.clone(), Color32::from_rgb(225, 230, 236));
@@ -3766,13 +3708,8 @@ impl EditorApp {
         painter.text(rect.left_top() + Vec2::new(10.0, 8.0), Align2::LEFT_TOP, legend, FontId::proportional(11.5), WEAK);
         if let Some(hp) = hover {
             let w = to_w(hp);
-            let ruler = format!(
-                "Cursor: {:+.2}, {:+.2} m from the position   world x {:.2}, y {:.2}",
-                w[0],
-                w[1],
-                data.position[0] + w[0],
-                data.position[1] + w[1]
-            );
+            let ruler =
+                format!("Cursor: {:+.2}, {:+.2} m from the position   world x {:.2}, y {:.2}", w[0], w[1], data.position[0] + w[0], data.position[1] + w[1]);
             painter.text(rect.left_bottom() + Vec2::new(10.0, -8.0), Align2::LEFT_BOTTOM, ruler, FontId::monospace(12.0), Color32::from_rgb(200, 206, 214));
         }
         // What the live preview says about the prop under the cursor.
@@ -3790,7 +3727,13 @@ impl EditorApp {
             }
         }
         if data.props.is_empty() && hovering_drag.is_none() {
-            painter.text(rect.center() + Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, "Add props from the library on the right", FontId::proportional(14.0), WEAK);
+            painter.text(
+                rect.center() + Vec2::new(0.0, 40.0),
+                Align2::CENTER_CENTER,
+                "Add props from the library on the right",
+                FontId::proportional(14.0),
+                WEAK,
+            );
         }
         painter.text(
             rect.right_bottom() + Vec2::new(-10.0, -8.0),
@@ -3945,10 +3888,7 @@ impl EditorApp {
                     ui.heading(format!("Delete '{name}'?"));
                     ui.add_space(4.0);
                     if saved {
-                        ui.label(format!(
-                            "This deletes {}\\{file} from the disk. It cannot be undone.",
-                            if is_p { "premises" } else { "vehicles" }
-                        ));
+                        ui.label(format!("This deletes {}\\{file} from the disk. It cannot be undone.", if is_p { "premises" } else { "vehicles" }));
                     } else {
                         ui.label("It was never saved, so nothing is deleted from the disk.");
                     }
@@ -4009,9 +3949,10 @@ impl EditorApp {
                     ui.label(egui::RichText::new("Starting sets built from the models in the library.").color(WEAK));
                     ui.add_space(6.0);
                     for (ti, t) in TEMPLATES.iter().enumerate() {
-                        let r = ui.add_sized([ui.available_width(), 46.0], egui::Button::new(
-                            egui::RichText::new(format!("{}\n{}", t.name, t.about)),
-                        ).wrap_mode(egui::TextWrapMode::Wrap));
+                        let r = ui.add_sized(
+                            [ui.available_width(), 46.0],
+                            egui::Button::new(egui::RichText::new(format!("{}\n{}", t.name, t.about))).wrap_mode(egui::TextWrapMode::Wrap),
+                        );
                         if r.clicked() {
                             self.new_premises(ti);
                             keep = false;
@@ -4109,10 +4050,22 @@ impl EditorApp {
                 Dialog::Import { text } => {
                     ui.heading("Import model names");
                     ui.label("One model per line. A line may be:  name | what it is | anything");
-                    ui.label(egui::RichText::new("The category is guessed from words such as bed, sofa, fridge, lamp or tool. Imported models are marked 'not tried in the game'.").color(WEAK).small());
+                    ui.label(
+                        egui::RichText::new(
+                            "The category is guessed from words such as bed, sofa, fridge, lamp or tool. Imported models are marked 'not tried in the game'.",
+                        )
+                        .color(WEAK)
+                        .small(),
+                    );
                     ui.add_space(4.0);
                     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(text).desired_rows(8).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).hint_text("prop_example_01 | what it is"));
+                        ui.add(
+                            egui::TextEdit::multiline(text)
+                                .desired_rows(8)
+                                .desired_width(f32::INFINITY)
+                                .font(egui::TextStyle::Monospace)
+                                .hint_text("prop_example_01 | what it is"),
+                        );
                     });
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {

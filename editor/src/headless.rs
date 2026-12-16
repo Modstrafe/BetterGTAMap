@@ -13,23 +13,13 @@ use vodka_view3d::{Camera, Scene, Style};
 /// Render a scene through the production renderer in a windowless GL context and
 /// return RGBA8 pixels (top-left origin). Returns a descriptive error when a
 /// context cannot be created (e.g. no GPU/driver, or an unsupported host).
-pub fn render_scene_to_rgba(
-    scene: &Scene,
-    camera: &Camera,
-    style: &Style,
-    width: u32,
-    height: u32,
-) -> Result<Vec<u8>, String> {
+pub fn render_scene_to_rgba(scene: &Scene, camera: &Camera, style: &Style, width: u32, height: u32) -> Result<Vec<u8>, String> {
     imp::render(scene, camera, style, width, height)
 }
 
 /// Run `work` with a windowless GL context current on this thread. The context
 /// is gone when this returns, and so must be everything made with it.
-pub fn with_gl<T>(
-    width: u32,
-    height: u32,
-    work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>,
-) -> Result<T, String> {
+pub fn with_gl<T>(width: u32, height: u32, work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>) -> Result<T, String> {
     imp::with_gl(width, height, work)
 }
 
@@ -44,29 +34,15 @@ mod imp {
     use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, Version};
     use glutin::display::{Display, DisplayApiPreference, GlDisplay};
     use glutin::surface::SurfaceAttributesBuilder;
-    use raw_window_handle::{
-        RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
-    };
+    use raw_window_handle::{RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle};
 
-    pub fn render(
-        scene: &Scene,
-        camera: &Camera,
-        style: &Style,
-        width: u32,
-        height: u32,
-    ) -> Result<Vec<u8>, String> {
-        with_gl(width, height, |gl| {
-            vodka_view3d::render_offscreen(gl, scene, camera, style, width, height)
-        })
+    pub fn render(scene: &Scene, camera: &Camera, style: &Style, width: u32, height: u32) -> Result<Vec<u8>, String> {
+        with_gl(width, height, |gl| vodka_view3d::render_offscreen(gl, scene, camera, style, width, height))
     }
 
     // glow's context is neither Send nor Sync; egui_glow takes it in an Arc all the same.
     #[allow(clippy::arc_with_non_send_sync)]
-    pub fn with_gl<T>(
-        width: u32,
-        height: u32,
-        work: impl FnOnce(&Arc<glow::Context>) -> Result<T, String>,
-    ) -> Result<T, String> {
+    pub fn with_gl<T>(width: u32, height: u32, work: impl FnOnce(&Arc<glow::Context>) -> Result<T, String>) -> Result<T, String> {
         let w = NonZeroU32::new(width).ok_or("zero width")?;
         let h = NonZeroU32::new(height).ok_or("zero height")?;
 
@@ -74,24 +50,18 @@ mod imp {
         // destroyed when `_win` drops.
         unsafe {
             let win = HiddenWindow::new()?;
-            let mut wh = Win32WindowHandle::new(
-                NonZeroIsize::new(win.hwnd).ok_or("null HWND")?,
-            );
+            let mut wh = Win32WindowHandle::new(NonZeroIsize::new(win.hwnd).ok_or("null HWND")?);
             wh.hinstance = NonZeroIsize::new(win.hinstance);
             let raw_window = RawWindowHandle::Win32(wh);
             let raw_display = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
 
-            let display = Display::new(raw_display, DisplayApiPreference::Wgl(Some(raw_window)))
-                .map_err(|e| format!("WGL display: {e}"))?;
+            let display = Display::new(raw_display, DisplayApiPreference::Wgl(Some(raw_window))).map_err(|e| format!("WGL display: {e}"))?;
 
             // A window-capable, hardware-accelerated config (WGL creates the
             // context against the window's device context, so a pbuffer-only
             // config is rejected; a software config yields a GL 1.1 context
             // without framebuffer objects).
-            let template = ConfigTemplateBuilder::new()
-                .with_depth_size(24)
-                .prefer_hardware_accelerated(Some(true))
-                .build();
+            let template = ConfigTemplateBuilder::new().with_depth_size(24).prefer_hardware_accelerated(Some(true)).build();
             let config = display
                 .find_configs(template)
                 .map_err(|e| format!("GL config: {e}"))?
@@ -100,24 +70,15 @@ mod imp {
 
             // Ask for a modern core context so FBO/core-3 entry points load
             // (the production shaders target GL 3.3 / GLSL 330).
-            let ctx_attrs = ContextAttributesBuilder::new()
-                .with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3))))
-                .build(Some(raw_window));
-            let not_current = display
-                .create_context(&config, &ctx_attrs)
-                .map_err(|e| format!("GL context: {e}"))?;
+            let ctx_attrs = ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(3, 3)))).build(Some(raw_window));
+            let not_current = display.create_context(&config, &ctx_attrs).map_err(|e| format!("GL context: {e}"))?;
 
             // A window surface on the hidden 16x16 window: it is only the GL
             // default framebuffer; we render to an off-screen FBO at the full
             // size and never present or show the window.
-            let surf_attrs = SurfaceAttributesBuilder::<glutin::surface::WindowSurface>::new()
-                .build(raw_window, w, h);
-            let surface = display
-                .create_window_surface(&config, &surf_attrs)
-                .map_err(|e| format!("window surface: {e}"))?;
-            let context = not_current
-                .make_current(&surface)
-                .map_err(|e| format!("make current: {e}"))?;
+            let surf_attrs = SurfaceAttributesBuilder::<glutin::surface::WindowSurface>::new().build(raw_window, w, h);
+            let surface = display.create_window_surface(&config, &surf_attrs).map_err(|e| format!("window surface: {e}"))?;
+            let context = not_current.make_current(&surface).map_err(|e| format!("make current: {e}"))?;
 
             let gl = Arc::new(glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)));
             {
@@ -128,9 +89,7 @@ mod imp {
             }
             // Sanity: a couple of core-3 entry points must be present.
             if !gl_has(&display, "glGenFramebuffers") {
-                return Err(
-                    "GL context lacks framebuffer objects (glGenFramebuffers); driver too old for offscreen GL 3.3".into(),
-                );
+                return Err("GL context lacks framebuffer objects (glGenFramebuffers); driver too old for offscreen GL 3.3".into());
             }
 
             let done = work(&gl);
@@ -159,10 +118,7 @@ mod imp {
     impl HiddenWindow {
         unsafe fn new() -> Result<HiddenWindow, String> {
             use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-            use windows_sys::Win32::UI::WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, RegisterClassW, CW_USEDEFAULT, WNDCLASSW,
-                WS_OVERLAPPEDWINDOW,
-            };
+            use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, RegisterClassW, CW_USEDEFAULT, WNDCLASSW, WS_OVERLAPPEDWINDOW};
 
             let hinstance = GetModuleHandleW(std::ptr::null());
             let class: Vec<u16> = "MapMasterHeadlessGL\0".encode_utf16().collect();
@@ -209,21 +165,11 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    pub fn render(
-        _scene: &Scene,
-        _camera: &Camera,
-        _style: &Style,
-        _width: u32,
-        _height: u32,
-    ) -> Result<Vec<u8>, String> {
+    pub fn render(_scene: &Scene, _camera: &Camera, _style: &Style, _width: u32, _height: u32) -> Result<Vec<u8>, String> {
         Err("headless GPU rendering is implemented on Windows (WGL) only".into())
     }
 
-    pub fn with_gl<T>(
-        _width: u32,
-        _height: u32,
-        _work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>,
-    ) -> Result<T, String> {
+    pub fn with_gl<T>(_width: u32, _height: u32, _work: impl FnOnce(&std::sync::Arc<glow::Context>) -> Result<T, String>) -> Result<T, String> {
         Err("headless GPU rendering is implemented on Windows (WGL) only".into())
     }
 }
@@ -267,16 +213,28 @@ mod tests {
     /// from 12 flat-shaded triangles, ready to hand to the production renderer.
     fn synthetic_cube_scene(half: f32) -> Scene {
         let c = [
-            [-half, -half, -half], [half, -half, -half], [half, half, -half], [-half, half, -half],
-            [-half, -half, half], [half, -half, half], [half, half, half], [-half, half, half],
+            [-half, -half, -half],
+            [half, -half, -half],
+            [half, half, -half],
+            [-half, half, -half],
+            [-half, -half, half],
+            [half, -half, half],
+            [half, half, half],
+            [-half, half, half],
         ];
         let tris: [[usize; 3]; 12] = [
-            [0, 1, 2], [0, 2, 3], // -Z
-            [4, 6, 5], [4, 7, 6], // +Z
-            [0, 5, 1], [0, 4, 5], // -Y
-            [3, 2, 6], [3, 6, 7], // +Y
-            [0, 3, 7], [0, 7, 4], // -X
-            [1, 5, 6], [1, 6, 2], // +X
+            [0, 1, 2],
+            [0, 2, 3], // -Z
+            [4, 6, 5],
+            [4, 7, 6], // +Z
+            [0, 5, 1],
+            [0, 4, 5], // -Y
+            [3, 2, 6],
+            [3, 6, 7], // +Y
+            [0, 3, 7],
+            [0, 7, 4], // -X
+            [1, 5, 6],
+            [1, 6, 2], // +X
         ];
         let mut data = MeshData::default();
         for t in tris {
@@ -481,7 +439,10 @@ mod tests {
         cam.pitch = 0.0;
         let px = render_scene_to_rgba(&s, &cam, &Style::default(), 200, 200).expect("render");
         // Which channels are lit: 1 m is about 29 pixels.
-        let lit = |x: i32, y: i32| { let i = ((100 - y) * 200 + 100 + x) as usize * 4; [0, 1, 2].map(|k| px[i + k] > 60) };
+        let lit = |x: i32, y: i32| {
+            let i = ((100 - y) * 200 + 100 + x) as usize * 4;
+            [0, 1, 2].map(|k| px[i + k] > 60)
+        };
         let row = |y: i32| [-57, -29, 0, 29, 57].map(|x| lit(x, y));
         let (r, g, b, w, rg) = ([true, false, false], [false, true, false], [false, false, true], [true; 3], [true, true, false]);
         assert_eq!(row(0), [r, g, b, w, rg]);

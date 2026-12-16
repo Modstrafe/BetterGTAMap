@@ -49,11 +49,7 @@ pub fn doors(world: &[MeshInstance], source: &str) -> Vec<DoorHere> {
                 .map(|h| (h, doorway::survey(&bvh, d.at, h, Default::default())))
                 .filter(|(_, s)| matches!(s.form, Form::SeparateLeaf | Form::EmbeddedLeaf | Form::OpenDoorway))
                 .max_by_key(|(_, s)| (worth(s.space), s.form == Form::SeparateLeaf))
-                .map(|(heading, s)| DoorHere {
-                    at: d.at.map(|v| v as f64),
-                    heading,
-                    record: Record::of(&s, source, doors::position(WORLD, &s, d.at)),
-                })
+                .map(|(heading, s)| DoorHere { at: d.at.map(|v| v as f64), heading, record: Record::of(&s, source, doors::position(WORLD, &s, d.at)) })
         })
         .collect();
     // A leaf and its frame can be two objects at one place.
@@ -116,9 +112,7 @@ pub fn ways_in(i: &Interior) -> usize {
 
 /// One line about an interior.
 pub fn describe(i: &Interior) -> String {
-    let size = main_room(i).map_or(String::new(), |r| {
-        format!(", largest {:.1} x {:.1} x {:.1} m", r.hi[0] - r.lo[0], r.hi[1] - r.lo[1], r.hi[2] - r.lo[2])
-    });
+    let size = main_room(i).map_or(String::new(), |r| format!(", largest {:.1} x {:.1} x {:.1} m", r.hi[0] - r.lo[0], r.hi[1] - r.lo[1], r.hi[2] - r.lo[2]));
     let s = |n: usize| if n == 1 { "" } else { "s" };
     let (rooms, ways) = (i.rooms.len().saturating_sub(1), ways_in(i));
     format!("{rooms} room{}{size}, {ways} way{} in", s(rooms), s(ways))
