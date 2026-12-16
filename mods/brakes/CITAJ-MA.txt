@@ -15,7 +15,7 @@ line at the bottom of the screen shows a kit and its price. Left and Right show
 the others, Space buys or installs one. You pay with the cash in your wallet,
 not from the bank; with "buy_without_money": true in settings.json the kits are
 free. They belong to that model of car. Use the keyboard: with a pad, Select
-opens Boost.
+opens Full Engine.
 
 Brakes for cars you bought none for: open mods\VodkaBrakes\settings.json in
 Notepad and change "kit":
@@ -68,7 +68,7 @@ Nákup: vojdi autom do autoshopu, otvor PERFORMANCE a zíď na riadok „Brakes�
 Dolu na obrazovke vidíš sadu a jej cenu. Šípky vľavo a vpravo ukážu ďalšie,
 medzerník sadu kúpi alebo namontuje. Platí sa hotovosťou z peňaženky, nie
 z banky; s "buy_without_money": true v settings.json sú sady zadarmo. Patria
-tomu modelu auta. Použi klávesnicu: na ovládači otvorí výber stránku Boost.
+tomu modelu auta. Použi klávesnicu: na ovládači otvorí výber stránku Full Engine.
 
 Brzdy pre autá, na ktoré si žiadne nekúpil: otvor
 mods\VodkaBrakes\settings.json v Poznámkovom bloku a zmeň „kit“:

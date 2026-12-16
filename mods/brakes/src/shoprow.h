@@ -3,9 +3,9 @@
 //
 // The shop's script keeps its menu as a tree of nodes in its heap, one tree for
 // the vehicle that stands there; a node whose part the vehicle cannot have is in
-// the tree too, but hidden. The last hidden place on the Performance page is
-// given the page's last visible node a second time: the script then shows one
-// row more, all by itself. That row gets a name of ours, and while it is chosen
+// the tree too, but hidden. The last place on the Performance page, in the tree and
+// in the script's plan of it, is given the first part's node a second time: the
+// script then shows one row more, all by itself. That row gets a name of ours, and while it is chosen
 // the line at the bottom of the screen is ours too. Nothing is allocated, no
 // list grows, and the game's own upgrades are not touched.
 //

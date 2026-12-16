@@ -71,15 +71,17 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 `b99f876b74d4a77f`:
 
 - The shop's script keeps its menu as a tree, one for the vehicle that stands there. Parts the
-  vehicle cannot have are in the tree too, but hidden. The last hidden place on the Performance
-  page is given the page's last visible node (Boost) a second time, so the script shows a row more
-  by itself. Nothing is allocated and no list grows.
+  vehicle cannot have are in the tree too, but hidden. Until a tab is opened all its places are
+  hidden; then the script works them out from its plan of the menu, which has every part by name.
+  The last place on the Performance page, for a part without a text, is given the node of Full
+  Engine a second time, in the tree and in the plan, before the tab is opened. So the script shows
+  a row more by itself. Nothing is allocated and no list grows.
 - That row gets a name of ours, and so does the line at the bottom while it is chosen. The game
   asks one function for every text; ours answers after it, and after VodkaShop's, which stands
   there already (`vmod::hook_over`).
 - The four keys are kept from the game only while the row is chosen and the vehicle stands. So the
-  script never opens the Boost page from our row. **A pad's buttons cannot be kept back**: with a
-  pad, Select on Brakes opens Boost.
+  script never opens the Full Engine page from our row. **A pad's buttons cannot be kept back**:
+  with a pad, Select on Brakes opens Full Engine.
 - Every object on the way is checked by its type before each write. In another build of the game
   the row is left out.
 
@@ -88,7 +90,7 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 | Page on the screen | `4CA5E11C` | `+38` a list of rows is up (byte), `+F8` bottom text, `+110` view (empty once the menu is closed) |
 | View | `4CE6E886` | `+10` rows, `+38` list whose first item is the script's side |
 | Script's side | `099079A7` | `+48` place |
-| Place | `890CF2DF` | `+18` node, `+20` tab, `+24` index in that tab's children, hidden ones counted |
+| Place | `890CF2DF` | `+18` node, `+20` tab, `+24` index in that tab's children, hidden ones counted, `+68` plan (`10119F0B`, `+10` a dictionary) |
 | Node | `361EB4EB` | `+10` key, `+18` children, `+30` visible (byte) |
 | Key | `C0B45AFB` | `+08` name, `+14` description |
 | Rows | `937D990F` | `+08` list, `+10` count |
@@ -103,7 +105,8 @@ while the game was played, longer than the player needed to reach the shop, and 
 page only when Performance was opened, after the rows were drawn. The script draws them from a list
 of the visible places (`890CF2DF` `+38`) that it makes when a tab is opened, so the row has to be in
 the tree before that. Now every announced field is looked at, and a hook's thread goes first while
-the hook is put in. The log says what was on the screen: `tab 3 on the screen with 5 rows`.
+the hook is put in; ready a minute after the start. The third visit showed no row either: every
+place was still hidden and the mod waited for a visible one. The log says what was on the screen: `tab 3 on the screen with 5 rows`.
 
 **Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
 The shop itself also charges the bank; how is not known. `"buy_without_money": true` gives the kits

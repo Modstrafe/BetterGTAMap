@@ -130,6 +130,9 @@ const Part kParts[] = {{kFullEngine, 0xD0A49FC8, true}, {0x39C8C303, 0x4998B4B8,
 constexpr size_t kPartCount = sizeof kParts / sizeof *kParts;
 Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, g_bottom, g_root, g_tabs, g_tab[2], g_tab_key[2],
     g_parts, g_part[kPartCount], g_part_key[kPartCount];
+// The plan: the same page with every part there is, found by name.
+Object g_names, g_plan, g_plan_key, g_planned, g_plan_part[kPartCount], g_plan_part_key[kPartCount];
+uint64_t g_entries[5 + 3 * 8];
 
 void node(Object& n, Object& key, uint32_t name, uint32_t about, bool visible) {
     make<0x361EB4EB, 0x30>(n);
@@ -229,12 +232,24 @@ __declspec(dllexport) void shop_open() {
     make_list(g_shown, 8);
     make_list(g_tabs, 2);
     make_list(g_parts, kPartCount);
+    make_list(g_planned, kPartCount);
+    node(g_plan, g_plan_key, 0x784F9A50, 0, true);
+    g_plan.at<uint64_t>(0x18) = g_planned.address();
+    make<0x10119F0B, 0x28>(g_names);
+    std::memset(g_entries, 0, sizeof g_entries);
+    g_entries[1] = 8 | 8ull << 32;
+    g_entries[5 + 3 * 3] = g_entries[5 + 3 * 3 + 1] = 0x784F9A50;
+    g_entries[5 + 3 * 3 + 2] = g_plan.address();
+    g_names.at<uint64_t>(0x10) = reinterpret_cast<uint64_t>(g_entries);
     static Object root_key;
     node(g_root, root_key, 0x3CCEB8F5, 0, true);
     node(g_tab[0], g_tab_key[0], 0xBB56EFE1, 0, true);
     node(g_tab[1], g_tab_key[1], 0x784F9A50, 0, true);
     for (size_t k = 0; k < kPartCount; ++k) {
-        node(g_part[k], g_part_key[k], kParts[k].name, kParts[k].about, kParts[k].visible);
+        // Until the tab is opened every place is hidden.
+        node(g_part[k], g_part_key[k], kParts[k].name, kParts[k].about, false);
+        node(g_plan_part[k], g_plan_part_key[k], kParts[k].name, kParts[k].about, true);
+        g_planned.at<uint64_t>(0x28 + 8 * k) = g_plan_part[k].address();
         g_parts.at<uint64_t>(0x28 + 8 * k) = g_part[k].address();
     }
     g_root.at<uint64_t>(0x18) = g_tabs.address();
@@ -250,6 +265,7 @@ __declspec(dllexport) void shop_open() {
     g_script.at<uint64_t>(0x48) = g_place.address();
     g_holder.at<uint64_t>(0x08) = g_shown.address();
     g_place.at<uint64_t>(0x18) = g_root.address();
+    g_place.at<uint64_t>(0x68) = g_names.address();
     // The real one announces hundreds of fields at once.
     static Object junk;
     make<0x12345678, 0x100>(junk);
@@ -258,9 +274,21 @@ __declspec(dllexport) void shop_open() {
     call(kChangedAt, g_page.address() + 0x6C);
     for (int k = 0; k < 600; ++k) call(kChangedAt, junk.address() + 8 + 4 * (k % 60));
 }
-/// The script shows the Performance page as its tree says; returns the rows.
+/// The script opens the Performance page: each place is made anew from the plan,
+/// visible when the car can have that part. Returns the rows.
 __declspec(dllexport) int shop_performance() {
+    static Object made[2][kPartCount], made_key[2][kPartCount];
+    static int turn = 0;
+    turn ^= 1;
     int n = 0;
+    for (uint32_t k = 0; k < kPartCount; ++k) {
+        const uint64_t from = g_planned.at<uint64_t>(0x28 + 8 * k);
+        const uint32_t name = key_cell(from, 0x08);
+        bool visible = false;
+        for (const Part& p : kParts) visible = visible || (p.name == name && p.visible);
+        node(made[turn][k], made_key[turn][k], name, key_cell(from, 0x14), visible);
+        g_parts.at<uint64_t>(0x28 + 8 * k) = made[turn][k].address();
+    }
     for (uint32_t k = 0; k < kPartCount; ++k) {
         if (reinterpret_cast<Object*>(child(k))->at<uint32_t>(0x30) == 0) continue;
         make<0xC06E7187, 0x118>(g_row[n]);

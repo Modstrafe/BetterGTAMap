@@ -1,5 +1,6 @@
 #include "shoprow.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +26,7 @@ constexpr uint32_t kMenu = 0x099079A7;      // the script's side of it
 constexpr uint32_t kPlace = 0x890CF2DF;     // where in the tree the player is
 constexpr uint32_t kNode = 0x361EB4EB;      // of the tree
 constexpr uint32_t kKey = 0xC0B45AFB;       // a node's names
+constexpr uint32_t kAllNodes = 0x10119F0B;  // the script's plan of the menu: every node by its name
 constexpr uint32_t kRows = 0x937D990F;      // the rows on the screen
 constexpr uint32_t kRow = 0xC06E7187;
 constexpr uint32_t kBottom = 0x0D7AE62C;    // the text at the bottom
@@ -222,6 +224,57 @@ bool read_node(uint64_t at, Node& node) {
     return true;
 }
 
+/// The children of a node. False when anything about them is odd.
+struct Children {
+    uint64_t list = 0;
+    uint32_t count = 0;
+    Node nodes[kMostNodes];
+    uint64_t slot_at(uint32_t k) const { return list + 0x28 + 8ull * k; }
+};
+bool read_children(uint64_t node, Children& c) {
+    c.list = peek<uint64_t>(node + 0x18);
+    c.count = peek<uint32_t>(c.list + 8);
+    if (c.count == 0 || c.count > kMostNodes || peek<uint32_t>(c.list + 0xC) != c.count) return false;
+    for (uint32_t k = 0; k < c.count; ++k) {
+        if (!read_node(peek<uint64_t>(c.slot_at(k)), c.nodes[k])) return false;
+    }
+    return true;
+}
+
+/// The node of the plan called `name`, or 0. A dictionary: entries of 0x18
+/// bytes with the name at +8 and the node at +10.
+uint64_t planned(uint64_t place, uint32_t name) {
+    const uint64_t all = follow(place + 0x68, kAllNodes), entries = peek<uint64_t>(all + 0x10);
+    const uint32_t count = std::min<uint32_t>(peek<uint32_t>(entries + 8), 2048);
+    if (!all || count == 0) return 0;
+    static uint64_t cells[3 * 2048];
+    if (!vmod::safe_read(static_cast<uintptr_t>(entries + 0x28), cells, 24ull * count)) return 0;
+    for (uint32_t k = 0; k < count; ++k) {
+        if (static_cast<uint32_t>(cells[3 * k + 1]) != name) continue;
+        Node node;
+        return read_node(cells[3 * k + 2], node) && node.name == name ? node.at : 0;
+    }
+    return 0;
+}
+
+/// Two places with one name: ours is the second.
+bool doubled(const Children& c, uint32_t& slot, uint32_t& donor) {
+    for (slot = 1; slot < c.count; ++slot) {
+        for (donor = 0; donor < slot; ++donor) {
+            if (c.nodes[donor].name == c.nodes[slot].name) return true;
+        }
+    }
+    return false;
+}
+
+/// The page's nodes as they are, for finding out why a row is missing.
+void list(const char* what, const Children& c) {
+    char text[300];
+    int at = std::snprintf(text, sizeof text, "auto shop: %s:", what);
+    for (uint32_t k = 0; k < c.count && at < 270; ++k) at += std::snprintf(text + at, sizeof text - at, " %08X%s", c.nodes[k].name, c.nodes[k].visible ? "+" : "");
+    native::trace("%s", text);
+}
+
 }  // namespace
 
 Places places(const vmod::Title& title, std::string* why) {
@@ -287,38 +340,43 @@ Seen step(const std::string& line) {
         if (read_node(peek<uint64_t>(pages + 0x28 + 8ull * tab), performance) && performance.name == kPerformance) break;
     }
 
-    const uint64_t places = peek<uint64_t>(performance.at + 0x18);
-    const uint32_t count = peek<uint32_t>(places + 8);
-    if (count == 0 || count > kMostNodes || peek<uint32_t>(places + 0xC) != count) return seen;
-    Node nodes[kMostNodes];
-    uint32_t slot = count, donor = count;  // `count`: none
-    for (uint32_t k = 0; k < count; ++k) {
-        if (!read_node(peek<uint64_t>(places + 0x28 + 8ull * k), nodes[k])) return seen;
-        for (uint32_t j = 0; j < k; ++j) {
-            // By name: coming back from a part's page the script makes that
-            // part's node anew.
-            if (nodes[j].name == nodes[k].name) slot = k, donor = j;
+    // The script finds out which parts the vehicle can have when the tab is
+    // opened, from its plan of the menu and from this tree, where until then
+    // every place is hidden. Ours has to be in both before.
+    static Children here, plan;  // the job's alone
+    if (!read_children(performance.at, here)) return seen;
+    const uint32_t count = here.count;
+    const auto& nodes = here.nodes;
+    uint32_t slot = 0, donor = 0;
+    if (!doubled(here, slot, donor)) {
+        slot = count - 1;
+        donor = count;
+        for (uint32_t k = count - 1; k-- > 0;) {
+            if (nodes[k].about != 0 && (nodes[k].visible || donor == count || !nodes[donor].visible)) donor = k;
         }
-    }
-    if (slot == count) {
-        for (uint32_t k = 0; k < count; ++k) {
-            if (nodes[k].visible) donor = k;
+        // The last place is for parts that have no line of text: none of them
+        // was ever seen on this page. Visible, it is a part after all, or the
+        // script is just making the tree.
+        if (donor == count || nodes[slot].about != 0 || nodes[slot].visible) return seen;
+        list("the page was", here);
+        const uint32_t name = nodes[donor].name;
+        if (const uint64_t planned_page = planned(place, kPerformance); planned_page && read_children(planned_page, plan) && plan.count == count) {
+            uint32_t s = 0, d = 0;
+            if (!doubled(plan, s, d) && plan.nodes[donor].name == name && plan.nodes[slot].name == nodes[slot].name) {
+                store_reference(plan.slot_at(slot), plan.nodes[donor].at);
+                native::trace("auto shop: the brakes are in the script's plan");
+            }
+        } else {
+            once(4, "the script's plan of the menu was not found");
         }
-        if (donor == count) return seen;
-        for (uint32_t k = donor + 1; k < count; ++k) slot = k;
-        if (slot == count) {
-            once(0, "this vehicle has every upgrade there is: no place for the brakes");
-            return seen;
-        }
-        store_reference(places + 0x28 + 8ull * slot, nodes[donor].at);
-        nodes[slot] = nodes[donor];
-        native::trace("auto shop: the brakes are on the Performance page, at place %u of %u", slot, count);
-    } else if (nodes[slot].at != nodes[donor].at) {
-        store_reference(places + 0x28 + 8ull * slot, nodes[donor].at);
-        nodes[slot] = nodes[donor];
+        store_reference(here.slot_at(slot), nodes[donor].at);
+        here.nodes[slot] = nodes[donor];
+        native::trace("auto shop: the brakes are on the Performance page, at place %u of %u, beside %08X", slot, count, name);
+    } else if (nodes[slot].at != nodes[donor].at && nodes[donor].visible && !nodes[slot].visible) {
+        store_reference(here.slot_at(slot), nodes[donor].at);
+        here.nodes[slot] = nodes[donor];
     }
 
-    if (!nodes[slot].visible) return seen;
     uint32_t mine = 0, all = 0;
     for (uint32_t k = 0; k < count; ++k) {
         if (!nodes[k].visible) continue;
@@ -328,6 +386,12 @@ Seen step(const std::string& line) {
     const uint64_t rows = follow(view + 0x10, kRows), shown = peek<uint64_t>(rows + 8);
     const uint32_t on = peek<uint32_t>(place + 0x20);
     note(on, all, slot, place, peek<uint32_t>(rows + 0x10));
+    if (on == tab) {
+        static uint64_t listed = 0;
+        if (listed != here.list) list("the page is", here);
+        listed = here.list;
+    }
+    if (!nodes[slot].visible) return seen;
     // Which row of the screen it is, if this is the page on the screen.
     if (peek<uint8_t>(page + 0x38) == 0 || on != tab) return seen;
     if (!rows || peek<uint32_t>(rows + 0x10) != all || peek<uint32_t>(shown + 8) < all) return seen;
