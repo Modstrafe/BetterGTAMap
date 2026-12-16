@@ -27,8 +27,8 @@ struct Vec {
 };
 
 struct Settings {
-    double strongest_g = 1.05;  // the game's braking and ours together: what tyres hold
-    double most_added_g = 0.8;
+    double strongest_g = 3.5;  // the game's braking and ours together
+    double most_added_g = 1.5;
     double slowest = 1.5;       // m/s: below it the game stops the vehicle alone
     double mass = 1500;         // kg, of any vehicle: only for how hot the discs get
 };

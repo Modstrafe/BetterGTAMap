@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <map>
 #include <mutex>
 #include <set>
 
@@ -13,6 +15,7 @@
 #include "vmod/log.h"
 #include "vmod/title.h"
 #include "vmod/ui.h"
+#include "vmod/util.h"
 
 namespace watch {
 
@@ -20,14 +23,17 @@ namespace native = vmod::native;
 
 namespace {
 
-constexpr uint32_t kPhone = 0xC44A10D7;      // the phone's event channel: known already
 constexpr uint32_t kHomeScreen = 0x910D6A0F;  // the phone's home screen: the same
 constexpr size_t kMostLines = 6000;
-constexpr int kMostPictures = 80;
+constexpr int kMostPictures = 200;
+/// The auto shop's objects: the page with its tabs, the page of one part, and
+/// the script's own state (recorded 2026-12-16).
+constexpr uint32_t kShop[] = {0x356E8A54, 0x4CA5E11C, 0x4AEB3FE0};
+bool of_shop(uint32_t type) { return std::find(std::begin(kShop), std::end(kShop), type) != std::end(kShop); }
 
-native::Bound g_peek;
 std::atomic<size_t> g_lines{0};
 std::atomic<uint64_t> g_filled_at{0};
+std::atomic<uint64_t> g_roots[std::size(kShop)];  // where each was last
 std::mutex g_seen_mutex;
 std::set<uint64_t> g_seen;  // what was written down already
 
@@ -107,6 +113,46 @@ void describe_item(uint64_t element) {
     }
 }
 
+void shop_moved(uint32_t type, uint64_t object) {
+    for (size_t i = 0; i < std::size(kShop); ++i) {
+        if (kShop[i] == type) g_roots[i] = object;
+    }
+    g_filled_at = GetTickCount64();
+}
+
+void on_changed(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
+    const auto* ctx = reinterpret_cast<const native::Context*>(rcx);
+    if (!ctx || ctx->argc < 1 || !ctx->args || g_lines.load() >= kMostLines) return;
+    const uint64_t field = ctx->args[0];
+    // The screen changes many fields a frame, and looking for the object that
+    // holds one takes a while: mostly that is known already.
+    uint64_t holder = 0;
+    Class c;
+    for (const auto& root : g_roots) {
+        const uint64_t at = root.load();
+        if (at == 0 || field <= at || field - at > 0x1800) continue;
+        c = class_of(at);
+        if (c.ok && of_shop(c.type) && field - at < 8ull + c.size) holder = at;
+        if (holder) break;
+    }
+    if (!holder) {
+        static std::atomic<uint64_t> window{0};
+        static std::atomic<int> looked{0};
+        const uint64_t now = GetTickCount64() / 16;
+        if (window.exchange(now) != now) looked = 0;
+        if (++looked > 12) return;
+        holder = holder_of(field);
+        c = class_of(holder);
+        if (!c.ok || !of_shop(c.type)) return;
+    }
+    const uint64_t value = peek<uint64_t>(field & ~uint64_t{7});
+    const uint64_t off = field - holder;
+    const bool points = class_of(value).ok;
+    if (!points && !first_time(mix(mix(mix(0x9E3779B97F4A7C15ull, c.type), off), value))) return;
+    shop_moved(c.type, holder);
+    if (!points) say("field +" + hex(off) + " of " + hex(c.type, "%08llX") + " is now " + hex(peek<uint32_t>(field)));
+}
+
 void on_appended(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
     const auto* ctx = reinterpret_cast<const native::Context*>(rcx);
     if (!ctx || ctx->argc < 1 || !ctx->args || g_lines.load() >= kMostLines) return;
@@ -129,27 +175,11 @@ void on_appended(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
         if (!class_of(v).ok) what = mix(what, v);
     }
     if (!first_time(what)) return;
-    g_filled_at = GetTickCount64();
+    if (of_shop(type)) shop_moved(type, holder);
     if (count == 1) say("object " + describe(holder));
     say("list +" + hex(holder ? field - holder : 0) + " of " + hex(type, "%08llX") + " got item " + std::to_string(count) + " (room " +
         std::to_string(peek<uint32_t>(storage + 8)) + ")");
     describe_item(element);
-}
-
-void on_pop(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
-    const auto* ctx = reinterpret_cast<const native::Context*>(rcx);
-    if (!ctx || ctx->argc < 1 || !ctx->args || g_lines.load() >= kMostLines) return;
-    const auto channel = static_cast<uint32_t>(ctx->args[0]);
-    if (channel == kPhone) return;  // VodkaShop acts on these: they are not read twice
-    // The event is still there: it is taken off after this.
-    alignas(16) uint32_t event[64] = {};
-    native::ScriptScope scope;
-    native::Call read(g_peek);
-    if (!read.u64(ctx->args[0]).u64(reinterpret_cast<uint64_t>(event)).quiet().run() || (read.ret() & 0xFF) == 0) return;
-    if (++g_lines > kMostLines) return;
-    native::trace("menu: event on %08X: type %08X, index %u, widget %08X, then %08X %08X %08X", channel, event[0], event[1], event[2],
-                  event[3], event[4], event[5]);
-    g_filled_at = GetTickCount64();
 }
 
 }  // namespace
@@ -173,19 +203,86 @@ std::string describe(uint64_t object, uint32_t most) {
     return text;
 }
 
-bool start(const native::Bound& appended, const native::Bound& pop, const native::Bound& peek_event) {
-    for (const native::Bound* b : {&appended, &pop, &peek_event}) {
+std::string graph(const std::vector<uint64_t>& roots) {
+    constexpr size_t kMostObjects = 4000;
+    // `strange`: how many in a row had no class of the scripts. A list and its
+    // storage are two; further on it is the engine's own memory.
+    struct Node { uint64_t at; uint32_t depth, strange; };
+    std::vector<Node> nodes;
+    std::map<uint64_t, size_t> number;
+    const auto add = [&](uint64_t at, uint32_t depth, uint32_t strange) -> size_t {
+        const auto known = number.find(at);
+        if (known != number.end()) return known->second;
+        if (nodes.size() >= kMostObjects || depth > 9) return SIZE_MAX;
+        strange = class_of(at).ok ? 0 : strange + 1;
+        if (strange > 2) return SIZE_MAX;
+        nodes.push_back({at, depth, strange});
+        return number[at] = nodes.size() - 1;
+    };
+    for (const uint64_t r : roots) {
+        if (class_of(r).ok) add(r, 0, 0);
+    }
+    std::string text;
+    for (size_t n = 0; n < nodes.size(); ++n) {
+        const Node node = nodes[n];
+        const Class c = class_of(node.at);
+        // Lists and their storage have classes of another shape: a storage says
+        // at +8 how long it is (nalezy.md, F-0026).
+        uint32_t size = c.size;
+        if (!c.ok) {
+            const uint32_t length = peek<uint32_t>(node.at + 8), room = peek<uint32_t>(node.at + 0xC);
+            size = 0x20 + (length > 0 && length <= 512 && room <= 512 ? 8 * length : 0);
+        }
+        std::vector<uint8_t> bytes(8 + size);
+        if (!vmod::safe_read(static_cast<uintptr_t>(node.at), bytes.data(), bytes.size())) {
+            bytes.resize(0x18);
+            if (!vmod::safe_read(static_cast<uintptr_t>(node.at), bytes.data(), bytes.size())) continue;
+        }
+        text += "#" + std::to_string(n) + " " + (c.ok ? hex(c.type, "%08llX") : std::string("?")) + " 0x" + hex(size);
+        for (size_t at = 8; at + 4 <= bytes.size(); at += 4) {
+            uint32_t v = 0;
+            std::memcpy(&v, bytes.data() + at, 4);
+            if (at % 8 == 0 && at + 8 <= bytes.size()) {
+                uint64_t p = 0;
+                std::memcpy(&p, bytes.data() + at, 8);
+                uint64_t first = 0;
+                if (p > 0xFFFFFFFF && (p >> 47) == 0 && vmod::safe_read(static_cast<uintptr_t>(p), first)) {
+                    std::string shown = letters(p);
+                    if (shown.empty() && (p & 7) == 0) {
+                        if (const size_t k = add(p, node.depth + 1, node.strange); k != SIZE_MAX) shown = "#" + std::to_string(k);
+                    } else if (!shown.empty()) {
+                        shown = "\"" + shown + "\"";
+                    }
+                    text += " +" + hex(at, "%02llX") + "=" + (shown.empty() ? "@" + hex(p) : shown);
+                    at += 4;
+                    continue;
+                }
+            }
+            if (v) text += " +" + hex(at, "%02llX") + "=" + hex(v);
+        }
+        for (uint64_t in = 8; in <= 0x20; in += 4) {
+            if (const std::string inside = letters(node.at + in); !inside.empty()) {
+                text += " says \"" + inside + "\"";
+                break;
+            }
+        }
+        text += "\n";
+    }
+    return text;
+}
+
+bool start(const native::Bound& appended, const native::Bound& changed) {
+    for (const native::Bound* b : {&appended, &changed}) {
         if (!b->ok()) {
             VWARN("menus cannot be watched: %s: %s", b->spec->name, b->error.c_str());
             return false;
         }
     }
-    if (appended.steal == 0 || pop.steal == 0) {
+    if (appended.steal == 0 || changed.steal == 0) {
         VWARN("menus cannot be watched: another mod watches them");
         return false;
     }
-    g_peek = peek_event;
-    for (const auto& [bound, handler] : {std::pair{&appended, &on_appended}, {&pop, &on_pop}}) {
+    for (const auto& [bound, handler] : {std::pair{&appended, &on_appended}, {&changed, &on_changed}}) {
         const auto hooked = vmod::hook_entry_args(bound->address, bound->steal, handler);
         if (!hooked.ok) {
             VWARN("menus cannot be watched: %s: %s", bound->spec->name, hooked.error.c_str());
@@ -196,19 +293,37 @@ bool start(const native::Bound& appended, const native::Bound& pop, const native
     return true;
 }
 
-void pictures(const std::filesystem::path& folder) {
+void snapshots(const std::filesystem::path& folder) {
     static int taken = 0;
-    static uint64_t done = 0;
-    const uint64_t filled = g_filled_at.load();
-    if (filled == done || taken >= kMostPictures || GetTickCount64() - filled < 700) return;
-    done = filled;
-    const HWND window = vmod::find_game_window(nullptr);
-    if (!window || GetForegroundWindow() != window) return;
+    static uint64_t done = 0, looked = 0;
+    static std::string last;
+    const uint64_t filled = g_filled_at.load(), now = GetTickCount64();
+    // After each change, and now and then between them: a row that is chosen
+    // may change without a word. Three minutes after the last change the
+    // player is taken to have left.
+    const bool news = filled != done && now - filled >= 500;
+    const bool again = filled != 0 && now - looked >= 1200 && now - filled < 180'000;
+    if (taken >= kMostPictures || (!news && !again)) return;
+    if (news) done = filled;
+    looked = now;
+    std::vector<uint64_t> roots;
+    for (const auto& root : g_roots) {
+        const uint64_t at = root.load();
+        if (at && of_shop(class_of(at).type)) roots.push_back(at);
+    }
+    if (roots.empty()) return;
+    std::string text = graph(roots);
+    if (text == last) return;
+    last = std::move(text);
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
     char name[32];
-    std::snprintf(name, sizeof name, "menu-%02d.png", ++taken);
-    if (vmod::save_window_picture(window, folder / name)) VLOG("menu: picture %s", name);
+    std::snprintf(name, sizeof name, "menu-%03d", ++taken);
+    vmod::write_file_atomic(folder / (std::string(name) + ".txt"), last);
+    VLOG("menu: written down as %s", name);
+    const HWND window = vmod::find_game_window(nullptr);
+    if (!window || GetForegroundWindow() != window) return;
+    vmod::save_window_picture(window, folder / (std::string(name) + ".png"));
 }
 
 }  // namespace watch

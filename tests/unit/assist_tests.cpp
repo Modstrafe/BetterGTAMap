@@ -59,9 +59,9 @@ Run stop(assist::Assist& a, const World& w, double from, double to, double& cloc
     r.metres = x;
     return r;
 }
-Run fresh(const char* id, const World& w, double from = 40, double to = 3) {
+Run fresh(const char* id, const World& w, double from = 40, double to = 3, const assist::Settings& settings = {}) {
     assist::Assist a;
-    a.use(kit(id), {});
+    a.use(kit(id), settings);
     double clock = 10;
     return stop(a, w, from, to, clock);
 }
@@ -80,13 +80,20 @@ void test_stops() {
         other.hz = hz;
         CHECK(std::fabs(fresh("carbon", other).metres / carbon - 1) < 0.05);
     }
-    // Never more than the tyres hold, however good the game's brakes are.
+    // As a fast car of the real game brakes by itself: a kit still counts.
+    const World real{2.3};
+    const double real_alone = fresh("stock", real).metres;
+    CHECK(fresh("street", real).metres < 0.88 * real_alone && fresh("carbon", real).metres < 0.80 * real_alone);
+    CHECK(fresh("carbon", real).most_g < 3.52);
+    // Never more than is allowed, however good the game's brakes are.
+    assist::Settings road;
+    road.strongest_g = 1.05;
     for (const double g : {0.8, 1.0, 1.3}) {
         World strong = w;
         strong.game_g = g;
-        CHECK(fresh("carbon", strong).most_g < std::max(g, 1.05) + 0.02);
+        CHECK(fresh("carbon", strong, 40, 3, road).most_g < std::max(g, 1.05) + 0.02);
     }
-    CHECK(fresh("carbon", World{1.1}).writes == 0);
+    CHECK(fresh("carbon", World{1.1}, 40, 3, road).writes == 0);
     // On ice the game brakes little, and so little is added.
     CHECK(fresh("carbon", World{0.1}, 20).most_g < 0.18);
     // Uphill: the slope is not the brakes. Rolling up with none adds nothing.
@@ -205,7 +212,7 @@ void test_settings() {
         "kit": "race", "vehicles": { "dominator": "drag", "0x0000000000000042": "stock", "x": "warp" },
         "brake_keys": ["S", "Mouse2", "what"], "strongest_g": 9, "gamepad": false })");
     CHECK(r.settings && r.problems.size() == 3);
-    CHECK(r.settings && r.settings->kit == "race" && !r.settings->gamepad && r.settings->strongest_g == 1.05);
+    CHECK(r.settings && r.settings->kit == "race" && !r.settings->gamepad && r.settings->strongest_g == Settings().strongest_g);
     CHECK(r.settings && r.settings->keys == (std::vector<int>{'S', VK_RBUTTON}));
     CHECK(r.settings && r.settings->kit_for(vmod::native::model_key("dominator")) == "drag");
     CHECK(r.settings && r.settings->kit_for(0x42) == "stock" && r.settings->kit_for(1) == "race");

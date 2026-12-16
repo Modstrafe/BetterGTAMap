@@ -156,9 +156,14 @@ int wmain(int argc, wchar_t** argv) {
     get(game, "car_menu", menu);
     menu();
     menu();
-    check(says(mods, "menu: list +10 of 51407001 got item 2 (room 4)"), "a shop's menu is written down");
+    check(says(mods, "menu: list +10 of 356E8A54 got item 2 (room 4)"), "a shop's menu is written down");
     check(says(mods, "says \"Exhaust\""), "with its texts");
-    check(says(mods, "menu: event on 00005409: type B841988C, index 1, widget 00003E17"), "and what is chosen in it");
+    check(says(mods, "menu: field +C of 356E8A54 is now 7A7"), "a field that changed is written down");
+    drive(1.5);
+    std::string all;
+    std::error_code ec;
+    for (const auto& run : fs::directory_iterator(mods / "VodkaBrakes" / "menus", ec)) all += vmod::read_file(run.path() / "menu-001.txt").value_or("");
+    check(all.find("\"Engine\"") != std::string::npos && all.find("\"Exhaust\"") != std::string::npos, "and the whole menu, from its object down");
     const std::string log = log_of(mods);
     const size_t once = log.find("got item 2");
     check(once != std::string::npos && log.find("got item 2", once + 1) == std::string::npos, "each item once");

@@ -17,7 +17,7 @@ struct Settings {
     std::map<uint64_t, std::string> vehicles;
     std::vector<int> keys{'S'};
     bool gamepad = true;
-    double strongest_g = 1.05;
+    double strongest_g = 3.5;
     double start_after_s = 45;
     bool watch_menus = false;  // watch.h
     int min_size_mb = 32;  // tests: the stand-in for the game is small

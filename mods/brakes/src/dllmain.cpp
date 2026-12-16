@@ -50,7 +50,7 @@ std::atomic<bool> g_stopped{false};
 // (names CC BY 4.0). An entity and a vector are two cells each.
 
 enum Command { kPlayerPed, kSitting, kVehicle, kModel, kPosition, kVelocity, kOnWheels, kSetVelocity, kTimer, kFrameTime,
-               kAppended, kPopEvent, kPeekEvent, kRegisterRoot, kCommands };
+               kAppended, kChanged, kRegisterRoot, kCommands };
 
 const std::vector<native::Spec>& specs() {
     static const std::vector<native::Spec> all = {
@@ -68,8 +68,7 @@ const std::vector<native::Spec>& specs() {
         {"GET_FRAME_TIME", 0xEB31C3C7A18DFDD6ull, 0, nullptr, 0, 1},
         // Menus (watch.h).
         {"a list got an item", 0xBDA2D65CB47B15BEull, 0, nullptr, 1, 0},
-        {"EVENTS_UI_POP_MESSAGE", 0x0B7137C67175DC96ull, 0, nullptr, 1, 0},
-        {"EVENTS_UI_PEEK_MESSAGE", 0x0D8086C86FDC8EFCull, 0, nullptr, 2, 1},
+        {"a field changed", 0x635B9DBEC306DF1Dull, 0, nullptr, 1, 0},
         // The last command VodkaShop hooks.
         {"register a menu", 0xA6F162820AC173A1ull, 0, nullptr, 2, 0},
     };
@@ -321,10 +320,15 @@ void work() {
         if (!start(kFrameTime)) return;
     }
 
-    const bool watching = settings_now()->watch_menus && watch::start(g_commands[kAppended], g_commands[kPopEvent], g_commands[kPeekEvent]);
+    const bool watching = settings_now()->watch_menus && watch::start(g_commands[kAppended], g_commands[kChanged]);
 
     brakes_mod::Pedal pedal;
     ULONGLONG looked = GetTickCount64(), started = looked;
+    // A folder for each run: the next one must not write over this one's.
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t run[32];
+    swprintf_s(run, L"%04u%02u%02u-%02u%02u%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     bool told_quiet = false;
     while (!wait(8)) {
         const auto settings = settings_now();
@@ -334,7 +338,7 @@ void work() {
 #endif
         g_pedal = down;
         native::flush_trace();
-        if (watching) watch::pictures(g_home.data / "menus");
+        if (watching) watch::snapshots(g_home.data / "menus" / run);
         const ULONGLONG now = GetTickCount64();
         if (now - looked < 1000) continue;
         looked = now;

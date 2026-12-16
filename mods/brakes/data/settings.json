@@ -21,8 +21,9 @@
   "gamepad": true,
 
   // The most a vehicle may slow down, the game's braking and the kit's
-  // together, in g. Road tyres hold about 1, racing tyres about 1.4.
-  "strongest_g": 1.05,
+  // together, in g. The game alone does about 2.2 with a fast car, far more
+  // than real tyres hold: below that the kits add nothing.
+  "strongest_g": 3.5,
 
   // Seconds between the game's start and the mod's. With VodkaShop installed
   // it also waits until that one is ready.

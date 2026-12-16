@@ -62,12 +62,26 @@ also answers how weak the game's own brakes are.
 Kits are to be sold in the game's own auto shop, beside Performance and Engines. How that shop
 builds its menus is not known. `"watch_menus": true` in `settings.json` (off as shipped) records
 it: lines that begin with `menu:` in the log say which object holds a list, what each item in it
-is made of and what was chosen, and `mods\VodkaBrakes\menus\` gets a picture of the game after
-each change, only while the game is in front. It reads only, and each item is written once. The
-made-up game has such a menu; the real shop was never recorded.
+is made of and which fields change, and `mods\VodkaBrakes\menus\<time>\` gets, after each change of the
+shop's menu, all its objects (`menu-NN.txt`) and a picture of the game while it is in front. It
+reads only.
 
-Open: whether `SET_ENTITY_VELOCITY` works on a driven vehicle, whether scripts ask for the time
-every frame, and how it feels. Pads that Windows does not know as Xbox ones are not read.
+First recording (2026-12-16, one visit). The shop has six tabs; **Performance** has the rows Full
+Engine, Induction, Transmission and Boost, and that is where brakes belong. The page is an object
+of the type `4CA5E11C` (0x110 bytes) with its tabs in the list at `+E8`, items `25D4F78C` with the
+text's hash at `+08`; the script's own state is `4AEB3FE0` (0x175E bytes). The rows were not
+announced, so they are not known yet, and choosing one sends no event: the next recording writes
+the whole object down.
+
+## What the first drive showed
+
+One drive in the real game (2026-12-16, a Progen Emerus, kit street). The commands work, and the
+velocity agreed with the movement at once. **The game alone brakes with 2.1 to 2.5 g**, twice what
+real road tyres hold, so its brakes are not weak in numbers with this car. The kit added nothing:
+the limit was 1.05 g, and more than 2.2 g counted as a crash. Since then the limit is 3.5 g and a
+crash begins at 6 g. Other vehicles were not measured.
+
+Open: how it feels now, and other vehicles. Pads that Windows does not know as Xbox ones are not read.
 
 ## Why the game's own brakes feel weak
 

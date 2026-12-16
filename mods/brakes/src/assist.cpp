@@ -11,7 +11,9 @@ constexpr double kG = 9.81;
 constexpr double kPressed = 0.05;
 constexpr double kSmooth = 0.10;      // s: the game's braking is noisy from frame to frame
 constexpr double kGap = 0.25;         // s without a sample: start over
-constexpr double kHit = 2.2 * kG;     // slowing harder than this is not brakes
+// Slowing harder than this is not brakes. The game's own do 2.1 to 2.5 g, once
+// 3.6 (measured 2026-12-16, a Progen Emerus); a wall does ten times that.
+constexpr double kHit = 6 * kG;
 constexpr double kAfterHit = 0.4;     // s
 constexpr double kWheelsOff = 0.2;    // s a wheel may be in the air
 constexpr double kIntoDiscs = 0.9;

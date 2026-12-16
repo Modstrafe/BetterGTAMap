@@ -87,23 +87,14 @@ static_assert(offsetof(Storage, cells) == 0x28);
 struct List { const Class* cls; Storage* storage; uint32_t count, version; };
 struct Root { const Class* cls; uint32_t pad, tag; List* list; };
 
-Class g_root_class{{}, 0x51407001, {}, 0x18}, g_cell_class{{}, 0x3300F2B0, {}, 0x08}, g_item_class{{}, 0x17E3D002, {}, 0x10};
+Class g_root_class{{}, 0x356E8A54, {}, 0x18}, g_cell_class{{}, 0x3300F2B0, {}, 0x08}, g_item_class{{}, 0x17E3D002, {}, 0x10};
 Item g_items[2] = {{&g_item_class, 0xE1, 4000, "Engine"}, {&g_item_class, 0xB2, 2500, "Exhaust"}};
 Cell g_cells[2] = {{&g_cell_class, &g_items[0]}, {&g_cell_class, &g_items[1]}};
 Storage g_storage{nullptr, 4, 4, 8, 1, nullptr, 0, {&g_cells[0], &g_cells[1]}};
 List g_list{nullptr, &g_storage, 0, 0};
 Root g_menu{&g_root_class, 0, 0x7A6, &g_list};
-bool g_event = false;
 
 void nothing(Context*) {}
-void peek_event(Context* c) {
-    c->ret[0] = g_event && c->args[0] == 0x5409;
-    if (c->ret[0]) {
-        const uint32_t event[3] = {0xB841988C, 1, 0x3E17};
-        std::memcpy(reinterpret_cast<void*>(c->args[1]), event, sizeof event);
-    }
-}
-void pop_event(Context*) { g_event = false; }
 
 // ---- the handlers ----------------------------------------------------------------
 
@@ -115,11 +106,11 @@ const Entry kEntries[] = {
     {0x6471F11FF69D8A77ull, ped},      {0x124601077D955A79ull, sitting},  {0xE5D157829F6B52FEull, vehicle},
     {0x6DEF2C9A2589560Cull, model},    {0x6C660BB25792A0F9ull, position}, {0x95BE623A0D24F67Eull, velocity},
     {0xD69AB11FF2A2EE6Aull, wheels},   {0x91692E90E3664484ull, set_velocity}, {0x582C0998B0981713ull, timer},
-    {0xEB31C3C7A18DFDD6ull, timer},    {0xBDA2D65CB47B15BEull, nothing},  {0x0B7137C67175DC96ull, pop_event},
-    {0x0D8086C86FDC8EFCull, peek_event}, {0xA6F162820AC173A1ull, nothing},
+    {0xEB31C3C7A18DFDD6ull, timer},    {0xBDA2D65CB47B15BEull, nothing},  {0xA6F162820AC173A1ull, nothing},
+    {0x635B9DBEC306DF1Dull, nothing},
 };
 constexpr size_t kStride = 0x80;
-constexpr size_t kTimerAt = 8, kAppendedAt = 10, kPopAt = 11, kRegisterAt = 13;
+constexpr size_t kTimerAt = 8, kAppendedAt = 10, kRegisterAt = 11, kChangedAt = 12;
 // Among the code, where a mod looks for it.
 #pragma section(".hand", read, execute)
 __declspec(allocate(".hand")) alignas(4096) unsigned char g_code[4096] = {0xCC};
@@ -151,12 +142,12 @@ void call(size_t which, uint64_t argument) {
 
 extern "C" {
 
-/// A shop's menu opens, and its second item is chosen.
+/// A shop's menu opens, and a field of it changes.
 __declspec(dllexport) void car_menu() {
     for (g_list.count = 1; g_list.count <= 2; ++g_list.count) call(kAppendedAt, reinterpret_cast<uint64_t>(&g_menu.list));
-    g_list.count = 0;
-    g_event = true;
-    call(kPopAt, 0x5409);
+    g_menu.tag = 0x7A7;
+    call(kChangedAt, reinterpret_cast<uint64_t>(&g_menu.tag));
+    g_list.count = 2;
 }
 /// Looks from outside as if VodkaShop had put its last hook in. Volatile: the
 /// compiler takes the section for constant and leaves a plain write out.
