@@ -95,6 +95,7 @@ add_library(brakesmod STATIC
   mods/brakes/src/assist.cpp
   mods/brakes/src/handlers.cpp
   mods/brakes/src/settings.cpp
+  mods/brakes/src/watch.cpp
 )
 target_include_directories(brakesmod PUBLIC mods/brakes/src)
 target_link_libraries(brakesmod PUBLIC shopcore)

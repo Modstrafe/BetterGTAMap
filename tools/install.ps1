@@ -11,6 +11,8 @@
 #   tools\install.ps1 -Probe -Lab              the probe may also write to the game's memory
 #                                              (w, wb, cp, alloc): experiments only; without
 #                                              -Lab the next install switches that off again
+#   tools\install.ps1 -Brakes                  VodkaBrakes and nothing else: the other mods stay
+#                                              as they are, and so does a settings.json that is there
 #
 # Data that is already there (shop.json, catalog.json, theme.json, build
 # files) is replaced by the repository's; what the mods wrote themselves
@@ -21,13 +23,24 @@ param(
     [string]$Mods = '',
     [switch]$Probe,
     [string]$Session = '',
-    [switch]$Lab
+    [switch]$Lab,
+    [switch]$Brakes
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root $BuildDir
 if (-not $Mods) { $Mods = Join-Path (Split-Path -Parent $root) 'mods' }
 if (Get-Process vodka -ErrorAction SilentlyContinue) { throw 'the game is running - close it first (mods load when it starts)' }
+
+if ($Brakes) {
+    $home_ = Join-Path $Mods 'VodkaBrakes'
+    New-Item -ItemType Directory -Force $home_ | Out-Null
+    Copy-Item (Join-Path $build 'VodkaBrakes.dll') $Mods -Force
+    $settings = Join-Path $home_ 'settings.json'
+    if (-not (Test-Path $settings)) { Copy-Item (Join-Path $root 'mods\brakes\data\settings.json') $settings }
+    Write-Output "VodkaBrakes -> $Mods"
+    return
+}
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 New-Item -ItemType Directory -Force (Join-Path $Mods 'VodkaShop\builds') | Out-Null

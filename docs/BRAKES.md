@@ -45,11 +45,26 @@ It uses eight script commands of the game, from the public list of ViceHook and 
 - The velocity must agree with how the vehicle moves for two seconds before anything is written.
 - A collision, wheels in the air, reversing and being on foot add nothing.
 - A command that faults is never called again, nor is any other.
-- It hooks `GET_GAME_TIMER`, which VodkaShop does not use, and waits 45 seconds so that the two
-  do not put hooks in at once.
+- It hooks `GET_GAME_TIMER`, which VodkaShop does not use. Two mods that put hooks in at the same
+  moment can stop each other's threads for good, and VodkaShop was seen to take 73 seconds in the
+  real game. So when `VodkaShop.dll` is loaded, the mod waits until that one's last hook is in
+  (the command that registers a menu), and three seconds more. If the hook never comes, it begins
+  after four minutes.
+
+`tools\install.ps1 -Brakes` puts only this mod into the game and leaves the others and an existing
+`settings.json` as they are.
 
 The log has a line for each hard braking: how much the game did and how much the kit added. That
 also answers how weak the game's own brakes are.
+
+### Towards the auto shop
+
+Kits are to be sold in the game's own auto shop, beside Performance and Engines. How that shop
+builds its menus is not known. `"watch_menus": true` in `settings.json` (off as shipped) records
+it: lines that begin with `menu:` in the log say which object holds a list, what each item in it
+is made of and what was chosen, and `mods\VodkaBrakes\menus\` gets a picture of the game after
+each change, only while the game is in front. It reads only, and each item is written once. The
+made-up game has such a menu; the real shop was never recorded.
 
 Open: whether `SET_ENTITY_VELOCITY` works on a driven vehicle, whether scripts ask for the time
 every frame, and how it feels. Pads that Windows does not know as Xbox ones are not read.

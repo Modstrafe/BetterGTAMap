@@ -271,6 +271,7 @@ if (Test-Path (Join-Path $build 'brakes_host.exe')) {
     $brakes = Join-Path $stage 'brakes'
     New-Item -ItemType Directory -Force (Join-Path $brakes 'mods\VodkaBrakes'), (Join-Path $brakes 'game') | Out-Null
     Copy-Item (Join-Path $build 'VodkaBrakes.dll') (Join-Path $brakes 'mods')
+    Copy-Item (Join-Path $build 'HelloVodka.dll') (Join-Path $brakes 'mods\VodkaShop.dll')  # a stand-in
     Copy-Item (Join-Path $build 'larp-image-00000000b4a4e500.dll') (Join-Path $brakes 'game')
     & (Join-Path $build 'brakes_host.exe') (Join-Path $brakes 'mods') (Join-Path $brakes 'game')
     Test-Step 'the car stops sooner, and only when it should' ($LASTEXITCODE -eq 0)

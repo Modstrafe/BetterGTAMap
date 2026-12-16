@@ -22,7 +22,8 @@ Save the file: the change counts within a second, also while you drive.
 You brake with S or the left trigger of an Xbox pad. If you use another key,
 write it into "brake_keys".
 
-The mod begins 45 seconds after the game starts. Then drive for a few
+The mod begins 45 seconds after the game starts. With VodkaShop installed it
+waits until that one is ready, which takes about two minutes. Then drive for a few
 seconds: it first checks that it reads the vehicle's speed rightly, and
 changes nothing until it does.
 
@@ -67,7 +68,8 @@ Súbor ulož: zmena platí do sekundy, aj počas jazdy. Brzdí sa klávesom S
 alebo ľavou spúšťou Xbox ovládača. Ak používaš iný kláves, dopíš ho do
 „brake_keys“.
 
-Mód začína 45 sekúnd po spustení hry. Potom chvíľu jazdi: najprv si overí,
+Mód začína 45 sekúnd po spustení hry. Ak máš aj VodkaShop, počká, kým bude
+hotový, čo trvá asi dve minúty. Potom chvíľu jazdi: najprv si overí,
 že správne číta rýchlosť vozidla, a dovtedy nič nemení.
 
 Funguje to? Pozri mods\VodkaBrakes\VodkaBrakes.log. Má tam byť

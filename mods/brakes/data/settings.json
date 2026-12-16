@@ -24,7 +24,11 @@
   // together, in g. Road tyres hold about 1, racing tyres about 1.4.
   "strongest_g": 1.05,
 
-  // Seconds between the game's start and the mod's. Leave it when VodkaShop
-  // is installed too.
-  "start_after_s": 45
+  // Seconds between the game's start and the mod's. With VodkaShop installed
+  // it also waits until that one is ready.
+  "start_after_s": 45,
+
+  // For the mod's author: writes down what the game's shop menus are made of,
+  // and takes pictures of them, while you look through them.
+  "watch_menus": false
 }

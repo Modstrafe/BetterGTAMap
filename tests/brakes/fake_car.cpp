@@ -3,6 +3,7 @@
 // handlers (vmod/native.h). Built under the name the layer gives the title's
 // module. Nothing here comes from a game.
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -67,6 +68,43 @@ void set_velocity(Context* c) {
 }
 void timer(Context* c) { c->ret[0] = GetTickCount(); }
 
+// ---- a shop's menu ------------------------------------------------------------------
+//
+// Objects as the scripts keep them (docs/kb/nalezy.md, F-0026): a class, then
+// the fields. One list with two items, each in a cell, each with a text.
+
+struct Class {
+    uint8_t before[0x18];
+    uint32_t type;
+    uint8_t between[0x54];
+    uint16_t size;
+};
+static_assert(offsetof(Class, size) == 0x70);
+struct Cell { const Class* cls; void* item; };
+struct Item { const Class* cls; uint32_t name; uint32_t price; const char* text; };
+struct Storage { const Class* cls; uint32_t length, room, element, one; const Class* of; uint64_t pad; Cell* cells[4]; };
+static_assert(offsetof(Storage, cells) == 0x28);
+struct List { const Class* cls; Storage* storage; uint32_t count, version; };
+struct Root { const Class* cls; uint32_t pad, tag; List* list; };
+
+Class g_root_class{{}, 0x51407001, {}, 0x18}, g_cell_class{{}, 0x3300F2B0, {}, 0x08}, g_item_class{{}, 0x17E3D002, {}, 0x10};
+Item g_items[2] = {{&g_item_class, 0xE1, 4000, "Engine"}, {&g_item_class, 0xB2, 2500, "Exhaust"}};
+Cell g_cells[2] = {{&g_cell_class, &g_items[0]}, {&g_cell_class, &g_items[1]}};
+Storage g_storage{nullptr, 4, 4, 8, 1, nullptr, 0, {&g_cells[0], &g_cells[1]}};
+List g_list{nullptr, &g_storage, 0, 0};
+Root g_menu{&g_root_class, 0, 0x7A6, &g_list};
+bool g_event = false;
+
+void nothing(Context*) {}
+void peek_event(Context* c) {
+    c->ret[0] = g_event && c->args[0] == 0x5409;
+    if (c->ret[0]) {
+        const uint32_t event[3] = {0xB841988C, 1, 0x3E17};
+        std::memcpy(reinterpret_cast<void*>(c->args[1]), event, sizeof event);
+    }
+}
+void pop_event(Context*) { g_event = false; }
+
 // ---- the handlers ----------------------------------------------------------------
 
 struct Entry {
@@ -77,10 +115,11 @@ const Entry kEntries[] = {
     {0x6471F11FF69D8A77ull, ped},      {0x124601077D955A79ull, sitting},  {0xE5D157829F6B52FEull, vehicle},
     {0x6DEF2C9A2589560Cull, model},    {0x6C660BB25792A0F9ull, position}, {0x95BE623A0D24F67Eull, velocity},
     {0xD69AB11FF2A2EE6Aull, wheels},   {0x91692E90E3664484ull, set_velocity}, {0x582C0998B0981713ull, timer},
-    {0xEB31C3C7A18DFDD6ull, timer},
+    {0xEB31C3C7A18DFDD6ull, timer},    {0xBDA2D65CB47B15BEull, nothing},  {0x0B7137C67175DC96ull, pop_event},
+    {0x0D8086C86FDC8EFCull, peek_event}, {0xA6F162820AC173A1ull, nothing},
 };
 constexpr size_t kStride = 0x80;
-constexpr size_t kTimerAt = 8;
+constexpr size_t kTimerAt = 8, kAppendedAt = 10, kPopAt = 11, kRegisterAt = 13;
 // Among the code, where a mod looks for it.
 #pragma section(".hand", read, execute)
 __declspec(allocate(".hand")) alignas(4096) unsigned char g_code[4096] = {0xCC};
@@ -102,9 +141,26 @@ void emit(unsigned char* at, const Entry& e) {
     std::memcpy(at + 46, end, sizeof end);
 }
 
+void call(size_t which, uint64_t argument) {
+    uint64_t args[16] = {argument}, rets[16] = {};
+    Context c{args, rets, 1, 0};
+    reinterpret_cast<void (*)(Context*)>(g_code + which * kStride)(&c);
+}
+
 }  // namespace
 
 extern "C" {
+
+/// A shop's menu opens, and its second item is chosen.
+__declspec(dllexport) void car_menu() {
+    for (g_list.count = 1; g_list.count <= 2; ++g_list.count) call(kAppendedAt, reinterpret_cast<uint64_t>(&g_menu.list));
+    g_list.count = 0;
+    g_event = true;
+    call(kPopAt, 0x5409);
+}
+/// Looks from outside as if VodkaShop had put its last hook in. Volatile: the
+/// compiler takes the section for constant and leaves a plain write out.
+__declspec(dllexport) void car_shop_ready() { *const_cast<volatile unsigned char*>(g_code + kRegisterAt * kStride) = 0xE9; }
 
 /// One frame: the car moves, the game brakes it, a script asks for the time.
 __declspec(dllexport) void car_frame(double dt, double pedal) {

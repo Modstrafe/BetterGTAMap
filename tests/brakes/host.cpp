@@ -80,7 +80,7 @@ bool says(const fs::path& mods, const char* text) {
 }
 void settings(const fs::path& mods, const char* kit) {
     vmod::write_file_atomic(mods / "VodkaBrakes" / "settings.json",
-                            std::string("{ \"kit\": \"") + kit + "\", \"start_after_s\": 0, \"title\": { \"min_size_mb\": 0 } }");
+                            std::string("{ \"kit\": \"") + kit + "\", \"start_after_s\": 0, \"watch_menus\": true, \"title\": { \"min_size_mb\": 0 } }");
 }
 
 }  // namespace
@@ -90,6 +90,9 @@ int wmain(int argc, wchar_t** argv) {
     const fs::path mods = argv[1];
     settings(mods, "stock");
     const HMODULE mod = LoadLibraryW((mods / "VodkaBrakes.dll").c_str());
+    // Anything by that name will do: the mod asks only whether it is there.
+    const HMODULE shop = LoadLibraryW((mods / "VodkaShop.dll").c_str());
+    check(shop != nullptr, "a mod by the name of VodkaShop loads");
     const HMODULE game = LoadLibraryW((fs::path(argv[2]) / "larp-image-00000000b4a4e500.dll").c_str());
     check(mod && game, "the mod and the made-up game load");
     if (!mod || !game) return 1;
@@ -106,6 +109,14 @@ int wmain(int argc, wchar_t** argv) {
     unsigned char before[8], after[8];
     timer_bytes(before);
 
+    check(says(mods, "waiting for VodkaShop to get ready"), "it waits for VodkaShop");
+    drive(1.5);
+    timer_bytes(after);
+    check(std::memcmp(before, after, sizeof before) == 0, "and touches nothing meanwhile");
+    void (*shop_ready)() = nullptr;
+    get(game, "car_shop_ready", shop_ready);
+    shop_ready();
+    drive(4);
     check(says(mods, "running inside GET_GAME_TIMER"), "the mod finds the game's commands by their ids");
     car_set(24, 18, true, 1);
     check(says(mods, "vehicle 0x01A1AE9AB2380F78: Stock Brakes"), "it sees the vehicle the player drives");
@@ -140,6 +151,17 @@ int wmain(int argc, wchar_t** argv) {
     test_pedal(0);
     check(std::fabs(c[2] / c[3] - 24.0 / 18.0) < 0.01, "the direction stays");
     check(says(mods, "braking: carbon:"), "each braking is in the log");
+
+    void (*menu)() = nullptr;
+    get(game, "car_menu", menu);
+    menu();
+    menu();
+    check(says(mods, "menu: list +10 of 51407001 got item 2 (room 4)"), "a shop's menu is written down");
+    check(says(mods, "says \"Exhaust\""), "with its texts");
+    check(says(mods, "menu: event on 00005409: type B841988C, index 1, widget 00003E17"), "and what is chosen in it");
+    const std::string log = log_of(mods);
+    const size_t once = log.find("got item 2");
+    check(once != std::string::npos && log.find("got item 2", once + 1) == std::string::npos, "each item once");
 
     car_set(24, 18, false, 1);
     drive(0.6);

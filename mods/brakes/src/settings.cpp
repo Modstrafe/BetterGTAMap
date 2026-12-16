@@ -73,6 +73,7 @@ Settings::Read Settings::parse(std::string_view text) {
             else out.problems.push_back("brake_keys: \"" + k.as_str() + "\" is not a key");
         }
     }
+    s.watch_menus = v["watch_menus"].as_bool(s.watch_menus);
     s.gamepad = v["gamepad"].as_bool(s.gamepad);
     number("strongest_g", 0.3, 2.0, s.strongest_g);
     number("start_after_s", 0, 600, s.start_after_s);

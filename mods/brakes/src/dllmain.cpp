@@ -28,6 +28,7 @@
 #include "assist.h"
 #include "handlers.h"
 #include "settings.h"
+#include "watch.h"
 #include "vmod/hook.h"
 #include "vmod/log.h"
 #include "vmod/native.h"
@@ -48,7 +49,8 @@ std::atomic<bool> g_stopped{false};
 // Names, ids and arguments: the public list of ViceHook and ScriptHook VI
 // (names CC BY 4.0). An entity and a vector are two cells each.
 
-enum Command { kPlayerPed, kSitting, kVehicle, kModel, kPosition, kVelocity, kOnWheels, kSetVelocity, kTimer, kFrameTime, kCommands };
+enum Command { kPlayerPed, kSitting, kVehicle, kModel, kPosition, kVelocity, kOnWheels, kSetVelocity, kTimer, kFrameTime,
+               kAppended, kPopEvent, kPeekEvent, kRegisterRoot, kCommands };
 
 const std::vector<native::Spec>& specs() {
     static const std::vector<native::Spec> all = {
@@ -64,6 +66,12 @@ const std::vector<native::Spec>& specs() {
         // these two: the job runs inside one of them.
         {"GET_GAME_TIMER", 0x582C0998B0981713ull, 0, nullptr, 0, 1},
         {"GET_FRAME_TIME", 0xEB31C3C7A18DFDD6ull, 0, nullptr, 0, 1},
+        // Menus (watch.h).
+        {"a list got an item", 0xBDA2D65CB47B15BEull, 0, nullptr, 1, 0},
+        {"EVENTS_UI_POP_MESSAGE", 0x0B7137C67175DC96ull, 0, nullptr, 1, 0},
+        {"EVENTS_UI_PEEK_MESSAGE", 0x0D8086C86FDC8EFCull, 0, nullptr, 2, 1},
+        // The last command VodkaShop hooks.
+        {"register a menu", 0xA6F162820AC173A1ull, 0, nullptr, 2, 0},
     };
     return all;
 }
@@ -231,7 +239,10 @@ private:
 /// still for a moment while the hook goes in.
 bool start(Command which) {
     const native::Bound& at = g_commands[which];
-    if (!at.ok() || at.steal == 0) return false;
+    if (!at.ok() || at.steal == 0) {
+        VWARN("%s cannot be used: %s", at.spec->name, at.ok() ? "another mod has it" : at.error.c_str());
+        return false;
+    }
     const vmod::HookResult hooked = native::start_runner(at.address, at.steal);
     if (!hooked.ok) {
         VWARN("%s cannot be used: %s", at.spec->name, hooked.error.c_str());
@@ -245,6 +256,27 @@ bool start(Command which) {
 bool stop_job() {
     native::stop_runner(2000);
     return vmod::unhook_all(3000);
+}
+
+/// Two mods that put hooks in at the same moment stop each other's threads,
+/// and the game may stand still for good. VodkaShop takes over a minute in the
+/// real game (73 s were seen). It is done when its last hook is in; when it
+/// never comes (its Real Estate part is switched off), four minutes must do.
+/// True when the mod is to stop.
+bool let_the_shop_finish() {
+    if (!GetModuleHandleW(L"VodkaShop.dll")) return false;
+    const uintptr_t last = g_commands[kRegisterRoot].address;
+    const auto done = [&] {
+        uint8_t first = 0;
+        return last != 0 && vmod::safe_read(last, first) && first == 0xE9;
+    };
+    if (last == 0) VWARN("%s: %s: no telling when VodkaShop is ready, four minutes must do", g_commands[kRegisterRoot].spec->name, g_commands[kRegisterRoot].error.c_str());
+    if (!done()) VLOG("waiting for VodkaShop to get ready");
+    for (int waited = 0; !done() && waited < 240; ++waited) {
+        if (wait(1000)) return true;
+    }
+    VLOG("waited for VodkaShop: %s", done() ? "it is ready" : "it never was");
+    return wait(3000);
 }
 
 void work() {
@@ -268,8 +300,6 @@ void work() {
         if (wait(250)) return;
     }
     VLOG("game found: build %s", title->build.c_str());
-    // Two mods that put hooks in at the same moment would stop each other's
-    // threads: VodkaShop is given the time to finish.
     if (wait(static_cast<DWORD>(settings_now()->start_after_s * 1000))) return;
 
     g_commands = handlers::find(*title, specs());
@@ -283,12 +313,15 @@ void work() {
         VWARN("this build of the game lacks a command the mod needs: nothing is changed");
         return;
     }
+    if (let_the_shop_finish()) return;
     native::open_trace();
     Command inside = kTimer;
     if (!start(kTimer)) {
         inside = kFrameTime;
         if (!start(kFrameTime)) return;
     }
+
+    const bool watching = settings_now()->watch_menus && watch::start(g_commands[kAppended], g_commands[kPopEvent], g_commands[kPeekEvent]);
 
     brakes_mod::Pedal pedal;
     ULONGLONG looked = GetTickCount64(), started = looked;
@@ -301,13 +334,14 @@ void work() {
 #endif
         g_pedal = down;
         native::flush_trace();
+        if (watching) watch::pictures(g_home.data / "menus");
         const ULONGLONG now = GetTickCount64();
         if (now - looked < 1000) continue;
         looked = now;
         file.look();
         // Nobody came by: the other command may be the livelier one.
         if (!told_quiet && now - started > 120'000 && native::runner_stats().jobs == 0) {
-            if (inside == kTimer && stop_job() && start(kFrameTime)) {
+            if (inside == kTimer && !watching && stop_job() && start(kFrameTime)) {
                 inside = kFrameTime;
                 started = now;
             } else {

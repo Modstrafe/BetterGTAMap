@@ -19,6 +19,7 @@ struct Settings {
     bool gamepad = true;
     double strongest_g = 1.05;
     double start_after_s = 45;
+    bool watch_menus = false;  // watch.h
     int min_size_mb = 32;  // tests: the stand-in for the game is small
 
     const std::string& kit_for(uint64_t model) const;
