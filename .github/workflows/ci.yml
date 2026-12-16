@@ -42,6 +42,34 @@ jobs:
           ./build-ci/vmod_unit.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+  release:
+    name: Release zip and setup
+    runs-on: windows-latest
+    # Builds what players would get and keeps it with this run. Nothing is
+    # published: the licence is not decided.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # Also runs the unit tests, the setup on made-up computers, and the mod's
+      # own code over the packages the Studio writes.
+      - name: Build, test, pack twice, install and remove
+        shell: pwsh
+        run: tools/release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MapMaster-win64
+          path: |
+            dist/MapMaster-*.zip
+            dist/MapMaster-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   format:
     name: Formatting (advisory)
     runs-on: ubuntu-latest

@@ -1,0 +1,13 @@
+MapMaster GTA has no licence yet
+================================
+
+Which licence MapMaster GTA comes under, and whether it is published, is the
+owner's decision. It has not been made. Until it is, this release is for the
+team and its testers: having a copy of it is no permission to pass it on.
+
+THIRD-PARTY.txt lists the programs of others that are part of MapMaster, each
+with its own licence.
+
+MapMaster GTA is not made, approved or supported by the makers of the game. It
+contains no files of the game, no keys to them and no program that reads its
+archives.

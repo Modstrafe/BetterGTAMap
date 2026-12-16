@@ -33,7 +33,9 @@ pub const LICENCE: &str = "LICENCE-NOTICE.txt";
 
 const CAPABILITIES: &str = "sdk/data/capabilities.json";
 const LARGEST: u64 = 64 << 20;
-const DOCS: [&str; 6] = ["INSTALL.md", "EDITOR.md", "RUNTIME.md", "MODDING.md", "KNOWN_LIMITATIONS.md", "CITAJ-MA.txt"];
+const DOCS: [&str; 6] = ["INSTALL.md", "CAPABILITY_MATRIX.md", "EDITOR.md", "RUNTIME.md", "MODDING.md", "KNOWN_LIMITATIONS.md"];
+/// How the mod is used in the game, and how it is copied in by hand.
+const MOD_README: &str = "runtime/CITAJ-MA.txt";
 
 /// What has to be there for a release to be one.
 const NEEDED: [&str; 9] = [
@@ -92,7 +94,7 @@ pub struct Manifest {
 pub fn is_expected(path: &str) -> bool {
     let plain = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'));
     let named = |s: &str, end: &str| s.strip_suffix(end).is_some_and(plain);
-    if matches!(path, SETUP | STUDIO | LICENCE | "THIRD-PARTY.txt" | CAPABILITIES) {
+    if matches!(path, SETUP | STUDIO | LICENCE | "THIRD-PARTY.txt" | CAPABILITIES | MOD_README) {
         return true;
     }
     if let Some(p) = path.strip_prefix("docs/") {

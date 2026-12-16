@@ -100,7 +100,9 @@ start of the game              recover(): every pending → owned    ───�
 
 ## Editor
 
-`app.rs` owns the window and all interaction. Around it: `store.rs` (documents and undo), `model.rs` (formats), `checks.rs` (validation), `library.rs` (models), `scene3d.rs` → `view3d` (what is drawn), `terrain.rs`/`overview.rs`/`mapscan.rs` (the height map), `preview.rs`/`live.rs` (files shared with a running game), `package.rs` + `package/v2.rs`, `capability.rs`.
+`app.rs` owns the window and all interaction. Around it: `store.rs` (documents and undo), `model.rs` (formats), `checks.rs` (validation), `library.rs` (models), `scene3d.rs` → `view3d` (what is drawn), `terrain.rs`/`overview.rs`/`mapscan.rs` (the height map), `preview.rs`/`live.rs` (files shared with a running game), `package.rs` + `package/v2.rs`, `capability.rs`, `installed.rs` (the packages in the mod's folder; `app/packages.rs` is its screen).
+
+`MapMasterSetup.exe` is a second program of the same crate: `setup_main.rs` (commands), `setup_window.rs`, `setup.rs` (what is put where), `release.rs` (what a release holds), `registry.rs`, `shortcut.rs`. It and the package manager change files only through `txn.rs`: new content is written beside the old and read back, then renamed into place, with a journal from which a change that was cut short is taken back at the next start.
 
 Coordinates: X east, Y north, Z up, metres, as in the game. A property has a position and heading; objects are offsets from it.
 

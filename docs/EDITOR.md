@@ -18,6 +18,8 @@ This page says what state the editor is in, how to build it, and how to use it t
 
 Treat the first session with the window as a test: if something does not work, the files are plain JSON and can be fixed by hand.
 
+To install a release instead of building, see [INSTALL.md](INSTALL.md).
+
 ## Build
 
 You need Rust (stable). The editor is not part of `tools\build.ps1`.
@@ -28,13 +30,13 @@ cargo build --release
 cargo test
 ```
 
-The program is `editor\target\release\VodkaEdit.exe`, one file of about 9 MB. It draws with OpenGL and redraws only when something changes, so it stays light on a weak PC. It does not read anything of the game and does not need the game to be installed.
+The program is `editor\target\release\VodkaEdit.exe`, one file of about 12 MB. It draws with OpenGL and redraws only when something changes, so it stays light on a weak PC. It does not read anything of the game and does not need the game to be installed.
 
-The editor is built from third-party Rust libraries (eframe/egui, serde, serde_json, rfd, image, dirs and what they depend on, 279 packages in `Cargo.lock`, all MIT or Apache-2.0 at the top level). Under the project's rules they need a review before a built editor is handed to anyone else. Until then, build it yourself from the source.
+The editor is built from third-party Rust libraries (eframe/egui, serde, serde_json, rfd, image, dirs and what they depend on, 279 packages in `Cargo.lock`, all MIT or Apache-2.0 at the top level). A release lists them with their licences in `THIRD-PARTY.txt`. Under the project's rules they need a review before a built editor is handed to anyone else.
 
 ## Use it with the game
 
-1. **Install the mod** (`tools\install.ps1`, or the package). The mod's folder is `mods\VodkaShop` beside `vodka.exe`; the install makes an empty `premises` folder in it.
+1. **Install the mod** (with the setup of a release, see [INSTALL.md](INSTALL.md), or `tools\install.ps1` from the source). The mod's folder is `mods\VodkaShop` beside `vodka.exe`; the install makes an empty `premises` folder in it.
 2. **Start VodkaEdit** and pick that folder as the mod folder. It is remembered in `%APPDATA%\VodkaEdit\settings.json`.
 3. **New place**: from a template (Workshop yard, Pool lounge, Empty) or by duplicating one. Set the name, the kind (house, apartment, garage, workshop, lounge, shop, other), whether it is for sale, the price (at most $19,999: the game's pocket holds $20,000 and must hold more than the price), the area, and a square picture of your own.
 4. **Where it is.** Start the game with the mod and walk to the spot. While the game runs, the mod writes the player's position to `live.json` twice a second and the editor shows it: "Set place to player's position" takes it over. Without the game, type the three numbers.
@@ -58,6 +60,8 @@ VodkaEdit.exe --template "Workshop yard" <mod folder> > out.txt
 `--ui-check [picture folder]` uses the real interface on a made-up house without showing a window: it presses the buttons, looks at the result and ends with code 0 when everything did what it should. `--inspect-door` measures one door of a scene file (or of the made-up house, with `synthetic`); `--find-doors` measures every door-shaped object of one and lists its interiors, rooms and ways in.
 
 In the window the same is under **"Doors and rooms"** above the 3D view: the interiors the game has around the place, and every door that is an object of its own, nearest first, with its size and what is behind it. Choosing a door puts the camera in front of it and shows the measurements, from where "Add to this property" makes it a door of the place. Choosing an interior puts the camera inside: blue lines are its rooms, green ones its ways in, yellow ones the openings between rooms.
+
+**"Packages"** in the top bar is for the player's side: what is in the mod's folder, what the mod will do with it, and installing, switching off and on, updating, rolling back and removing. See [INSTALL.md](INSTALL.md#packages). The same without a window is `VodkaEdit.exe --packages`.
 
 Packages and capabilities, also without a window:
 

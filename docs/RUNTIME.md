@@ -60,7 +60,7 @@ To build:
 
 ## Install
 
-There are no published packages: publishing and the licence are not decided yet (see the ground rules below), so build the mods yourself.
+No release is published: publishing and the licence are not decided yet (see the ground rules below). If you were given one by the team, its setup puts the mod in for you: see [INSTALL.md](INSTALL.md). What follows is for a mod you build yourself.
 
 Work on a working copy of the VODKA folder, not on the original installation. Do not accept the launcher's updates: a mod is tied to one build of the game.
 
@@ -152,7 +152,7 @@ mods/shop/           VodkaShop
   data/              what the player gets: shop.json, catalog.json, theme.json, images/, builds/<build>.json
 editor/              VodkaEdit - the premises editor (Rust); see docs/EDITOR.md
 tests/               tests without the game: unit tests, a fake game, a fake launcher
-tools/               build.ps1, test.ps1, package.ps1, install.ps1 (a build into mods\ beside vodka.exe),
+tools/               build.ps1, test.ps1, package.ps1, release.ps1 (everything for players in one zip), install.ps1 (a build into mods\ beside vodka.exe),
                      reload.ps1 (a new build of a mod while the game runs, for developers),
                      peek.ps1 (the game's bytes from its file), probe.ps1 (commands to the probe in the running game),
                      snap.ps1 (the same commands over a recording, without the game),
@@ -184,7 +184,7 @@ It also checks that the save was copied aside first and that the original did no
 
 The tests check the mod, not the game. Whether the mod fits the real game only the game can show.
 
-`tools\package.ps1` runs the tests and then writes `dist\VodkaShop-<version>.zip`, `dist\HelloVodka-<version>.zip` and `dist\SHA256SUMS.txt`. It refuses a package that holds anything but the DLL, text, JSON and pictures, and a DLL that needs a library outside Windows.
+`tools\package.ps1` runs the tests and then writes `dist\VodkaShop-<version>.zip`, `dist\HelloVodka-<version>.zip` and `dist\SHA256SUMS.txt`. It refuses a package that holds anything but the DLL, text, JSON and pictures, and a DLL that needs a library outside Windows. `tools\release.ps1` makes the release with the Studio and the setup ([BUILDING.md](BUILDING.md)).
 
 ## How it works
 

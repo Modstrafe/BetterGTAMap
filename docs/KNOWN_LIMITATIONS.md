@@ -48,6 +48,15 @@ What the product does not do, or does in a way a user should know about. The per
 - Only models marked "tried" in the creator's library can be exported, because a model the game does not have costs it a script task until restart.
 - The editor's buttons for export and import were changed this cycle and have not been clicked by a person since.
 
+- "Packages" in the Studio says what the mod of this version would do with each package, by the mod's own rules and its built-in capability table. What a run of the game really took is in the mod's report, shown beside it.
+
+## Installing
+
+- The programs are not signed, so Windows may warn about them. The SHA-256 of a release shows damage, not who made it.
+- The game's build is told by the size of its program. The mod checks it again by its own id when it starts.
+- The setup was tested in made-up folders, with a registry in a file. Nobody has installed a release on a real computer yet, and its window was only clicked off screen.
+- The program that reads the game's archives is in no release. Without it the world in the editor is the height field and props are boxes.
+
 ## Editor
 
 - One selection. No gizmos, copy/paste of several objects, or autosave.
