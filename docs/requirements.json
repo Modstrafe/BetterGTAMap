@@ -540,16 +540,17 @@
       "desc": "Integrated photography studio (offscreen + game renderer)",
       "priority": "medium",
       "impl": "partial",
-      "verify": "visually_verified",
+      "verify": "offscreen_verified",
       "evidence": [
         "OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)",
         "VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window",
         "Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture",
         "Cycle 41: a property is photographed from its 3D view with one button, for its listing; such pictures show the game's models and are left out of packages (tested)",
-        "Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety"
+        "Cycle 46: the \"Photo studio\" window: any size from 64 to 4096 a side, lens, sun (direction, height, colour), shade, sky or one colour behind, five ready lights, cut open or whole, and a series around the place or on the spot, taken beside the window with progress and a stop. The 3D view shows light, lens and frame live. Unit tests and `--ui-check` on a made-up house, pictures looked at",
+        "Open: pictures by the game's own renderer (true materials and lighting), which needs the game; the editor's light has no shadows and no lamps"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "updated": "2026-12-16"
     },
     {
       "id": "COMM-01",

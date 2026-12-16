@@ -7,7 +7,7 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **84.7%** | **59.5%** | 50 | 3 | 428 (Rust) |
+| **84.7%** | **59.5%** | 50 | 3 | 431 (Rust) |
 
 State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
