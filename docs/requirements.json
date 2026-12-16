@@ -31,7 +31,7 @@
   },
   "progress": {
     "implementation_pct": 84.7,
-    "verified_pct": 59.5,
+    "verified_pct": 60.2,
     "priority_weight_total": 93,
     "requirements_total": 50
   },
@@ -596,17 +596,18 @@
       "desc": ".mmgta package format (manifest, 3-layer, export/import/validate)",
       "priority": "high",
       "impl": "implemented",
-      "verify": "integration_tested",
+      "verify": "verified_in_editor",
       "evidence": [
         ".mmgta is the MapMaster package extension, a SUPERSET of schema-2 .vodka (editor/src/package/v2.rs). export()/install() accept and write .mmgta; .vodka stays readable/writable (dual-extension, case-insensitive). Manifest carries a \"format\" marker and an optional \"base\" {id,version}; from_json tolerates a legacy manifest with neither (schema stays 2)",
         "DELTA PIPELINE complete and wired into the CLI (VodkaEdit --package install-delta / rollback / list): apply_delta merges a delta onto the base it patches (same id, exact from-version) — delta properties override by id, new ones added, a \"removes\" list dropped, pictures and per-property door plans merged, result is a full package carrying no base. Base dependency resolution + version-compatibility + conflict detection (wrong version, absent remove target, switched-off base). install_delta is TRANSACTIONAL: snapshot-then-atomic-replace, a failed replace leaves the base untouched; rollback_delta restores the pre-patch bytes; remove cleans the snapshot. 7 package tests cover merge/install/rollback (151 editor tests pass)",
         "Cycle 31: the mod itself reads .mmgta as well as .vodka and refuses a delta with the reason (mods/shop/src/package.cpp, vmod_unit). Before this the editor installed .mmgta files that the mod never looked at. tools/test-property.ps1 takes a .mmgta from the editor through the mod's loader and back",
-        "Open: seen in the game; installing a delta from the window (the command line does it); a third local-override layer"
+        "Cycle 47: the export window makes a package of several properties with a version, what it needs and refuses, or only the changes to the last version; what went out is remembered (editor/src/made.rs). `--ui-check` makes one, puts it into a mod's folder and updates it with a change, off screen",
+        "Open: seen in the game; a third local-override layer"
       ],
       "blockers": [
         "In-game verification pending"
       ],
-      "updated": "2026-12-15"
+      "updated": "2026-12-16"
     },
     {
       "id": "PKG-02",

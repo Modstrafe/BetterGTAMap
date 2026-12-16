@@ -2,7 +2,7 @@
   "generated": "2026-12-16",
   "product": "MapMaster GTA",
   "implementation_pct": 84.7,
-  "verified_pct": 59.5,
+  "verified_pct": 60.2,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -214,7 +214,7 @@
     "packages": {
       "requirements": 5,
       "implementation_pct": 100,
-      "verified_pct": 60,
+      "verified_pct": 66.7,
       "done": [
         "PKG-01",
         "PKG-02",
