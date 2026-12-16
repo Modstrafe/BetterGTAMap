@@ -17,14 +17,15 @@
   // balance could not be read. Set it to true only for a test in the game.
   "buy_without_money": false,
 
-  // The four switches below turn on what was built and tested without the game
+  // The four switches below are for what was built and tested without the game
   // and has not been seen to work in it. "false" (or leaving a line out) gives
   // back what earlier versions did.
   //
   // The objects of an owned property are made when the player comes nearer
   // than "make_within" metres and taken away beyond "remove_beyond", at most
-  // "max_live" at once. False: all of them at the start of the game, for good.
-  "prop_streaming": { "on": true, "make_within": 120, "remove_beyond": 160, "max_live": 256 },
+  // "max_live" at once. Off until it was seen in the game: with "on": false all
+  // of them are made at the start of the game, which is what was seen to work.
+  "prop_streaming": { "on": false, "make_within": 120, "remove_beyond": 160, "max_live": 256 },
 
   // Entrances a package describes: who stands in one is moved to its spot
   // inside, and back at the way out. It is a move, not a door to walk through.

@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-16 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">81.3%</div><div class="bar"><span class="impl" style="width:81.3%"></span><em>81.3%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">57.4%</div><div class="bar"><span class="ver" style="width:57.4%"></span><em>57.4%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">46</div><div class="v">28 implemented · 1 not_implemented · 4 not_started · 13 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">368 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">82.1%</div><div class="bar"><span class="impl" style="width:82.1%"></span><em>82.1%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">57.2%</div><div class="bar"><span class="ver" style="width:57.2%"></span><em>57.2%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">49</div><div class="v">31 implemented · 1 not_implemented · 4 not_started · 13 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">373 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -48,16 +48,16 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:85%"></span><em>85%</em></div></td></tr>
 <tr><td>doors</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
-<tr><td>interiors</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:16.7%"></span><em>16.7%</em></div></td><td><div class="bar"><span class="ver" style="width:9.2%"></span><em>9.2%</em></div></td></tr>
+<tr><td>interiors</td><td>3</td>
+  <td><div class="bar"><span class="impl" style="width:37.5%"></span><em>37.5%</em></div></td><td><div class="bar"><span class="ver" style="width:20.6%"></span><em>20.6%</em></div></td></tr>
 <tr><td>vehicles</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
 <tr><td>photography</td><td>1</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:35%"></span><em>35%</em></div></td></tr>
 <tr><td>commerce</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:66.7%"></span><em>66.7%</em></div></td><td><div class="bar"><span class="ver" style="width:45.6%"></span><em>45.6%</em></div></td></tr>
-<tr><td>packages</td><td>2</td>
-  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:55%"></span><em>55%</em></div></td></tr>
+<tr><td>packages</td><td>4</td>
+  <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:52.9%"></span><em>52.9%</em></div></td></tr>
 <tr><td>product</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:15%"></span><em>15%</em></div></td></tr>
 <tr><td>infra</td><td>4</td>
@@ -223,6 +223,11 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">integration_tested</span></td>
   <td></td></tr>
 <tr>
+  <td class="mono">INT-03</td><td>interiors</td><td>Transition interiors: an entrance that moves the player to a place inside, and back</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
   <td class="mono">VEH-01</td><td>vehicles</td><td>Authentic vehicle rendering + browser</td>
   <td>medium</td><td><span class="s s-partial">partial</span></td>
   <td><span class="v">verified_in_editor</span></td>
@@ -261,6 +266,16 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td class="mono">PKG-02</td><td>packages</td><td>Legacy .vodka package compatibility</td>
   <td>high</td><td><span class="s s-implemented">implemented</span></td>
   <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">PKG-03</td><td>packages</td><td>Package life in the mod: picked up while the game runs, updates, roll-back, conflicts and dependencies</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">integration_tested</span></td>
+  <td></td></tr>
+<tr>
+  <td class="mono">RUN-01</td><td>packages</td><td>Objects of properties made near the player and taken away far from them</td>
+  <td>medium</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">unit_tested</span></td>
   <td></td></tr>
 <tr>
   <td class="mono">PROD-01</td><td>product</td><td>MapMaster GTA product identity (naming, independent product layer)</td>

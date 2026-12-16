@@ -288,7 +288,7 @@ These are all the settings the mod reads (`load_settings` in `mods/shop/src/dllm
 | `language` | `"en"` | `"sk"` or `"en"`. Test host only: the texts of the mod's own phone (the log is always English) |
 | `slot` | `"default"` | the ownership record is `saves\<slot>.json`. The mod cannot ask the game yet which save is loaded; if you play several saves, switch it by hand |
 | `buy_without_money` | `false` | when the money cannot be read: `false` refuses the purchase, `true` records it without charging it (for tests) |
-| `prop_streaming` | off when left out; shipped on: `{"on": true, "make_within": 120, "remove_beyond": 160, "max_live": 256}` | the objects of owned properties are made near the player and taken away far from them, nearest first. Off: all at the start, for good |
+| `prop_streaming` | off when left out; shipped off, because making everything at the start is what was seen to work: `{"on": false, "make_within": 120, "remove_beyond": 160, "max_live": 256}` | the objects of owned properties are made near the player and taken away far from them, nearest first. Off: all at the start, for good |
 | `interior_transitions` | off when left out; shipped `true` | entrances that move the player |
 | `package_live_reload` | off when left out; shipped `true` | packages are noticed while the game runs |
 | `package_updates` | off when left out; shipped `true` | the higher version wins; the last copy that worked is kept |

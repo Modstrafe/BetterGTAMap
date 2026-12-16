@@ -76,7 +76,7 @@ One at a time, in this order. Each has what is done, what is expected, and what 
 
 | # | Do | Expected | Keep |
 |---|---|---|---|
-| 1 | No packages in the folder. Start the game in the prepared window, load, wait for `estate: ready` in the log | The profile is the disposable one. `capabilities.json` gives `world.prop_streaming`, `interior.transition`, `package.live_reload` and `package.update` as usable; if one is off, its reason decides which checks below fall away | log, `capabilities.json`, a picture of the first screen |
+| 1 | In the disposable profile's `shop.json` set `prop_streaming` to `"on": true` (it is shipped off). No packages in the folder. Start the game in the prepared window, load, wait for `estate: ready` in the log | The profile is the disposable one. `capabilities.json` gives `world.prop_streaming`, `interior.transition`, `package.live_reload` and `package.update` as usable; if one is off, its reason decides which checks below fall away | log, `capabilities.json`, a picture of the first screen |
 | 2 | Save in the game, quit, run `compare -Backup $backup -Session $session` | Primary folders unchanged; the session's folder has files written since the check | the output |
 | 3 | Start again. With Real Estate closed, copy `yard-1.0.0.mmgta` into `packages` | Within about 5 s the log says `packages: the folder changed: 1 property(ies) new`; "Session 1.0.0" is in Real Estate the next time it is opened | log, `packages-state.json`, picture |
 | 4 | "Set Destination", walk to the entrance: 2 m from where one arrives, towards the pool (the +y of the map). Stand there 5 s | Nothing: the property is not owned | log |

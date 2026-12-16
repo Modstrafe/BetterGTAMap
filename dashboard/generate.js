@@ -159,6 +159,10 @@ const requirements = [
      'Cycle 40: rooms are joined doorway to doorway, or put behind a measured door of a building; the editor says whether the wall has an opening there and whether the room sticks out. Of 37 door-like objects at three places none has both an opening and free space behind it',
      'Open: door leaves in their doorways, any of it in the running game']),
   // --- Vehicles ---
+  R('INT-03', 'interiors', 'Transition interiors: an entrance that moves the player to a place inside, and back', 'medium', 'implemented', 'integration_tested',
+    ['Cycle 43: in the package format, both readers, the exporter and the mod. Only a player who stands still is moved, once the objects at the other end are there; after a fall, a removed package or a save made inside the player is put back outside. Unit tests, and a contract test from the editor through a package into the mod',
+     'It is called a transition everywhere: it is a move, not a door to walk through',
+     'Open: no way to draw one in the editor yet (written into the property\'s file); a player in a vehicle cannot be told']),
   R('VEH-01', 'vehicles', 'Authentic vehicle rendering + browser', 'medium', 'partial', 'verified_in_editor',
     ['Cycle 36: all 328 vehicles of the installed game are listed from its own tables (type 11) with size and levels of detail; each is built whole, the detailed model with the wheels of the coarse one placed by its bones. All 328 built and looked at in pictures, none empty',
      'The Vehicles tab shows the vehicle of the file in 3D and all of them in pictures to choose from (editor/src/vehicles.rs, editor/src/app/garage.rs); a typed name is hashed and recognised; "Take picture" makes the 512 x 512 picture for the shop. `--ui-check` covers it with made-up vehicles, `--ui-world` with one of each kind of the real ones. Off screen, production renderer',
@@ -190,6 +194,10 @@ const requirements = [
     ['In-game verification pending']),
   R('PKG-02', 'packages', 'Legacy .vodka package compatibility', 'high', 'implemented', 'integration_tested',
     ['schema 1 package import into the mod premises reader']),
+  R('PKG-03', 'packages', 'Package life in the mod: picked up while the game runs, updates, roll-back, conflicts and dependencies', 'high', 'implemented', 'integration_tested',
+    ['Cycle 43: the packages folder is looked at every two seconds and settled anew beside the old state, then swapped in one step; purchases and money are not touched. Of two versions the higher one is used, and the last copy that worked when its file goes bad. Every refused package has a code, a reason and the packages that are to blame (missing, too old, circle, same property). Unit tests on real folders']),
+  R('RUN-01', 'packages', 'Objects of properties made near the player and taken away far from them', 'medium', 'implemented', 'unit_tested',
+    ['Cycle 43: nearest first, a few at a time, a border between the two distances, at most 256 at once; tested against stand-ins for the natives. Shipped off, because making all of them at the start is what was seen to work in the game']),
   R('PROD-01', 'product', 'MapMaster GTA product identity (naming, independent product layer)', 'medium', 'partial', 'none',
     ['Product identity recorded in registry/README; VODKA remains underlying dependency']),
   R('PROD-02', 'product', 'Independence from game install path + build (auto-discovery, adapters)', 'high', 'partial', 'unit_tested',
@@ -274,7 +282,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 204 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 209 },
 };
 
 const milestones = {

@@ -2,6 +2,30 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 43 — 16 December 2026 — the mod: transitions, changing packages, objects by distance (INT-03, PKG-03, RUN-01)
+
+EVIDENCE: UNIT TESTED and INTEGRATION TESTED without the game. Nothing was tried in it.
+
+- **An entrance can move the player inside and back** (`interiors/transitions.json` in a
+  package). It asks who may enter, waits for the objects at the other end, and puts the
+  player back outside after a fall or when the package goes. It is a move and is called that.
+- **Packages are picked up while the game runs.** The higher version replaces the lower one;
+  when a file goes bad, the last copy that worked is used. Purchases are not touched.
+- **A refused package says why**, and which other package is the reason.
+- **Objects near the player only**: ready, and shipped off. Making all of them at the start
+  is what was seen to work, so it stays until the new way was seen too.
+- **A session in the game is prepared, not run** ([IN_GAME_TEST_PLAN.md](IN_GAME_TEST_PLAN.md),
+  `tools/session-prepare.ps1`). Its first condition is a lawfully obtained copy of the game.
+  The script never starts the game and refuses unless the player's own save is proven safe.
+
+**Assumed about the running game:** objects can be deleted and made again many times; turning
+the player works; a floor made of objects carries the player; `LARP_DATA_DIR` does what its
+documentation says.
+
+**Open:** a way to draw an entrance in the editor.
+
+C++ 5,772 checks (2,600 before), editor 209 tests, session script 56 checks on made-up folders.
+
 ## Cycle 42 — 16 December 2026 — several objects at once, and where the game copy comes from (EDIT-01, ARCH-03)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet.

@@ -30,10 +30,10 @@
     }
   },
   "progress": {
-    "implementation_pct": 81.3,
-    "verified_pct": 57.4,
-    "priority_weight_total": 87,
-    "requirements_total": 46
+    "implementation_pct": 82.1,
+    "verified_pct": 57.2,
+    "priority_weight_total": 91,
+    "requirements_total": 49
   },
   "requirements": [
     {
@@ -488,6 +488,21 @@
       "updated": "2026-12-15"
     },
     {
+      "id": "INT-03",
+      "module": "interiors",
+      "desc": "Transition interiors: an entrance that moves the player to a place inside, and back",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "integration_tested",
+      "evidence": [
+        "Cycle 43: in the package format, both readers, the exporter and the mod. Only a player who stands still is moved, once the objects at the other end are there; after a fall, a removed package or a save made inside the player is put back outside. Unit tests, and a contract test from the editor through a package into the mod",
+        "It is called a transition everywhere: it is a move, not a door to walk through",
+        "Open: no way to draw one in the editor yet (written into the property's file); a player in a vehicle cannot be told"
+      ],
+      "blockers": [],
+      "updated": "2026-12-16"
+    },
+    {
       "id": "VEH-01",
       "module": "vehicles",
       "desc": "Authentic vehicle rendering + browser",
@@ -602,6 +617,32 @@
       ],
       "blockers": [],
       "updated": "2026-12-14"
+    },
+    {
+      "id": "PKG-03",
+      "module": "packages",
+      "desc": "Package life in the mod: picked up while the game runs, updates, roll-back, conflicts and dependencies",
+      "priority": "high",
+      "impl": "implemented",
+      "verify": "integration_tested",
+      "evidence": [
+        "Cycle 43: the packages folder is looked at every two seconds and settled anew beside the old state, then swapped in one step; purchases and money are not touched. Of two versions the higher one is used, and the last copy that worked when its file goes bad. Every refused package has a code, a reason and the packages that are to blame (missing, too old, circle, same property). Unit tests on real folders"
+      ],
+      "blockers": [],
+      "updated": "2026-12-16"
+    },
+    {
+      "id": "RUN-01",
+      "module": "packages",
+      "desc": "Objects of properties made near the player and taken away far from them",
+      "priority": "medium",
+      "impl": "implemented",
+      "verify": "unit_tested",
+      "evidence": [
+        "Cycle 43: nearest first, a few at a time, a border between the two distances, at most 256 at once; tested against stand-ins for the natives. Shipped off, because making all of them at the start is what was seen to work in the game"
+      ],
+      "blockers": [],
+      "updated": "2026-12-16"
     },
     {
       "id": "PROD-01",
