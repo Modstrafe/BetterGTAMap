@@ -21,6 +21,8 @@ pub enum Part {
     Floor,
     Ceiling,
     Step,
+    /// Hangs in a doorway.
+    Leaf,
 }
 
 /// What is built. A corridor is a narrow rectangle.
@@ -58,6 +60,10 @@ pub struct Plan {
     pub ceiling: Option<Size>,
     /// The other face of the walls looks into the room.
     pub turned: bool,
+    /// What hangs in the doorways; a pair of it where two fit.
+    pub leaf: Option<Size>,
+    /// Hinged on the right of who comes in; of a pair both sides are.
+    pub right: bool,
 }
 
 /// One piece: where its middle is, and its heading.
@@ -66,6 +72,17 @@ pub struct Piece {
     pub part: Part,
     pub middle: [f64; 3],
     pub heading: f64,
+    /// Of a door: which end of its long side has the hinge, the one along its
+    /// own axis (`true`) or against it.
+    pub hinge: Option<bool>,
+    /// Of a door: whether it opens against the clock to go into the room.
+    pub left: bool,
+}
+
+impl Piece {
+    fn plain(part: Part, middle: [f64; 3], heading: f64) -> Piece {
+        Piece { part, middle, heading, hinge: None, left: false }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -131,7 +148,7 @@ impl Plan {
                 return Err("The corner that is left out must be smaller than the room".into());
             }
         }
-        if [self.wall, self.floor, self.ceiling].iter().flatten().flatten().any(|x| !sound(*x, 0.005, 100.0)) {
+        if [self.wall, self.floor, self.ceiling, self.leaf].iter().flatten().flatten().any(|x| !sound(*x, 0.005, 100.0)) {
             return Err("The size of a piece is not known".into());
         }
         if self.wall.is_none() && self.floor.is_none() && self.ceiling.is_none() {
@@ -180,9 +197,12 @@ impl Plan {
                 }
                 overlap(&mut b.notes, name, &[(&xs, pw), (&ys, pd)]);
                 for y in &ys {
-                    b.pieces.extend(xs.iter().map(|x| Piece { part, middle: [low[0] + x + pw / 2.0, low[1] + y + pd / 2.0, z], heading: turn }));
+                    b.pieces.extend(xs.iter().map(|x| Piece::plain(part, [low[0] + x + pw / 2.0, low[1] + y + pd / 2.0, z], turn)));
                 }
             }
+        }
+        if let Some(size) = self.leaf {
+            self.leaves(size, &mut b, most)?;
         }
         let mut told = std::collections::HashSet::new();
         b.notes.retain(|n| told.insert(n.clone()));
@@ -190,6 +210,94 @@ impl Plan {
             b.notes.push("No floor: the player stands on what is there already".into());
         }
         Ok(b)
+    }
+
+    /// A door, or a pair, in every doorway: closed, in the middle of the wall.
+    fn leaves(&self, size: Size, b: &mut Built, most: usize) -> Result<(), String> {
+        let across = size[1] > size[0];
+        let (long, thick) = if across { (size[1], size[0]) } else { (size[0], size[1]) };
+        // Without walls of its own it hangs where their inner face would be.
+        let deep = self.wall.map_or(0.0, |w| w[0].min(w[1]));
+        let o = self.outline();
+        for (n, d) in self.doorways.iter().enumerate() {
+            if long > d.width + 0.005 {
+                return Err(format!("The door is {long:.2} m wide, doorway {} only {:.2} m", n + 1, d.width));
+            }
+            let pair = 2.0 * long <= d.width + 0.005;
+            let count = if pair { 2 } else { 1 };
+            if b.pieces.len() + count > most {
+                return Err(too_many(most));
+            }
+            let left = d.width - count as f64 * long;
+            if left > 0.1 {
+                b.notes.push(format!("Doorway {}: {left:.2} m stay open beside the door; make it {:.2} m wide", n + 1, count as f64 * long + 0.02));
+            }
+            if size[2] > d.height + 0.05 {
+                b.notes.push(format!("Doorway {}: the door is {:.2} m higher than the opening", n + 1, size[2] - d.height));
+            } else if d.height - size[2] > 0.1 {
+                b.notes.push(format!("Doorway {}: {:.2} m stay open over the door", n + 1, d.height - size[2]));
+            }
+            let (a, c) = (o[d.wall], o[(d.wall + 1) % o.len()]);
+            let length = geom::dist2(a, c);
+            let dir = [(c[0] - a[0]) / length, (c[1] - a[1]) / length];
+            let heading = geom::wrap_heading(dir[1].atan2(dir[0]).to_degrees() - if across { 90.0 } else { 0.0 });
+            for k in 0..count {
+                // Along the wall; whoever comes in has its beginning on the left.
+                let end = if pair { k == 1 } else { self.right };
+                let aside = if pair { (k as f64 - 0.5) * (d.width - long - 0.01).max(long) } else { 0.0 };
+                let t = length / 2.0 + d.at + aside;
+                let out = deep / 2.0;
+                let middle = [a[0] + dir[0] * t + dir[1] * out, a[1] + dir[1] * t - dir[0] * out, size[2] / 2.0];
+                // The room is on the left of the wall's way: a door hinged at
+                // the beginning goes in against the clock.
+                b.pieces.push(Piece { hinge: Some(end), left: !end, ..Piece::plain(Part::Leaf, middle, heading) });
+            }
+            if deep > 0.0 && thick > deep + 0.05 {
+                b.notes.push(format!("The door is thicker than the wall ({thick:.2} m)"));
+            }
+        }
+        if self.doorways.is_empty() {
+            b.notes.push("No doorway: the door hangs nowhere".into());
+        }
+        Ok(())
+    }
+
+    /// The doorway `n` as it would be at the point of the wall nearest to
+    /// `p`, or `None` when it fits into no wall there.
+    pub fn moved(&self, n: usize, p: [f64; 2]) -> Option<Doorway> {
+        let d = *self.doorways.get(n)?;
+        let o = self.outline();
+        let mut best: Option<(f64, Doorway)> = None;
+        for wall in 0..o.len() {
+            let (a, c) = (o[wall], o[(wall + 1) % o.len()]);
+            let length = geom::dist2(a, c);
+            let room = (length - d.width) / 2.0;
+            if room < -1e-9 {
+                continue;
+            }
+            let dir = [(c[0] - a[0]) / length, (c[1] - a[1]) / length];
+            let t = ((p[0] - a[0]) * dir[0] + (p[1] - a[1]) * dir[1]).clamp(0.0, length);
+            let far = geom::dist2(p, [a[0] + dir[0] * t, a[1] + dir[1] * t]);
+            // To 5 cm, but never past the corner.
+            let at = geom::snap(t - length / 2.0, 0.05).clamp(-room.max(0.0), room.max(0.0));
+            let new = Doorway { wall, at, ..d };
+            let free = self.doorways.iter().enumerate().all(|(k, e)| k == n || e.wall != wall || (e.at - at).abs() >= (e.width + d.width) / 2.0 - 1e-9);
+            if free && best.as_ref().is_none_or(|b| far < b.0) {
+                best = Some((far, new));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// The two edges of a doorway on the outline.
+    pub fn edges(&self, d: &Doorway) -> Option<[[f64; 2]; 2]> {
+        let o = self.outline();
+        let (a, c) = (*o.get(d.wall)?, o[(d.wall + 1) % o.len()]);
+        let length = geom::dist2(a, c);
+        Some([-0.5, 0.5].map(|s| {
+            let t = (length / 2.0 + d.at + s * d.width) / length;
+            [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]
+        }))
     }
 
     fn walls(&self, size: Size, b: &mut Built, most: usize) -> Result<(), String> {
@@ -273,7 +381,7 @@ impl Plan {
                             o[k][1] + dir[1] * t - dir[0] * thick / 2.0,
                             low + z + size[2] / 2.0,
                         ];
-                        b.pieces.push(Piece { part: Part::Wall, middle, heading: geom::wrap_heading(heading) });
+                        b.pieces.push(Piece::plain(Part::Wall, middle, geom::wrap_heading(heading)));
                     }
                 }
             }
@@ -319,7 +427,7 @@ pub fn stairs(size: Size, height: f64, length: f64, rise: f64, most: usize) -> R
         .map(|k| {
             // The front edges are where the steps begin; the top is the step.
             let middle = [0.0, (k - 1) as f64 * on + size[1] / 2.0, k as f64 * up - size[2] / 2.0];
-            Piece { part: Part::Step, middle, heading: 0.0 }
+            Piece::plain(Part::Step, middle, 0.0)
         })
         .collect();
     Ok(b)
@@ -340,7 +448,64 @@ mod tests {
             floor: Some([2.0, 2.0, 0.1]),
             ceiling: None,
             turned: false,
+            leaf: None,
+            right: false,
         }
+    }
+
+    #[test]
+    fn a_door_hangs_in_the_doorway_and_opens_into_the_room() {
+        for size in [[0.98, 0.06, 2.1], [0.06, 0.98, 2.1]] {
+            for (wall, right) in [(0, false), (1, true), (2, false), (3, true)] {
+                let p = Plan { doorways: vec![Doorway { wall, at: 0.3, width: 1.0, height: 2.1 }], wall: Some([0.5, 0.2, 0.7]), leaf: Some(size), right, ..plan() };
+                let b = p.build(256).unwrap();
+                let l: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Leaf).collect();
+                assert_eq!(l.len(), 1);
+                assert!(b.notes.iter().all(|n| !n.starts_with("Doorway")), "{:?}", b.notes);
+                // In the middle of the opening and of the wall, on the floor.
+                let [e, f] = p.edges(&p.doorways[0]).unwrap();
+                let middle = [(e[0] + f[0]) / 2.0, (e[1] + f[1]) / 2.0];
+                assert!((geom::dist2([l[0].middle[0], l[0].middle[1]], middle) - 0.1).abs() < 1e-9 && l[0].middle[2] == 1.05);
+                // Turned about its hinge as it says, the edge is in the room.
+                let shape = crate::propmodels::Shape::standing(size.map(|x| x as f32));
+                let s = crate::swing::Swing::of(&shape, l[0].hinge.unwrap());
+                let offset = [l[0].middle[0], l[0].middle[1], 0.0];
+                let inside = |q: [f64; 2]| q[0].abs() < 2.0 && q[1] > 0.0 && q[1] < 6.0;
+                let arc = s.arc(offset, l[0].heading, if l[0].left { 90.0 } else { -90.0 });
+                assert!(inside(*arc.last().unwrap()), "wall {wall} {arc:?}");
+                // On the right of who comes in: the wall's way goes to the right.
+                let (near, far) = if right { (f, e) } else { (e, f) };
+                assert!(geom::dist2(arc[0], near) < 0.2 && geom::dist2(arc[0], far) > 0.8);
+            }
+        }
+    }
+
+    #[test]
+    fn doors_that_are_a_pair_or_do_not_fit() {
+        let door = |width: f64, height: f64, leaf: Size| Plan { doorways: vec![Doorway { wall: 0, at: 0.0, width, height }], leaf: Some(leaf), wall: Some([1.0, 0.2, 1.0]), ..plan() };
+        let p = door(2.0, 2.1, [0.99, 0.05, 2.1]);
+        let b = p.build(256).unwrap();
+        let l: Vec<_> = b.pieces.iter().filter(|x| x.part == Part::Leaf).collect();
+        assert_eq!(l.iter().map(|x| (x.hinge, x.left)).collect::<Vec<_>>(), [(Some(false), true), (Some(true), false)]);
+        assert!(l[0].middle[0] < 0.0 && l[1].middle[0] - l[0].middle[0] >= 0.99 - 1e-9);
+        assert!(door(0.9, 2.1, [1.0, 0.05, 2.1]).build(256).unwrap_err().contains("only 0.90 m"));
+        let notes = door(1.5, 2.6, [1.0, 0.05, 2.0]).build(256).unwrap().notes;
+        assert!(notes.iter().any(|n| n.contains("0.50 m stay open beside")) && notes.iter().any(|n| n.contains("0.60 m stay open over")), "{notes:?}");
+    }
+
+    #[test]
+    fn a_doorway_goes_to_the_wall_one_drags_it_to() {
+        let mut p = plan();
+        p.doorways = vec![Doorway { wall: 0, at: 0.0, width: 1.0, height: 2.1 }, Doorway { wall: 1, at: 0.0, width: 1.0, height: 2.1 }];
+        let at = |q| p.moved(0, q).map(|d| (d.wall, d.at));
+        assert_eq!(at([0.52, -0.4]), Some((0, 0.5)));
+        assert_eq!(at([1.9, -0.4]), Some((0, 1.5)), "not past the corner");
+        assert_eq!(at([2.2, 5.0]), Some((1, 2.0)));
+        assert_eq!(at([-3.0, 3.0]), Some((3, 0.0)));
+        // Where another one is, it goes elsewhere.
+        assert_ne!(at([2.2, 3.1]).unwrap().0, 1);
+        let e = p.edges(&p.doorways[1]).unwrap();
+        assert_eq!(e, [[2.0, 2.5], [2.0, 3.5]]);
     }
 
     /// Is the point `p` within a piece?

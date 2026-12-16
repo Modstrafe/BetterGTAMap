@@ -6,7 +6,7 @@ One supervised session that checks what the runtime can so far only show without
 
 All of them hold before anything else is done. One that does not hold ends the session before it begins.
 
-1. **A lawfully obtained copy of the game.** The session runs only on a copy that was published with the publisher's consent and that the maintainer obtained lawfully. The copy at hand when this plan was written does not meet this: the README in its folder shows a build published without that consent. Until there is another copy, nothing below is carried out. The addresses the mod knows belong to one build; on another build it leaves the game alone and says so in its log, and this plan then ends at check 1.
+1. **A lawfully obtained copy of the game.** The session runs only on a copy that was published with the publisher's consent and that the maintainer obtained lawfully. The copy at hand when this plan was written does not meet this: the README in its folder shows a build published without that consent. Looked for again on 16 December 2026 in every launcher and store on the computer: there is no other copy. The maintainer has allowed starting and closing the game for these checks, for a copy that meets this point. Until there is one, nothing below is carried out. The addresses the mod knows belong to one build; on another build it leaves the game alone and says so in its log, and this plan then ends at check 1.
 2. The maintainer has agreed to this session, on this day, and stays at the PC.
 3. The game and the launcher are closed.
 4. The saves are backed up and the backup was verified.
@@ -91,7 +91,8 @@ One at a time, in this order. Each has what is done, what is expected, and what 
 | 13 | Take `yard-1.0.0.mmgta` out. Copy `yard-damaged.mmgta` over `yard-1.1.0.mmgta`. Then take that file out too | With the damaged file in place the last good copy is used (`"previous": true`, with a note) and the yard stays. With the file gone the objects go and so does the listing | `packages-state.json` after each step, log |
 | 14 | Put the good `yard-1.1.0.mmgta` back. Go onto the terrace by the entrance. Take the file away while there | Owned again, not charged. When it is taken away, the player is put back at the entrance | log, money |
 | 15 | Put it back, go onto the terrace, save, quit, start, load | The player is put back outside, once | log |
-| 16 | Each switch of `shop.json` to `false`, one start for each | What it turns off is off, the reason is in `capabilities.json`, the rest works | `capabilities.json` |
+| 16 | Build a package with the editor: a door that opens (`door.leaf`) from a model of the library, alone on the pool terrace. Buy it, walk up to it from both sides, through it, and away; stand where it turns; run at it | It turns open before the player is there, away from them, and closes behind them. Write down whether it pushes, stops or lets the player through, and whether it moves smoothly | log, a film if possible |
+| 17 | Each switch of `shop.json` to `false`, one start for each | What it turns off is off, the reason is in `capabilities.json`, the rest works | `capabilities.json` |
 
 Not in this session, on purpose: a room made of the game's models. Whether its floor carries the player is unknown, and no model for it was seen in the game. The transition above goes between two places the player is known to have stood at, so a failure is the mod's and not the floor's. A room comes in a session of its own, after this one passed.
 

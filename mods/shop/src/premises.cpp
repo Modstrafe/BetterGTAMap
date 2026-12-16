@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <mutex>
 
 #include <windows.h>
@@ -37,6 +38,21 @@ struct Place {
     bool hidden = false;  // the editor previews it: nothing is put up
 };
 
+/// A door of one's own on its way. Its steps run in the game's scripts, one
+/// after the other, and end once `gone` is set or it is where it should be.
+struct Motion {
+    native::Entity entity;
+    leaf::Pose closed;
+    leaf::Spec spec;
+    float wanted = 0;  // the mod's thread only
+    std::atomic<float> target{0};
+    std::atomic<bool> gone{false};
+    std::atomic<bool> under_way{false};
+    std::atomic<bool> failed{false};
+    float now = 0;  // these two in the scripts only
+    uint64_t last = 0;
+};
+
 /// One prop of a property, whether or not it is in the world.
 struct Slot {
     std::string id;  // the property
@@ -45,15 +61,17 @@ struct Slot {
     bool gone = false;  // its property changed or is no longer there: taken away, then forgotten
     world::SpawnHandle spawn;
     world::RemovalHandle removal;
+    std::shared_ptr<Motion> motion;  // of a door that is there
     int removals_failed = 0;
     uint64_t retry_at = 0;
 };
 
-std::mutex g_mutex;  // guards the four below
+std::mutex g_mutex;  // guards the five below
 std::vector<Place> g_places;
 std::vector<Slot> g_slots;
 stream::Limits g_limits;
 std::optional<stream::Vec> g_focus;
+bool g_swing = false;
 
 std::mutex g_player_mutex;
 std::optional<Player> g_player;
@@ -100,11 +118,17 @@ void add_slots(const Place& place) {
         slot.id = place.item.id;
         slot.prop = prop;
         for (size_t k = 0; k < 3; ++k) slot.object.at[k] = place.item.position[k] + prop.offset[k];
+        if (prop.swing && !g_swing) {
+            const leaf::Pose open = leaf::pose({slot.object.at, prop.heading}, *prop.swing, prop.swing->angle);
+            slot.object.at = open.at;
+            slot.prop.heading = open.heading;
+            slot.prop.swing.reset();
+        }
         bool kept = false;
         for (size_t k = 0; k < before && !kept; ++k) {
             Slot& old = g_slots[k];
-            if (!old.gone || old.id != slot.id || old.prop.model != prop.model || old.prop.heading != prop.heading ||
-                old.object.at != slot.object.at) {
+            if (!old.gone || old.id != slot.id || old.prop.model != prop.model || old.prop.heading != slot.prop.heading ||
+                old.prop.swing != slot.prop.swing || old.object.at != slot.object.at) {
                 continue;
             }
             old.gone = false;
@@ -135,6 +159,54 @@ void turn(const world::Spawn& spawn, float degrees) {
     native::run_in_script([entity, radians] { world::set_entity_heading(entity, radians); });
 }
 
+constexpr unsigned kLeafStepMs = 15;
+
+void swing(const std::shared_ptr<Motion>& m) {
+    if (m->gone.load()) return;
+    const uint64_t time = GetTickCount64();
+    m->now = leaf::step(m->now, m->target.load(), static_cast<float>(time - m->last) / 1000.0f);
+    m->last = time;
+    const leaf::Pose p = leaf::pose(m->closed, m->spec, m->now);
+    // The move first: it may turn the object back.
+    if (!world::set_entity_position(m->entity, vec_of(p.at)) || !world::set_entity_heading(m->entity, native::radians(p.heading))) {
+        m->failed = true;
+        return;
+    }
+    if (m->now == m->target.load()) {
+        m->under_way = false;
+        // Another wish may have come between the two lines above.
+        if (m->now == m->target.load() || m->under_way.exchange(true)) return;
+    }
+    if (!native::run_in_script([m] { swing(m); }, kLeafStepMs)) m->under_way = false;
+}
+
+/// Opens and closes the doors that are there.
+void swing_doors() {
+    const auto at = player();
+    for (Slot& slot : g_slots) {
+        if (!slot.motion || slot.object.phase != Phase::Live) continue;
+        Motion& m = *slot.motion;
+        if (m.failed.load()) {
+            VWARN("premises: %s: the door %s cannot be moved; it stays as it is", slot.id.c_str(), slot.prop.model.c_str());
+            slot.motion.reset();
+            continue;
+        }
+        const float want = leaf::wanted(m.closed, m.spec, at ? std::optional(at->at) : std::nullopt, m.wanted);
+        if (want == m.wanted) continue;
+        m.wanted = want;
+        m.target = want;
+        if (m.under_way.exchange(true)) continue;
+        const auto motion = slot.motion;
+        if (!native::run_in_script([motion] {
+                motion->last = GetTickCount64() - kLeafStepMs;
+                swing(motion);
+            })) {
+            m.under_way = false;
+            m.wanted = m.now;
+        }
+    }
+}
+
 /// What was asked of the game and has been answered since.
 void take_answers(uint64_t now) {
     for (Slot& slot : g_slots) {
@@ -145,6 +217,12 @@ void take_answers(uint64_t now) {
                 VLOG("premises: %s: %s is in the world (entity %016llX %016llX)", slot.id.c_str(), s.model.c_str(),
                      static_cast<unsigned long long>(s.entity.a), static_cast<unsigned long long>(s.entity.b));
                 turn(s, slot.prop.heading);
+                if (slot.prop.swing) {
+                    slot.motion = std::make_shared<Motion>();
+                    slot.motion->entity = s.entity;
+                    slot.motion->closed = {slot.object.at, slot.prop.heading};
+                    slot.motion->spec = *slot.prop.swing;
+                }
             } else {
                 // Not asked for again in this run: a model the game does not
                 // have costs it a script task every time.
@@ -173,6 +251,8 @@ void take_answers(uint64_t now) {
 }
 
 void take_down(Slot& slot) {
+    if (slot.motion) slot.motion->gone = true;
+    slot.motion.reset();
     slot.removal = world::remove(slot.spawn->entity);
     slot.object.phase = Phase::Removing;
 }
@@ -236,6 +316,11 @@ void stream_by(const stream::Limits& limits) {
     } else {
         VLOG("premises: the props of every owned property are made at once and stay");
     }
+}
+
+void swing_leaves(bool on) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_swing = on;
 }
 
 void configure(std::vector<shop::Item> properties, const std::set<std::string>& owned) {
@@ -381,6 +466,7 @@ void tick() {
     std::lock_guard<std::mutex> lock(g_mutex);
     const uint64_t now = GetTickCount64();
     take_answers(now);
+    swing_doors();
     if (!g_player_seen.load() || now < g_next_plan) return;
     g_next_plan = now + kPlanEveryMs;
     make_and_take_down(now);
@@ -395,6 +481,7 @@ void stop(unsigned timeout_ms) {
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         for (Slot& slot : g_slots) {
+            if (slot.motion) slot.motion->gone = true;
             if (slot.removal) removals.push_back(slot.removal);
             else if (slot.spawn && slot.spawn->finished()) take_away(*slot.spawn);
             else if (slot.spawn) coming.push_back(slot.spawn);
@@ -445,6 +532,7 @@ void reset() {
     g_places.clear();
     g_slots.clear();
     g_limits = {};
+    g_swing = false;
     g_focus.reset();
     g_player_seen = false;
     g_looking = false;

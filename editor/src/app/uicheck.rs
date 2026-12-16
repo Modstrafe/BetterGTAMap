@@ -930,7 +930,7 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let props = |s: &Stage| s.app.cur_props().to_vec();
     let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, tried: false };
     let before = s.app.lib.user.clone();
-    s.app.lib.user.extend([piece("made_up_wall", "Made-up wall", [1.0, 0.2]), piece("made_up_floor", "Made-up floor", [1.5, 1.5])]);
+    s.app.lib.user.extend([piece("made_up_wall", "Made-up wall", [1.0, 0.2]), piece("made_up_floor", "Made-up floor", [1.5, 1.5]), piece("made_up_door", "Made-up door", [0.95, 0.06])]);
     s.app.sel = Sel::None;
     s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
     s.app.view3d.camera.pitch = -35.0;
@@ -940,10 +940,8 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.sees("Choose a piece for the walls, the floor or the ceiling"), "the window does not say what is missing")?;
     ensure(s.app.site_lines().is_empty(), "a room without pieces is drawn")?;
     let empty = s.pixels();
-    for label in ["Made-up wall", "Made-up floor"] {
-        // The first choice that is still open.
-        let at = s.texts.iter().find(|(t, _)| t == "none").map(|(_, r)| r.center()).ok_or("no piece can be chosen")?;
-        s.click_at(at);
+    fn choose(s: &mut Stage, label: &str, at: Option<Pos2>) -> Result<(), String> {
+        s.click_at(at.ok_or("no piece can be chosen")?);
         s.rest();
         let left = s.app.view3d.rect().left();
         let at = s.texts.iter().find(|(t, r)| t == "Search" && r.left() > left).map(|(_, r)| r.center()).ok_or("the choice cannot be searched")?;
@@ -954,21 +952,76 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
         let at = s.texts.iter().find(|(t, r)| t == label && r.right() < window).map(|(_, r)| r.center()).ok_or("the piece is not in the choice")?;
         s.click_at(at);
         s.rest();
+        Ok(())
+    }
+    for label in ["Made-up wall", "Made-up floor"] {
+        // The first choice that is still open.
+        let at = s.texts.iter().find(|(t, _)| t == "none").map(|(_, r)| r.center());
+        choose(s, label, at)?;
     }
     ensure(s.changed_in_view(&empty) > 1000, "what would be built is not drawn")?;
     s.save(out, "8-build.png")?;
+
+    // A door into the doorway, and the doorway to another wall, on the plan.
+    let at = s.texts.iter().rev().find(|(t, _)| t == "none").map(|(_, r)| r.center());
+    choose(s, "Made-up door", at)?;
+    let (place, heading) = (s.app.site_at().ok_or("the room is nowhere")?, s.app.site.heading);
+    s.app.settings.plan_view = true;
+    s.app.view.scale = 34.0;
+    // Right of the window.
+    s.app.view.center = [place[0] - 6.0, place[1] + 3.0];
+    s.settle();
+    let (view, middle) = (s.app.view, s.app.canvas.center());
+    let on = |x: f64, y: f64| {
+        let [x, y] = geom::rotate([x, y], heading);
+        let [x, y] = view.to_screen([place[0] + x, place[1] + y], [middle.x as f64, middle.y as f64]);
+        Pos2::new(x as f32, y as f32)
+    };
+    s.save(out, "8-plan-before.png")?;
+    s.drag(on(0.2, 0.0), on(2.3, 3.1));
+    s.settle();
+    let d = s.app.site.doorways();
+    ensure(d.len() == 1 && d[0].wall == 1 && (d[0].at - 0.6).abs() < 0.06, &format!("the doorway went to {d:?}"))?;
+    ensure(props(s).is_empty() && s.app.site_at() == Some(place), "moving the doorway changed something else")?;
+    s.save(out, "8-plan.png")?;
+    s.app.settings.plan_view = false;
+    s.settle();
     ensure(props(s).is_empty(), "something was built before it was asked for")?;
     s.click_start("Build it: ")?;
     let made = props(s);
     let walls = made.iter().filter(|p| p.label == "Wall").count();
-    ensure(walls > 40 && made.len() - walls == 12, &format!("{walls} walls and {} floors were built", made.len() - walls))?;
+    let doors: Vec<usize> = (0..made.len()).filter(|i| made[*i].label == "Door").collect();
+    ensure(walls > 40 && made.len() - walls == 13 && doors.len() == 1, &format!("{walls} walls, {} doors and {} others were built", doors.len(), made.len() - walls))?;
+    ensure(made.iter().all(|p| p.swing.is_some() == (p.label == "Door")), "the door has no hinge, or a wall has one")?;
     ensure(s.app.chosen().len() == made.len() && !s.app.site.open, "what was built is not chosen")?;
     s.save(out, "8-built.png")?;
+
+    // The door alone: its hinge to the other end, and it opens from farther away.
+    s.app.sel = Sel::Prop(doors[0]);
+    s.rest();
+    s.save(out, "8-door.png")?;
+    ensure(s.sees("Opens like a door") && s.sees("Away from the player"), "the door has no properties")?;
+    let was = made[doors[0]].swing.clone();
+    let now = |s: &Stage| props(s)[doors[0]].swing.clone();
+    s.click("other end").or_else(|_| s.click("one end"))?;
+    if now(s) == was {
+        s.click("one end")?;
+    }
+    let (Some(a), Some(b)) = (&was, now(s)) else { return Err("the door lost its hinge".into()) };
+    ensure(a.hinge == b.edge && a.edge == b.hinge && a.angle == -b.angle, "the hinge did not go to the other end")?;
+    let plain = s.pixels();
+    s.click("Opens like a door")?;
+    s.settle();
+    ensure(now(s).is_none() && s.changed_in_view(&plain) > 30, "the door is still drawn as one")?;
+    for _ in 0..2 {
+        s.click("Undo")?;
+    }
+    ensure(now(s) == was, "\"Undo\" did not bring the door back")?;
     s.click("Undo")?;
     ensure(props(s).is_empty(), "\"Undo\" did not take the room away in one step")?;
     s.app.lib.user = before;
     s.settle();
-    println!("ok  a room of one's own size is drawn, built from pieces and taken back");
+    println!("ok  a room of one's own size is drawn, its doorway moved on the plan, built with a door that turns, and taken back");
     Ok(())
 }
 

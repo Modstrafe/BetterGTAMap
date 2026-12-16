@@ -113,6 +113,8 @@ std::string property_problem(const Value& p) {
         }
         if (!prop["offset"].is_null() && !vec3_ok(prop["offset"], 10000.0)) return id + ": the \"offset\" of " + model + " is not [x, y, z]";
         if (!prop["heading"].is_null() && !finite_within(prop["heading"], 100000.0)) return id + ": the \"heading\" of " + model + " is not a usable number";
+        std::string problem;
+        if (!leaf::parse(prop["swing"], nullptr, &problem)) return id + ": " + model + ": " + problem;
     }
     return {};
 }

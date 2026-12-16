@@ -129,6 +129,27 @@ pub(super) fn overlay(list: &[Transition]) -> (Vec<Line>, Vec<Marker>) {
     (lines, marks)
 }
 
+/// The same seen from above; `scale` is points to a metre.
+pub(super) fn plan(painter: &egui::Painter, list: &[Transition], scale: f64, to: impl Fn([f64; 2]) -> Pos2) {
+    let font = FontId::proportional(11.5);
+    for t in list {
+        let flat = |p: [f64; 3]| [p[0], p[1]];
+        let exit = t.exit.unwrap_or(t.inside);
+        let (from, inside) = (to(flat(t.entrance)), to(flat(t.inside)));
+        painter.extend(Shape::dashed_line(&[from, inside], Stroke::new(1.0, ARRIVES), 6.0, 4.0));
+        painter.circle_stroke(from, (t.entrance_radius * scale) as f32, Stroke::new(1.5, WAY_IN));
+        painter.circle_stroke(to(flat(exit)), (t.exit_radius * scale) as f32, Stroke::new(1.5, WAY_OUT));
+        for (at, heading, color) in [(from, t.entrance_heading, WAY_IN), (inside, t.inside_heading, ARRIVES)] {
+            let [x, y] = geom::rotate([0.0, 1.0], heading);
+            painter.circle_filled(at, 3.0, color);
+            painter.arrow(at, Vec2::new(x as f32, -y as f32) * 18.0, Stroke::new(2.0, color));
+        }
+        let name = if t.label.is_empty() { &t.id } else { &t.label };
+        painter.text(from + Vec2::new(8.0, 8.0), Align2::LEFT_TOP, name, font.clone(), WAY_IN);
+        painter.text(inside + Vec2::new(8.0, 8.0), Align2::LEFT_TOP, format!("{name}: arrives"), font.clone(), ARRIVES);
+    }
+}
+
 impl EditorApp {
     /// A click in the 3D view that says where `spot` of entrance `n` is; of a
     /// new one when there is no `n`. `hit` is what one would stand on.

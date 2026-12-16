@@ -136,6 +136,8 @@ pub struct EditorApp {
     sel: Sel,
     view: View,
     fit_pending: bool,
+    /// Where the plan was in the last frame.
+    canvas: Rect,
     drag: Option<Drag>,
     live: live::Status,
     live_polled: Option<Instant>,
@@ -227,6 +229,7 @@ pub struct EditorApp {
 
 mod build;
 mod entrances;
+mod leaf;
 mod garage;
 mod packages;
 mod group;
@@ -347,6 +350,7 @@ impl EditorApp {
             sel: Sel::None,
             view: View::default(),
             fit_pending: true,
+            canvas: Rect::ZERO,
             drag: None,
             live: live::Status::Missing,
             live_polled: None,
@@ -1979,6 +1983,11 @@ impl EditorApp {
                 ui.end_row();
             }
         });
+        if room.is_none() {
+            let known = self.models.shape(&prop.model);
+            let shape = known.unwrap_or_else(|| scene3d::prop_shape(&self.lib, &self.models, &prop.model));
+            leaf::fields(ui, prop, &shape, known.is_some());
+        }
         ui.horizontal_wrapped(|ui| {
             let b = ui.add_enabled(player.is_some(), egui::Button::new("Put at player's position"));
             let b = if player.is_some() { b } else { b.on_disabled_hover_text("Start the game with the mod: live.json must be fresh") };
@@ -2967,6 +2976,8 @@ impl EditorApp {
             let (lines, marks) = entrances::overlay(&p.data.transitions);
             scene.lines.extend(lines);
             scene.markers.extend(marks);
+            let (lib, models) = (&self.lib, &self.models);
+            scene.lines.extend(leaf::overlay(&p.data.props, &selected_props, |m| scene3d::prop_shape(lib, models, m)));
         }
         scene.lines.extend(self.site_lines());
         scene.lines.extend(self.geom.lines());
@@ -3468,6 +3479,7 @@ impl EditorApp {
         let Some(ci) = self.cur else { return };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect;
+        self.canvas = rect;
         if self.fit_pending {
             self.fit_view(rect.size());
             self.fit_pending = false;
@@ -3531,11 +3543,14 @@ impl EditorApp {
             }
             Sel::None
         };
+        let (site_at, site_room) = (self.site_at(), self.site_room());
+        let pressed = ui.input(|i| i.pointer.press_origin());
+        let mine = site_at.is_none_or(|at| !self.site.drag(at, &resp, pressed, &to_s, &to_w));
         let Some(store) = self.store.as_mut() else { return };
         let doc = &mut store.premises[ci];
 
-        if resp.drag_started_by(egui::PointerButton::Primary) {
-            if let Some(origin) = ui.input(|i| i.pointer.press_origin()) {
+        if mine && resp.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(origin) = pressed {
                 let h = hit(&doc.data, origin);
                 // One of several chosen takes the others along; a drag that begins
                 // on nothing draws a frame.
@@ -3592,8 +3607,8 @@ impl EditorApp {
         let top_left = to_w(rect.left_top());
         let bottom_right = to_w(rect.right_bottom());
         let step = geom::grid_step(view.scale);
-        let minor = Color32::from_rgba_premultiplied(255, 255, 255, 9);
-        let major = Color32::from_rgba_premultiplied(255, 255, 255, 24);
+        let minor = Color32::from_white_alpha(9);
+        let major = Color32::from_white_alpha(24);
         let mut x = (top_left[0] / step).floor() * step;
         while x <= bottom_right[0] {
             let k = (x / step).round() as i64;
@@ -3611,12 +3626,12 @@ impl EditorApp {
             y += step;
         }
         // Axes through the position.
-        let axis = Stroke::new(1.0, Color32::from_rgba_premultiplied(86, 186, 172, 60));
+        let axis = Stroke::new(1.0, Color32::from_rgba_unmultiplied(86, 186, 172, 60));
         let o = to_s([0.0, 0.0]);
         painter.line_segment([Pos2::new(o.x, rect.top()), Pos2::new(o.x, rect.bottom())], axis);
         painter.line_segment([Pos2::new(rect.left(), o.y), Pos2::new(rect.right(), o.y)], axis);
         // The 60 m limit.
-        painter.add(Shape::circle_stroke(o, (60.0 * view.scale) as f32, Stroke::new(1.0, Color32::from_rgba_premultiplied(226, 170, 80, 50))));
+        painter.add(Shape::circle_stroke(o, (60.0 * view.scale) as f32, Stroke::new(1.0, Color32::from_rgba_unmultiplied(226, 170, 80, 50))));
 
         let data = &doc.data;
         let font = FontId::proportional(12.0);
@@ -3674,6 +3689,12 @@ impl EditorApp {
             }
         }
 
+        for (i, pr) in data.props.iter().enumerate().filter(|(_, p)| !self.group.hidden.contains(&p.key)) {
+            if let Some(s) = &pr.swing {
+                leaf::plan(&painter, pr, s, &scene3d::prop_shape(lib, models, &pr.model), chosen.contains(&i), to_s);
+            }
+        }
+
         // Doors.
         for (i, d) in data.doors.iter().enumerate() {
             let c = to_s([d.offset[0], d.offset[1]]);
@@ -3683,6 +3704,11 @@ impl EditorApp {
             let fill = if d.locked { DOOR } else { Color32::from_rgba_premultiplied(60, 40, 25, 200) };
             painter.add(Shape::convex_polygon(pts, fill, Stroke::new(if selected { 2.5 } else { 1.5 }, if selected { Color32::WHITE } else { DOOR })));
             painter.text(c + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, &d.label, FontId::proportional(11.5), DOOR);
+        }
+
+        entrances::plan(&painter, &data.transitions, view.scale, to_s);
+        if let Some(at) = site_at {
+            self.site.draw(at, site_room, &painter, hover, &to_s);
         }
 
         // The place's position.

@@ -20,7 +20,7 @@ State on 13 December 2026, VODKA 0.6.3, game build `b99f876b74d4a77f`:
 | Buy refused when the pocket does not hold more than the price | tested without the game only |
 | Premises files (`premises\*.json`) and `live.json` | tested without the game only |
 | Save folders copied aside when the game starts, before the mod can change anything | tested without the game only |
-| Objects made near the player and taken away far from them; entrances that move the player; packages that change while the game runs, their updates and roll-back | tested without the game only |
+| Objects made near the player and taken away far from them; entrances that move the player; doors of one's own that turn open near the player; packages that change while the game runs, their updates and roll-back | tested without the game only |
 | Which save is loaded | **not detected** - the slot is a name in `shop.json` |
 | Vehicles, jewellery, other shops | not yet |
 | The premises editor VodkaEdit | see [docs/EDITOR.md](EDITOR.md) |
@@ -42,6 +42,7 @@ What comes next, in order, is in [docs/kb/dalsie-kroky.md](kb/dalsie-kroky.md) (
 - Buying is paid from the pocket cash. Ownership goes to the mod's own file, one per save slot, never to the game's save.
 - An owned property gets its props (tools, furniture) at its place; the mod puts them up again at every game start.
 - With `prop_streaming` on, the objects of an owned property are there only while the player is near: made within 120 m, taken away beyond 160 m, at most 256 at once.
+- An object of a property may be a door: it turns about its hinge when the player comes near, and back when they leave. It is never a door of the game's buildings.
 - A package may describe an entrance: who stands in it is moved to a spot elsewhere, and back. It is a transition, not an interior one walks into.
 - A package put into `packages\`, changed or taken away is noticed while the game runs. The last copy that worked is kept and used when a new one is damaged.
 - A new property is an entry in `catalog.json` or a file of its own in `premises\`: no new DLL. The premises editor VodkaEdit (`editor\`) writes such files.

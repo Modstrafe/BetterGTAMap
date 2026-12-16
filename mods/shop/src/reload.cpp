@@ -35,7 +35,7 @@ bool list(const fs::path& folder, const std::string& prefix, std::vector<Seen>* 
 
 bool same(const Item& a, const Item& b) {
     const auto same_prop = [](const PropSpec& x, const PropSpec& y) {
-        return x.model == y.model && x.offset == y.offset && x.heading == y.heading;
+        return x.model == y.model && x.offset == y.offset && x.heading == y.heading && x.swing == y.swing;
     };
     const auto same_way = [](const transition::Spec& x, const transition::Spec& y) {
         return x.id == y.id && x.label == y.label && x.access == y.access && x.entrance == y.entrance &&

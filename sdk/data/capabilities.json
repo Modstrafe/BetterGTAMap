@@ -227,6 +227,14 @@
       "note": "In the editor 59 rooms, 44 with a way in, each solid; placed, joined, checked against the world and furnished there. The mod takes their numbers in place of names. None was put up in the running game: whether it loads them, lights them and hides the rain in them is unknown."
     },
     {
+      "id": "door.leaf",
+      "area": "doors",
+      "title": "A door of one's own: an object with a hinge that opens for the player",
+      "status": "unverified",
+      "evidence": "unit tests (leaf, premises against stand-ins)",
+      "note": "Implemented, not verified in game. A prop with \"swing\" is turned about its hinge while the player is near and back when they leave, by moving and turning an object of the mod. It has no lock, and whether it pushes or blocks the player while it moves is unknown. Not a door of the game (see door.access). Switch: door_leaves; without it the door stands open."
+    },
+    {
       "id": "interior.transition",
       "area": "interiors",
       "title": "An entrance that moves the player to an interior elsewhere",

@@ -71,7 +71,7 @@ The camera, input and gizmo math lives in `view3d` and can be unit tested withou
 | Door data model: identity, kind, state, lock, collision, what is behind, evidence per field | NOT IMPLEMENTED | the survey's answers |
 | Apply a door definition from a package; restore on removal | NOT IMPLEMENTED | `door.access` |
 
-No substitute is planned here. A stuck-on door or a teleport does not count as a door that opens.
+No substitute is planned here. A stuck-on door or a teleport does not count as a door that opens. The doors of one's own in a room that somebody builds (`door.leaf`, cycle 49) are a part of Milestone 5 and close nothing here.
 
 ## Milestone 5 — Changing and building interiors (Journeys C, D)
 

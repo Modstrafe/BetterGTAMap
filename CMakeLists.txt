@@ -60,6 +60,7 @@ add_library(shopcore STATIC
   mods/shop/src/package.cpp
   mods/shop/src/stream.cpp
   mods/shop/src/transition.cpp
+  mods/shop/src/leaf.cpp
   mods/shop/src/features.cpp
   mods/shop/src/reload.cpp
   mods/shop/src/premises.cpp
@@ -124,7 +125,7 @@ set_target_properties(fake_title PROPERTIES PREFIX "" OUTPUT_NAME "larp-image-00
 # The parts of the runtime that decide without a game: streaming, transitions,
 # switches, and packages that change while the game runs.
 target_sources(vmod_unit PRIVATE tests/unit/stream_tests.cpp tests/unit/transition_tests.cpp
-    tests/unit/premises_tests.cpp tests/unit/reload_tests.cpp)
+    tests/unit/premises_tests.cpp tests/unit/reload_tests.cpp tests/unit/leaf_tests.cpp)
 
 # A stand-in for the layer: loads mods\*.dll, then the title, then runs frames.
 add_executable(vmod_host tests/host/host.cpp)

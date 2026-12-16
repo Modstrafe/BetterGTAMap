@@ -14,6 +14,14 @@ checked. Until a lawfully obtained copy is there:
 - no new work reads its archives;
 - no release contains the archive reader.
 
+Looked for again on 16 Dec 2026, on the development computer: Steam and the Epic
+launcher hold no copy, there is no Rockstar launcher and no store package. The one
+folder with the game is the copy named above. Its release note was rewritten that
+day and now claims a licence for the group's own code only, with third-party
+material under its owner's terms; that is no consent of the publisher. The editor
+finds the folder and reads what it read before, so what keeps the checks in the
+game from being run is the licence and nothing technical.
+
 Work that needs none of it goes on: the editor, packages, the mod's own logic, the
 installer, all tested on synthetic data.
 

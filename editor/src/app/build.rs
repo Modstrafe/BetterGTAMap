@@ -29,10 +29,13 @@ pub(super) struct Site {
     floor: Material,
     ceiling: Material,
     step: Material,
+    leaf: Material,
+    /// A doorway being dragged on the plan.
+    moving: Option<usize>,
     rise: f64,
     /// The middle of the front edge, in the scene of the property `0`.
     at: Option<(usize, [f64; 3])>,
-    heading: f64,
+    pub(super) heading: f64,
     /// The floor this much above what was clicked.
     up: f64,
 }
@@ -49,6 +52,8 @@ impl Default for Site {
             floor: None,
             ceiling: None,
             turned: false,
+            leaf: None,
+            right: false,
         };
         Site {
             open: false,
@@ -60,6 +65,8 @@ impl Default for Site {
             floor: Default::default(),
             ceiling: Default::default(),
             step: Default::default(),
+            leaf: Default::default(),
+            moving: None,
             rise: 0.18,
             at: None,
             heading: 0.0,
@@ -75,14 +82,22 @@ impl Site {
             let Some(s) = size(&self.step) else { return Err("Choose a piece for the steps".into()) };
             return builder::stairs(s, self.plan.height, self.plan.depth, self.rise, most);
         }
-        let plan = Plan {
-            form: if self.corner { Form::Corner(self.cut) } else { Form::Rectangle },
-            wall: size(&self.wall),
-            floor: size(&self.floor),
-            ceiling: size(&self.ceiling),
-            ..self.plan.clone()
-        };
-        plan.build(most)
+        let parts = Plan { wall: size(&self.wall), floor: size(&self.floor), ceiling: size(&self.ceiling), leaf: size(&self.leaf), ..self.shape() };
+        parts.build(most)
+    }
+
+    /// The room without what it is made of.
+    fn shape(&self) -> Plan {
+        Plan { form: if self.corner { Form::Corner(self.cut) } else { Form::Rectangle }, ..self.plan.clone() }
+    }
+
+    /// From the scene to the room's own frame, flat.
+    fn back(&self, at: [f64; 3], p: [f64; 2]) -> [f64; 2] {
+        geom::rotate([p[0] - at[0], p[1] - at[1]], -self.heading)
+    }
+
+    pub(super) fn doorways(&self) -> &[Doorway] {
+        &self.plan.doorways
     }
 
     fn material(&self, part: Part) -> &Material {
@@ -91,6 +106,7 @@ impl Site {
             Part::Floor => &self.floor,
             Part::Ceiling => &self.ceiling,
             Part::Step => &self.step,
+            Part::Leaf => &self.leaf,
         }
     }
 
@@ -109,6 +125,7 @@ impl Site {
                 Part::Wall => Color32::from_rgb(120, 200, 235),
                 Part::Floor | Part::Step => Color32::from_rgb(130, 205, 120),
                 Part::Ceiling => Color32::from_rgb(176, 148, 236),
+                Part::Leaf => Color32::from_rgb(240, 150, 110),
             };
             let corner = |k: usize| {
                 let s = |bit: usize| if k >> bit & 1 == 1 { 1.0 } else { -1.0 };
@@ -132,7 +149,6 @@ impl Site {
 impl EditorApp {
     pub(super) fn open_site(&mut self) {
         self.site.open = true;
-        self.settings.plan_view = false;
         self.site_here();
     }
 
@@ -140,6 +156,12 @@ impl EditorApp {
     fn site_here(&mut self) {
         let Some(ci) = self.cur else { return };
         let Some(pos) = self.cur_doc().map(|d| d.data.position) else { return };
+        if self.settings.plan_view {
+            // On the plan: the middle of what is seen, on the place's ground.
+            self.site.at = Some((ci, [geom::snap(self.view.center[0], 0.01), geom::snap(self.view.center[1], 0.01), 0.0]));
+            self.site.heading = 0.0;
+            return;
+        }
         let rect = self.view3d.rect();
         let Some(hit) = self.stand(&self.view3d.ray(rect.center()), pos) else {
             return self.say_error("Look at the ground or a floor first");
@@ -148,12 +170,12 @@ impl EditorApp {
         self.site.heading = geom::wrap_heading((f64::from(self.view3d.camera.heading) / 15.0).round() * 15.0);
     }
 
-    fn site_at(&self) -> Option<[f64; 3]> {
+    pub(super) fn site_at(&self) -> Option<[f64; 3]> {
         self.site.at.filter(|a| self.site.open && Some(a.0) == self.cur).map(|a| a.1)
     }
 
     /// What still fits into the property.
-    fn site_room(&self) -> usize {
+    pub(super) fn site_room(&self) -> usize {
         crate::package::v2::MAX_PROPS.saturating_sub(self.cur_props().len())
     }
 
@@ -219,6 +241,12 @@ impl EditorApp {
                 if let Some(n) = remove {
                     s.plan.doorways.remove(n);
                 }
+                if !s.plan.doorways.is_empty() {
+                    material(ui, "Door", &mut s.leaf, lib, models);
+                    if !s.leaf.model.is_empty() {
+                        ui.checkbox(&mut s.plan.right, "Hinge on the right").on_hover_text("For who comes in. Where two fit into a doorway, a pair hangs there");
+                    }
+                }
                 if ui.add_enabled(s.plan.doorways.len() < 8, egui::Button::new("Add a doorway")).clicked() {
                     let wall = (0..walls).find(|w| s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
                     s.plan.doorways.push(Doorway { wall, at: 0.0, width: 1.0, height: 2.1 });
@@ -236,7 +264,7 @@ impl EditorApp {
                 }
                 Ok(b) => {
                     let mut notes = b.notes;
-                    for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step)] {
+                    for (what, part) in [("floor", Part::Floor), ("wall", Part::Wall), ("step", Part::Step), ("door", Part::Leaf)] {
                         if s.material(part).open && b.pieces.iter().any(|p| p.part == part) {
                             notes.push(format!("The {what} piece is not solid: the player goes through it"));
                         }
@@ -279,15 +307,103 @@ impl EditorApp {
                     Part::Floor => "Floor",
                     Part::Ceiling => "Ceiling",
                     Part::Step => "Step",
+                    Part::Leaf => "Door",
                 };
                 let mut prop = Prop::new(&m.model, label, offset);
                 prop.heading = heading;
+                prop.swing = p.hinge.map(|far| {
+                    let s = crate::swing::Swing::of(&shape, far);
+                    crate::swing::Swing { angle: if p.left { s.angle } else { -s.angle }, ..s }
+                });
                 prop
             })
             .collect();
         self.say(format!("Built from {} objects; they are chosen, to be moved together", new.len()));
         self.add_chosen(new);
         self.site.open = false;
+    }
+}
+
+/// How near the pointer must be to a doorway on the plan, points.
+const GRAB: f32 = 9.0;
+
+/// "Build a room" on the plan: the room's outline, its walls as they would
+/// stand, and its doorways, which the pointer moves from wall to wall.
+impl Site {
+    fn flat(&self, at: [f64; 3], p: [f64; 2]) -> [f64; 2] {
+        let q = self.place(at, [p[0], p[1], 0.0]);
+        [q[0], q[1]]
+    }
+
+    /// The doorway under the pointer.
+    fn doorway_at(&self, at: [f64; 3], pointer: Pos2, to: &impl Fn([f64; 2]) -> Pos2) -> Option<usize> {
+        let shape = self.shape();
+        shape.doorways.iter().position(|d| {
+            let Some([a, b]) = shape.edges(d) else { return false };
+            let (a, b) = (to(self.flat(at, a)), to(self.flat(at, b)));
+            let t = ((pointer - a).dot(b - a) / (b - a).length_sq().max(1e-6)).clamp(0.0, 1.0);
+            pointer.distance(a + (b - a) * t) <= GRAB
+        })
+    }
+
+    /// Takes the drag of a doorway. `true`: the pointer is the room's.
+    pub(super) fn drag(&mut self, at: [f64; 3], resp: &egui::Response, pressed: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2, from: &impl Fn(Pos2) -> [f64; 2]) -> bool {
+        if self.stairs {
+            return false;
+        }
+        if resp.drag_started_by(egui::PointerButton::Primary) {
+            self.moving = pressed.and_then(|p| self.doorway_at(at, p, to));
+        }
+        let Some(n) = self.moving else { return false };
+        if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged_by(egui::PointerButton::Primary)) {
+            if let Some(d) = self.shape().moved(n, self.back(at, from(p))) {
+                self.plan.doorways[n] = d;
+            }
+        }
+        if resp.drag_stopped() {
+            self.moving = None;
+        }
+        true
+    }
+
+    pub(super) fn draw(&self, at: [f64; 3], most: usize, painter: &egui::Painter, pointer: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2) {
+        let blue = Color32::from_rgb(120, 200, 235);
+        if let Ok(b) = self.built(most) {
+            for p in b.pieces.iter().filter(|p| matches!(p.part, Part::Wall | Part::Step | Part::Leaf)) {
+                let size = self.material(p.part).size;
+                let c = geom::rect_corners(self.flat(at, [p.middle[0], p.middle[1]]), [size[0], size[1]], p.heading + self.heading);
+                let color = if p.part == Part::Leaf { Color32::from_rgb(240, 150, 110) } else { blue };
+                painter.add(Shape::convex_polygon(c.iter().map(|x| to(*x)).collect(), color.gamma_multiply(0.18), Stroke::new(1.0, color.gamma_multiply(0.7))));
+            }
+        }
+        if self.stairs {
+            return;
+        }
+        let shape = self.shape();
+        let outline: Vec<Pos2> = shape.outline().iter().map(|p| to(self.flat(at, *p))).collect();
+        painter.add(Shape::closed_line(outline.clone(), Stroke::new(1.5, blue)));
+        for (k, a) in outline.iter().enumerate() {
+            // The number the list of doorways goes by, inside the room.
+            let b = outline[(k + 1) % outline.len()];
+            let along = (b - *a).normalized();
+            painter.text(*a + (b - *a) * 0.5 + Vec2::new(along.y, -along.x) * 12.0, Align2::CENTER_CENTER, (k + 1).to_string(), FontId::proportional(11.0), blue);
+        }
+        let under = self.moving.or_else(|| self.doorway_at(at, pointer?, to));
+        for (n, d) in shape.doorways.iter().enumerate() {
+            let Some(e) = shape.edges(d) else { continue };
+            let [a, b] = e.map(|p| to(self.flat(at, p)));
+            let on = under == Some(n);
+            painter.line_segment([a, b], Stroke::new(if on { 7.0 } else { 5.0 }, if on { Color32::WHITE } else { AMBER }));
+            painter.circle_filled(a, 3.5, AMBER);
+            painter.circle_filled(b, 3.5, AMBER);
+        }
+        // The ways in, from outside.
+        for [a, b] in shape.doorways.iter().filter_map(|d| shape.edges(d)) {
+            let long = geom::dist2(a, b).max(1e-6);
+            let out = [(b[1] - a[1]) / long, (a[0] - b[0]) / long];
+            let from = |far: f64| to(self.flat(at, [(a[0] + b[0]) / 2.0 + out[0] * far, (a[1] + b[1]) / 2.0 + out[1] * far]));
+            painter.arrow(from(1.4), from(0.3) - from(1.4), Stroke::new(2.0, AMBER));
+        }
     }
 }
 

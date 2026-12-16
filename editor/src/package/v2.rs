@@ -794,6 +794,7 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
     let mut pictures: Vec<Entry> = Vec::new();
     let mut any_props = false;
     let mut left_out = 0usize;
+    let mut leaves = 0usize;
     for &index in indices {
         let mut p = store.premises.get(index).ok_or("Select a property")?.data.clone();
         check_property(&p, lib)?;
@@ -840,6 +841,7 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         }
         left_out += p.extra.len() + p.props.iter().map(|x| x.extra.len()).sum::<usize>();
         any_props |= !p.props.is_empty();
+        leaves += p.props.iter().filter(|x| x.swing.is_some()).count();
         // What stays the creator's own: drafting notes, door plans and
         // transitions (they go into their own entries) and fields this editor
         // does not know.
@@ -847,7 +849,13 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         p.doors.clear();
         p.transitions.clear();
         p.extra.clear();
-        p.props.iter_mut().for_each(|x| x.extra.clear());
+        for x in &mut p.props {
+            x.extra.clear();
+            if let Some(s) = &mut x.swing {
+                left_out += s.extra.len();
+                s.extra.clear();
+            }
+        }
         let mut v = p.to_json();
         if let Some(m) = v.as_object_mut() {
             m.remove("doors");
@@ -890,6 +898,13 @@ pub fn export(store: &Store, indices: &[usize], path: &Path, meta: &Meta, lib: &
         });
         optional.push("interior.transition".to_string());
         summary.notes.push(transition_note(summary.transitions, caps));
+    }
+    if leaves > 0 {
+        optional.push("door.leaf".to_string());
+        summary.notes.push(match caps.why_not("door.leaf") {
+            Some(why) => format!("the {leaves} door(s) of its own in it stand open: {why}"),
+            None => format!("{leaves} object(s) open like a door when the player comes near{}", untried(caps, "door.leaf")),
+        });
     }
     if left_out > 0 {
         summary.notes.push(format!("{left_out} field(s) this editor does not know were left out of the package"));
@@ -941,11 +956,15 @@ fn transition_note(count: usize, caps: &Table) -> String {
         Some(why) => format!("the {count} transition(s) in it are not applied: {why}"),
         None => format!(
             "{count} entrance(s) move the player to a spot inside and back: a move, not a door to walk through{}",
-            match caps.find("interior.transition").map(|c| c.status) {
-                Some(crate::capability::Status::Verified) => "",
-                _ => ". Implemented, not verified in the game",
-            }
+            untried(caps, "interior.transition")
         ),
+    }
+}
+
+fn untried(caps: &Table, id: &str) -> &'static str {
+    match caps.find(id).map(|c| c.status) {
+        Some(crate::capability::Status::Verified) => "",
+        _ => ". Implemented, not verified in the game",
     }
 }
 
@@ -992,6 +1011,9 @@ fn properties_of(pkg: &Opened) -> Result<Vec<(Premises, Option<Vec<u8>>)>, Strin
         }
         if !model::id_is_valid(&p.id) || p.id.len() > 96 || p.props.len() > MAX_PROPS {
             return Err("a property with an unusable ID or too many objects".into());
+        }
+        if let Some(why) = p.props.iter().find_map(|x| crate::swing::Swing::parse(x.extra.get("swing")?).err()) {
+            return Err(format!("{}: an object in it cannot be a door: {why}", p.id));
         }
         let cover = if p.picture.is_empty() {
             None

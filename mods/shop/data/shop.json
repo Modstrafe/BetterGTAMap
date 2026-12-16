@@ -31,6 +31,10 @@
   // inside, and back at the way out. It is a move, not a door to walk through.
   "interior_transitions": true,
 
+  // Doors of one's own (a prop with "swing"): they turn open when the player
+  // comes and close behind them. False: they stand open.
+  "door_leaves": true,
+
   // A package that is put into the packages folder, changed or taken away
   // while the game runs is noticed within a few seconds.
   "package_live_reload": true,

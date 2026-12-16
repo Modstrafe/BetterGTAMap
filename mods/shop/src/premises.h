@@ -6,7 +6,7 @@
 // Which of the props are in the world at a moment is decided in stream.h:
 // all of them from the start, or those near the player.
 //
-// Threads: `stream_by`, `configure`, `update`, `tick`, `hide`, `show`,
+// Threads: `stream_by`, `swing_leaves`, `configure`, `update`, `tick`, `hide`, `show`,
 // `focus`, `ready_at` and `stop` on the mod's own thread; `bought`, `go`,
 // `go_to`, `move_player` and `player` from any thread (a game thread too: they
 // only queue work).
@@ -28,6 +28,10 @@ namespace premises {
 /// How the props are kept (stream.h). Before `configure`; without it all of
 /// them are made at once and stay.
 void stream_by(const stream::Limits& limits);
+
+/// Whether doors of one's own (leaf.h) open and close. Before `configure`;
+/// without it they stand open, so that nobody is shut in or out.
+void swing_leaves(bool on);
 
 /// The properties (catalog items of type "property") and which are owned.
 void configure(std::vector<shop::Item> properties, const std::set<std::string>& owned);

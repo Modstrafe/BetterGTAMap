@@ -61,7 +61,7 @@ A property is an item of `catalog.json` with `"type": "property"`, inside any sh
 | `picture` | the listing's picture, a file in the mod's folder (`"images/premises-yard.png"`). `image` is used when there is no `picture` |
 | `position` | `[x, y, z]` in the game's world. Left out, or `[0, 0, 0]`: the property has no place yet, so it gets no props and "Set Destination" does nothing |
 | `heading` | degrees. Read and kept for later: nothing turns the player yet |
-| `props` | the props put up once the property is owned: `[{"model": "...", "offset": [dx, dy, dz], "heading": 0}]` |
+| `props` | the props put up once the property is owned: `[{"model": "...", "offset": [dx, dy, dz], "heading": 0}]`; with `"swing"` one is a door (below) |
 | `unlock` / `unlock_hash` | only for the build file's `property.unlock` proc; a property sold in Real Estate needs none |
 
 `subtitle`, `glyph` and `description` are shown by the test host's phone only.
@@ -95,6 +95,7 @@ A property is an item of `catalog.json` with `"type": "property"`, inside any sh
 - A `position` is where a standing character's middle is: its `z` is about 1.0 m above the ground. `live.json` (below) and the premises editor give positions in that form.
 - An `offset` is in metres along the world's axes (x, y, z), from the property's `position`. A prop's own `heading` (degrees) turns the prop about the vertical axis once it is in the world (SET_ENTITY_HEADING; tried in the game through the live preview on 13 December 2026, not yet with a bought property).
 - **A prop does not fall.** It stays at the height it is put at until something touches it. A prop that should stand on the ground needs `dz` = -1.0; on sloping ground a little more or less (the shipped yard uses -1.0, -1.1 and -1.2 because it slopes down to the street).
+- A prop with `"swing"` is a door of one's own: `{"hinge": [-0.5, 0], "edge": [0.5, 0], "angle": 90, "radius": 2, "both": true}`. `offset` and `heading` are the closed door. `hinge` is the upright edge it turns about and `edge` the free one, in metres from the model's origin along its own axes (required, 0.3 to 10 m apart). `angle`: how far it opens, 10 to 170 degrees, against the clock seen from above, below 0 the other way. `radius`: how near to the middle of the closed door the player comes, 0.5 to 15 m. `both`: away from the player, whatever the sign. In a file with a `swing` that is wrong the object is put up and does not open; a package with one is refused. Switch: `door_leaves`; without it the door stands open. Not yet seen in the game.
 - Use only model names somebody has seen working in the game. The 18 that were verified are in `editor/data/props.json` (entries with `"tried": true`). A model that does not work shows in the log: `premises: prop.x: <model> could not be put up: <reason>`.
 - The props of every owned property with a position are put up at every start, once the player is in the world; with `prop_streaming` on, when the player comes near them. When the mod is unloaded during a hot reload it removes them; any it could not remove stay until the game is restarted.
 
@@ -290,6 +291,7 @@ These are all the settings the mod reads (`load_settings` in `mods/shop/src/dllm
 | `buy_without_money` | `false` | when the money cannot be read: `false` refuses the purchase, `true` records it without charging it (for tests) |
 | `prop_streaming` | off when left out; shipped off, because making everything at the start is what was seen to work: `{"on": false, "make_within": 120, "remove_beyond": 160, "max_live": 256}` | the objects of owned properties are made near the player and taken away far from them, nearest first. Off: all at the start, for good |
 | `interior_transitions` | off when left out; shipped `true` | entrances that move the player |
+| `door_leaves` | off when left out; shipped `true` | objects with `"swing"` open when the player comes near; off: they stand open |
 | `package_live_reload` | off when left out; shipped `true` | packages are noticed while the game runs |
 | `package_updates` | off when left out; shipped `true` | the higher version wins; the last copy that worked is kept |
 | `live_position` | `true` | write `live.json` for the premises editor |

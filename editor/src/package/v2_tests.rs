@@ -674,6 +674,35 @@ fn transitions_travel_in_their_own_entry() {
 }
 
 #[test]
+fn doors_of_ones_own_travel_with_their_object() {
+    let root = tempfile::tempdir().unwrap();
+    let mut p = workshop();
+    let swing = json!({ "hinge": [-0.5, 0], "edge": [0.5, 0], "angle": 100, "radius": 2.5, "both": false });
+    p.props[0].swing = Some(crate::swing::Swing::parse(&swing).unwrap());
+    p.props[0].swing.as_mut().unwrap().extra.insert("creak".into(), json!(1));
+    let store = project(root.path(), vec![p.clone()]);
+    let file = root.path().join("door.mmgta");
+    let summary = exported(&store, &[0], &file);
+    assert!(summary.notes.iter().any(|n| n.starts_with("1 object(s) open like a door") && n.contains("not verified")), "{:?}", summary.notes);
+    assert!(summary.notes.iter().any(|n| n.starts_with("1 field(s)")), "{:?}", summary.notes);
+    let bytes = fs::read(&file).unwrap();
+    let pkg = open(&bytes).unwrap();
+    assert_eq!(pkg.manifest.optional, ["door.leaf"]);
+    assert_eq!(json_of(&pkg, "commerce/properties.json")["properties"][0]["props"][0]["swing"], swing);
+    let other = tempfile::tempdir().unwrap();
+    let mut store = Store::load(other.path());
+    import(&mut store, &bytes).unwrap();
+    let mut expected = p.props[0].swing.clone();
+    expected.as_mut().unwrap().extra.clear();
+    assert_eq!(Store::load(other.path()).premises[0].data.props[0].swing, expected);
+    // One the mod would refuse is refused here too.
+    let wrong = json!({ "properties": [{ "format": 1, "id": "prop.a", "name": "A", "price": 1, "position": [1, 2, 3],
+        "props": [{ "model": "door", "offset": [0, 0, 0], "swing": { "hinge": [0, 0], "edge": [0, 0] } }] }] });
+    let bytes = build(plain_manifest(), &[Entry { path: "commerce/properties.json".into(), data: wrong.to_string().into_bytes() }]);
+    assert!(inspect(&bytes, &Table::built_in()).unwrap_err().contains("cannot be a door"));
+}
+
+#[test]
 fn a_wrong_transition_is_not_packaged_and_not_taken() {
     let root = tempfile::tempdir().unwrap();
     // In a project: kept as it was written, shown as an error, not exported.

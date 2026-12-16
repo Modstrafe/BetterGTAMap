@@ -9,9 +9,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "leaf.h"
 #include "transition.h"
 #include "vmod/json.h"
 
@@ -22,6 +24,7 @@ struct PropSpec {
     std::string model;                     // the game's model name
     std::array<float, 3> offset{0, 0, 0};  // metres from the property's position (world axes)
     float heading = 0;                     // degrees
+    std::optional<leaf::Spec> swing;       // a door of one's own (leaf.h)
 };
 
 struct Item {

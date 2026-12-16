@@ -149,6 +149,10 @@ pub fn check_premises(
             )),
             _ => {}
         }
+        let door = prop.swing.as_ref().and_then(|s| s.problem()).or_else(|| crate::swing::Swing::parse(prop.extra.get("swing")?).err());
+        if let Some(why) = door {
+            out.push(err(Target::Prop(i), format!("{}: it cannot be a door: {why}", prop_name(&prop.label, &prop.model, i))));
+        }
         let d = dist2([prop.offset[0], prop.offset[1]], [0.0, 0.0]);
         if d > MAX_PROP_DISTANCE {
             out.push(warn(
@@ -288,6 +292,19 @@ mod tests {
     fn a_good_place_has_no_problems() {
         let issues = check_premises(&good(), &["prop.other"], &lib(), Some(Picture::Size(512, 512)));
         assert!(issues.is_empty(), "{issues:?}");
+    }
+
+    #[test]
+    fn a_door_the_mod_would_refuse_is_an_error() {
+        let mut p = good();
+        let shape = crate::propmodels::Shape::standing([1.0, 0.1, 2.0]);
+        p.props[1].swing = Some(crate::swing::Swing::of(&shape, false));
+        assert!(check_premises(&p, &[], &lib(), Some(Picture::Size(1, 1))).is_empty());
+        p.props[1].swing.as_mut().unwrap().angle = 3.0;
+        p.props[0].extra.insert("swing".into(), serde_json::json!({ "hinge": [0, 0] }));
+        let i = check_premises(&p, &[], &lib(), Some(Picture::Size(1, 1)));
+        assert_eq!(i.iter().filter(|i| i.severity == Severity::Error && i.text.contains("cannot be a door")).count(), 2, "{i:?}");
+        assert_eq!(i[0].target, Target::Prop(0));
     }
 
     #[test]

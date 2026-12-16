@@ -149,11 +149,24 @@ Behind a door of a building the properties also say whether the room sticks out 
 
 A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
 
+### A door that opens
+
+Any object 0.3 to 10 m wide can be a door of your own: choose it and tick **Opens like a door**. The mod then turns it about its hinge when the player comes near, and back when they leave.
+
+- **Hinge**: at the one end of the model or the other. The thick line in the view is the hinge, the arc is the way of the free edge, the outline is the open door, and the broken ring says from how far it opens.
+- **Away from the player** opens it to either side, so that it never turns against who comes. Without it you choose the side.
+- Offset and heading are those of the closed door.
+- It has no lock, and while "Live preview" is on it is shown closed.
+
+It is a door of your own room, not of the game's buildings: those stay as they are. The turning was tested without the game only; whether the moving door pushes or stops the player is not known.
+
 ### A room of your own size
 
 "Build a room..." above the library puts walls, floor, ceiling and doorways together from models you choose, or straight stairs. Look at the ground where the room should start, open the window, choose the pieces and the numbers; the 3D view draws every piece before anything is added. "Build it" adds them as ordinary props, all chosen, so that they can be moved and turned together. One Undo takes the whole room away.
 
-- The library that comes with the editor has no walls or floors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
+- On the **Plan** the room is drawn from above while the window is open. Drag a doorway along its wall or over to another one; the numbers follow.
+- **Door** hangs a model in every doorway, hinged on the left of who comes in, or on the right; where two fit, a pair. The window says what stays open beside or over it. See "A door that opens" below.
+- The library that comes with the editor has no walls, floors or doors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
 - The mod cannot scale objects. When a wall is not a whole number of pieces long, they overlap; a piece that is too long sticks out of the room, never into it. The window says so.
 - "up" lifts the whole room: for a second storey, give the height of the first.
 - A property holds at most 256 objects.

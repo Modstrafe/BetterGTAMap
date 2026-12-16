@@ -134,21 +134,21 @@ void test_switches() {
     // Nothing said: what earlier versions did.
     for (const char* text : {"{}", "null", "[]"}) {
         const shop::features::Features f = read(text);
-        CHECK(!f.prop_streaming && !f.streaming.by_distance && !f.transitions && !f.live_reload && !f.updates);
+        CHECK(!f.prop_streaming && !f.streaming.by_distance && !f.transitions && !f.leaves && !f.live_reload && !f.updates);
     }
     shop::features::Features f =
         read(R"({"prop_streaming": {"on": true, "make_within": 50, "remove_beyond": 90, "max_live": 10},
-                 "interior_transitions": true, "package_live_reload": {"on": true}, "package_updates": false})");
+                 "interior_transitions": true, "door_leaves": true, "package_live_reload": {"on": true}, "package_updates": false})");
     CHECK(f.prop_streaming && f.streaming.by_distance && f.streaming.make_within == 50 && f.streaming.remove_beyond == 90 &&
           f.streaming.max_live == 10);
-    CHECK(f.transitions && f.live_reload && !f.updates);
+    CHECK(f.transitions && f.leaves && f.live_reload && !f.updates);
     Ids warnings;
     f = read(R"({"prop_streaming": {"on": true, "make_within": "near"}, "interior_transitions": "yes", "package_updates": 1})", &warnings);
     CHECK(f.prop_streaming && f.streaming.make_within == stream::Limits{}.make_within && !f.transitions && !f.updates);
     CHECK(warnings.size() == 3);
 
     // Each has a capability that says what it is, and that goes with it.
-    const char* const kCapabilities[] = {"world.prop_streaming", "interior.transition", "package.live_reload", "package.update"};
+    const char* const kCapabilities[] = {"world.prop_streaming", "interior.transition", "door.leaf", "package.live_reload", "package.update"};
     for (const char* id : kCapabilities) {
         const caps::Capability* c = caps::built_in().find(id);
         CHECK(c && c->status == caps::Status::Unverified && has(c->note, "not verified in game"));
@@ -158,7 +158,9 @@ void test_switches() {
     for (const char* id : kCapabilities) CHECK(!table.usable(id) && has(table.why_not(id), "switched off in shop.json"));
     table = caps::built_in();
     shop::features::apply(
-        read(R"({"prop_streaming": true, "interior_transitions": true, "package_live_reload": true, "package_updates": true})"), table);
+        read(R"({"prop_streaming": true, "interior_transitions": true, "door_leaves": true, "package_live_reload": true,
+                 "package_updates": true})"),
+        table);
     for (const char* id : kCapabilities) CHECK(table.usable(id));
 }
 

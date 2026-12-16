@@ -33,6 +33,7 @@ mod selfcheck;
 mod settings;
 mod store;
 mod surfaces;
+mod swing;
 mod templates;
 mod theme;
 mod terrain;

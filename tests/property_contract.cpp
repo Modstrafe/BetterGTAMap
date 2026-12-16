@@ -42,10 +42,21 @@ bool way_in_is_right(const shop::Item& item) {
            t.exit_radius == 1;
 }
 
+/// The door tools/test-property.ps1 makes of the tyre shelf.
+bool door_is_right(const shop::PropSpec& prop) {
+    leaf::Spec s;
+    s.hinge = {-0.5f, 0.1f};
+    s.edge = {0.5f, 0.1f};
+    s.angle = -80;
+    s.radius = 2.5f;
+    s.both = true;
+    return prop.swing == s;
+}
+
 bool workshop_is_right(const shop::Catalog& catalog) {
     const auto* item = catalog.find("prop.workshop_yard");
     return item && item->price == 4500 && item->props.size() == 11 && item->position[0] == -461 &&
-           item->props.front().model == "prop_am_shelf_tyres_01a" && shop::listed(*item, false) && way_in_is_right(*item) &&
+           item->props.front().model == "prop_am_shelf_tyres_01a" && door_is_right(item->props.front()) && shop::listed(*item, false) && way_in_is_right(*item) &&
            catalog.apps.at(item->app).item_count() == 1;
 }
 

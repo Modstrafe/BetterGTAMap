@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 49 — 16 December 2026 — doors of one's own, and the plan (INT-02)
+
+EVIDENCE: the turning UNIT TESTED with stand-ins for the game's commands; from the editor through
+a package into the mod INTEGRATION TESTED; the window VERIFIED IN EDITOR, off screen, with
+made-up pieces. Not seen in the game.
+
+- **Any object can be a door** with a hinge: the mod turns it open when the player comes near,
+  away from them if wanted, and closes it behind them. The hinge stays where it is in every
+  step. Switched off, the door stands open, so that nobody is shut in.
+- A door is stopped before its object is taken away; nothing moves an object that is gone.
+- **"Build a room" hangs doors** in its doorways, a pair where two fit, and says what stays open.
+- **Doorways are dragged on the plan** from wall to wall. Entrances and doors are drawn there too.
+- The plan's grid was drawn in plain white since it was made; it is faint now, as it was meant.
+- This is no step towards opening the game's own doors (DOOR-02).
+- Looked for a lawful copy of the game again: there is none on the computer ([SECURITY.md](../SECURITY.md)).
+
+C++ unit tests pass; editor 279 unit tests, 4 of the setup program, 1 of the interface.
+
 ## Cycle 48 — 16 December 2026 — colours for white surfaces (MAT-04)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. Not tried on the real world.

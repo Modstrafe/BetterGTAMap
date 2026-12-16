@@ -5,6 +5,7 @@
 //
 //   "prop_streaming":       { "on": true, "make_within": 120, "remove_beyond": 160, "max_live": 256 }
 //   "interior_transitions": true
+//   "door_leaves":          true
 //   "package_live_reload":  true
 //   "package_updates":      true
 //
@@ -26,6 +27,7 @@ struct Features {
     bool prop_streaming = false;
     stream::Limits streaming;  // `by_distance` follows the switch
     bool transitions = false;
+    bool leaves = false;
     bool live_reload = false;
     bool updates = false;
 };

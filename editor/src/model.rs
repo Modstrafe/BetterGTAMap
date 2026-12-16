@@ -43,6 +43,9 @@ pub struct Prop {
     pub offset: [f64; 3],
     pub heading: f64,
     pub label: String,
+    /// It is a door of one's own; written only when it is. What this version
+    /// cannot read stays in `extra` as it was.
+    pub swing: Option<crate::swing::Swing>,
     pub extra: Map<String, Value>,
     /// Runtime only: names this prop for the live preview while the editor
     /// runs. Never read from or written to the premises file; a clone (undo
@@ -58,6 +61,7 @@ impl PartialEq for Prop {
             && self.offset == o.offset
             && self.heading == o.heading
             && self.label == o.label
+            && self.swing == o.swing
             && self.extra == o.extra
     }
 }
@@ -69,6 +73,7 @@ impl Prop {
             offset,
             heading: 0.0,
             label: label.to_string(),
+            swing: None,
             extra: Map::new(),
             key: fresh_prop_key(),
         }
@@ -263,7 +268,12 @@ fn object_of(v: Value, what: &str) -> Result<Map<String, Value>, String> {
 impl Prop {
     pub fn from_json(v: Value) -> Result<Self, String> {
         let mut m = object_of(v, "a prop")?;
+        let swing = m.get("swing").and_then(|v| crate::swing::Swing::parse(v).ok());
+        if swing.is_some() {
+            m.shift_remove("swing");
+        }
         Ok(Prop {
+            swing,
             model: take_str(&mut m, "model"),
             offset: vec3_of(m.shift_remove("offset")),
             heading: take_f64(&mut m, "heading", 0.0),
@@ -414,6 +424,9 @@ impl Prop {
         m.insert("offset".into(), vec3(self.offset));
         m.insert("heading".into(), num(self.heading));
         m.insert("label".into(), Value::String(self.label.clone()));
+        if let Some(s) = &self.swing {
+            m.insert("swing".into(), s.to_json());
+        }
         append_extra(&mut m, &self.extra);
         Value::Object(m)
     }
@@ -704,6 +717,19 @@ mod tests {
       "future_key": { "a": [1, 2, 3] },
       "zzz": "last"
     }"#;
+
+    #[test]
+    fn a_door_of_ones_own_is_kept_and_a_wrong_one_is_not_lost() {
+        let good = serde_json::json!({ "hinge": [0, 0], "edge": [1, 0], "angle": -90, "radius": 2, "both": true });
+        let prop = |swing: &Value| Prop::from_json(serde_json::json!({ "model": "door", "offset": [1, 2, -1], "heading": 90, "label": "", "swing": swing, "tint": 3 })).unwrap();
+        let p = prop(&good);
+        assert!(p.swing.as_ref().is_some_and(|s| s.both && s.angle == -90.0) && p.extra.len() == 1);
+        assert_eq!(p.to_json()["swing"], good);
+        assert_ne!(p, Prop { swing: None, ..p.clone() });
+        let bad = serde_json::json!({ "hinge": "left" });
+        let p = prop(&bad);
+        assert!(p.swing.is_none() && p.to_json()["swing"] == bad);
+    }
 
     #[test]
     fn round_trip_keeps_values_and_unknown_keys() {

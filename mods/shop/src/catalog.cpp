@@ -71,6 +71,10 @@ void parse_property(const Value& entry, Item& item, std::vector<std::string>& wa
             warnings.push_back("property \"" + item.id + "\": the \"offset\" of " + spec.model + " is not [x, y, z]");
         }
         spec.heading = static_cast<float>(prop["heading"].as_num(0.0));
+        std::string problem;
+        if (!leaf::parse(prop["swing"], &spec.swing, &problem)) {
+            warnings.push_back("property \"" + item.id + "\": " + spec.model + ": " + problem + "; it does not open");
+        }
         item.props.push_back(std::move(spec));
     }
     std::string problem;

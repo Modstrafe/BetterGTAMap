@@ -695,6 +695,7 @@ void write_capabilities(const vmod::world::Init* init, bool runner, bool bridged
             table.turn_off("world.prop_streaming", "objects cannot be made and taken away in this run");
         }
         if (!init->can_teleport) table.turn_off("interior.transition", "the player cannot be moved in this run");
+        if (!init->can_turn || !init->can_teleport) table.turn_off("door.leaf", "objects cannot be moved and turned in this run");
         if (!init->can_turn) table.turn_off("world.prop_heading", "the native that turns objects was not as expected in this run");
         if (!init->can_ground) table.turn_off("world.heightmap", "the native that reads ground height was not as expected in this run");
         if (!init->can_spawn || !g_live_preview.load()) {
@@ -749,6 +750,7 @@ DWORD WINAPI estate_thread(void*) {
 
     // Objects that could not be taken away again are made once and stay.
     if (init.can_delete) premises::stream_by(g_features.streaming);
+    premises::swing_leaves(g_features.leaves && init.can_turn && init.can_teleport);
     Estate estate = estate_now();
     premises::configure(std::move(estate.properties), estate.owned);
     if (g_features.transitions && init.can_teleport) {

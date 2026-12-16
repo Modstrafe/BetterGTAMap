@@ -19,10 +19,12 @@ $editor = 'editor/target/debug/VodkaEdit.exe'
 Copy-Item mods/shop/data/catalog.json $target
 Invoke-CheckedProgram $editor @('--template','Workshop yard',$source)
 
-# A picture, a door plan and a way inside, as a creator would add them in the editor.
+# A picture, a door plan, a way inside and an object that opens like a door, as a
+# creator would add them in the editor.
 $file = (Get-ChildItem "$source/premises/*.json" | Select-Object -First 1).FullName
 $text = [IO.File]::ReadAllText($file)
-if ($text -notmatch '"picture": ""' -or $text -notmatch '"doors": \[\]') { throw 'The template file is not as this test expects' }
+if ($text -notmatch '"picture": ""' -or $text -notmatch '"doors": \[\]' -or $text -notmatch '"label": "Tyre shelf"') { throw 'The template file is not as this test expects' }
+$text = $text.Replace('"label": "Tyre shelf"', '"label": "Tyre shelf", "swing": {"hinge": [-0.5, 0.1], "edge": [0.5, 0.1], "angle": -80, "radius": 2.5, "both": true}')
 $text = $text.Replace('"picture": ""', '"picture": "cover.png"').Replace('"doors": []', '"doors": [{"label": "Front door", "offset": [1.5, -2, 0], "locked": true}], "transitions": [{"id": "front", "label": "Front door", "access": "everyone", "entrance": {"offset": [4, 0, 0.5], "heading": 90, "radius": 1.5}, "inside": {"offset": [0, 0, 20], "heading": 180}, "exit": {"offset": [0, -3, 20], "radius": 1}}]')
 [IO.File]::WriteAllText($file, $text)
 Add-Type -AssemblyName System.Drawing

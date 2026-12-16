@@ -36,9 +36,10 @@ using native::Vec3;
 
 constexpr Entity kPed{0x1111, 0x2222};
 
-std::mutex g_world_mutex;  // guards the seven below
+std::mutex g_world_mutex;  // guards the eight below
 Vec3 g_player{0, 0, 0};
 std::map<uint64_t, Vec3> g_objects;  // by entity
+std::map<uint64_t, float> g_headings;
 std::set<uint64_t> g_bad_models;
 size_t g_most = 0;
 size_t g_moves = 0;
@@ -75,10 +76,16 @@ void fake_coords(Context* c) {
 void fake_heading(Context* c) { c->ret[0] = native::cell_of(0.0f); }
 
 void fake_set_coords(Context* c) {
-    if (c->args[0] != kPed.a) return;
     std::lock_guard<std::mutex> lock(g_world_mutex);
+    if (const auto object = g_objects.find(c->args[0]); object != g_objects.end()) object->second = native::unpack_vec3(c->args + 2);
+    if (c->args[0] != kPed.a) return;
     g_player = native::unpack_vec3(c->args + 2);
     ++g_moves;
+}
+
+void fake_set_heading(Context* c) {
+    std::lock_guard<std::mutex> lock(g_world_mutex);
+    if (g_objects.count(c->args[0])) std::memcpy(&g_headings[c->args[0]], c->args + 2, sizeof(float));
 }
 
 void fake_delete(Context* c) {
@@ -220,6 +227,7 @@ void fresh(const stream::Limits& limits) {
     {
         std::lock_guard<std::mutex> lock(g_world_mutex);
         g_objects.clear();
+        g_headings.clear();
         g_bad_models.clear();
         g_most = 0;
     }
@@ -329,6 +337,76 @@ void test_failures() {
     CHECK(objects() == 0);
 }
 
+/// The one object there is: where it stands and how it is turned (degrees).
+std::pair<Vec3, float> the_door() {
+    std::lock_guard<std::mutex> lock(g_world_mutex);
+    if (g_objects.size() != 1) return {{0, 0, 0}, -1000.0f};
+    const auto& [entity, at] = *g_objects.begin();
+    const auto heading = g_headings.find(entity);
+    return {at, heading == g_headings.end() ? 0.0f : heading->second * 57.2957795f};
+}
+bool door_at(float x, float y, float degrees) {
+    const auto [at, heading] = the_door();
+    return std::fabs(at.x - x) < 0.01f && std::fabs(at.y - y) < 0.01f && std::fabs(heading - degrees) < 0.1f;
+}
+
+void test_doors() {
+    std::printf("premises: a door of one's own\n");
+    // The middle of the leaf is the origin, the hinge half a metre to the west.
+    shop::Item item = property("a", 100, 1);
+    leaf::Spec swing;
+    swing.hinge = {-0.5f, 0};
+    swing.edge = {0.5f, 0};
+    item.props[0].swing = swing;
+
+    fresh(by_distance());
+    premises::swing_leaves(true);
+    stand_at(100, 20, 10);
+    premises::configure({item}, {"a"});
+    CHECK(run_until([] { return door_at(100, 0, 0); }));
+    run_for(300);
+    CHECK(door_at(100, 0, 0));  // closed while nobody is near
+    stand_at(100, 1, 10);
+    CHECK(run_until([] { return the_door().second > 5 && the_door().second < 85; }));  // on its way, not in one jump
+    CHECK(run_until([] { return door_at(99.5f, 0.5f, 90); }));
+    run_for(300);
+    CHECK(door_at(99.5f, 0.5f, 90));
+    stand_at(100, 20, 10);
+    CHECK(run_until([] { return door_at(100, 0, 0); }));
+    // Turned back half way.
+    stand_at(100, 1, 10);
+    CHECK(run_until([] { return the_door().second > 20; }));
+    stand_at(100, 20, 10);
+    CHECK(run_until([] { return door_at(100, 0, 0); }));
+    // Taken away while it moves: nothing moves an object that is not there.
+    stand_at(100, 1, 10);
+    CHECK(run_until([] { return the_door().second > 20; }));
+    premises::update({}, {"a"});
+    CHECK(run_until([] { return objects() == 0 && all_answered(); }));
+    run_for(200);
+    // Another hinge is another door.
+    premises::update({item}, {"a"});
+    CHECK(run_until([] { return door_at(99.5f, 0.5f, 90); }));
+    item.props[0].swing->hinge = {0.5f, 0};
+    item.props[0].swing->edge = {-0.5f, 0};
+    premises::update({item}, {"a"});
+    CHECK(run_until([] { return door_at(100.5f, -0.5f, 90); }));
+    premises::stop(3000);
+    CHECK(objects() == 0);
+
+    // Switched off: it stands open and stays so.
+    fresh(by_distance());
+    stand_at(100, 20, 10);
+    item.props[0].swing = swing;
+    premises::configure({item}, {"a"});
+    CHECK(run_until([] { return door_at(99.5f, 0.5f, 90); }));
+    stand_at(100, 1, 10);
+    run_for(300);
+    CHECK(door_at(99.5f, 0.5f, 90));
+    premises::stop(3000);
+    CHECK(objects() == 0);
+}
+
 void test_moves() {
     std::printf("premises: in and out through an entrance\n");
     fresh(by_distance());
@@ -391,6 +469,7 @@ void test_premises_all() {
     world::testing::set_native("GET_ENTITY_COORDS", address(&fake_coords));
     world::testing::set_native("GET_ENTITY_HEADING", address(&fake_heading));
     world::testing::set_native("SET_ENTITY_COORDS", address(&fake_set_coords));
+    world::testing::set_native("SET_ENTITY_HEADING", address(&fake_set_heading));
     world::testing::set_native("DELETE_ENTITY", address(&fake_delete));
     world::testing::set_native("VI_CREATE_OBJECT_ASYNC", address(&fake_create));
     world::testing::set_functions(reinterpret_cast<uintptr_t>(&fake_pin), reinterpret_cast<uintptr_t>(&fake_unpin));
@@ -408,6 +487,7 @@ void test_premises_all() {
     test_streaming();
     test_changes();
     test_failures();
+    test_doors();
     test_moves();
     CHECK(value_of(g_bad_deletes) == 0);  // never one that was not there
     native::stop_runner(2000);

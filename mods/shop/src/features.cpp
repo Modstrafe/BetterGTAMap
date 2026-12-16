@@ -27,6 +27,7 @@ Features read(const Value& settings, std::vector<std::string>* warnings) {
     Features f;
     f.prop_streaming = switch_of(settings, "prop_streaming", warnings);
     f.transitions = switch_of(settings, "interior_transitions", warnings);
+    f.leaves = switch_of(settings, "door_leaves", warnings);
     f.live_reload = switch_of(settings, "package_live_reload", warnings);
     f.updates = switch_of(settings, "package_updates", warnings);
 
@@ -52,6 +53,7 @@ void apply(const Features& f, caps::Table& table) {
     };
     off(f.prop_streaming, "world.prop_streaming", "prop_streaming");
     off(f.transitions, "interior.transition", "interior_transitions");
+    off(f.leaves, "door.leaf", "door_leaves");
     off(f.live_reload, "package.live_reload", "package_live_reload");
     off(f.updates, "package.update", "package_updates");
 }
