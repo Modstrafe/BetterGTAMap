@@ -34,12 +34,20 @@ struct Garage {
     static std::optional<Garage> parse(std::string_view text);
 };
 
-/// The row's counter: one kit is on offer, Left and Right change it, Select buys
+/// What the page of the brakes shows, laid out as the shop's own parts are.
+struct Page {
+    std::string name, about, status;
+    int64_t price = -1;    // -1: none is shown
+    bool applied = false;  // the shop says so itself, in the player's language
+    uint32_t at = 0, of = 0;
+};
+
+/// The page's counter: one kit is on offer, Left and Right change it, Select buys
 /// or fits it.
 class Counter {
 public:
-    /// The player came to the row, or changed the vehicle. The kit on offer is
-    /// the fitted one's successor, or the fitted one when that is the last.
+    /// The player opened the page, or changed the vehicle. The kit on offer is the
+    /// fitted one, as with the shop's own parts.
     void arrive(const Garage& garage, uint64_t model, const std::string& fitted_now);
     void turn(int by);
 
@@ -52,8 +60,7 @@ public:
     /// The payment is over. Without `ok` the line says so until the next key.
     void paid(bool ok);
 
-    /// The line at the bottom of the screen.
-    std::string line(const Garage& garage, std::optional<int64_t> cash, bool free) const;
+    Page page(const Garage& garage, std::optional<int64_t> cash, bool free) const;
 
     const brakes::Kit& kit() const;
     uint64_t model() const { return model_; }

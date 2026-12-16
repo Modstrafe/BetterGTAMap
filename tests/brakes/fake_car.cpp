@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include <windows.h>
@@ -131,6 +132,7 @@ constexpr size_t kPartCount = sizeof kParts / sizeof *kParts;
 Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, g_bottom, g_root, g_tabs, g_tab[2], g_tab_key[2],
     g_parts, g_part[kPartCount], g_part_key[kPartCount];
 // The plan: the same page with every part there is, found by name.
+Object g_title, g_title_found, g_name_found, g_name_text;  // texts that were looked up
 Object g_drawn, g_drawn_places;  // which places are the rows
 Object g_names, g_plan, g_plan_key, g_planned, g_plan_part[kPartCount], g_plan_part_key[kPartCount];
 uint64_t g_entries[5 + 3 * 8];
@@ -153,6 +155,8 @@ struct TextRecord { const void* table; const char* text; };
 const int g_text_table = 0;
 struct { uint32_t hash; TextRecord record; } g_texts[] = {
     {kFullEngine, {&g_text_table, "Full Engine"}}, {kInduction, {&g_text_table, "Induction"}},
+    {0x82D3DE5E, {&g_text_table, "Engine Upgrade Stage 4"}}, {0x43F97EB7, {&g_text_table, "Engine Upgrade Stage 3"}},
+    {0x638A4C19, {&g_text_table, "Applied"}},
     {kBoost, {&g_text_table, "Boost"}},            {kAboutBoost, {&g_text_table, "Give your vehicle a momentary speed boost."}}};
 using Lookup = const TextRecord* (*)(void*, uint32_t, uint8_t, void*);
 const TextRecord* game_text(void*, uint32_t hash, uint8_t, void*) {
@@ -213,6 +217,8 @@ void call(size_t which, uint64_t argument) {
 }  // namespace
 
 extern "C" {
+
+__declspec(dllexport) const char* shop_text(uint32_t hash);
 
 /// A shop's menu opens, and a field of it changes.
 __declspec(dllexport) void car_menu() {
@@ -314,9 +320,62 @@ __declspec(dllexport) void shop_choose(uint32_t index) {
     g_place.at<uint32_t>(0x24) = index;
     g_bottom.at<uint32_t>(0x2C) = key_cell(child(index), 0x14);
 }
-/// Back from the page of the part at `index`: the script made its node anew.
+/// A text as the script keeps it once it was looked up.
+void looked_up(Object& text, Object& found, uint32_t hash) {
+    make<0xA37B6922, 0x18>(text);
+    found = Object();
+    found.at<const char*>(0x10) = shop_text(hash);
+    found.at<uint32_t>(0x28) = hash;
+    text.at<uint64_t>(0x18) = found.address();
+}
+/// The engine part the page shows.
+__declspec(dllexport) void shop_part(uint32_t name, uint32_t index, bool applied) {
+    looked_up(g_name_text, g_name_found, name);
+    g_bottom.at<uint32_t>(0x08) = name;
+    g_bottom.at<uint64_t>(0x10) = g_name_text.address();
+    g_bottom.at<uint32_t>(0x3C) = 7200;
+    g_bottom.at<uint32_t>(0x38) = !applied;
+    g_bottom.at<uint32_t>(0x60) = applied ? 0xE0D7040F : 0;
+    g_bottom.at<uint32_t>(0x64) = applied ? 0x3DBC53CC : 0;
+    g_bottom.at<uint32_t>(0x68) = applied;
+    g_bottom.at<uint32_t>(0x70) = applied ? 0x638A4C19 : 0x274E2B04;
+    g_bottom.at<uint32_t>(0xF0) = index;
+    g_bottom.at<uint32_t>(0xF4) = 5;
+}
+/// Select on the row that is chosen: its page opens.
+__declspec(dllexport) void shop_select() {
+    const uint64_t part = child(g_place.at<uint32_t>(0x24));
+    g_place.at<uint64_t>(0x18) = part;
+    g_place.at<uint32_t>(0x24) = 0xFFFFFFFC;
+    g_page.at<uint32_t>(0x38) = 0;
+    make<0x0D7AE62C, 0xF8>(g_bottom);
+    looked_up(g_title, g_title_found, key_cell(part, 0x08));
+    g_page.at<uint64_t>(0x20) = g_title.address();
+    shop_part(0x82D3DE5E, 5, true);
+}
+__declspec(dllexport) const char* shop_title() { return g_title_found.at<const char*>(0x10); }
+/// All of the part's page in one line, as the interface would show it.
+__declspec(dllexport) const char* shop_page() {
+    static char text[600];
+    const auto shown = [](size_t number, size_t found) {
+        const uint64_t t = g_bottom.at<uint64_t>(found);
+        return t ? reinterpret_cast<Object*>(reinterpret_cast<Object*>(t)->at<uint64_t>(0x18))->at<const char*>(0x10) : shop_text(g_bottom.at<uint32_t>(number));
+    };
+    char price[24] = "-";
+    if (g_bottom.at<uint8_t>(0x38)) std::snprintf(price, sizeof price, "$%u", g_bottom.at<uint32_t>(0x3C));
+    std::snprintf(text, sizeof text, "%s | %s | %u / %u | %s%s | %s", shown(0x08, 0x10), price, g_bottom.at<uint32_t>(0xF0), g_bottom.at<uint32_t>(0xF4),
+                  g_bottom.at<uint8_t>(0x68) ? "v " : "", shown(0x70, 0x78), g_bottom.at<uint8_t>(0x29) ? shown(0x2C, 0x30) : "");
+    return text;
+}
+/// Back to the list, from the page of the part at `index`: the script made its node anew.
 __declspec(dllexport) void shop_back(uint32_t index) {
-    static Object fresh, fresh_key;
+    g_place.at<uint64_t>(0x18) = g_root.address();
+    g_place.at<uint32_t>(0x24) = index;
+    g_page.at<uint32_t>(0x38) = 1;
+    make<0x0D7AE62C, 0xF8>(g_bottom);
+    g_bottom.at<uint32_t>(0x2C) = key_cell(child(index), 0x14);
+    static Object all[kPartCount], keys[kPartCount];
+    Object &fresh = all[index], &fresh_key = keys[index];
     node(fresh, fresh_key, key_cell(child(index), 0x08), key_cell(child(index), 0x14), true);
     g_parts.at<uint64_t>(0x28 + 8 * index) = fresh.address();
 }

@@ -6,8 +6,11 @@
 // the tree too, but hidden. The last place on the Performance page, in the tree and
 // in the script's plan of it, is given the first part's node a second time: the
 // script then shows one row more, all by itself. That row gets a name of ours, and while it is chosen
-// the line at the bottom of the screen is ours too. Nothing is allocated, no
-// list grows, and the game's own upgrades are not touched.
+// the line at the bottom of the screen is ours too. Select opens the first part's
+// page, which shows the part the vehicle has; opened from our row it is called
+// Brakes and shows our kits, and the keys that would turn or buy the shop's own
+// part are kept from the game meanwhile. Nothing is allocated, no list grows, and
+// the game's own upgrades are not touched.
 //
 // Everything is checked again before each write: the class of every object on
 // the way from the shop's page down. Anything unexpected, and nothing is done.
@@ -17,6 +20,7 @@
 #include <cstdint>
 #include <string>
 
+#include "garage.h"
 #include "vmod/native.h"
 #include "vmod/title.h"
 
@@ -44,9 +48,14 @@ struct Seen {
     bool open = false;     // the shop's menu is up
     bool shown = false;    // our row is on the screen
     bool focused = false;  // and chosen
+    bool page = false;     // its page is open: the keys are ours
+};
+struct Offer {
+    std::string line;                  // at the bottom while the row is chosen
+    std::optional<garage::Page> page;  // once the counter knows that the page is open
 };
 /// In a script, every frame while `Seen::open`: puts the row in, names it, and
-/// shows `line` at the bottom while it is chosen.
-Seen step(const std::string& line);
+/// shows what is on offer.
+Seen step(const Offer& offer);
 
 }  // namespace row

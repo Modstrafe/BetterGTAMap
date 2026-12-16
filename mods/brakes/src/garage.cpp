@@ -82,7 +82,7 @@ void Counter::arrive(const Garage&, uint64_t model, const std::string& fitted_no
     state_ = State::Offer;
     at_ = 0;
     for (size_t k = 0; k < kits().size(); ++k) {
-        if (kits()[k].id == fitted_now) at_ = k + 1 < kits().size() ? k + 1 : k;
+        if (kits()[k].id == fitted_now) at_ = k;
     }
 }
 
@@ -130,16 +130,30 @@ void Counter::paid(bool ok) {
     if (ok) fitted_ = kit().id;
 }
 
-std::string Counter::line(const Garage& garage, std::optional<int64_t> cash, bool free) const {
-    std::string text = kit().name + "  " + std::to_string(at_ + 1) + " / " + std::to_string(kits().size()) + "  ";
-    if (kit().id == fitted_) return text + "Installed.  Left / Right: other brakes";
-    if (garage.owns(model_, kit().id)) return text + "Owned.  Select to install";
-    if (const brakes::Kit* first = needed(garage)) return text + dollars(kit().price) + ".  Sold to owners of " + first->name;
-    if (state_ == State::Paying) return text + "Paying...";
-    if (state_ == State::Failed) return text + "The payment did not go through";
-    if (free) return text + "Free.  Select to install";
-    if (state_ == State::TooPoor || !cash || *cash <= kit().price) return text + dollars(kit().price) + ".  Not enough cash in your wallet";
-    return text + dollars(kit().price) + ".  Select to buy, paid in cash";
+Page Counter::page(const Garage& garage, std::optional<int64_t> cash, bool free) const {
+    Page p;
+    p.name = kit().name;
+    p.about = kit().description;
+    p.at = static_cast<uint32_t>(at_ + 1);
+    p.of = static_cast<uint32_t>(kits().size());
+    if (kit().id == fitted_) {
+        p.applied = true;
+        p.status = "Applied";
+        return p;
+    }
+    if (garage.owns(model_, kit().id)) {
+        p.status = "Owned.  Space: install";
+        return p;
+    }
+    const brakes::Kit* first = needed(garage);
+    if (!free) p.price = kit().price;
+    if (first) p.status = "Sold to owners of " + first->name;
+    else if (state_ == State::Paying) p.status = "Paying...";
+    else if (state_ == State::Failed) p.status = "The payment did not go through";
+    else if (free) p.status = "Free.  Space: install";
+    else if (state_ == State::TooPoor || !cash || *cash <= kit().price) p.status = "Not enough cash in your wallet";
+    else p.status = "Not owned.  Space: buy with cash";
+    return p;
 }
 
 }  // namespace garage

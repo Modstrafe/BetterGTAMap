@@ -11,10 +11,10 @@ EDITOR, off screen. Braking harder was VERIFIED IN GAME in one drive with one ki
   the chosen kit would. In the made-up game a car stops from 108 to 18 km/h in 62 m with
   carbon brakes, 87 m without. It changes nothing until the velocity it reads proves right.
 
-- **The auto shop sells the kits**: a row "Brakes" on the game's own Performance page, with the
-  price in the line below and the purchase kept per vehicle model. INTEGRATION TESTED in a made-up
-  shop laid out like the recorded one. Seen and used in the game once
-  (2026-12-16); later openings of the menu called it Full Engine, corrected since and not yet tried there.
+- **The auto shop sells the kits**: a row "Brakes" on the game's own Performance page, which
+  opens a page of kits like the shop's own, with the purchase kept per vehicle model. INTEGRATION TESTED in a made-up
+  shop laid out like the recorded one. The row was seen and
+  used in the game (2026-12-16); its page and the name on later openings are not yet tried there.
 - **Four kits besides stock** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
   never lock first, and more torque than the tyres hold does not shorten a stop.

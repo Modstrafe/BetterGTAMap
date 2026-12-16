@@ -3,7 +3,8 @@
   "enabled": true,
 
   // Brakes are sold in the game's auto shop: Performance, the row "Brakes".
-  // Left and Right show the kits, Select (Space) buys or installs one. They are
+  // Space opens their page; there Left and Right show the kits, and Space buys
+  // or installs one. They are
   // paid with the cash in your wallet, not from the bank; with
   // "buy_without_money" they cost nothing. What you bought is in garage.json.
   "auto_shop": true,

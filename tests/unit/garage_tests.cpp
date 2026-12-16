@@ -22,25 +22,28 @@ void sells() {
     Garage g;
     Counter c;
     c.arrive(g, kCar, "stock");
-    CHECK(c.kit().id == "street" && c.model() == kCar);
-    CHECK(has(c.line(g, 5000, false), "Street Sport Brakes  2 / 5  $2,500.  Select to buy"));
+    CHECK(c.kit().id == "stock" && c.model() == kCar && c.page(g, 5000, false).applied && c.press(g, 5000, false).what == What::Nothing);
+    c.turn(1);
+    const garage::Page p = c.page(g, 5000, false);
+    CHECK(p.name == "Street Sport Brakes" && p.at == 2 && p.of == 5 && p.price == 2500 && !p.applied && has(p.status, "Space: buy") && !p.about.empty());
     // A dollar has to stay in the wallet, and an unknown wallet is an empty one.
     for (const std::optional<int64_t> cash : {std::optional<int64_t>(2500), std::optional<int64_t>(0), std::optional<int64_t>()}) {
-        CHECK(has(c.line(g, cash, false), "Not enough cash"));
+        CHECK(has(c.page(g, cash, false).status, "Not enough cash"));
         CHECK(c.press(g, cash, false).what == What::Nothing);
     }
     const auto press = c.press(g, 2501, false);
     CHECK(press.what == What::Pay && press.kit && press.kit->id == "street");
-    CHECK(has(c.line(g, 2501, false), "Paying"));
+    CHECK(has(c.page(g, 2501, false).status, "Paying"));
     // Nothing moves while the game books it.
     c.turn(1);
     CHECK(c.kit().id == "street" && c.press(g, 9999, false).what == What::Nothing);
     c.paid(false);
-    CHECK(has(c.line(g, 2501, false), "did not go through"));
+    CHECK(has(c.page(g, 2501, false).status, "did not go through"));
     CHECK(c.press(g, 2501, false).what == What::Pay);
     g.vehicles[kCar] = {{"street"}, "street"};
     c.paid(true);
-    CHECK(has(c.line(g, 1, false), "Installed"));
+    CHECK(has(c.page(g, 1, false).status, "Applied"));
+    CHECK(c.page(g, 1, false).price == -1);
     CHECK(c.press(g, 99999, false).what == What::Nothing);
 }
 
@@ -49,14 +52,14 @@ void fits_and_needs() {
     g.vehicles[kCar] = {{"street"}, "street"};
     Counter c;
     c.arrive(g, kCar, "street");
-    CHECK(c.kit().id == "race");
-    c.turn(-2);
-    CHECK(c.kit().id == "stock" && has(c.line(g, 0, false), "Owned.  Select to install"));
+    CHECK(c.kit().id == "street");
+    c.turn(-1);
+    CHECK(c.kit().id == "stock" && has(c.page(g, 0, false).status, "Owned.  Space: install"));
     CHECK(c.press(g, 0, false).what == What::Fit);
     c.turn(1);
     CHECK(c.press(g, 0, false).what == What::Fit);  // bought once, free to put back
     c.turn(-2);
-    CHECK(c.kit().id == "carbon" && has(c.line(g, 20000, false), "Sold to owners of Race Brakes"));
+    CHECK(c.kit().id == "carbon" && has(c.page(g, 20000, false).status, "Sold to owners of Race Brakes"));
     CHECK(c.press(g, 20000, false).what == What::Nothing && c.press(g, 20000, true).what == What::Nothing);
     g.vehicles[kOther] = {{"race"}, "race"};  // on another vehicle counts
     CHECK(c.press(g, 20000, false).what == What::Pay);
@@ -64,7 +67,8 @@ void fits_and_needs() {
     d.arrive(g, kCar, "carbon");
     CHECK(d.kit().id == "carbon");
     d.arrive(g, kCar, "stock");
-    CHECK(has(d.line({}, std::nullopt, true), "Free") && d.press({}, std::nullopt, true).what == What::Fit);
+    d.turn(1);
+    CHECK(has(d.page({}, std::nullopt, true).status, "Free") && d.page({}, std::nullopt, true).price == -1 && d.press({}, std::nullopt, true).what == What::Fit);
 }
 
 void file() {

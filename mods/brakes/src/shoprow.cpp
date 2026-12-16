@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <optional>
 
 #include <windows.h>
 
@@ -30,10 +31,15 @@ constexpr uint32_t kAllNodes = 0x10119F0B;  // the script's plan of the menu: ev
 constexpr uint32_t kRows = 0x937D990F;      // the rows on the screen
 constexpr uint32_t kRow = 0xC06E7187;
 constexpr uint32_t kDrawn = 0x67499AB9;     // a list of numbers: which places are the rows
-constexpr uint32_t kBottom = 0x0D7AE62C;    // the text at the bottom
+constexpr uint32_t kBottom = 0x0D7AE62C;    // the text at the bottom; on a part's page all about that part
+constexpr uint32_t kText = 0xA37B6922;      // a text that was looked up; +18 is what was found
 
 constexpr uint32_t kPerformance = 0x784F9A50;  // joaat("menu_mod_shop_performance")
 constexpr uint32_t kMostNodes = 32;
+
+// A part's page shows these for the part the vehicle has.
+constexpr uint32_t kApplied = 0x638A4C19;  // the text "Applied"
+constexpr uint32_t kTickFile = 0xE0D7040F, kTick = 0x3DBC53CC;  // the picture before it
 
 // ---- memory ----------------------------------------------------------------------
 
@@ -85,9 +91,10 @@ void tell(uint64_t field) {
     g_telling = false;
 }
 /// Writes a number into a field and tells the interface. True when it was another.
-bool put(uint64_t field, uint32_t value) {
-    if (peek<uint32_t>(field) == value) return false;
-    poke(field, value);
+template <class T = uint32_t>
+bool put(uint64_t field, T value) {
+    if (peek<T>(field) == value) return false;
+    poke<T>(field, value);
     tell(field);
     return true;
 }
@@ -112,13 +119,7 @@ std::atomic<void*> g_text_vtable{nullptr};
 using TextLookup = const TextRecord* (*)(void* handle, uint32_t hash, uint8_t flag, void* out);
 TextLookup g_lookup = nullptr;
 
-/// The game's own (or VodkaShop's, which stands before it) runs first. Any thread.
-const TextRecord* lookup(void* handle, uint32_t hash, uint8_t flag, void* out) {
-    const TextRecord* found = g_lookup(handle, hash, flag, out);
-    if (found) {
-        if (!g_text_vtable.load(std::memory_order_relaxed)) g_text_vtable = found->vtable;
-        return found;
-    }
+const TextRecord* own_text(uint32_t hash) {
     void* vtable = g_text_vtable.load(std::memory_order_relaxed);
     if (!vtable || hash == 0) return nullptr;
     for (uint32_t k = g_text_count.load(std::memory_order_acquire); k-- > 0;) {
@@ -127,6 +128,30 @@ const TextRecord* lookup(void* handle, uint32_t hash, uint8_t flag, void* out) {
         return &g_texts[k]->record;
     }
     return nullptr;
+}
+
+// The title of a part's page is looked up once, when the script opens it: by the
+// name of the part our row was made from. At that moment, and only for a page
+// opened from our row, the answer is our name.
+std::atomic<uint32_t> g_rename{0};     // that part's name while our row is chosen, or 0
+std::atomic<uint32_t> g_rename_to{0};  // our name
+std::atomic<uint32_t> g_asked{0};      // how often it was asked for meanwhile
+std::atomic<bool> g_quiet{false};      // nobody asks for it just to draw the list
+
+bool select_down() { return ((GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_RETURN)) & 0x8000) != 0; }
+
+/// The game's own (or VodkaShop's, which stands before it) runs first. Any thread.
+const TextRecord* lookup(void* handle, uint32_t hash, uint8_t flag, void* out) {
+    const TextRecord* found = g_lookup(handle, hash, flag, out);
+    if (!found) return own_text(hash);
+    if (!g_text_vtable.load(std::memory_order_relaxed)) g_text_vtable = found->vtable;
+    if (hash != 0 && hash == g_rename.load(std::memory_order_relaxed)) {
+        ++g_asked;
+        if (g_quiet.load() || select_down()) {
+            if (const TextRecord* ours = own_text(g_rename_to.load())) return ours;
+        }
+    }
+    return found;
 }
 
 uint32_t hash_of(const std::string& text) { return vmod::joaat("vodkabrakes:" + text); }
@@ -295,6 +320,105 @@ void list(const char* what, const Children& c) {
     native::trace("%s", text);
 }
 
+// ---- the page of the brakes ------------------------------------------------------------
+
+/// The visit to the page that was opened from our row. The job's alone.
+struct Visit {
+    uint32_t part = 0;      // the part our row was made from, while our row is or was the chosen one
+    bool titled = false;    // the title was looked up
+    bool taken = false;     // the page shows ours
+    bool given_up = false;  // the shop's own part was turned: the page is the shop's
+    uint64_t since = 0;            // when the page was first seen
+    uint32_t name = 0, index = 0;  // what the shop showed
+};
+Visit g_visit;
+
+/// Our row is chosen in the list, or not.
+void choose(bool ours_chosen, uint32_t part) {
+    static uint64_t since = 0;
+    static uint32_t asked = 0;
+    const uint64_t now = GetTickCount64();
+    g_visit = {};
+    if (!ours_chosen) {
+        g_rename = 0;
+        g_quiet = false;
+        return;
+    }
+    g_visit.part = part;
+    if (g_rename.load() != part) {
+        g_rename_to = text_of("Brakes");
+        g_rename = part;
+        since = now;
+    }
+    if (const uint32_t count = g_asked.load(); count != asked) {
+        asked = count;
+        since = now;
+    }
+    g_quiet = now - since >= 300;
+}
+
+/// Shows `text` where the shop has a text's number and, for some, the text as it
+/// was looked up: without the latter the number counts.
+void put_text(uint64_t number, uint64_t looked_up, const std::string& text) {
+    const uint32_t hash = text_of(text);
+    if (hash == 0) return;
+    if (peek<uint64_t>(looked_up) != 0) {
+        poke<uint64_t>(looked_up, 0);
+        tell(looked_up);
+    }
+    put(number, hash);
+}
+
+/// True while the page is ours.
+bool show_page(uint64_t page, const std::optional<garage::Page>& offer) {
+    Visit& v = g_visit;
+    if (v.given_up) return false;
+    if (!v.titled) {
+        const uint64_t found = peek<uint64_t>(follow(page + 0x20, kText) + 0x18);
+        if (found && peek<uint32_t>(found + 0x28) == v.part) {
+            v.titled = true;
+            g_rename = 0;
+            g_quiet = false;
+            char title[24] = {};
+            vmod::safe_read(static_cast<uintptr_t>(peek<uint64_t>(found + 0x10)), title, sizeof title - 1);
+            native::trace("auto shop: the page opened from our row is called \"%s\"", title);
+        }
+    }
+    const uint64_t bottom = follow(page + 0xF8, kBottom), now = GetTickCount64();
+    if (v.since == 0) v.since = now;
+    const uint32_t name = peek<uint32_t>(bottom + 0x08), index = peek<uint32_t>(bottom + 0xF0);
+    if (!v.taken) {
+        // The shop begins with the part the vehicle has: Select does nothing there.
+        if (name == 0 || ours(name) || index == 0 || peek<uint32_t>(bottom + 0x70) != kApplied || !offer) {
+            v.given_up = now - v.since > 2000;
+            if (v.given_up) native::trace("auto shop: the page shows %08X, %u, %08X: it stays the shop's", name, index, peek<uint32_t>(bottom + 0x70));
+            return !v.given_up;
+        }
+        v.taken = true;
+        v.name = name;
+        v.index = index;
+        native::trace("auto shop: its page is open (the shop shows %08X, %u of %u)", name, index, peek<uint32_t>(bottom + 0xF4));
+    } else if (name != v.name && !ours(name)) {
+        v.given_up = true;
+        native::trace("auto shop: the shop's own part was turned (a pad?): the page is the shop's");
+        return false;
+    }
+    if (!offer) return true;
+    put_text(bottom + 0x08, bottom + 0x10, offer->name);
+    put_text(bottom + 0x2C, bottom + 0x30, offer->about);
+    put<uint8_t>(bottom + 0x29, 1);
+    put(bottom + 0x3C, static_cast<uint32_t>(std::max<int64_t>(offer->price, 0)));
+    put<uint8_t>(bottom + 0x38, offer->price >= 0);
+    put(bottom + 0x60, offer->applied ? kTickFile : 0u);
+    put(bottom + 0x64, offer->applied ? kTick : 0u);
+    put<uint8_t>(bottom + 0x68, offer->applied);
+    if (offer->applied) put(bottom + 0x70, kApplied);
+    else put_text(bottom + 0x70, bottom + 0x78, offer->status);
+    put(bottom + 0xF0, offer->at);
+    put(bottom + 0xF4, offer->of);
+    return true;
+}
+
 }  // namespace
 
 Places places(const vmod::Title& title, std::string* why) {
@@ -337,7 +461,7 @@ void on_changed(uint64_t field) {
     g_fields[g_field_count.fetch_add(1, std::memory_order_acq_rel) % kFields].store(field, std::memory_order_relaxed);
 }
 
-Seen step(const std::string& line) {
+Seen step(const Offer& offer) {
     Seen seen;
     find_page();
     const uint64_t page = g_page;
@@ -346,10 +470,17 @@ Seen step(const std::string& line) {
     const uint64_t menu = follow(peek<uint64_t>(view + 0x38) + 0x28, kMenu);
     const uint64_t place = follow(menu + 0x48, kPlace);
     Node top;
-    if (!view || !menu || !place || !read_node(peek<uint64_t>(place + 0x18), top)) return seen;
+    if (!view || !menu || !place || !read_node(peek<uint64_t>(place + 0x18), top)) {
+        if (!view) choose(false, 0);
+        return seen;
+    }
     seen.open = true;
 
-    // On the page of one part the place is that part: nothing of ours is there.
+    // On the page of one part the place is that part.
+    if (g_visit.part != 0 && top.name == g_visit.part) {
+        seen.page = show_page(page, offer.page);
+        return seen;
+    }
     const uint64_t pages = peek<uint64_t>(top.at + 0x18);
     const uint32_t page_count = peek<uint32_t>(pages + 8);
     if (page_count == 0 || page_count > kMostNodes) return seen;
@@ -398,6 +529,9 @@ Seen step(const std::string& line) {
         here.nodes[slot] = nodes[donor];
     }
 
+    const uint32_t chosen = peek<uint32_t>(place + 0x24);
+    // While the script goes over to a part's page no row is chosen: what was holds.
+    if (on != tab || chosen < count) choose(on == tab && chosen == slot, nodes[donor].name);
     const uint64_t rows = follow(view + 0x10, kRows), shown = peek<uint64_t>(rows + 8);
     note(on, slot, drawn, peek<uint32_t>(rows + 0x10));
     if (on == tab) {
@@ -418,13 +552,12 @@ Seen step(const std::string& line) {
     seen.shown = true;
     once(2, "its row is on the screen");
 
-    const uint32_t chosen = peek<uint32_t>(place + 0x24);
     seen.focused = chosen == slot;
     const uint64_t bottom = follow(page + 0xF8, kBottom);
     if (!bottom) return seen;
     if (seen.focused) {
         once(3, "its row is chosen");
-        if (const uint32_t text = text_of(line)) put(bottom + 0x2C, text);
+        if (const uint32_t text = text_of(offer.line)) put(bottom + 0x2C, text);
     } else if (chosen < count && ours(peek<uint32_t>(bottom + 0x2C))) {
         // The script sees no difference between our row and the one it was
         // made from, and may leave our text there.

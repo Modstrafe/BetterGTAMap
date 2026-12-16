@@ -10,12 +10,12 @@ auto shop. Nobody has paid for one yet. Copy your saves somewhere safe before th
 Install: close the game and copy the folder "mods" from this package over the
 "mods" folder beside vodka.exe (or larp.exe). Then start the game.
 
-Buying: drive into an auto shop, open PERFORMANCE and go down to "Brakes". The
-line at the bottom of the screen shows a kit and its price. Left and Right show
-the others, Space buys or installs one. You pay with the cash in your wallet,
+Buying: drive into an auto shop, open PERFORMANCE, go down to "Brakes" and press
+Space. The page shows the kit your car has. Left and Right show the others with
+their prices, Space buys or installs one, Ctrl goes back. You pay with the cash in your wallet,
 not from the bank; with "buy_without_money": true in settings.json the kits are
-free. They belong to that model of car. Use the keyboard: with a pad, Select
-opens Full Engine.
+free. They belong to that model of car. Use the keyboard: with a pad, Left
+and Right on that page turn the engine part instead, and Select would buy it.
 
 Brakes for cars you bought none for: open mods\VodkaBrakes\settings.json in
 Notepad and change "kit":
@@ -64,11 +64,13 @@ zadarmo. Za peniaze si brzdy ešte nikto nekúpil. Pred prvým spustením si nie
 Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
 priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.
 
-Nákup: vojdi autom do autoshopu, otvor PERFORMANCE a zíď na riadok „Brakes“.
-Dolu na obrazovke vidíš sadu a jej cenu. Šípky vľavo a vpravo ukážu ďalšie,
-medzerník sadu kúpi alebo namontuje. Platí sa hotovosťou z peňaženky, nie
+Nákup: vojdi autom do autoshopu, otvor PERFORMANCE a zíď na riadok „Brakes“
+a stlač medzerník. Otvorí sa stránka so sadou, ktorú auto má. Šípky vľavo
+a vpravo ukážu ďalšie aj s cenou, medzerník sadu kúpi alebo namontuje, Ctrl sa
+vráti späť. Platí sa hotovosťou z peňaženky, nie
 z banky; s "buy_without_money": true v settings.json sú sady zadarmo. Patria
-tomu modelu auta. Použi klávesnicu: na ovládači otvorí výber stránku Full Engine.
+tomu modelu auta. Použi klávesnicu: na ovládači by si na tej
+stránke vľavo a vpravo menil diel motora a výberom by si ho kúpil.
 
 Brzdy pre autá, na ktoré si žiadne nekúpil: otvor
 mods\VodkaBrakes\settings.json v Poznámkovom bloku a zmeň „kit“:

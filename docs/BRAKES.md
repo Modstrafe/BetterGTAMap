@@ -5,7 +5,7 @@ what is still missing before any of it works in the game.
 
 **State: one drive in the game, nothing bought there yet.** There is a mod of its own,
 [VodkaBrakes](#the-mod-vodkabrakes), that makes vehicles stop sooner (VERIFIED IN GAME with one
-kit) and sells the kits in the game's auto shop (VERIFIED IN GAME on the first opening of the menu, 2026-12-16). Kits
+kit) and sells the kits in the game's auto shop (the row VERIFIED IN GAME 2026-12-16; its page INTEGRATION TESTED). Kits
 are not seen on the cars. The data, the
 purchase logic and the models are UNIT TESTED; the models and the editor's screen VERIFIED IN
 EDITOR, off screen.
@@ -60,13 +60,15 @@ also answers how weak the game's own brakes are.
 
 ### The row in the auto shop
 
-Kits are sold in the game's own auto shop: **Performance**, the row **Brakes** under Boost. While
-it is chosen, the line at the bottom of the screen shows one kit with its price. Left and Right
-show the others, and Select (Space or Enter) buys or installs it. What was bought is kept for each
+Kits are sold in the game's own auto shop: **Performance**, the row **Brakes** under Boost. Select
+(Space or Enter) opens the page **Brakes**, laid out like the shop's own: the kit's name, its price,
+what it is, "2 / 5", and "Applied" for the one the vehicle has. Left and Right show the others, and
+Select buys or installs one. What was bought is kept for each
 vehicle model in `mods\VodkaBrakes\garage.json`; a kit bought once can be put back for nothing.
 `"auto_shop": false` takes the row away. Seen in the game on 2026-12-16 with one vehicle: the row,
-the line at the bottom, Right, and a kit installed for nothing. Not tried in the game: paying, a pad,
-other vehicles, and the correction for later openings of the menu (below).
+its line at the bottom, and a kit installed for nothing. **Not seen in the game yet**: the page (until
+then kits were sold in the line at the bottom), paying, a pad, other vehicles, and the correction for
+later openings of the menu (below).
 
 How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, build
 `b99f876b74d4a77f`:
@@ -80,9 +82,14 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 - That row gets a name of ours, and so does the line at the bottom while it is chosen. The game
   asks one function for every text; ours answers after it, and after VodkaShop's, which stands
   there already (`vmod::hook_over`).
-- The four keys are kept from the game only while the row is chosen and the vehicle stands. So the
-  script never opens the Full Engine page from our row. **A pad's buttons cannot be kept back**:
-  with a pad, Select on Brakes opens Full Engine.
+- Select on our row makes the script open Full Engine's page. Its title is looked up at that moment,
+  and the answer is our name; the fields of the page then get the kit's. The text a field had looked
+  up is taken away, so that its number counts. The page opens on the part the vehicle has, where the
+  script's own Select does nothing.
+- Space, Enter, Left, Right, A and D are kept from the game while that page is open, so the script's
+  own part never moves. **A pad's buttons cannot be kept back**: when the part moves after all, the
+  mod lets go, and the page shows the engine part that Select would buy. Full Engine opened from its own row
+  is not touched.
 - Every object on the way is checked by its type before each write. In another build of the game
   the row is left out.
 
@@ -96,7 +103,8 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 | Key | `C0B45AFB` | `+08` name, `+14` description |
 | Rows | `937D990F` | `+08` list, `+10` count |
 | Row | `C06E7187` | `+0C` and `+94` name |
-| Bottom text | `0D7AE62C` | `+2C` description |
+| Bottom text | `0D7AE62C` | in the list: `+2C` description. On a part's page: `+08` name (`+10` looked up), `+29` has a description (byte), `+2C` description (`+30` looked up), `+38` shows a price (byte), `+3C` price, `+60` `+64` picture and `+68` whether it is shown (the tick), `+70` state (`638A4C19` Applied, `274E2B04` Not owned), `+F0` / `+F4` which of how many |
+| Looked-up text | `A37B6922` | `+18` what was found: `+10` letters, `+28` the text's number. The page's title is at page `+20` |
 
 Names are joaat hashes: `menu_mod_shop_performance`, `menu_engine`, `menu_induction`,
 `menu_transmission`, `menu_boost`. A list has its length at `+08` and its items from `+28`.
@@ -112,6 +120,8 @@ place was still hidden and the mod waited for a visible one. The log says what w
 The fourth visit showed the row and sold a kit. When the menu was opened again, the row was there but
 was called Full Engine: the mod counted the nodes marked as visible, and from the second opening on
 every node is. Now it goes by the script's own list of rows (`890CF2DF` `+38`).
+Select also seemed to do nothing: it changed only the small line at the bottom, and once it reached the
+game and opened Full Engine (why was not found out). Since then the kits have a page of their own.
 
 **Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
 The shop itself also charges the bank; how is not known. `"buy_without_money": true` gives the kits

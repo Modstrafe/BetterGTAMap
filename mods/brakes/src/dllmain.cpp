@@ -112,11 +112,11 @@ std::atomic<int> g_test_key{0};
 // The auto shop's row: what the job sees, and the line it shows.
 std::atomic<bool> g_selling{false}, g_watching{false};
 std::atomic<uint64_t> g_model{0};       // the vehicle the player drove last
-std::atomic<uint64_t> g_chosen_at{0};   // when the row was last seen chosen, by GetTickCount64; 0: it is not
+std::atomic<uint64_t> g_page_at{0};     // when its page was last seen open, by GetTickCount64; 0: it is not
 std::atomic<int64_t> g_cash{-1};        // in the wallet; -1: not known
 std::atomic<bool> g_can_pay{false};
-std::mutex g_line_mutex;
-std::string g_line;
+std::mutex g_offer_mutex;
+row::Offer g_offer;
 
 // ---- the job: on a thread of the game, one at a time -----------------------------------
 
@@ -223,21 +223,21 @@ row::Seen look_at_shop(bool driving) {
     // Nobody shops while the car rolls: whatever is left of the menu then, the
     // keys stay the game's.
     if (driving && g_driving.speed > 1.0) return {};
-    std::string line;
+    row::Offer offer;
     {
-        std::lock_guard<std::mutex> lock(g_line_mutex);
-        line = g_line;
+        std::lock_guard<std::mutex> lock(g_offer_mutex);
+        offer = g_offer;
     }
-    return row::step(line);
+    return row::step(offer);
 }
 
 /// The row in the auto shop. True while the shop's menu is open.
 bool sell(bool driving) {
     const row::Seen seen = look_at_shop(driving);
     const uint64_t now = GetTickCount64();
-    g_chosen_at = seen.focused ? now : 0;
+    g_page_at = seen.page ? now : 0;
     static uint64_t counted = 0;
-    if (seen.shown && g_can_pay.load() && now - counted > 400) {
+    if ((seen.shown || seen.page) && g_can_pay.load() && now - counted > 400) {
         counted = now;
         const auto money = vmod::world::balances();
         g_cash = money ? money->pocket : -1;
@@ -336,18 +336,23 @@ public:
         const auto settings = settings_now();
         const bool free = settings->buy_without_money;
         // The job may have stopped coming: the game loads, or a script ended.
-        const uint64_t seen = g_chosen_at.load();
-        const bool chosen = seen != 0 && GetTickCount64() - seen < 500;
-        if (chosen && (!there_ || counter_.model() != g_model.load()) && !payment_) {
-            const uint64_t model = g_model.load();
+        const uint64_t seen = g_page_at.load(), model = g_model.load();
+        const bool open = seen != 0 && GetTickCount64() - seen < 500;
+        if (open && (!there_ || counter_.model() != model) && !payment_) {
             counter_.arrive(*garage_now(), model, kit_of(model, *garage_now(), *settings));
-            for (Key& key : keys_) key.down = vmod::KeyHold::take(key.vk);  // what is down now was not meant for us
+            for (Key& key : keys_) key.down = vmod::KeyHold::take(key.vk);  // what is down now opened the page
         }
-        there_ = chosen;
-        static constexpr int kKeys[] = {VK_SPACE, VK_RETURN, VK_LEFT, VK_RIGHT};
-        vmod::KeyHold::hold(chosen ? vmod::KeyHold::Mode::Some : vmod::KeyHold::Mode::None, kKeys, 4);
+        there_ = open;
+        static constexpr int kKeys[] = {VK_SPACE, VK_RETURN, VK_LEFT, VK_RIGHT, 'A', 'D'};
+        vmod::KeyHold::hold(open ? vmod::KeyHold::Mode::Some : vmod::KeyHold::Mode::None, kKeys, 6);
         pay_day();
-        if (!chosen) return;
+        row::Offer offer;
+        const brakes::Kit* fitted = brakes::Table::built_in().find(kit_of(model, *garage_now(), *settings));
+        offer.line = "Stop sooner and fade less.  Fitted: " + (fitted ? fitted->name : std::string("Stock Brakes"));
+        if (!open) {
+            publish(std::move(offer));
+            return;
+        }
 
         const auto cash = [] {
             const int64_t c = g_cash.load();
@@ -376,9 +381,8 @@ public:
                 payment_ = vmod::world::pay(press.kit->price, 1);
             }
         }
-        std::string line = counter_.line(*garage_now(), cash(), free);
-        std::lock_guard<std::mutex> lock(g_line_mutex);
-        g_line = std::move(line);
+        offer.page = counter_.page(*garage_now(), cash(), free);
+        publish(std::move(offer));
     }
 
     static void leave() {
@@ -387,6 +391,11 @@ public:
     }
 
 private:
+    static void publish(row::Offer offer) {
+        std::lock_guard<std::mutex> lock(g_offer_mutex);
+        g_offer = std::move(offer);
+    }
+
     struct Key {
         int vk;
         int turn;
@@ -430,7 +439,7 @@ private:
     garage::Counter counter_;
     vmod::world::PaymentHandle payment_;
     bool there_ = false;
-    Key keys_[4] = {{VK_SPACE, 0}, {VK_RETURN, 0}, {VK_LEFT, -1}, {VK_RIGHT, 1}};
+    Key keys_[6] = {{VK_SPACE, 0}, {VK_RETURN, 0}, {VK_LEFT, -1}, {VK_RIGHT, 1}, {'A', -1}, {'D', 1}};
 };
 
 /// How long a hook took: the game may stand still meanwhile.
