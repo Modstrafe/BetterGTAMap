@@ -243,6 +243,7 @@
       "evidence": [
         "Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material's draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones",
         "Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them",
+        "Cycle 48: a white surface can be given a colour by hand, for a part or for all with its texture; it is kept and found again at the next load. A stand-in, not the game's colour",
         "Open: normal maps (their slots are known now), roughness, the tint and the heights of ground"
       ],
       "blockers": [
