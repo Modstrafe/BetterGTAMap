@@ -4,7 +4,7 @@ All notable changes. Versions are MapMaster GTA product versions (independent of
 
 ## [Unreleased]
 ### Added
-- "Build a room": windows, rooms of any right-angled shape drawn on the plan, and up to ten storeys with stairs, with or without a landing, and the opening over them (INT-02).
+- "Build a room": windows, rooms of any shape drawn on the plan, with slanted and round walls, and up to ten storeys with stairs, with or without a landing, and the opening over them (INT-02).
 - "Make plain pieces": a wall, a floor, a step, a door and a window made by the program, so that a room can be built with an empty library. They are seen in the Studio only.
 - Models, vehicles and worlds in the open glTF 2.0 format, with their materials and the licence their file names; also files packed with meshopt (EDIT-02).
 - A world of one's own is loaded around the camera as it moves, in three levels of detail (WORLD-03).

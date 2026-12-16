@@ -34,8 +34,8 @@ pub enum Form {
     Rectangle,
     /// Without the corner at the back on the right, `[width, depth]` of it.
     Corner([f64; 2]),
-    /// Any corners whose walls meet at right angles, see `floorplan`. Width
-    /// and depth of the plan do not count then.
+    /// Any corners, see `floorplan`. Width and depth of the plan do not count
+    /// then.
     Own(Corners),
 }
 
@@ -336,6 +336,35 @@ impl Plan {
         })
     }
 
+    /// Corner `c` somewhere else.
+    pub fn with_corner(&self, c: usize, at: [f64; 2]) -> Result<Plan, String> {
+        let mut o = self.has_wall(c)?;
+        o[c] = at;
+        self.reshaped(o, |w| vec![w])
+    }
+
+    /// A new corner in the middle of wall `k`.
+    pub fn split(&self, k: usize) -> Result<Plan, String> {
+        self.reshaped(floorplan::split(&self.has_wall(k)?, k), |w| match w.cmp(&k) {
+            std::cmp::Ordering::Less => vec![w],
+            std::cmp::Ordering::Equal => vec![k, k + 1],
+            std::cmp::Ordering::Greater => vec![w + 1],
+        })
+    }
+
+    /// Without corner `c`.
+    pub fn joined(&self, c: usize) -> Result<Plan, String> {
+        let (new, now) = floorplan::joined(&self.has_wall(c)?, c);
+        self.reshaped(new, |w| vec![now[w]])
+    }
+
+    /// The corner at the end of wall `k` cut off, or round.
+    pub fn rounded(&self, k: usize, by: f64, parts: usize) -> Result<Plan, String> {
+        let o = self.has_wall(k)?;
+        let c = (k + 1) % o.len();
+        self.reshaped(floorplan::rounded(&o, c, by, parts)?, |w| vec![if c == 0 || w < c { w } else { w + parts }])
+    }
+
     /// Without steps in a wall that are shorter than `short`.
     pub fn straightened(&self, short: f64) -> Plan {
         let (new, kept) = floorplan::straighten(&self.outline(), short);
@@ -487,6 +516,9 @@ impl Plan {
         let ground = self.ground();
         let z = if part == Part::Floor { -size[2] / 2.0 } else { self.height + size[2] / 2.0 };
         let name = if part == Part::Floor { "floor" } else { "ceiling" };
+        if floorplan::slanted(&ground) {
+            return self.lay_slanted(part, size, (&ground, open), (name, z), b, most);
+        }
         // Along or across, whichever fits with fewer pieces.
         let fit = |(low, high): Rect| {
             let ways = [([size[0], size[1]], 0.0), ([size[1], size[0]], 90.0)];
@@ -557,6 +589,34 @@ impl Plan {
                 b.pieces.extend(l.xs.iter().map(|x| Piece::plain(part, middle(x), l.heading)));
             }
         }
+        Ok(())
+    }
+
+    /// Under walls that are not all along x or y: rows of pieces, each as long
+    /// as the floor is anywhere in it. They reach out under slanted walls.
+    fn lay_slanted(&self, part: Part, size: Size, floor: (&[[f64; 2]], &[Rect]), (name, z): (&str, f64), b: &mut Built, most: usize) -> Result<(), String> {
+        let ways = [([size[0], size[1]], 0.0), ([size[1], size[0]], 90.0)];
+        let all = (0..2).flat_map(|axis| ways.map(|(s, heading)| (axis, s, heading)));
+        let all = all.filter_map(|(axis, s, heading)| Some((rows(floor, s, axis)?, s, heading)));
+        // The one that stays within the walls best, then with the fewest pieces.
+        let rank = |r: &Rows| (r.open > 0.01, (r.out / 0.2).ceil() as usize, r.low.len());
+        let Some((r, s, heading)) = all.min_by_key(|(r, ..)| rank(r)) else {
+            return Err(format!("The {name} piece ({:.2} x {:.2} m) is too big to lie beside the stairs", size[0], size[1]));
+        };
+        if b.pieces.len() + r.low.len() > most {
+            return Err(too_many(most));
+        }
+        let out = r.out - self.wall.map_or(0.0, |w| w[0].min(w[1]));
+        if out > 0.05 {
+            b.notes.push(format!("The {name} reaches up to {out:.2} m out under the walls: its pieces cannot be cut to a slanted one"));
+        }
+        if r.open > 0.01 {
+            b.notes.push(format!("Up to {:.2} m of the {name} beside the stairs stay open: no piece is that small", r.open));
+        }
+        if r.over > MUCH {
+            b.notes.push(format!("{name}: the pieces overlap by {:.0} %; surfaces in one place may flicker", r.over * 100.0));
+        }
+        b.pieces.extend(r.low.iter().map(|l| Piece::plain(part, [l[0] + s[0] / 2.0, l[1] + s[1] / 2.0, z], heading)));
         Ok(())
     }
 
@@ -698,10 +758,12 @@ impl Plan {
         let there = |k: usize| !self.without.contains(&(k % n));
         for k in (0..n).filter(|k| there(*k)) {
             let (dir, length) = way(k);
-            let turns_left = |a: [f64; 2], c: [f64; 2]| a[0] * c[1] - a[1] * c[0] > 0.0;
+            // How the way turns at either end: cosine and sine.
+            let turns = [floorplan::turn(&o, (k + n - 1) % n), floorplan::turn(&o, k)];
             // Past a corner that turns left there is only the outside, or the
             // other room when the wall after it is left out.
-            let outer = [turns_left(way(k + n - 1).0, dir), turns_left(dir, way(k + 1).0)];
+            let outer = turns.map(|t| t[1] > 1e-6);
+            let square = turns.map(|t| t[0].abs() < 1e-6);
             let beside = [there(k + n - 1), there(k + 1)];
             let free = [outer[0] && beside[0], outer[1] && beside[1]];
             let mut doors: Vec<&Doorway> = self.doorways.iter().filter(|d| d.wall == k).collect();
@@ -709,15 +771,33 @@ impl Plan {
             // Stretches: from, to, from and to what height, and which ends are free.
             let mut stretches = Vec::new();
             let mut from = (0.0, free[0]);
+            // Round an outer corner, unless an opening goes right up to it.
+            let clear = |w: usize, end: f64| {
+                let long = way(w).1;
+                self.doorways.iter().filter(|d| d.wall == w % n).all(|d| long / 2.0 - end * d.at - d.width / 2.0 > 0.01)
+            };
+            if self.corners && free[0] && turns[0][0] > 1e-6 && clear(k, -1.0) && clear(k + n - 1, 1.0) {
+                from.0 = -thick * turns[0][1] / (1.0 + turns[0][0]);
+            }
+            let round = match turns[1] {
+                _ if !self.corners || !free[1] || !clear(k, 1.0) => 0.0,
+                // Both walls go on to where their outer faces meet.
+                [cos, sin] if cos > 1e-6 && clear(k + 1, -1.0) => thick * sin / (1.0 + cos),
+                [cos, _] if cos > 1e-6 => 0.0,
+                // One of them does, but not out of the other's outer face.
+                [_, sin] => thick / sin,
+            };
             for d in &doors {
                 let (left, right) = (length / 2.0 + d.at - d.width / 2.0, length / 2.0 + d.at + d.width / 2.0);
-                for (open, gap) in [(outer[0] || !beside[0], left), (outer[1] || !beside[1], length - right)] {
-                    if !open && gap < thick - 1e-6 {
+                for (end, gap) in [left, length - right].into_iter().enumerate() {
+                    // So far the wall round an inner corner reaches along this one.
+                    let reach = -thick * turns[end][1];
+                    if beside[end] && gap < reach - 1e-6 {
                         b.notes.push(format!(
                             "The {} in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it",
                             d.word(),
                             k + 1,
-                            thick - gap
+                            reach - gap
                         ));
                     }
                 }
@@ -726,15 +806,13 @@ impl Plan {
                 stretches.push((left, right, [d.sill + d.height, self.height], [true, true], d.word()));
                 from = (right, false);
             }
-            // Round the corner, unless a doorway goes right up to it.
-            let round = if self.corners && free[1] && length - from.0 > 0.01 { thick } else { 0.0 };
             stretches.push((from.0, length + round, [0.0, self.height], [from.1, free[1]], ""));
             for (a, c, [low, high], ends, opening) in stretches {
                 if c - a < 0.01 || high - low < 0.01 {
                     continue;
                 }
                 // At an inner corner the other wall is as thick as this and fills it.
-                let inner = (a == 0.0 && !outer[0] && beside[0]) || (c == length && !outer[1] && beside[1]);
+                let inner = (a == 0.0 && !outer[0] && square[0] && beside[0]) || (c == length && !outer[1] && square[1] && beside[1]);
                 let (over, beside) = (low > 0.0, opening.is_empty());
                 if beside && inner && c - a <= thick + 1e-6 {
                     continue;
@@ -809,6 +887,75 @@ impl Plan {
         }
         Ok(())
     }
+}
+
+/// Pieces in rows under slanted walls.
+struct Rows {
+    /// The low corner of each.
+    low: Vec<[f64; 2]>,
+    /// How far they reach out of the room at most.
+    out: f64,
+    /// The widest strip beside the stairs no piece fits in.
+    open: f64,
+    /// The largest part of a piece another one covers.
+    over: f64,
+}
+
+/// Rows along `axis` of pieces that take `size` in x and y. `None`: one does
+/// not fit beside a hole.
+fn rows((o, holes): (&[[f64; 2]], &[Rect]), size: [f64; 2], axis: usize) -> Option<Rows> {
+    let other = 1 - axis;
+    let (long, wide) = (size[axis], size[other]);
+    let corner = |along: f64, across: f64| if axis == 0 { [along, across] } else { [across, along] };
+    let free = |l: &[f64; 2]| !holes.iter().any(|h| (0..2).all(|a| l[a] < h.1[a] - 1e-6 && h.0[a] + 1e-6 < l[a] + size[a]));
+    let out = |l: &[f64; 2]| {
+        let all = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]].map(|k| floorplan::outside(o, [l[0] + k[0] * size[0], l[1] + k[1] * size[1]]));
+        all.into_iter().fold(0.0, f64::max)
+    };
+    let mut r = Rows { low: Vec::new(), out: 0.0, open: 0.0, over: 0.0 };
+    let mut cuts: Vec<f64> = floorplan::lines(o, axis).into_iter().chain(holes.iter().flat_map(|h| [h.0[other], h.1[other]])).collect();
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    for c in cuts.windows(2) {
+        let high = c[1] - c[0];
+        let starts = spread(high, wide);
+        if let Some(s) = starts.as_ref().filter(|s| s.len() > 1) {
+            r.over = r.over.max(1.0 - (s[1] - s[0]) / wide);
+        }
+        // Where a strip is too narrow for a piece, it goes over an edge of it.
+        let across: &[f64] = if starts.is_none() { &[0.0, 1.0, 0.5] } else { &[0.0] };
+        for start in starts.unwrap_or_else(|| vec![0.0]) {
+            let low = c[0] + start;
+            let strip = [low, c[1].min(low + wide)];
+            let mut spans: Vec<(f64, f64)> = floorplan::spans(o, strip, axis);
+            // Without the holes, which are there from one cut to the next.
+            for h in holes.iter().filter(|h| h.0[other] < strip[1] - 1e-6 && strip[0] + 1e-6 < h.1[other]) {
+                let beside = |(a, c): (f64, f64)| [(a, c.min(h.0[axis])), (a.max(h.1[axis]), c)].into_iter().filter(|s| s.1 - s.0 > 1e-6);
+                spans = spans.into_iter().flat_map(beside).collect();
+            }
+            for (a, c) in spans {
+                let over = c - a - long;
+                let along: Vec<Vec<f64>> = spread(c - a, long).map_or_else(|| [0.0, over, over / 2.0].map(|s| vec![s]).into(), |s| vec![s]);
+                let places = across.iter().flat_map(|k| along.iter().map(move |s| (low - k * (wide - high), s)));
+                let laid = places.map(|(y, s)| s.iter().map(|x| corner(a + x, y)).collect::<Vec<_>>()).filter(|l| l.iter().all(free));
+                let far = laid.map(|l| (l.iter().map(out).fold(0.0, f64::max), l));
+                let Some((far, l)) = far.min_by(|a, b| a.0.total_cmp(&b.0)) else {
+                    let gap = (c - a).min(high);
+                    if gap > SLIVER {
+                        return None;
+                    }
+                    r.open = r.open.max(gap);
+                    continue;
+                };
+                r.out = r.out.max(far);
+                if l.len() > 1 {
+                    r.over = r.over.max(1.0 - geom::dist2(l[0], l[1]) / long);
+                }
+                r.low.extend(l);
+            }
+        }
+    }
+    Some(r)
 }
 
 fn too_many(most: usize) -> String {
@@ -1085,7 +1232,16 @@ mod tests {
                 }
             }
         }
-        for (low, high) in floorplan::areas(&p.ground(), &[], 0) {
+        let ground = p.ground();
+        if floorplan::slanted(&ground) {
+            for (i, j) in (0..150).flat_map(|i| (0..150).map(move |j| (i, j))) {
+                let at = [-11.97 + i as f64 * 0.16, -11.96 + j as f64 * 0.16, -0.01];
+                let on = floorplan::holds(&ground, [at[0], at[1]]);
+                assert!(!on || b.pieces.iter().any(|x| x.part == Part::Floor && covers(x, p.floor.unwrap(), at)), "no floor at {at:?}");
+            }
+            return;
+        }
+        for (low, high) in floorplan::areas(&ground, &[], 0) {
             for i in 0..=20 {
                 for j in 0..=20 {
                     let at = [low[0] + (high[0] - low[0]) * i as f64 / 20.0, low[1] + (high[1] - low[1]) * j as f64 / 20.0, -0.01];
@@ -1250,8 +1406,8 @@ mod tests {
             closed(&open, &open.build(1000).unwrap());
             o = o.iter().map(|q| [-q[1], q[0]]).collect();
         }
-        let bad = Plan { form: Form::Own(vec![[0.0, 0.0], [3.0, 1.0], [0.0, 3.0], [-1.0, 2.0]]), ..plan() };
-        assert!(bad.build(256).unwrap_err().contains("right angle"));
+        let bad = Plan { form: Form::Own(vec![[0.0, 0.0], [3.0, 0.0], [0.0, 1.0], [-1.0, 1.0]]), ..plan() };
+        assert!(bad.build(256).unwrap_err().contains("sharper than 45"));
     }
 
     #[test]
@@ -1433,5 +1589,99 @@ mod tests {
         }
         let short = Plan { storeys: 2, flight: Some(Flight { at: [0.0, 1.0], turns: 0, length: 1.2, rise: 0.2, landing: true }), step: Some(step), ..plan() };
         assert!(short.build(5000).unwrap_err().contains("with a landing must be longer than 1.30 m"));
+    }
+
+    /// Shapes with walls that are not along x or y.
+    fn slants() -> Vec<Corners> {
+        let square = vec![[-3.0, 0.0], [3.0, 0.0], [3.0, 6.0], [-3.0, 6.0]];
+        let mut round = square.clone();
+        for c in [3, 2, 1, 0] {
+            round = floorplan::rounded(&round, c, 2.5, 6).unwrap();
+        }
+        vec![
+            floorplan::rounded(&square, 2, 2.0, 1).unwrap(),
+            floorplan::rounded(&floorplan::bay(&square, 1, -1.5), 2, 0.6, 3).unwrap(),
+            round,
+            // A bay window, and corners of 63 and 117 degrees.
+            vec![[-3.0, 0.0], [-1.5, 0.0], [-0.8, -0.7], [0.8, -0.7], [1.5, 0.0], [3.0, 0.0], [6.0, 6.0], [-3.0, 6.0]],
+            // Turned as a whole, and one of 45 degrees.
+            square.iter().map(|p| geom::rotate(*p, 30.0)).collect(),
+            vec![[-3.0, 0.0], [6.0, 0.0], [0.0, 6.0], [-3.0, 6.0]],
+        ]
+    }
+
+    #[test]
+    fn slanted_and_round_walls_are_closed_and_have_a_floor() {
+        for (n, o) in slants().into_iter().enumerate() {
+            floorplan::check(&o).unwrap();
+            for (wall, floor) in [([1.0, 0.2, 1.0], [1.0, 1.0, 0.1]), ([0.5, 0.15, 3.0], [0.8, 1.4, 0.1])] {
+                for corners in [false, true] {
+                    let p = Plan { form: Form::Own(o.clone()), wall: Some(wall), floor: Some(floor), corners, ..plan() };
+                    let b = p.build(5000).unwrap_or_else(|e| panic!("shape {n}: {e}"));
+                    closed(&p, &b);
+                    for k in (0..o.len()).filter(|k| corners && floorplan::turn(&o, *k)[1] > 1e-6) {
+                        let (a, c) = (o[k], o[(k + 1) % o.len()]);
+                        let ([cos, sin], l) = (floorplan::turn(&o, k), geom::dist2(a, c));
+                        // Away from the corner, half way between the two walls.
+                        let out = geom::rotate([(c[1] - a[1]) / l, (a[0] - c[0]) / l], sin.atan2(cos).to_degrees() / 2.0);
+                        for far in 1..10 {
+                            let r = wall[1] * far as f64 / 10.0;
+                            let at = [c[0] + out[0] * r, c[1] + out[1] * r, 1.5];
+                            assert!(b.pieces.iter().any(|x| x.part == Part::Wall && covers(x, wall, at)), "shape {n}: a notch at corner {k}, {r:.2} m out");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn openings_stay_when_a_corner_is_cut_added_or_moved() {
+        let p = Plan { form: Form::Own(plan().outline()), doorways: vec![Doorway::door(0, -1.0, 1.0, 2.1), Doorway::window(1, 0.5, 1.0, 1.0, 1.0)], ..plan() };
+        let places = |p: &Plan| p.doorways.iter().flat_map(|d| p.edges(d).unwrap()).collect::<Vec<_>>();
+        let same = |a: &Plan, b: &Plan| places(a).iter().zip(places(b)).all(|(a, b)| geom::dist2(*a, b) < 1e-9);
+        let cut = p.rounded(0, 1.0, 3).unwrap();
+        assert!(cut.outline().len() == 7 && cut.doorways[1].wall == 4 && same(&p, &cut), "{cut:?}");
+        let last = p.rounded(3, 0.4, 2).unwrap();
+        assert!(last.doorways[1].wall == 1 && same(&p, &last), "{last:?}");
+        let out = p.split(2).unwrap().with_corner(3, [0.0, 7.0]).unwrap();
+        assert!(same(&p, &out) && out.outline().len() == 5);
+        let back = out.joined(3).unwrap();
+        assert!(same(&p, &back) && back.outline() == plan().outline());
+        assert_eq!(p.split(0).unwrap().doorways[0].wall, 0);
+        assert!(p.rounded(0, 3.2, 1).unwrap_err().contains("in the way"));
+        assert!(p.with_corner(2, [-3.0, 1.0]).is_err());
+        for p in [cut, last, out] {
+            let p = Plan { wall: Some([0.5, 0.2, 0.5]), corners: true, ..p };
+            closed(&p, &p.build(5000).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_house_with_a_round_corner_has_stairs() {
+        let o = floorplan::rounded(&[[-3.0, 0.0], [3.0, 0.0], [3.0, 6.0], [-3.0, 6.0]], 2, 2.0, 4).unwrap();
+        let flight = Flight { at: [-2.45, 1.0], turns: 0, length: 4.0, rise: 0.2, landing: false };
+        let floor = [0.5, 0.5, 0.2];
+        let p = Plan {
+            form: Form::Own(o.clone()),
+            storeys: 2,
+            flight: Some(flight),
+            step: Some([1.0, 0.4, 0.3]),
+            floor: Some(floor),
+            wall: Some([0.5, 0.2, 0.5]),
+            ..plan()
+        };
+        let b = p.build(5000).unwrap();
+        let open = p.climb().unwrap().unwrap().opens;
+        for (i, j) in (0..60).flat_map(|i| (0..60).map(move |j| (i, j))) {
+            let at = [-2.96 + i as f64 * 0.1, 0.03 + j as f64 * 0.1, 2.95];
+            let gap = open.iter().any(|(l, h)| (0..2).all(|a| l[a] + 0.01 < at[a] && at[a] < h[a] - 0.01));
+            let there = b.pieces.iter().any(|x| x.part == Part::Floor && covers(x, floor, at));
+            assert!(!(gap && there), "the way up is closed at {at:?}");
+            assert!(gap || there || !floorplan::holds(&o, [at[0], at[1]]), "no floor at {at:?}");
+        }
+        // Through the round corner they do not go.
+        let p = Plan { flight: Some(Flight { at: [2.4, 1.5], ..flight }), ..p };
+        assert!(p.build(5000).unwrap_err().contains("do not fit"));
     }
 }

@@ -25,6 +25,8 @@ enum Grab {
     Doorway(usize),
     /// Of a room of one's own shape.
     Wall(usize),
+    /// Of such a room as well; and whether it was one in a straight wall.
+    Corner(usize, bool),
     /// The stairs, held this far from their front.
     Flight([f64; 2]),
     /// The whole room, held this far from its front.
@@ -178,6 +180,43 @@ impl Site {
         if let Some(p) = found {
             self.take(Ok(p));
         }
+    }
+
+    /// Corner `c` goes to `p`, or into line with a corner beside it, or between
+    /// the two, when it is near that. It stays where no room would be left.
+    fn bend(&mut self, c: usize, p: [f64; 2]) {
+        let n = self.own.len();
+        let beside = [self.own[(c + n - 1) % n], self.own[(c + 1) % n]];
+        let mut to = p.map(|x| geom::snap(x, 0.05));
+        for axis in 0..2 {
+            if let Some(b) = beside.iter().find(|b| (b[axis] - p[axis]).abs() < NEAR) {
+                to[axis] = b[axis];
+            }
+        }
+        let line = floorplan::nearest(p, beside);
+        if geom::dist2(line, p) < NEAR {
+            to = line;
+        }
+        if let Ok(new) = self.shape().with_corner(c, to) {
+            self.take(Ok(new));
+        }
+    }
+
+    /// Whether corner `c` is in the middle of a straight wall.
+    fn is_straight(&self, c: usize) -> bool {
+        let n = self.own.len();
+        let [cos, sin] = floorplan::turn(&self.own, (c + n - 1) % n);
+        cos > 0.0 && sin.abs() < 1e-6
+    }
+
+    /// How many walls an arc is made of that begins `by` metres before a corner:
+    /// as long as a piece of the wall, or half a metre.
+    fn arc(&self, k: usize, by: f64) -> usize {
+        let [cos, sin] = floorplan::turn(&self.own, k);
+        let angle = sin.atan2(cos).abs();
+        let round = by / (angle / 2.0).tan().max(1e-3) * angle;
+        let piece = self.wall.known().map_or(0.5, |s| s[0].max(s[1]).max(0.2));
+        ((round / piece).floor() as usize).clamp(2, 8)
     }
 
     /// Moves the stairs sideways to a wall that is nearer than `reach`: a strip
@@ -364,8 +403,7 @@ impl EditorApp {
                             ui.selectable_value(&mut s.kind, Outline::Corner, "Without a corner")
                                 .on_hover_text("An L shape: the corner at the back on the right");
                             let own = ui.selectable_label(s.kind == Outline::Own, "Own shape");
-                            if own.on_hover_text("Any walls that meet at right angles. Starts from the shape that is there").clicked() && s.kind != Outline::Own
-                            {
+                            if own.on_hover_text("Walls of any length and direction. Starts from the shape that is there").clicked() && s.kind != Outline::Own {
                                 (s.kind, s.own) = (Outline::Own, was);
                                 s.refused.clear();
                             }
@@ -633,12 +671,30 @@ fn own_shape(ui: &mut Ui, s: &mut Site, metres: &impl Fn(&mut f64, &mut Ui, &str
             s.take(s.shape().with_bay(k, -by));
         }
     });
-    let text = format!("{walls} walls, {:.1} m² of floor. On the Plan walls are dragged; a double click on one makes a bay.", floorplan::area(&s.own));
+    ui.horizontal(|ui| {
+        let (k, by) = (s.wall_now.min(s.own.len() - 1), s.by);
+        let next = (k + 1) % s.own.len() + 1;
+        if ui.small_button("New corner").on_hover_text("In the middle of the wall; drag it on the Plan").clicked() {
+            s.take(s.shape().split(k));
+        }
+        if ui.small_button("Cut the corner").on_hover_text(format!("The one between walls {} and {next}", k + 1)).clicked() {
+            s.take(s.shape().rounded(k, by, 1));
+        }
+        if ui.small_button("Round the corner").on_hover_text(format!("The one between walls {} and {next}, with walls as long as a piece", k + 1)).clicked() {
+            s.take(s.shape().rounded(k, by, s.arc(k, by)));
+        }
+    });
+    let walls = s.own.len();
+    let text =
+        format!("{walls} walls, {:.1} m² of floor. On the Plan walls and corners are dragged; a double click on a wall makes a bay.", floorplan::area(&s.own));
     ui.add(egui::Label::new(egui::RichText::new(text).color(WEAK).small()).wrap());
     if !s.refused.is_empty() {
         ui.add(egui::Label::new(egui::RichText::new(&s.refused).color(AMBER).small()).wrap());
     }
 }
+
+/// So near a corner goes into line with the ones beside it.
+const NEAR: f64 = 0.12;
 
 /// How near the pointer must be to a doorway or a wall on the plan, points.
 const GRAB: f32 = 9.0;
@@ -673,6 +729,15 @@ impl Site {
         let o: Vec<Pos2> = self.own.iter().map(|p| to(self.flat(at, *p))).collect();
         let all = (0..o.len()).map(|k| (k, away(pointer, o[k], o[(k + 1) % o.len()])));
         all.filter(|w| w.1 <= GRAB).min_by(|a, b| a.1.total_cmp(&b.1)).map(|w| w.0)
+    }
+
+    /// The corner under the pointer, when corners can be moved.
+    fn corner_at(&self, at: [f64; 3], pointer: Pos2, to: &impl Fn([f64; 2]) -> Pos2) -> Option<usize> {
+        if self.stairs || self.kind != Outline::Own {
+            return None;
+        }
+        let all = self.own.iter().enumerate().map(|(k, p)| (k, to(self.flat(at, *p)).distance(pointer)));
+        all.filter(|c| c.1 <= GRAB).min_by(|a, b| a.1.total_cmp(&b.1)).map(|c| c.0)
     }
 
     /// A doorway the chosen door fits into.
@@ -732,6 +797,11 @@ impl Site {
         }
         if resp.drag_started_by(egui::PointerButton::Primary) {
             self.moving = pressed.and_then(|p| {
+                if let Some(c) = self.corner_at(at, p, to) {
+                    // The buttons are for the corner where a wall ends.
+                    self.wall_now = (c + self.own.len() - 1) % self.own.len();
+                    return Some(Grab::Corner(c, self.is_straight(c)));
+                }
                 if let Some(n) = self.doorway_at(at, p, to).filter(|_| !self.stairs) {
                     return Some(Grab::Doorway(n));
                 }
@@ -761,6 +831,7 @@ impl Site {
                     let out = geom::snap(floorplan::out_of(&self.own, k, self.back(at, w)), 0.05);
                     self.pull(k, out);
                 }
+                Grab::Corner(c, _) => self.bend(c, self.back(at, w)),
                 Grab::Flight(by) => {
                     let q = self.back(at, w);
                     self.flight.at = [geom::snap(q[0] - by[0], 0.05), geom::snap(q[1] - by[1], 0.05)];
@@ -774,8 +845,11 @@ impl Site {
             }
         }
         if resp.drag_stopped() {
-            if let Grab::Wall(_) = what {
-                self.take(Ok(self.shape().straightened(STRAIGHT)));
+            match what {
+                Grab::Wall(_) => self.take(Ok(self.shape().straightened(STRAIGHT))),
+                // Let go of in line with the ones beside it, it is none any more.
+                Grab::Corner(c, false) if self.is_straight(c) => self.take(self.shape().joined(c)),
+                _ => {}
             }
             self.moving = None;
         }
@@ -829,19 +903,36 @@ impl Site {
                 blue,
             );
         }
+        let corner = match self.moving {
+            Some(Grab::Corner(c, _)) => Some(c),
+            Some(_) => None,
+            None => pointer.and_then(|p| self.corner_at(at, p, to)),
+        };
+        if self.kind == Outline::Own {
+            for (c, p) in outline.iter().enumerate() {
+                let on = corner == Some(c);
+                painter.circle_filled(*p, if on { 6.0 } else { 3.0 }, if on { Color32::WHITE } else { blue });
+            }
+        }
         let under = match self.moving {
             Some(Grab::Doorway(n)) => Some(n),
             Some(_) => None,
-            None => pointer.and_then(|p| self.doorway_at(at, p, to)),
+            None => pointer.filter(|_| corner.is_none()).and_then(|p| self.doorway_at(at, p, to)),
         };
         let wall = match self.moving {
             Some(Grab::Wall(k)) => Some(k),
-            None if under.is_none() => pointer.and_then(|p| self.wall_at(at, p, to)),
+            None if under.is_none() && corner.is_none() => pointer.and_then(|p| self.wall_at(at, p, to)),
             _ => None,
         };
         if let Some(k) = wall.filter(|k| *k < outline.len()) {
             let (a, b) = (outline[k], outline[(k + 1) % outline.len()]);
             painter.line_segment([a, b], Stroke::new(4.0, Color32::WHITE));
+            let long = geom::dist2(self.own[k], self.own[(k + 1) % self.own.len()]);
+            painter.text(a + (b - a) * 0.5 + Vec2::new(0.0, -16.0), Align2::CENTER_BOTTOM, format!("{long:.2} m"), FontId::proportional(12.0), Color32::WHITE);
+        }
+        // How long the walls beside a corner are.
+        for k in corner.into_iter().flat_map(|c| [(c + outline.len() - 1) % outline.len(), c]) {
+            let (a, b) = (outline[k], outline[(k + 1) % outline.len()]);
             let long = geom::dist2(self.own[k], self.own[(k + 1) % self.own.len()]);
             painter.text(a + (b - a) * 0.5 + Vec2::new(0.0, -16.0), Align2::CENTER_BOTTOM, format!("{long:.2} m"), FontId::proportional(12.0), Color32::WHITE);
         }

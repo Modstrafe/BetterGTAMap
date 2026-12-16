@@ -1,6 +1,7 @@
-//! The outline of a room as the user draws it: any shape whose walls meet at
-//! right angles. Corners go against the clock, so the room is on the left of
-//! every wall; wall `k` runs from corner `k` to the next one.
+//! The outline of a room as the user draws it. Its corners are between 45 and
+//! 270 degrees wide, seen from the room; a round wall is many short ones.
+//! Corners go against the clock, so the room is on the left of every wall;
+//! wall `k` runs from corner `k` to the next one.
 
 use crate::geom;
 
@@ -26,6 +27,44 @@ fn way(o: &[[f64; 2]], k: usize) -> [f64; 2] {
     [(c[0] - a[0]) / l, (c[1] - a[1]) / l]
 }
 
+/// The cosine and the sine of the turn from wall `k` to the next one; the sine
+/// is above zero where it turns left, into the room.
+pub fn turn(o: &[[f64; 2]], k: usize) -> [f64; 2] {
+    let (a, b) = (way(o, k), way(o, (k + 1) % o.len()));
+    [a[0] * b[0] + a[1] * b[1], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// Whether any wall is slanted.
+pub fn slanted(o: &[[f64; 2]]) -> bool {
+    (0..o.len()).map(|k| wall(o, k)).any(|[a, c]| (c[0] - a[0]).abs().min((c[1] - a[1]).abs()) > SAME)
+}
+
+/// The point between `a` and `c` that is nearest to `p`.
+pub fn nearest(p: [f64; 2], [a, c]: [[f64; 2]; 2]) -> [f64; 2] {
+    let (x, y) = (c[0] - a[0], c[1] - a[1]);
+    let t = (((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y).max(SAME * SAME)).clamp(0.0, 1.0);
+    [a[0] + x * t, a[1] + y * t]
+}
+
+fn off(p: [f64; 2], wall: [[f64; 2]; 2]) -> f64 {
+    geom::dist2(p, nearest(p, wall))
+}
+
+/// How far `p` is out of the room.
+pub fn outside(o: &[[f64; 2]], p: [f64; 2]) -> f64 {
+    if holds(o, p) {
+        return 0.0;
+    }
+    (0..o.len()).map(|k| off(p, wall(o, k))).fold(f64::MAX, f64::min)
+}
+
+/// Whether two walls cross or touch.
+fn meet(p: [[f64; 2]; 2], q: [[f64; 2]; 2]) -> bool {
+    let side = |[a, c]: [[f64; 2]; 2], p: [f64; 2]| (c[0] - a[0]) * (p[1] - a[1]) - (c[1] - a[1]) * (p[0] - a[0]);
+    let across = |p: [[f64; 2]; 2], q: [[f64; 2]; 2]| side(p, q[0]) * side(p, q[1]) < 0.0;
+    across(p, q) && across(q, p) || p.iter().any(|x| off(*x, q) < SAME) || q.iter().any(|x| off(*x, p) < SAME)
+}
+
 /// Square metres; below zero when the corners go with the clock.
 pub fn area(o: &[[f64; 2]]) -> f64 {
     (0..o.len()).map(|k| wall(o, k)).map(|[a, c]| a[0] * c[1] - c[0] * a[1]).sum::<f64>() / 2.0
@@ -47,27 +86,27 @@ pub fn check(o: &[[f64; 2]]) -> Result<(), String> {
     }
     for k in 0..o.len() {
         let [a, c] = wall(o, k);
-        let (x, y) = ((c[0] - a[0]).abs(), (c[1] - a[1]).abs());
-        let ([p, q], next) = (way(o, k), way(o, (k + 1) % o.len()));
-        if x.min(y) > SAME || (p * next[0] + q * next[1]).abs() > SAME {
-            return Err(format!("Wall {} does not meet the next one at a right angle", k + 1));
-        }
-        if x.max(y) < SHORTEST - SAME {
+        if geom::dist2(a, c) < SHORTEST - SAME {
             return Err(format!("Wall {} is shorter than {SHORTEST} m", k + 1));
         }
     }
-    let within = |a: [f64; 2], c: [f64; 2], axis: usize| (a[axis].min(c[axis]), a[axis].max(c[axis]));
+    for k in 0..o.len() {
+        // A sharper corner has no place for the walls round it, and past a
+        // wall that turns back farther they would stand in the room.
+        let ([cos, sin], next) = (turn(o, k), (k + 1) % o.len() + 1);
+        if sin > 0.0 && cos < -std::f64::consts::FRAC_1_SQRT_2 - SAME {
+            return Err(format!("The corner between walls {} and {next} is sharper than 45°", k + 1));
+        }
+        if sin <= 0.0 && cos < -SAME {
+            return Err(format!("The corner between walls {} and {next} is wider than 270°", k + 1));
+        }
+    }
     for k in 0..o.len() {
         for j in k + 2..o.len() {
             if k == 0 && j == o.len() - 1 {
                 continue;
             }
-            let ([a, c], [e, f]) = (wall(o, k), wall(o, j));
-            let meet = (0..2).all(|axis| {
-                let (s, t) = (within(a, c, axis), within(e, f, axis));
-                s.0 <= t.1 + SAME && t.0 <= s.1 + SAME
-            });
-            if meet {
+            if meet(wall(o, k), wall(o, j)) {
                 return Err(format!("Walls {} and {} run into each other", k + 1, j + 1));
             }
         }
@@ -91,12 +130,76 @@ pub fn holds(o: &[[f64; 2]], p: [f64; 2]) -> bool {
 
 /// Wall `k` this much farther out; the walls beside it get longer or shorter.
 pub fn push(o: &[[f64; 2]], k: usize, out: f64) -> Corners {
-    let [x, y] = way(o, k);
+    let ([x, y], n) = (way(o, k), o.len());
     let mut new = o.to_vec();
-    for n in [k, (k + 1) % o.len()] {
-        new[n] = [o[n][0] + y * out, o[n][1] - x * out];
+    for (c, beside) in [(k, (k + n - 1) % n), ((k + 1) % n, (k + 1) % n)] {
+        // Along the wall beside it, unless that one goes nearly the same way.
+        let m = way(o, beside);
+        let by = m[0] * y - m[1] * x;
+        let [p, q] = if by.abs() < 0.1 { [y * out, -x * out] } else { [m[0] * out / by, m[1] * out / by] };
+        new[c] = [o[c][0] + p, o[c][1] + q];
     }
     new
+}
+
+/// A new corner in the middle of wall `k`. Walls after it count one more.
+pub fn split(o: &[[f64; 2]], k: usize) -> Corners {
+    let [a, c] = wall(o, k);
+    let mut new = o.to_vec();
+    new.insert(k + 1, [0, 1].map(|i| (a[i] + c[i]) / 2.0));
+    new
+}
+
+/// Without corner `c`: the wall before it goes on to the next corner. Also the
+/// number every old wall has then.
+pub fn joined(o: &[[f64; 2]], c: usize) -> (Corners, Vec<usize>) {
+    let n = o.len();
+    let mut new = o.to_vec();
+    if c == 0 {
+        // The front wall stays the first one.
+        new[0] = o[n - 1];
+        new.pop();
+        return (new, (0..n).map(|w| w % (n - 1)).collect());
+    }
+    new.remove(c);
+    (new, (0..n).map(|w| if w < c { w } else { w - 1 }).collect())
+}
+
+/// Corner `c` cut off `by` metres before and after it, by one wall or by an
+/// arc of `parts`. They come after the wall that ends there, or last when that
+/// is the last one.
+pub fn rounded(o: &[[f64; 2]], c: usize, by: f64, parts: usize) -> Result<Corners, String> {
+    let n = o.len();
+    let before = (c + n - 1) % n;
+    let [cos, sin] = turn(o, before);
+    let angle = sin.atan2(cos);
+    if angle.abs() < 0.05 {
+        return Err("There is no corner: the walls go the same way".into());
+    }
+    for w in [before, c] {
+        let [a, e] = wall(o, w);
+        if geom::dist2(a, e) < by + SHORTEST - SAME {
+            return Err(format!("Wall {} is too short to cut {by:.2} m off it", w + 1));
+        }
+    }
+    let ([x, y], [p, q]) = (way(o, before), way(o, c));
+    let (from, to) = ([o[c][0] - x * by, o[c][1] - y * by], [o[c][0] + p * by, o[c][1] + q * by]);
+    // Both walls touch the circle.
+    let r = by / (angle / 2.0).tan();
+    let middle = [from[0] - y * r, from[1] + x * r];
+    let mut arc: Corners = (0..parts)
+        .map(|k| {
+            let [x, y] = geom::rotate([from[0] - middle[0], from[1] - middle[1]], (angle * k as f64 / parts as f64).to_degrees());
+            [middle[0] + x, middle[1] + y]
+        })
+        .collect();
+    let mut new = o.to_vec();
+    new[c] = to;
+    if c > 0 {
+        arc.extend(new.split_off(c));
+    }
+    new.extend(arc);
+    Ok(new)
 }
 
 /// How far `p` is out of wall `k`.
@@ -128,7 +231,8 @@ pub fn straighten(o: &[[f64; 2]], short: f64) -> (Corners, Vec<usize>) {
         let n = now.len();
         let step = (0..n).find(|k| {
             let ([a, c], before, after) = (wall(&now, *k), way(&now, (k + n - 1) % n), way(&now, (k + 1) % n));
-            geom::dist2(a, c) < short - SAME && before[0] * after[0] + before[1] * after[1] > 0.5
+            let across = (before[0] * (c[0] - a[0]) + before[1] * (c[1] - a[1])).abs() < SAME;
+            geom::dist2(a, c) < short - SAME && across && before[0] * after[0] + before[1] * after[1] > 1.0 - SAME
         });
         let Some(k) = step else { break };
         // The wall after the step comes into line with the one before it.
@@ -149,6 +253,48 @@ pub fn straighten(o: &[[f64; 2]], short: f64) -> (Corners, Vec<usize>) {
         return (o.to_vec(), (0..o.len()).collect());
     }
     (now, kept)
+}
+
+/// The floor between `low` and `high` across `axis`, as far as it goes along it:
+/// `(from, to)`, from left to right. Between two of them there is none.
+pub fn spans(o: &[[f64; 2]], [low, high]: [f64; 2], axis: usize) -> Vec<(f64, f64)> {
+    let other = 1 - axis;
+    let mut cuts: Vec<f64> = o.iter().map(|p| p[other]).filter(|y| low < *y && *y < high).chain([low, high]).collect();
+    cuts.sort_by(f64::total_cmp);
+    let mut all: Vec<(f64, f64)> = Vec::new();
+    for c in cuts.windows(2).filter(|c| c[1] - c[0] > SAME) {
+        let y = (c[0] + c[1]) / 2.0;
+        // Where the walls are in the middle of the strip, and how far they
+        // reach in it. No corner is within, so they stay in this order.
+        let mut walls: Vec<(f64, f64, f64)> = (0..o.len())
+            .map(|k| wall(o, k))
+            .filter(|[a, e]| (a[other] > y) != (e[other] > y))
+            .map(|[a, e]| {
+                let x = |y: f64| a[axis] + (y - a[other]) / (e[other] - a[other]) * (e[axis] - a[axis]);
+                (x(y), x(c[0]).min(x(c[1])), x(c[0]).max(x(c[1])))
+            })
+            .collect();
+        walls.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.extend(walls.chunks_exact(2).map(|w| (w[0].1, w[1].2)));
+    }
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut whole: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in all {
+        match whole.last_mut().filter(|w| from <= w.1 + SAME) {
+            Some(w) => w.1 = w.1.max(to),
+            None => whole.push((from, to)),
+        }
+    }
+    whole
+}
+
+/// Where walls go along `axis`, and the outermost corners: between two of these
+/// the floor has no straight edge that way.
+pub fn lines(o: &[[f64; 2]], axis: usize) -> Vec<f64> {
+    let other = 1 - axis;
+    let walls = (0..o.len()).map(|k| wall(o, k)).filter(|[a, c]| (a[other] - c[other]).abs() < SAME).map(|[a, _]| a[other]);
+    let ends = [o.iter().map(|p| p[other]).fold(f64::MAX, f64::min), o.iter().map(|p| p[other]).fold(f64::MIN, f64::max)];
+    walls.chain(ends).collect()
 }
 
 /// The floor in squares between all lines that matter.
@@ -183,7 +329,7 @@ impl Cells {
 }
 
 /// The floor without its holes as rectangles that do not overlap, cut into
-/// strips along x (`axis` 0) or y.
+/// strips along x (`axis` 0) or y. Only where every wall is along x or y.
 pub fn areas(o: &[[f64; 2]], holes: &[Rect], axis: usize) -> Vec<Rect> {
     let c = Cells::new(o, holes);
     let (along, across) = (c.at[axis].len() - 1, c.at[1 - axis].len() - 1);
@@ -229,10 +375,12 @@ pub fn grown(o: &[[f64; 2]], holes: &[Rect], r: Rect, axis: usize) -> Rect {
 
 /// Whether the whole rectangle is floor.
 pub fn holds_all(o: &[[f64; 2]], r: Rect) -> bool {
-    // As a hole it must take away exactly its own size.
-    let size = |v: Vec<Rect>| v.iter().map(|(l, h)| (h[0] - l[0]) * (h[1] - l[1])).sum::<f64>();
-    let own = (r.1[0] - r.0[0]) * (r.1[1] - r.0[1]);
-    own > 0.0 && (size(areas(o, &[], 0)) - size(areas(o, &[r], 0)) - own).abs() < 1e-4
+    let (l, h) = (r.0.map(|x| x + 1e-5), r.1.map(|x| x - 1e-5));
+    if l[0] >= h[0] || l[1] >= h[1] {
+        return false;
+    }
+    let c = [l, [h[0], l[1]], h, [l[0], h[1]]];
+    c.iter().all(|p| holds(o, *p)) && (0..o.len()).all(|k| (0..4).all(|e| !meet(wall(o, k), [c[e], c[(e + 1) % 4]])))
 }
 
 #[cfg(test)]
@@ -272,7 +420,9 @@ mod tests {
     fn what_is_no_room_is_said() {
         let no = |o: &[[f64; 2]], part: &str| assert!(check(o).unwrap_err().contains(part), "{:?}", check(o));
         no(&square()[..3], "4 to 40");
-        no(&[[0.0, 0.0], [3.0, 0.5], [3.0, 3.0], [0.0, 3.0]], "right angle");
+        no(&[[0.0, 0.0], [3.0, 0.0], [0.5, 1.0], [0.0, 3.0]], "sharper than 45");
+        no(&[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [1.5, 0.5], [0.0, 3.0]], "sharper than 45");
+        no(&[[-4.0, 0.0], [4.0, 0.0], [4.0, 6.0], [1.0, 6.0], [0.0, 3.0], [-1.0, 6.0], [-4.0, 6.0]], "wider than 270");
         no(&[[0.0, f64::NAN], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]], "not known");
         no(&[[0.0, 0.0], [300.0, 0.0], [300.0, 3.0], [0.0, 3.0]], "at most 100");
         no(&square().into_iter().rev().collect::<Vec<_>>(), "wrong way");
@@ -309,5 +459,82 @@ mod tests {
         assert!(holds_all(&o, hole));
         assert!(!holds_all(&o, ([0.0, 2.0], [9.0, 3.0])));
         assert!(!holds_all(&square(), ([-1.0, -0.5], [1.0, 1.0])));
+    }
+
+    #[test]
+    fn corners_are_cut_rounded_added_and_taken_away() {
+        for c in 0..4 {
+            let cut = rounded(&square(), c, 1.0, 1).unwrap();
+            check(&cut).unwrap();
+            assert!((area(&cut) - 35.5).abs() < 1e-9 && cut.len() == 5 && slanted(&cut));
+            let round = rounded(&square(), c, 2.0, 8).unwrap();
+            check(&round).unwrap();
+            // Eight chords of a quarter of a circle of 2 m.
+            let sector = 8.0 * 0.5 * 4.0 * (std::f64::consts::FRAC_PI_2 / 8.0).sin();
+            assert!((area(&round) - (36.0 - 4.0 + sector)).abs() < 1e-9, "{round:?}");
+            // The walls that were there keep their place in the list.
+            for w in 0..4 {
+                let now = wall(&round, if c == 0 || w < c { w } else { w + 8 });
+                assert!(now.iter().all(|p| off(*p, wall(&square(), w)) < 1e-9), "corner {c}, wall {w}");
+            }
+        }
+        // Inner corners as well.
+        let niche = bay(&square(), 1, -1.0);
+        check(&rounded(&niche, 3, 0.5, 4).unwrap()).unwrap();
+        assert!(rounded(&square(), 1, 5.95, 1).unwrap_err().contains("too short"));
+        for k in 0..4 {
+            let o = split(&square(), k);
+            check(&o).unwrap();
+            assert!(rounded(&o, k + 1, 0.5, 3).unwrap_err().contains("no corner"));
+            assert_eq!(joined(&o, k + 1).0, square());
+        }
+        let (o, now) = joined(&split(&square(), 3), 0);
+        assert_eq!((o.len(), now), (4, vec![0, 1, 2, 3, 0]));
+        assert_eq!(o[0], [-3.0, 3.0]);
+    }
+
+    #[test]
+    fn a_slanted_wall_is_pushed_along_the_ones_beside_it() {
+        let o = rounded(&square(), 1, 2.0, 1).unwrap();
+        let p = push(&o, 1, 0.5);
+        check(&p).unwrap();
+        assert!((out_of(&o, 1, p[1]) - 0.5).abs() < 1e-9 && (out_of(&o, 1, p[2]) - 0.5).abs() < 1e-9);
+        assert!(p[1][1].abs() < 1e-9 && (p[2][0] - 3.0).abs() < 1e-9, "{p:?}");
+    }
+
+    #[test]
+    fn the_spans_are_where_the_floor_is() {
+        let mut o = rounded(&bay(&square(), 2, -2.0), 1, 2.0, 5).unwrap();
+        o[0] = [-4.0, -1.0];
+        check(&o).unwrap();
+        for axis in 0..2 {
+            for k in 0..30 {
+                let low = -1.2 + k as f64 * 0.25 - if axis == 1 { 3.0 } else { 0.0 };
+                let s = spans(&o, [low, low + 0.5], axis);
+                let at = |x: f64, y: f64| if axis == 0 { [x, y] } else { [y, x] };
+                for (i, j) in (0..=400).flat_map(|i| (0..=4).map(move |j| (i, j))) {
+                    let (x, y) = (-5.0 + i as f64 * 0.03, low + j as f64 * 0.125);
+                    assert!(!holds(&o, at(x, y)) || s.iter().any(|s| s.0 - 1e-6 <= x && x <= s.1 + 1e-6), "axis {axis}: {x} {y} is not in {s:?}");
+                }
+                // And they end with the floor.
+                for x in s.iter().flat_map(|s| [s.0 + 0.02, s.1 - 0.02]) {
+                    let on = (0..=50).any(|j| outside(&o, at(x, low + j as f64 * 0.01)) < 0.01);
+                    assert!(on, "axis {axis}: nothing at {x}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_rectangle_fits_under_a_slanted_wall_or_not() {
+        let o = rounded(&square(), 2, 2.0, 1).unwrap();
+        assert!(holds_all(&o, ([0.0, 0.0], [3.0, 4.0])));
+        assert!(holds_all(&o, ([1.0, 4.0], [2.0, 5.0])));
+        assert!(!holds_all(&o, ([1.0, 4.0], [2.2, 5.0])));
+        // A corner of the room stands in it, though its own are all inside.
+        let mut o = square();
+        o.splice(1..1, [[-0.5, 1.0], [0.0, 2.0], [0.5, 1.0]]);
+        assert!(!holds_all(&o, ([-1.0, 1.5], [1.0, 3.0])));
+        assert!(holds_all(&o, ([-1.0, 2.0], [1.0, 3.0])));
     }
 }

@@ -190,7 +190,8 @@ const requirements = [
      'Cycle 50: rooms of one\'s own can share a wall, and are moved on the plan; the lamps of a property light the editor\'s view and pictures',
      'Cycle 56: "Build a room" takes any right-angled shape drawn on the plan, windows with wall under and over them, and up to ten storeys with stairs and the opening over them. Unit tests walk the walls, the floor and every step; `--ui-check` draws, builds and takes back a house of two storeys with the mouse, off screen, from made-up pieces',
      'Cycle 57: stairs with a landing, and walls that close round the outer corners; a unit test walks every step and the landing in four directions, the switches are used in --ui-check',
-     'Open: slanted and round walls; the plain pieces the program makes are seen in the Studio only, and no wall, floor or door of the game comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game']),
+     'Cycle 57: slanted and round walls: corners of 45 to 270 degrees are dragged on the plan, cut or rounded. Unit tests walk along the walls and over the floor of six such shapes; `--ui-check` makes one with the mouse and builds it, off screen, from the plain pieces',
+     'Open: the plain pieces the program makes are seen in the Studio only, and no wall, floor or door of the game comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game']),
   // --- Vehicles ---
   R('INT-03', 'interiors', 'Transition interiors: an entrance that moves the player to a place inside, and back', 'medium', 'implemented', 'integration_tested',
     ['Cycle 44: made in the editor by two clicks in the 3D view, with circles, arrows and labels there and a form beside the doors; what the mod would refuse is refused at the click. Unit tests, and `--ui-check` through the real interface',

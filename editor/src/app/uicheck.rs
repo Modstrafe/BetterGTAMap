@@ -1074,6 +1074,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     built_room(s, out)?;
     built_house(s, out)?;
     basic_house(s, out)?;
+    round_room(s, out)?;
     several(s, out)?;
     brought_in(s, out)?;
     own_world(s, out)?;
@@ -1360,6 +1361,77 @@ fn built_house(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.site = Default::default();
     s.settle();
     println!("ok  a house of two storeys is drawn on the plan, with a bay, windows and stairs, built and taken back");
+    Ok(())
+}
+
+/// Slanted and round walls, with the pieces the program makes.
+fn round_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    s.app.site = Default::default();
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.click("Build a room...")?;
+    s.rest();
+    s.click("Make plain pieces")?;
+    s.rest();
+    models_are_ready(s, 20)?;
+    s.click("Own shape")?;
+    let (place, heading) = (s.app.site_at().ok_or("the room is nowhere")?, s.app.site.heading);
+    s.app.settings.plan_view = true;
+    s.app.view.scale = 34.0;
+    s.app.view.center = [place[0] - 6.0, place[1] + 3.0];
+    s.settle();
+    let (view, middle) = (s.app.view, s.app.canvas.center());
+    let on = |x: f64, y: f64| {
+        let [x, y] = geom::rotate([x, y], heading);
+        let [x, y] = view.to_screen([place[0] + x, place[1] + y], [middle.x as f64, middle.y as f64]);
+        Pos2::new(x as f32, y as f32)
+    };
+    let is = |s: &Stage, c: usize, p: [f64; 2]| geom::dist2(s.app.site.corners()[c], p) < 0.06;
+    // The corner at the back on the right goes out and is cut, the one on the
+    // left is made round: the buttons are for the corner touched last.
+    s.drag(on(2.0, 5.0), on(2.0, 6.0));
+    ensure(s.app.site.corners().len() == 4 && is(s, 2, [2.0, 6.0]), &format!("dragging a corner made {:?}", s.app.site.corners()))?;
+    ensure(s.app.site_at() == Some(place), "a corner was dragged and the room went with it")?;
+    s.click("Cut the corner")?;
+    ensure(s.app.site.corners().len() == 5 && is(s, 2, [2.0, 5.0]), &format!("cutting it made {:?}", s.app.site.corners()))?;
+    s.drag(on(-2.0, 5.0), on(-2.0, 5.5));
+    s.click("Round the corner")?;
+    let round = s.app.site.corners();
+    ensure(round.len() > 6 && s.sees(&format!("{} walls", round.len())), &format!("rounding it made {round:?}"))?;
+    s.save(out, "8-round-plan.png")?;
+    // A new corner goes out, and in line again it is gone.
+    s.write_at(s.nth("wall", 0).or_else(|| s.nth("wall 4", 0)), "2")?;
+    s.click("New corner")?;
+    ensure(is(s, 2, [2.0, 2.5]), &format!("the new corner is not in the middle of wall 2: {:?}", s.app.site.corners()))?;
+    s.drag(on(2.0, 2.5), on(2.8, 2.5));
+    ensure(is(s, 2, [2.8, 2.5]), "the new corner does not go out")?;
+    s.drag(on(2.8, 2.5), on(2.05, 2.5));
+    ensure(s.app.site.corners() == round, &format!("the corner is still there: {:?}", s.app.site.corners()))?;
+    s.app.settings.plan_view = false;
+    s.settle();
+    s.click_start("Build it: ")?;
+    models_are_ready(s, 20)?;
+    let made = s.app.cur_props().to_vec();
+    let slanted = made.iter().filter(|p| p.label == "Wall" && (geom::snap(p.heading - heading, 0.01).rem_euclid(90.0) - 45.0).abs() < 44.9).count();
+    ensure(slanted >= 12, &format!("only {slanted} of {} pieces are slanted", made.len()))?;
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(place[0] as f32 + 6.0, place[1] as f32 - 4.0, 8.5), 45.0);
+    s.app.view3d.camera.pitch = -38.0;
+    s.settle();
+    s.click("Labels")?;
+    s.save(out, "8-round-built.png")?;
+    s.click("Labels")?;
+    s.click("Undo")?;
+    ensure(s.app.cur_props().is_empty(), "\"Undo\" did not take the room away")?;
+    for name in s.app.own_model_names() {
+        s.app.bring.shelf.delete(&name)?;
+    }
+    s.app.own_models_changed();
+    s.app.site = Default::default();
+    s.settle();
+    println!("ok  a room gets a slanted and a round wall on the plan, and a corner that is dragged back into line is gone");
     Ok(())
 }
 
