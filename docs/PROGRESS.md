@@ -2,6 +2,30 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 42 — 16 December 2026 — several objects at once, and where the game copy comes from (EDIT-01, ARCH-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet.
+
+- **Several props are one selection**: Ctrl+click, Ctrl+A, or a frame drawn in the plan.
+  They are moved, turned as one piece, lined up, spread evenly, put down, duplicated and
+  deleted together. "Repeat" makes rows and curves of copies.
+- **Handles in the 3D view**: three arrows, a square for the ground, a ring. Steps of 10 cm
+  and 15°; with Shift 1 cm and 1°. One drag is one undo step.
+- **The clipboard** carries props with their arrangement, also to another property.
+- **"Contents"** lists what is in the property, to find, hide and fix it. Hiding and fixing
+  are for the editor only and are not saved.
+- **Unsaved work is kept aside** every 20 s and offered at the next start. The property's
+  files do not change until one saves.
+
+**Work on the game's archives has stopped.** The release note in the game folder says that a
+group published this build and its executable without the publisher's consent. Until now the
+project called it the owner's own copy; nobody had checked. No further keys are read from it,
+entries with a cipher of their own stay closed, and the reader is not extended or shipped.
+ARCH-03 is therefore open and not pursued. Whether it would have worked was not tried.
+[SECURITY.md](../SECURITY.md) has the rule. The white surfaces of MAT-04 stay white for the same reason.
+
+Editor 204 tests with the GPU ones, view3d 114 (2 asset-dependent ones ignored).
+
 ## Cycle 41 — 16 December 2026 — a property photographed in the editor (PHOTO-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, production renderer, at two real places. Not seen

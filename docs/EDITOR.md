@@ -75,6 +75,20 @@ VodkaEdit.exe --capabilities [mod folder]
 
 Only models marked as tried can be exported. A door plan is exported and the mod ignores it for now; the export says so.
 
+## Several objects at once
+
+| To do this | Do that |
+|---|---|
+| Choose several | Ctrl+click; Ctrl+A for all; in the plan, drag a frame starting on empty ground |
+| Move or turn them | Drag an arrow, the square or the ring. Steps of 10 cm and 15°; Shift: 1 cm and 1° |
+| Line them up | "Same x", "Same y", "Same height", "Same heading": like the first one chosen |
+| Make a row or a curve | "Repeat": how many copies, and the step and turn from one to the next |
+| Carry them elsewhere | Ctrl+C or Ctrl+X, open another property, Ctrl+V |
+
+"Contents", at the bottom left, lists everything in the property. The box shows or hides an object, "Fix" keeps it from being clicked or moved, a double click goes there. Both last until the editor is closed.
+
+Unsaved work is kept aside every 20 seconds. If the editor ends without saving, it offers the work when the folder is opened again. It is written to the property's file only when you save.
+
 ## Doors and what is behind them
 
 This needs the world's own geometry, which loads around the open place by itself (see "The map"); the height map has no walls to measure.

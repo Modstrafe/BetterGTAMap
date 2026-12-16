@@ -45,7 +45,8 @@ const requirements = [
   R('ARCH-02', 'archive', 'Nested archive recursion + resource extraction (DEFLATE, chunk fmt 2/3/4)', 'critical', 'implemented', 'verified_in_reader',
     ['400/400 levels.rpf resources decompress to exact size']),
   R('ARCH-03', 'archive', 'Per-file AES resource decryption', 'high', 'not_implemented', 'none', [],
-    ['Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.']),
+    ['Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher\'s consent, so its ciphered files stay closed. Missing: a lawfully obtained copy (SECURITY.md). Whether it would work was not tried.',
+     'Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.']),
   R('GEOM-01', 'geometry', 'Drawable (.zdr) -> compact triangle mesh (positions, normals, indices)', 'critical', 'implemented', 'verified_in_reader',
     ['200 levels.rpf drawables: 2.27M verts, 3.44M tris; positions inside stored bbox; meshlet self-check 7770/7770']),
   R('GEOM-02', 'geometry', 'Mesh UV (texture coordinate) decode (slot 28)', 'high', 'implemented', 'verified_in_reader',
@@ -78,7 +79,7 @@ const requirements = [
     ['Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material\'s draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones',
      'Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them',
      'Open: normal maps (their slots are known now), roughness, the tint and the heights of ground'],
-    ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs\' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened. Shown white. Alternative: measure colours in the running game. Independent of it: everything else in the renderer.']),
+    ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs\' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer.']),
   R('REND-01', 'rendering', 'Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)', 'high', 'implemented', 'visually_verified',
     ['textured-export emits a complete OBJ (positions+normals+UVs) + MTL (map_Kd) + decoded diffuse PNG, with the diffuse resolved from the drawable\'s own referenced name-hash (authored, not guessed). Verified on a real story000 main-world drawable: 21244 verts / 21244 UVs / 23035 faces, diffuse = 2048x1024 BC7 from textures.rpf, clean decode. Single-shader drawables give a true 1:1 material; multi-shader models take the largest referenced colour texture whole-mesh (per-geometry split is MAT-03). Correct per-texture pixel bounding (tex_pixels: span runs to the next texture pointer) fixed an overshoot that noised multi-texture-dictionary decodes.']),
   R('REND-02', 'rendering', 'GPU rendering in MapMaster Studio viewport', 'critical', 'implemented', 'verified_in_editor',
@@ -135,6 +136,11 @@ const requirements = [
      'Cycle 38: the collision of objects too, from their models: 5,424 of 5,424 sampled ones read, each fitting the box it states; on what one sees at 91, 51 and 75 % of the spots at three places, 6, 4 and 18 % when moved 2 m aside. The heights measured in the game leave objects out and cannot speak for it',
      'Open: names of the materials, the meaning of the other flags. The names of the people/vehicle/bullet bits come from older games of the engine and fit the measured heights; bullets and vehicles were not tried in the game']),
   // --- Doors ---
+  R('EDIT-01', 'editor', 'Editing several objects: selection, handles, clipboard, contents list, repeat, recovery of unsaved work', 'high', 'implemented', 'verified_in_editor',
+    ['Cycle 42: several props are chosen (Ctrl+click, Ctrl+A, a frame in the plan), moved and turned as one piece by handles in the 3D view, lined up, spread, repeated in rows and curves, and carried between properties through the clipboard. A list of the property\'s contents finds, hides and fixes them',
+     'Cycle 42: unsaved work is kept aside every 20 s and offered after a crash; the property\'s own files stay as they were',
+     'VodkaEdit --ui-check does all of it with mouse and keyboard events, off screen, on a synthetic house; unit tests for the arithmetic, the handles and the recovery. No person has used it yet',
+     'Not there: scaling (the mod cannot scale objects), choosing several doors']),
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
      'What can be done with a door (leave / unlock / unlock and change / build an interior / replace) is derived from the measurement AND the capability table. No way to open a door of the game is proven, so every plan is "plan only" today',
@@ -268,7 +274,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 109, editor: 195 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 204 },
 };
 
 const milestones = {
@@ -522,6 +528,7 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-16', 'Several objects at once: handles in the 3D view, clipboard, rows and curves, and unsaved work that survives a crash'],
   ['2026-12-16', 'Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished'],
   ['2026-12-15', 'The ground has all its textures: grass, soil, sand and paving, mixed as the game\'s own models say'],
   ['2026-12-15', 'All 328 vehicles of the game are in the editor as whole models, to look at, choose and photograph'],
