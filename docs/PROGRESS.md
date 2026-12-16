@@ -19,6 +19,8 @@ UNIT TESTED and was compared on files of Khronos. The game was not run and no ar
   for negative numbers. MeshoptCubeTest: vertices byte for byte as in its plain twin.
 - Not checked against files of others: differences turned by bits ("channel mode 2"). No sample uses
   them; the test packs them itself, and the direction was read in the source of meshoptimizer.
+- A release of 5f4318b was packed twice with the same result, with the C++ tests and those of the setup passing,
+  installed on a made-up computer and removed again.
 
 Editor 317 unit tests, 4 of the setup program, 1 of the interface; view3d 117.
 
