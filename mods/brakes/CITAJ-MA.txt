@@ -4,8 +4,8 @@ VodkaBrakes - stronger brakes
 
 A mod of its own: it needs no other one and works beside VodkaShop.
 
-HARDLY TRIED IN THE GAME: one drive, and nobody has bought brakes in the auto
-shop yet. Copy your saves somewhere safe before the first start.
+HARDLY TRIED IN THE GAME: a few drives with one car, and one free kit from the
+auto shop. Nobody has paid for one yet. Copy your saves somewhere safe before the first start.
 
 Install: close the game and copy the folder "mods" from this package over the
 "mods" folder beside vodka.exe (or larp.exe). Then start the game.
@@ -58,8 +58,8 @@ VodkaBrakes - silnejšie brzdy
 
 Samostatný mód: nepotrebuje žiadny iný a funguje aj popri VodkaShop.
 
-V HRE TAKMER NEVYSKÚŠANÝ: jedna jazda a brzdy v autoshope si ešte nikto
-nekúpil. Pred prvým spustením si niekam skopíruj uložené pozície.
+V HRE TAKMER NEVYSKÚŠANÝ: pár jázd s jedným autom a jedna sada z autoshopu
+zadarmo. Za peniaze si brzdy ešte nikto nekúpil. Pred prvým spustením si niekam skopíruj uložené pozície.
 
 Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
 priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.

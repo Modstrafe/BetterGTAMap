@@ -111,8 +111,8 @@ int wmain(int argc, wchar_t** argv) {
     get(mod, "vmod_shutdown", shutdown);
     unsigned char before[8], after[8], texts_before[8];
     timer_bytes(before);
-    void (*shop_open)() = nullptr, (*shop_close)() = nullptr, (*shop_choose)(uint32_t) = nullptr, (*test_key)(int) = nullptr;
-    int (*shop_performance)() = nullptr, (*shop_told)() = nullptr;
+    void (*shop_open)(int) = nullptr, (*shop_close)() = nullptr, (*shop_choose)(uint32_t) = nullptr, (*test_key)(int) = nullptr;
+    int (*shop_performance)(int) = nullptr, (*shop_told)() = nullptr;
     const char *(*shop_row)(int) = nullptr, *(*shop_bottom)() = nullptr, *(*shop_text)(uint32_t) = nullptr;
     unsigned char* (*shop_lookup)() = nullptr;
     get(game, "shop_open", shop_open);
@@ -202,9 +202,9 @@ int wmain(int argc, wchar_t** argv) {
     car_set(0, 0, true, 1);
     check(says(mods, "auto shop: ready"), "the mod is ready for the auto shop");
     check(std::string(shop_text(0x1234)) == "Lighthouse", "the other mod's texts are still there");
-    shop_open();
+    shop_open(0);
     drive(0.5);
-    check(shop_performance() == 4, "the shop's own script shows a row more");
+    check(shop_performance(0) == 4, "the shop's own script shows a row more");
     shop_choose(0);
     drive(0.3);
     check(std::string(shop_row(0)) == "Full Engine" && std::string(shop_row(2)) == "Boost" && std::string(shop_row(3)) == "Brakes",
@@ -235,7 +235,7 @@ int wmain(int argc, wchar_t** argv) {
     check(shows("momentary speed boost"), "back on the row before it");
     shop_back(3);
     drive(0.3);
-    check(shop_performance() == 4, "the page is drawn again, after a visit to the part before it");
+    check(shop_performance(0) == 4, "the page is drawn again, after a visit to the part before it");
     drive(0.3);
     check(std::string(shop_row(3)) == "Brakes", "with the row");
     shop_choose(5);
@@ -246,6 +246,18 @@ int wmain(int argc, wchar_t** argv) {
     drive(0.3);
     check(vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("") == bought, "after the shop no key is ours");
     test_key(0);
+    for (int visit = 2; visit <= 3; ++visit) {
+        shop_open(1);
+        drive(0.5);
+        check(shop_performance(1) == 4, "the shop opens once more, with every place marked as seen");
+        shop_choose(0);
+        drive(0.3);
+        check(std::string(shop_row(0)) == "Full Engine" && std::string(shop_row(3)) == "Brakes", "and the row is called Brakes again");
+        shop_choose(5);
+        check(shows("Drag Brakes  4 / 5  Free"), "and offers the kit after the one the vehicle has");
+        shop_close();
+        drive(0.3);
+    }
 
     car_set(24, 18, false, 1);
     drive(0.6);

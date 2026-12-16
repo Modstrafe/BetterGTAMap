@@ -5,7 +5,7 @@ what is still missing before any of it works in the game.
 
 **State: one drive in the game, nothing bought there yet.** There is a mod of its own,
 [VodkaBrakes](#the-mod-vodkabrakes), that makes vehicles stop sooner (VERIFIED IN GAME with one
-kit) and sells the kits in the game's auto shop (INTEGRATION TESTED against a made-up shop). Kits
+kit) and sells the kits in the game's auto shop (VERIFIED IN GAME on the first opening of the menu, 2026-12-16). Kits
 are not seen on the cars. The data, the
 purchase logic and the models are UNIT TESTED; the models and the editor's screen VERIFIED IN
 EDITOR, off screen.
@@ -64,8 +64,9 @@ Kits are sold in the game's own auto shop: **Performance**, the row **Brakes** u
 it is chosen, the line at the bottom of the screen shows one kit with its price. Left and Right
 show the others, and Select (Space or Enter) buys or installs it. What was bought is kept for each
 vehicle model in `mods\VodkaBrakes\garage.json`; a kit bought once can be put back for nothing.
-`"auto_shop": false` takes the row away. **Not seen in the game yet**: tested in a made-up shop
-laid out like the recorded one.
+`"auto_shop": false` takes the row away. Seen in the game on 2026-12-16 with one vehicle: the row,
+the line at the bottom, Right, and a kit installed for nothing. Not tried in the game: paying, a pad,
+other vehicles, and the correction for later openings of the menu (below).
 
 How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, build
 `b99f876b74d4a77f`:
@@ -90,8 +91,8 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 | Page on the screen | `4CA5E11C` | `+38` a list of rows is up (byte), `+F8` bottom text, `+110` view (empty once the menu is closed) |
 | View | `4CE6E886` | `+10` rows, `+38` list whose first item is the script's side |
 | Script's side | `099079A7` | `+48` place |
-| Place | `890CF2DF` | `+18` node, `+20` tab, `+24` index in that tab's children, hidden ones counted, `+68` plan (`10119F0B`, `+10` a dictionary) |
-| Node | `361EB4EB` | `+10` key, `+18` children, `+30` visible (byte) |
+| Place | `890CF2DF` | `+18` node, `+20` tab, `+24` index in that tab's children, hidden ones counted, `+38` which places are rows (`67499AB9`: `+08` list, `+10` count), `+68` plan (`10119F0B`, `+10` a dictionary) |
+| Node | `361EB4EB` | `+10` key, `+18` children, `+30` visible (byte; true for all once the menu was opened before in the run) |
 | Key | `C0B45AFB` | `+08` name, `+14` description |
 | Rows | `937D990F` | `+08` list, `+10` count |
 | Row | `C06E7187` | `+0C` and `+94` name |
@@ -107,6 +108,10 @@ of the visible places (`890CF2DF` `+38`) that it makes when a tab is opened, so 
 the tree before that. Now every announced field is looked at, and a hook's thread goes first while
 the hook is put in; ready a minute after the start. The third visit showed no row either: every
 place was still hidden and the mod waited for a visible one. The log says what was on the screen: `tab 3 on the screen with 5 rows`.
+
+The fourth visit showed the row and sold a kit. When the menu was opened again, the row was there but
+was called Full Engine: the mod counted the nodes marked as visible, and from the second opening on
+every node is. Now it goes by the script's own list of rows (`890CF2DF` `+38`).
 
 **Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
 The shop itself also charges the bank; how is not known. `"buy_without_money": true` gives the kits

@@ -13,7 +13,8 @@ EDITOR, off screen. Braking harder was VERIFIED IN GAME in one drive with one ki
 
 - **The auto shop sells the kits**: a row "Brakes" on the game's own Performance page, with the
   price in the line below and the purchase kept per vehicle model. INTEGRATION TESTED in a made-up
-  shop laid out like the recorded one; not seen in the game yet.
+  shop laid out like the recorded one. Seen and used in the game once
+  (2026-12-16); later openings of the menu called it Full Engine, corrected since and not yet tried there.
 - **Four kits besides stock** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
   never lock first, and more torque than the tyres hold does not shorten a stop.

@@ -29,6 +29,7 @@ constexpr uint32_t kKey = 0xC0B45AFB;       // a node's names
 constexpr uint32_t kAllNodes = 0x10119F0B;  // the script's plan of the menu: every node by its name
 constexpr uint32_t kRows = 0x937D990F;      // the rows on the screen
 constexpr uint32_t kRow = 0xC06E7187;
+constexpr uint32_t kDrawn = 0x67499AB9;     // a list of numbers: which places are the rows
 constexpr uint32_t kBottom = 0x0D7AE62C;    // the text at the bottom
 
 constexpr uint32_t kPerformance = 0x784F9A50;  // joaat("menu_mod_shop_performance")
@@ -193,17 +194,36 @@ void find_page() {
     }
 }
 
+/// The places of the open tab that are rows on the screen, in their order. The
+/// nodes' own marks do not tell: from the second time the menu opens in a run
+/// every one of them says it can be seen.
+struct Drawn {
+    uint32_t count = 0;
+    uint32_t places[kMostNodes] = {};
+    /// The row of this place, or `count`.
+    uint32_t row_of(uint32_t which) const {
+        uint32_t k = 0;
+        while (k < count && places[k] != which) ++k;
+        return k;
+    }
+};
+Drawn read_drawn(uint64_t place) {
+    Drawn d;
+    const uint64_t numbers = follow(place + 0x38, kDrawn), storage = peek<uint64_t>(numbers + 8);
+    const uint32_t count = peek<uint32_t>(numbers + 0x10);
+    if (!numbers || count > kMostNodes || peek<uint32_t>(storage + 8) < count) return d;
+    d.count = count;
+    for (uint32_t k = 0; k < count; ++k) d.places[k] = peek<uint32_t>(storage + 0x28 + 4ull * k);
+    return d;
+}
+
 /// How the menu is drawn, whenever it is another than before: for finding out
 /// why a row is missing.
-void note(uint32_t tab, uint32_t all, uint32_t slot, uint64_t place, uint32_t rows) {
-    const uint64_t list = peek<uint64_t>(place + 0x38), storage = peek<uint64_t>(list + 8);
-    const uint32_t count = peek<uint32_t>(list + 0x10);
-    char drawn[96] = "";
-    for (uint32_t k = 0, at = 0; k < count && k < 16 && at < 80; ++k) {
-        at += std::snprintf(drawn + at, sizeof drawn - at, " %u", peek<uint32_t>(storage + 0x28 + 4ull * k));
-    }
+void note(uint32_t tab, uint32_t slot, const Drawn& d, uint32_t rows) {
+    char places[96] = "";
+    for (uint32_t k = 0, at = 0; k < d.count && at < 80; ++k) at += std::snprintf(places + at, sizeof places - at, " %u", d.places[k]);
     char text[200];
-    std::snprintf(text, sizeof text, "tab %u on the screen with %u rows (places%s), ours is %u, %u could be seen", tab, rows, drawn, slot, all);
+    std::snprintf(text, sizeof text, "tab %u on the screen with %u rows (places%s), ours is %u", tab, rows, places, slot);
     static std::string before;
     static int said = 0;
     if (before == text || ++said > 200) return;
@@ -347,6 +367,8 @@ Seen step(const std::string& line) {
     if (!read_children(performance.at, here)) return seen;
     const uint32_t count = here.count;
     const auto& nodes = here.nodes;
+    const uint32_t on = peek<uint32_t>(place + 0x20);
+    const Drawn drawn = read_drawn(place);
     uint32_t slot = 0, donor = 0;
     if (!doubled(here, slot, donor)) {
         slot = count - 1;
@@ -355,9 +377,8 @@ Seen step(const std::string& line) {
             if (nodes[k].about != 0 && (nodes[k].visible || donor == count || !nodes[donor].visible)) donor = k;
         }
         // The last place is for parts that have no line of text: none of them
-        // was ever seen on this page. Visible, it is a part after all, or the
-        // script is just making the tree.
-        if (donor == count || nodes[slot].about != 0 || nodes[slot].visible) return seen;
+        // was ever seen on this page. A row on the screen, it is a part after all.
+        if (donor == count || nodes[slot].about != 0 || (on == tab && drawn.row_of(slot) != drawn.count)) return seen;
         list("the page was", here);
         const uint32_t name = nodes[donor].name;
         if (const uint64_t planned_page = planned(place, kPerformance); planned_page && read_children(planned_page, plan) && plan.count == count) {
@@ -377,24 +398,17 @@ Seen step(const std::string& line) {
         here.nodes[slot] = nodes[donor];
     }
 
-    uint32_t mine = 0, all = 0;
-    for (uint32_t k = 0; k < count; ++k) {
-        if (!nodes[k].visible) continue;
-        if (k < slot) ++mine;
-        ++all;
-    }
     const uint64_t rows = follow(view + 0x10, kRows), shown = peek<uint64_t>(rows + 8);
-    const uint32_t on = peek<uint32_t>(place + 0x20);
-    note(on, all, slot, place, peek<uint32_t>(rows + 0x10));
+    note(on, slot, drawn, peek<uint32_t>(rows + 0x10));
     if (on == tab) {
         static uint64_t listed = 0;
         if (listed != here.list) list("the page is", here);
         listed = here.list;
     }
-    if (!nodes[slot].visible) return seen;
     // Which row of the screen it is, if this is the page on the screen.
     if (peek<uint8_t>(page + 0x38) == 0 || on != tab) return seen;
-    if (!rows || peek<uint32_t>(rows + 0x10) != all || peek<uint32_t>(shown + 8) < all) return seen;
+    const uint32_t mine = drawn.row_of(slot);
+    if (mine == drawn.count || !rows || peek<uint32_t>(rows + 0x10) != drawn.count || peek<uint32_t>(shown + 8) < drawn.count) return seen;
     const uint64_t row = follow(shown + 0x28 + 8ull * mine, kRow);
     if (!row) return seen;
     const uint32_t name = text_of("Brakes"), was = peek<uint32_t>(row + 0x0C), label = peek<uint32_t>(row + 0x94);

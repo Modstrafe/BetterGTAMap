@@ -131,6 +131,7 @@ constexpr size_t kPartCount = sizeof kParts / sizeof *kParts;
 Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, g_bottom, g_root, g_tabs, g_tab[2], g_tab_key[2],
     g_parts, g_part[kPartCount], g_part_key[kPartCount];
 // The plan: the same page with every part there is, found by name.
+Object g_drawn, g_drawn_places;  // which places are the rows
 Object g_names, g_plan, g_plan_key, g_planned, g_plan_part[kPartCount], g_plan_part_key[kPartCount];
 uint64_t g_entries[5 + 3 * 8];
 
@@ -220,8 +221,10 @@ __declspec(dllexport) void car_menu() {
     call(kChangedAt, reinterpret_cast<uint64_t>(&g_menu.tag));
     g_list.count = 2;
 }
-/// The auto shop opens, on another tab.
-__declspec(dllexport) void shop_open() {
+/// The auto shop opens, on another tab. `again`: not for the first time in this
+/// run. The script keeps its plan then, with what a mod did to it, and every
+/// place of the tree is marked as one that can be seen.
+__declspec(dllexport) void shop_open(int again) {
     make<0x4CA5E11C, 0x110>(g_page);
     make<0x4CE6E886, 0x38>(g_view);
     make<0x937D990F, 0x18>(g_holder);
@@ -232,7 +235,11 @@ __declspec(dllexport) void shop_open() {
     make_list(g_shown, 8);
     make_list(g_tabs, 2);
     make_list(g_parts, kPartCount);
-    make_list(g_planned, kPartCount);
+    if (!again) make_list(g_planned, kPartCount);
+    make<0x67499AB9, 0x18>(g_drawn);
+    make_list(g_drawn_places, 16);
+    g_drawn.at<uint64_t>(0x08) = g_drawn_places.address();
+    g_place.at<uint64_t>(0x38) = g_drawn.address();
     node(g_plan, g_plan_key, 0x784F9A50, 0, true);
     g_plan.at<uint64_t>(0x18) = g_planned.address();
     make<0x10119F0B, 0x28>(g_names);
@@ -247,9 +254,12 @@ __declspec(dllexport) void shop_open() {
     node(g_tab[1], g_tab_key[1], 0x784F9A50, 0, true);
     for (size_t k = 0; k < kPartCount; ++k) {
         // Until the tab is opened every place is hidden.
-        node(g_part[k], g_part_key[k], kParts[k].name, kParts[k].about, false);
-        node(g_plan_part[k], g_plan_part_key[k], kParts[k].name, kParts[k].about, true);
-        g_planned.at<uint64_t>(0x28 + 8 * k) = g_plan_part[k].address();
+        if (!again) {
+            node(g_plan_part[k], g_plan_part_key[k], kParts[k].name, kParts[k].about, true);
+            g_planned.at<uint64_t>(0x28 + 8 * k) = g_plan_part[k].address();
+        }
+        const uint64_t from = g_planned.at<uint64_t>(0x28 + 8 * k);
+        node(g_part[k], g_part_key[k], key_cell(from, 0x08), key_cell(from, 0x14), again != 0);
         g_parts.at<uint64_t>(0x28 + 8 * k) = g_part[k].address();
     }
     g_root.at<uint64_t>(0x18) = g_tabs.address();
@@ -276,7 +286,7 @@ __declspec(dllexport) void shop_open() {
 }
 /// The script opens the Performance page: each place is made anew from the plan,
 /// visible when the car can have that part. Returns the rows.
-__declspec(dllexport) int shop_performance() {
+__declspec(dllexport) int shop_performance(int again) {
     static Object made[2][kPartCount], made_key[2][kPartCount];
     static int turn = 0;
     turn ^= 1;
@@ -286,17 +296,16 @@ __declspec(dllexport) int shop_performance() {
         const uint32_t name = key_cell(from, 0x08);
         bool visible = false;
         for (const Part& p : kParts) visible = visible || (p.name == name && p.visible);
-        node(made[turn][k], made_key[turn][k], name, key_cell(from, 0x14), visible);
+        node(made[turn][k], made_key[turn][k], name, key_cell(from, 0x14), visible || again);
         g_parts.at<uint64_t>(0x28 + 8 * k) = made[turn][k].address();
-    }
-    for (uint32_t k = 0; k < kPartCount; ++k) {
-        if (reinterpret_cast<Object*>(child(k))->at<uint32_t>(0x30) == 0) continue;
+        if (!visible) continue;
+        g_drawn_places.at<uint32_t>(0x28 + 4 * n) = k;
         make<0xC06E7187, 0x118>(g_row[n]);
         g_row[n].at<uint32_t>(0x0C) = g_row[n].at<uint32_t>(0x94) = key_cell(child(k), 0x08);
         g_shown.at<uint64_t>(0x28 + 8 * n) = g_row[n].address();
         ++n;
     }
-    g_holder.at<uint32_t>(0x10) = n;
+    g_holder.at<uint32_t>(0x10) = g_drawn.at<uint32_t>(0x10) = n;
     g_place.at<uint32_t>(0x20) = 1;
     return n;
 }
