@@ -7,6 +7,9 @@
 //       takes it at the start of the game
 //   property_contract --write <file.vodka>
 //       a package written by the mod's code, for the editor to read back
+//   property_contract --session <new folder>
+//       the packages of docs/IN_GAME_TEST_PLAN.md, each read back first and
+//       checked for what the plan expects of it
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
@@ -152,11 +155,96 @@ int write(const char* file) {
     return 0;
 }
 
+/// One package of the session in the game. Its places are two the player and
+/// objects were seen to stand at (catalog.json, the yard and the pool), and its
+/// models are ones that were seen too: what the session looks at is the mod.
+std::string session_package(const char* id, const char* version, int props, std::vector<shop::package::Dependency> needs = {},
+                            std::vector<std::string> conflicts = {}) {
+    shop::package::Manifest m;
+    m.schema = shop::package::kSchema;
+    m.id = id;
+    m.name = std::string("Session test ") + id;
+    m.version = version;
+    m.creator = "Session test";
+    m.runtime = VMOD_VERSION;
+    m.game_builds = {vmod::native::kBuild};
+    m.requires_caps = {"estate.listing"};
+    m.optional_caps = {"world.props", "world.prop_streaming", "interior.transition"};
+    m.dependencies = std::move(needs);
+    m.conflicts = std::move(conflicts);
+    static const char* const kProps[] = {
+        R"({"model":"prop_am_shelf_tyres_01a","offset":[-1.5,6.5,-1.0],"heading":0})",
+        R"({"model":"prop_am_barrel_metal_01a","offset":[2.7,3.1,-1.2],"heading":0})",
+        R"({"model":"prop_am_roadcone_01a","offset":[-1.8,1.1,-1.0],"heading":0})",
+        R"({"model":"prop_am_worklight_01a","offset":[0.6,4.8,-1.1],"heading":0})",
+    };
+    std::string list;
+    for (int i = 0; i < props; ++i) list += (i ? "," : "") + std::string(kProps[i]);
+    const std::string property = "prop." + std::string(id);
+    const std::string text = R"({"properties":[{"format":1,"id":")" + property + R"(","name":"Session )" + version +
+                             R"(","kind":"garage","for_sale":true,"price":100,"place":"Bayside","picture":"","description":"",)"
+                             R"("position":[-461,1223.5,3.1],"heading":0,"props":[)" + list + "]}]}";
+    const std::string way = R"({"transitions":[{"property":")" + property +
+                            R"(","id":"terrace","label":"To the terrace","access":"owner","entrance":{"offset":[-0.5,2,0],"heading":180},)"
+                            R"("inside":{"offset":[0.8,15.5,0.6],"heading":0}}]})";
+    return shop::package::build(m, {{"commerce/properties.json", text}, {"interiors/transitions.json", way}});
+}
+
+int session(const char* folder_text) {
+    namespace package = shop::package;
+    const std::filesystem::path folder = folder_text;
+    std::error_code ec;
+    if (std::filesystem::exists(folder, ec)) return fail("the folder is there already");
+    const std::string first = session_package("session.yard", "1.0.0", 3);
+    const std::string second = session_package("session.yard", "1.1.0", 4);
+    std::string damaged = second;
+    const size_t at = damaged.find("prop_am_barrel");
+    if (at == std::string::npos) return fail("nothing to damage");
+    damaged[at] = 'q';
+    struct File {
+        const char* name;
+        std::string bytes;
+        package::State state;  // with all of them in the folder
+        package::Code code;
+        std::vector<std::string> with;
+    };
+    const std::vector<File> files = {
+        {"yard-1.0.0.mmgta", first, package::State::Refused, package::Code::OlderVersion, {"session.yard"}},
+        {"yard-1.1.0.mmgta", second, package::State::Active, package::Code::None, {}},
+        {"yard-clash.mmgta", session_package("session.clash", "1.0.0", 1, {}, {"session.yard"}), package::State::Refused,
+         package::Code::Conflict, {"session.yard"}},
+        {"yard-damaged.mmgta", damaged, package::State::Refused, package::Code::Damaged, {}},
+        {"yard-needs.mmgta", session_package("session.needs", "1.0.0", 1, {{"session.missing", "2.0.0"}}), package::State::Refused,
+         package::Code::Dependency, {"session.missing"}},
+    };
+    for (const File& f : files) {
+        if (!vmod::write_file_atomic(folder / f.name, f.bytes)) return fail("could not write a package");
+    }
+    const shop::caps::Table table = shop::caps::built_in();
+    shop::Catalog catalog;
+    package::Options o = options(table, folder);
+    o.newest = true;
+    const auto report = package::add_folder(catalog, folder, o);
+    std::filesystem::remove_all(o.cache, ec);
+    if (report.packages.size() != files.size()) return fail("not every package was read");
+    for (const auto& r : report.packages) {
+        std::cout << r.file << ": " << package::name(r.state) << ' ' << package::name(r.code) << (r.reason.empty() ? "" : " - ")
+                  << r.reason << '\n';
+        const auto f = std::find_if(files.begin(), files.end(), [&](const File& one) { return r.file == one.name; });
+        if (f == files.end() || r.state != f->state || r.code != f->code || r.with != f->with) return fail("it is not what the plan expects");
+    }
+    const auto* item = catalog.find("prop.session.yard");
+    if (!item || item->props.size() != 4 || item->price != 100 || item->transitions.size() != 1) return fail("the property of the session");
+    std::cout << "The session's packages are in " << folder << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc == 2) return premises(argv[1]);
     if (argc == 3 && std::string(argv[1]) == "--packages") return packages(argv[2]);
     if (argc == 3 && std::string(argv[1]) == "--write") return write(argv[2]);
+    if (argc == 3 && std::string(argv[1]) == "--session") return session(argv[2]);
     return 2;
 }

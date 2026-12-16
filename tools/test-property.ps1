@@ -54,6 +54,9 @@ if (-not (& $editor --package info "$root/from-mod.vodka" | Select-String -Simpl
     throw "The editor did not see the mod's transition"
 }
 
+# The packages for a session in the game (docs\IN_GAME_TEST_PLAN.md).
+Invoke-CheckedProgram 'build-contract/property_contract.exe' @('--session',"$root/session-packages")
+
 # Package -> another creator's project -> the mod's premises reader.
 Invoke-CheckedProgram $editor @('--import',$target,$package)
 Invoke-CheckedProgram $editor @('--check',$target)
