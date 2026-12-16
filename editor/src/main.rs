@@ -32,6 +32,7 @@ mod sceneraster;
 mod selfcheck;
 mod settings;
 mod store;
+mod surfaces;
 mod templates;
 mod theme;
 mod terrain;

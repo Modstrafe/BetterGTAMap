@@ -204,6 +204,7 @@ pub struct EditorApp {
     /// The property is to be photographed with the next picture of the view.
     take_picture: Option<studio::Shoot>,
     studio: studio::Studio,
+    paint: paint::Paint,
     /// What would be on the picture is to be framed in the view.
     frame_picture: bool,
     /// The last answer of it, and for which rooms, where and how turned, and
@@ -232,6 +233,7 @@ mod group;
 mod roombook;
 pub mod snapshot;
 mod export;
+mod paint;
 mod studio;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
@@ -244,6 +246,8 @@ enum Tool {
     Door,
     /// Put the probe of "Geometry inspection" above the surface clicked.
     Probe,
+    /// Choose the surface that is clicked, to give it a colour.
+    Paint,
     /// Say where a spot of an entrance is; of a new one without a number.
     Spot(Option<usize>, entrances::Spot),
 }
@@ -324,6 +328,7 @@ impl EditorApp {
             sight: None,
             take_picture: None,
             studio: Default::default(),
+            paint: paint::Paint::new(),
             frame_picture: false,
             fit_of: None,
             rooms: crate::rooms::Rooms::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
@@ -1214,6 +1219,7 @@ impl EditorApp {
         self.site_window(&ctx);
         self.studio_window(&ctx);
         self.export_window(&ctx);
+        self.paint_window(&ctx);
         self.safety_question(&ctx);
         self.safety_tick(Instant::now());
 
@@ -2916,7 +2922,11 @@ impl EditorApp {
         let mut meshes = self.overview.instances(pos, &detail);
         meshes.extend(self.map.instances(pos));
         if self.world_placed.as_ref().is_none_or(|p| p.0 != pos) {
-            self.world_placed = self.world.as_ref().map(|w| (pos, Arc::new(w.scene.placed(pos))));
+            self.world_placed = self.world.as_ref().map(|w| {
+                let mut all = w.scene.placed(pos);
+                self.paint.colours.paint(&mut all);
+                (pos, Arc::new(all))
+            });
         }
         let world = self.world_placed.as_ref().map(|p| p.1.clone()).unwrap_or_default();
         if self.look.collision != crate::collision::Show::Only {
@@ -2933,6 +2943,8 @@ impl EditorApp {
                 }
             }
         }
+        self.paint.colours.paint(&mut scene.meshes);
+        let props = if self.tool == Tool::Paint { scene.meshes.clone() } else { Vec::new() };
         scene3d::add_map(&mut scene, meshes);
         scene.stand_in_hole = self.world.as_ref().and_then(|w| w.hole(pos));
         self.inspection.apply(&mut scene);
@@ -3082,6 +3094,11 @@ impl EditorApp {
                 }
             } else if let Tool::Spot(n, spot) = self.tool {
                 self.place_spot(n, spot, hit);
+            } else if self.tool == Tool::Paint {
+                if let Some(at) = pointer {
+                    let seen: Vec<_> = props.iter().chain(world.iter()).cloned().collect();
+                    self.choose_surface(&seen, &self.view3d.ray(at));
+                }
             } else if self.tool != Tool::Select {
                 if let Some(at) = pointer {
                     self.use_tool(&world, self.view3d.ray(at), pos);
@@ -3181,6 +3198,8 @@ impl EditorApp {
             Some("Click a door or a wall to see what it is and what is behind it   (Esc: done)")
         } else if self.tool == Tool::Probe {
             Some("Click a floor or the ground: the probe goes 1.2 m above it   (Esc: cancel)")
+        } else if self.tool == Tool::Paint {
+            Some("Click a surface to give it a colour   (Esc: done)")
         } else if let Tool::Spot(_, spot) = self.tool {
             Some(spot.banner())
         } else if self.top_view.is_some() {
@@ -3200,7 +3219,7 @@ impl EditorApp {
     /// geometry in the scene of the place at `place`.
     fn use_tool(&mut self, world: &[vodka_view3d::MeshInstance], ray: vodka_view3d::Ray, place: [f64; 3]) {
         match self.tool {
-            Tool::Select | Tool::Spot(..) => {}
+            Tool::Select | Tool::Paint | Tool::Spot(..) => {}
             Tool::Door => match crate::doors::inspect(world, &ray) {
                 Ok((survey, at)) => {
                     let source = self.world.as_ref().map_or("", |w| w.source.as_str());
@@ -3230,6 +3249,7 @@ impl EditorApp {
         let title = if l.is_plain() { "View" } else { "View *" };
         let button = egui::containers::menu::MenuButton::new(title)
             .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+        let mut paint = false;
         button.ui(ui, |ui| {
             use vodka_view3d::Wires;
             ui.horizontal(|ui| {
@@ -3297,11 +3317,18 @@ impl EditorApp {
                 });
             });
             ui.separator();
+            if ui.button("Colour a surface...").on_hover_text("White surfaces are those whose colour is not known").clicked() {
+                paint = true;
+                ui.close();
+            }
             if ui.button("Back to normal").clicked() {
                 *l = Default::default();
             }
             ui.label(egui::RichText::new("For looking only: nothing here is exported").color(WEAK).small());
         });
+        if paint {
+            self.toggle_paint();
+        }
     }
 
     /// "Doors and rooms": what one can go into here. Returns what was chosen.

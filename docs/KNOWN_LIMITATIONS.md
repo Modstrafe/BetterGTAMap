@@ -6,7 +6,7 @@ What the product does not do, or does in a way a user should know about. The per
 
 - The game's own buildings, roads, terrain and objects are shown around the open place: 60 m by default, 250 m at most. Beyond that the 3D view shows the height field measured through the running game: roofs, not walls.
 - It needs the archive reader, which is not part of this repository, and a build of the game that was validated. Without them the height field is all there is, and the editor says why.
-- Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. The palettes were not found ([world-format.md](world-format.md), "What is not known").
+- Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. One can give them a colour by hand ("View", "Colour a surface..."), which is a guess and not the game's. The small pictures in the library do not show it. The palettes were not found ([world-format.md](world-format.md), "What is not known").
 - The ground has its textures but not its relief, nor the tint the game gives its grass. Something grey that should not be is a surface whose texture is in no readable file.
 - There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
 - The collision of objects (furniture, doors, trees) is read too, but the heights measured in the running game say nothing about it: they were taken with a command that sees only the map. It was compared with what one sees instead. Round pieces are shown with eight sides.

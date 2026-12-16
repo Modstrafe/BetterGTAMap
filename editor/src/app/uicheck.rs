@@ -866,6 +866,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Undo")?;
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
+    coloured(s, out)?;
     studio_pictures(s, out)?;
     entrance(s, out)?;
     built_room(s, out)?;
@@ -1121,6 +1122,41 @@ fn picture_of_the_place(s: &mut Stage, out: Option<&Path>, name: &str) -> Result
         (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0
     }).sum();
     Ok(off / (PARTS * PARTS) as f64)
+}
+
+/// A wall gets a colour by a click, keeps it when all is drawn anew, and loses it.
+fn coloured(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    s.frame(vec![egui::Event::PointerGone]);
+    s.settle();
+    let before = s.pixels();
+    s.click("View")?;
+    s.rest();
+    s.click("Colour a surface...")?;
+    s.rest();
+    ensure(s.sees("Click a surface in the view."), "the window for colours is not there")?;
+    // The wall to the right of the middle, beside the window.
+    let r = s.app.view3d.rect();
+    let at = r.lerp_inside(Vec2::new(0.85, 0.5));
+    let color = |s: &Stage| s.pixels().pixels()[at.y as usize * SIZE[0] as usize + at.x as usize];
+    s.click_at(at);
+    s.rest();
+    s.app.paint.color = [40, 90, 220];
+    s.click("Colour it")?;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.settle();
+    let c = color(s);
+    ensure(c.b() > c.r() + 60, &format!("the wall is not blue: {c:?}"))?;
+    s.save(out, "21-coloured.png")?;
+    let kept = crate::surfaces::Colours::load();
+    ensure(kept.len() == 1 && kept.unreadable.is_none(), "the colour is not kept")?;
+    s.click("As it was")?;
+    s.frame(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
+    ensure(s.app.tool == Tool::Select, "Esc does not put the tool away")?;
+    ensure(s.changed_in_view(&before) < 2_000, "the wall is not as it was")?;
+    println!("ok  a surface is given a colour by a click, and its own back");
+    Ok(())
 }
 
 /// The photo studio: the light in the view, one wide picture, a series from all

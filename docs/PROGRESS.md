@@ -2,6 +2,18 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 48 — 16 December 2026 — colours for white surfaces (MAT-04)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. Not tried on the real world.
+
+- **"Colour a surface..."** in the "View" menu: a click chooses a surface of the world or of a
+  prop, and it gets a colour of one's own, for that part or for everything with its texture.
+- A surface is known by its shape and texture, not by a number that changes at every load, so
+  the colour is there the next time.
+- This does not close MAT-04: the game's own palettes are still not known.
+
+Editor 269 unit tests, 4 of the setup program, 1 of the interface.
+
 ## Cycle 47 — 16 December 2026 — packages with versions, needs and changes, made in the Studio (PKG-01)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic project. No person has used it yet.

@@ -78,6 +78,7 @@ const requirements = [
   R('MAT-04', 'material', 'Normal maps, transparency, material properties', 'high', 'partial', 'verified_in_editor',
     ['Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material\'s draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones',
      'Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them',
+     'Cycle 48: a white surface can be given a colour by hand, for a part or for all with its texture; it is kept and found again at the next load. A stand-in, not the game\'s colour',
      'Open: normal maps (their slots are known now), roughness, the tint and the heights of ground'],
     ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs\' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer.']),
   R('REND-01', 'rendering', 'Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)', 'high', 'implemented', 'visually_verified',
@@ -293,7 +294,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 272 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 274 },
 };
 
 const milestones = {

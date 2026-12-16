@@ -159,6 +159,12 @@ A room stands 3 cm over the ground: with less, road markings show through its fl
 - A property holds at most 256 objects.
 - Wall 1 is the front, then they are counted to the right and round. With a corner left out there are six.
 
+## Colours for white surfaces
+
+Many walls, pieces of furniture and lamps are white because the game mixes their colour from data the editor cannot read. **View > Colour a surface...**, then click one, in the world or on a prop, and choose its colour. It goes to that part wherever the model stands, or to everything with the same texture. "As it was" takes it back; Esc ends it.
+
+Your colours are kept for all projects on this computer, in `surface-colours.json` beside the editor's settings. They are for looking and for pictures taken here: the game shows its own, and no package carries them.
+
 ## A picture for the listing
 
 Without a picture the phone app shows an empty tile. Look at the place in the 3D view and press **Take** beside "Picture": what is in the white frame (shown while you point at the button) becomes the picture, 512 x 512, without labels and outlines. "Choose..." takes a file of your own instead.
