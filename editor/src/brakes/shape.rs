@@ -691,10 +691,13 @@ fn caliper(corner: &Corner, front: bool, scale: f32, lod: usize) -> (Soup, Soup,
             // Two small blocks, cut from the solid, held together over the disc.
             for way in [1.0, -1.0] {
                 half_body(&mut body, way, mid - reach, mid + reach, far, 0.35, 0, n / 3);
-                let at = polar(0.0, pads_at + 0.003, mid);
                 let x = Vec3::X * way;
-                body.bar(at + x * (far - 0.006), at + x * (far + 0.002), face * 0.34, sides + 4);
-                steel.bar(at + x * (far + 0.002), at + x * (far + 0.003), face * 0.22, 6);
+                let r = face * if per_side > 1 { 0.28 } else { 0.34 };
+                for k in 0..per_side {
+                    let at = polar(0.0, pads_at + 0.003, mid + (k as f32 - (per_side - 1) as f32 * 0.5) * (2.0 * r + 0.006) / pads_at);
+                    body.bar(at + x * (far - 0.006), at + x * (far + 0.002), r, sides + 4);
+                    steel.bar(at + x * (far + 0.002), at + x * (far + 0.003), r * 0.65, 6);
+                }
                 for t in [-0.72, 0.72] {
                     let p = polar(0.0, ro + 0.0105, mid + t * reach);
                     steel.bar(p + x * (near - 0.001), p + x * (far + 0.002), 0.005, 6);
