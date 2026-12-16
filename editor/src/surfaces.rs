@@ -181,6 +181,7 @@ mod tests {
         };
         let texture = texture.map(|v| Arc::new(TextureData::rgba8(1, 1, vec![v; 4])));
         MeshInstance {
+            material: Default::default(),
             id,
             version: 1,
             data: Arc::new(data),

@@ -186,6 +186,7 @@ mod tests {
             surface: Default::default(),
             color: eframe::egui::Color32::from_gray(160),
             texture: None,
+            material: Default::default(),
         };
         let scene = Scene { meshes: vec![floor], hide_grid: true, ..Default::default() };
         let down = Camera { position: Vec3::new(0.0, 0.0, 10.0), pitch: -80.0, ..Camera::default() };
@@ -254,6 +255,7 @@ mod tests {
             surface: Default::default(),
             color: eframe::egui::Color32::from_gray(170),
             texture: None,
+            material: Default::default(),
         }
     }
 
@@ -397,6 +399,92 @@ mod tests {
             // Outside, west of the house, the lamp of the room is not seen.
             assert!(dark([-3.2, 0.0, 1.5]) < 40 && dark([-5.0, 0.0, 0.0]) < 60, "{} {}", dark([-3.2, 0.0, 1.5]), dark([-5.0, 0.0, 0.0]));
         }
+    }
+
+    /// Balls of different surfaces and a wall with a normal map, all made up.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn surfaces_shine_as_they_say() {
+        use vodka_view3d::scene::TextureData;
+        use vodka_view3d::{Light, Material, MeshData, Shadows, Shine};
+        let mut ball = MeshData::default();
+        let (rows, columns) = (48u32, 96u32);
+        for i in 0..=rows {
+            for k in 0..=columns {
+                let (a, b) = (i as f32 / rows as f32 * std::f32::consts::PI, k as f32 / columns as f32 * std::f32::consts::TAU);
+                let n = [a.sin() * b.cos(), a.sin() * b.sin(), a.cos()];
+                ball.positions.push(n.map(|v| v * 0.45));
+                ball.normals.push(n);
+                if i < rows && k < columns {
+                    let at = i * (columns + 1) + k;
+                    ball.indices.extend([at, at + 1, at + columns + 1, at + 1, at + columns + 2, at + columns + 1]);
+                }
+            }
+        }
+        let ball = std::sync::Arc::new(ball);
+        let red = eframe::egui::Color32::from_rgb(150, 24, 20);
+        let of = |x: f32, shine: Option<Shine>| MeshInstance {
+            data: ball.clone(),
+            offset: [x, 0.0, 0.5],
+            color: red,
+            material: Material { shine, bumps: None },
+            ..boxes(1, &[])
+        };
+        let shine = |rough, metal, coat, turn| Some(Shine { rough, metal, coat, turn });
+        let all = [
+            None,
+            shine(0.9, 0.0, 0.0, None),
+            shine(0.4, 0.0, 1.0, None),
+            shine(0.3, 0.8, 1.0, None),
+            shine(0.3, 0.6, 1.0, Some([0.1, 0.2, 0.9])),
+            shine(0.05, 1.0, 0.0, None),
+        ];
+        let mut meshes: Vec<MeshInstance> = all.iter().enumerate().map(|(k, s)| of(k as f32 - 2.5, *s)).collect();
+        meshes.push(MeshInstance { id: 2, ..boxes(2, &[([-6.0, -6.0, -0.1], [6.0, 6.0, 0.0])]) });
+        let scene = Scene { meshes, hide_grid: true, ..Default::default() };
+        let camera = Camera { position: Vec3::new(0.0, -6.0, 1.6), pitch: -10.0, fov_y: 40.0, ..Camera::default() };
+        let style = Style { light: Light { from: Vec3::new(-0.5, -0.8, 1.0), shade: 0.35, color: [1.0; 3] }, shadows: Shadows::Fine, ..Default::default() };
+        let img = picture(&scene, &camera, &style, [1200, 500]).unwrap();
+        let keep = std::env::var_os("MAPMASTER_SHOTS").map(std::path::PathBuf::from);
+        if let Some(d) = &keep {
+            img.save(d.join("surfaces.png")).unwrap();
+        }
+        let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|v| u32::from(*v)).sum::<u32>();
+        // The brightest point of each ball, and how it looks in its middle.
+        let seen: Vec<(u32, [u8; 4])> = (0..6)
+            .map(|k| {
+                let q = camera.view_proj(2.4).mul_vec4([k as f32 - 2.5, 0.0, 0.5, 1.0]);
+                let (x, y) = (((q[0] / q[3] * 0.5 + 0.5) * 1200.0) as u32, ((0.5 - q[1] / q[3] * 0.5) * 500.0) as u32);
+                let most = (0..60).flat_map(|i| (0..60).map(move |j| (x + i - 30, y + j - 30))).map(|(x, y)| sum(img.get_pixel(x, y))).max().unwrap();
+                (most, img.get_pixel(x, y + 8).0)
+            })
+            .collect();
+        assert!(seen[2].0 > seen[0].0 + 150 && seen[3].0 > seen[1].0 + 100, "lacquer has a bright spot: {seen:?}");
+        assert!(seen[1].0 < seen[2].0 && seen[5].0 > 300 && seen[4].1[2] > seen[3].1[2], "{seen:?}");
+
+        // A normal map that leans to the left on one half and to the right on the other.
+        let map = TextureData::rgba8(2, 1, vec![40, 128, 220, 255, 215, 128, 220, 255]);
+        let wall = MeshData {
+            positions: vec![[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]],
+            normals: vec![[0.0, -1.0, 0.0]; 4],
+            uvs: vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            ..Default::default()
+        };
+        let shot = |bumps: Option<std::sync::Arc<TextureData>>, from: Vec3| {
+            let wall = MeshInstance { data: std::sync::Arc::new(wall.clone()), material: Material { shine: None, bumps }, ..boxes(7, &[]) };
+            let scene = Scene { meshes: vec![wall], hide_grid: true, ..Default::default() };
+            let camera = Camera { position: Vec3::new(0.0, -3.0, 0.5), pitch: 0.0, fov_y: 30.0, ..Camera::default() };
+            let light = Light { from, shade: 0.1, color: [1.0; 3] };
+            let img = picture(&scene, &camera, &Style { light, ..Default::default() }, [400, 200]).unwrap();
+            [130, 270].map(|x| img.get_pixel(x, 100).0[0])
+        };
+        let map = std::sync::Arc::new(map);
+        let (left, right) = (Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, -1.0, 0.0));
+        let (flat, l, r) = (shot(None, left), shot(Some(map.clone()), left), shot(Some(map), right));
+        assert_eq!(flat[0], flat[1]);
+        assert!(l[0] > l[1] + 40 && r[1] > r[0] + 40, "lit from the left the left half is bright: {l:?} {r:?}");
+        assert!(l[0].abs_diff(r[1]) < 8);
     }
 
     #[test]

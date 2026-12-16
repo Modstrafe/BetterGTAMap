@@ -698,6 +698,7 @@ mod tests {
             surface: Default::default(),
             color: Color32::WHITE,
             texture: None,
+            material: Default::default(),
         };
         let sight = Sight::new(Arc::new(vec![bush]));
         let within = |at: [f32; 3], h: f32| sight.within(&room, at, h, |r| own.cast(r, at, h)).0;

@@ -738,6 +738,7 @@ mod tests {
             surface: Default::default(),
             color: Color32::WHITE,
             texture: None,
+            material: Default::default(),
         }
     }
 

@@ -563,6 +563,7 @@ impl TexturedModel {
             surface: Surface::Solid,
             color: Color32::WHITE,
             texture: self.texture.map(Arc::new),
+            material: Material::default(),
         }
     }
 
@@ -609,6 +610,37 @@ impl Surface {
     }
 }
 
+/// How a surface throws light back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shine {
+    /// 0: a mirror, 1: as dull as paper.
+    pub rough: f32,
+    /// 1: metal, whose reflections have its own colour.
+    pub metal: f32,
+    /// A layer of clear lacquer over it, 0 to 1.
+    pub coat: f32,
+    /// The colour it has seen from the side, for paint that turns.
+    pub turn: Option<[f32; 3]>,
+}
+
+impl Shine {
+    /// Within what the shader can draw.
+    pub fn clamped(self) -> Shine {
+        let c = |v: f32, or: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { or };
+        Shine { rough: c(self.rough, 1.0).max(0.04), metal: c(self.metal, 0.0), coat: c(self.coat, 0.0), turn: self.turn.map(|t| t.map(|v| c(v, 0.0))) }
+    }
+}
+
+/// What a surface is like besides its colour. Empty: evenly dull, as light
+/// falls on paper.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Material {
+    pub shine: Option<Shine>,
+    /// A normal map: red and green say how far the surface leans to the right
+    /// and up in the texture, 128 is not at all. Needs texture coordinates.
+    pub bumps: Option<Arc<TextureData>>,
+}
+
 /// One use of a mesh. The data is uploaded the first time an `id` is seen and
 /// again whenever `version` changes; it is freed in the first frame where no
 /// instance names the `id` any more. Instances with the same `id` must have the
@@ -633,6 +665,8 @@ pub struct MeshInstance {
     /// samples it; otherwise the mesh renders with its colour alone. Meshes that
     /// hold the same `Arc` share the one copy on the GPU.
     pub texture: Option<Arc<TextureData>>,
+    /// Instances of one mesh share the normal map; the shine is each one's own.
+    pub material: Material,
 }
 
 impl MeshInstance {

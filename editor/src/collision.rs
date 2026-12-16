@@ -195,6 +195,7 @@ fn instance(first_id: u64, version: u64, class: usize, data: &Arc<MeshData>, sho
         surface: if show == Show::Over { Surface::Decal } else { Surface::Solid },
         color: if show == Show::Over { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 130) } else { c },
         texture: None,
+        material: Default::default(),
     }
 }
 

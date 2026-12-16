@@ -1092,6 +1092,7 @@ impl OverviewStore {
                 surface: vodka_view3d::Surface::StandIn,
                 color: eframe::egui::Color32::WHITE,
                 texture: None,
+                material: Default::default(),
             });
         }
         self.meshes.retain(|k, _| keep.contains(k));
@@ -1108,6 +1109,7 @@ impl OverviewStore {
                 surface: Default::default(),
                 color: eframe::egui::Color32::WHITE,
                 texture: None,
+                material: Default::default(),
             });
         }
         out

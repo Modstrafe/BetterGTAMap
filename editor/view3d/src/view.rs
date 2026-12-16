@@ -531,6 +531,7 @@ mod tests {
             surface: Default::default(),
             color: Color32::WHITE,
             texture: None,
+            material: Default::default(),
         });
         let (lo, hi) = scene_bounds(&s).unwrap();
         assert_eq!(lo, Vec3::new(-1.0, -20.0, 0.0));

@@ -263,6 +263,7 @@ mod tests {
             surface: Default::default(),
             color: eframe::egui::Color32::WHITE,
             texture: None,
+            material: Default::default(),
         });
         scene
     }
@@ -368,6 +369,7 @@ mod tests {
                 surface,
                 color: eframe::egui::Color32::WHITE,
                 texture: Some(t.clone()),
+                material: Default::default(),
             };
             s.meshes = vec![one(-1.5, 1.0), one(1.5, -1.0)];
             let mut cam = Camera::default();
@@ -430,6 +432,7 @@ mod tests {
             surface: Surface::Solid,
             color: eframe::egui::Color32::WHITE,
             texture: Some(first.clone()),
+            material: Default::default(),
         };
         let mut s = empty_scene();
         s.hide_grid = true;

@@ -37,6 +37,7 @@ pub struct MeshDraw {
     pub surface: crate::scene::Surface,
     /// Optional diffuse texture, carried through from the instance.
     pub texture: Option<Arc<crate::scene::TextureData>>,
+    pub material: crate::scene::Material,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +185,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
             },
             surface: m.surface,
             texture: m.texture.clone(),
+            material: m.material.clone(),
         });
     }
 
@@ -308,6 +310,7 @@ mod tests {
                 surface: Default::default(),
                 color: egui::Color32::GRAY,
                 texture: None,
+                material: Default::default(),
             }],
             hide_grid: false,
             ground: None,

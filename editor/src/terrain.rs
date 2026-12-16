@@ -1111,6 +1111,7 @@ pub fn instance(key: TileKey, x0: f64, y0: f64, version: u64, mesh: Arc<MeshData
         surface: vodka_view3d::Surface::StandIn,
         color: Color32::WHITE,
         texture: None,
+        material: Default::default(),
     }
 }
 

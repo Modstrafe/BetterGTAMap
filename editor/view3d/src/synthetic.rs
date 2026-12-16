@@ -134,6 +134,7 @@ impl Soup {
             surface: Default::default(),
             color,
             texture: None,
+            material: Default::default(),
         }
     }
 }

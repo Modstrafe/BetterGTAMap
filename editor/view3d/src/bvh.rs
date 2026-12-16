@@ -290,6 +290,7 @@ mod tests {
             surface: Default::default(),
             color: egui::Color32::WHITE,
             texture: None,
+            material: Default::default(),
         }
     }
 

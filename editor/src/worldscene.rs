@@ -323,6 +323,7 @@ pub fn load_mmscene(bytes: &[u8]) -> Result<WorldScene, String> {
         }
         data.validate().map_err(|e| format!("mesh {m}: built mesh invalid: {e}"))?;
         instances.push(MeshInstance {
+            material: Default::default(),
             id: m as u64,
             version: 1,
             data: Arc::new(data),
@@ -457,6 +458,7 @@ fn load_placed(mut c: Cursor, textures: Vec<Arc<TextureData>>) -> Result<WorldSc
                 surface: part.surface,
                 color: part.color,
                 texture: part.texture.clone(),
+                material: Default::default(),
             });
         }
         first.push(instances.len());
