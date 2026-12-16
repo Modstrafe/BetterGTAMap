@@ -278,6 +278,10 @@ pub fn build_scene(input: &SceneInput) -> Scene {
         }
         b.label = if pr.label.is_empty() { pr.model.clone() } else { pr.label.clone() };
         b.selected = input.selected_props.contains(&i);
+        // Many names over each other say nothing.
+        if b.selected && input.selected_props.len() > 8 && input.selected_props[0] != i {
+            b.label.clear();
+        }
         b.color = match input.lib.find(&pr.model) {
             Some(l) if l.tried => KNOWN,
             _ => NOT_TRIED,

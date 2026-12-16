@@ -132,6 +132,16 @@ Behind a door of a building the properties also say whether the room sticks out 
 
 A room stands 3 cm over the ground: with less, road markings show through its floor. It has no door and no light of its own, and none was tried in the running game. Such a model is marked "not tried in the game", so it does not go into a package until you have seen it appear, added it to your library with "Add model…" (its `0x` number as the name) and marked it as tried.
 
+### A room of your own size
+
+"Build a room..." above the library puts walls, floor, ceiling and doorways together from models you choose, or straight stairs. Look at the ground where the room should start, open the window, choose the pieces and the numbers; the 3D view draws every piece before anything is added. "Build it" adds them as ordinary props, all chosen, so that they can be moved and turned together. One Undo takes the whole room away.
+
+- The library that comes with the editor has no walls or floors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
+- The mod cannot scale objects. When a wall is not a whole number of pieces long, they overlap; a piece that is too long sticks out of the room, never into it. The window says so.
+- "up" lifts the whole room: for a second storey, give the height of the first.
+- A property holds at most 256 objects.
+- Wall 1 is the front, then they are counted to the right and round. With a corner left out there are six.
+
 ## A picture for the listing
 
 Without a picture the phone app shows an empty tile. Look at the place in the 3D view and press **Take** beside "Picture": what is in the white frame (shown while you point at the button) becomes the picture, 512 x 512, without labels and outlines. "Choose..." takes a file of your own instead.

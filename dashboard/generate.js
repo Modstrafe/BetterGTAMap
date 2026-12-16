@@ -151,13 +151,14 @@ const requirements = [
   // --- Interiors ---
   R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
   R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'integration_tested',
-    ['Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
+    ['Cycle 44: "Build a room": a rectangle, a corridor or an L of the user\'s own size, with doorways and a ceiling, and straight stairs, put together from any models of the library and drawn before they are built. Unit tests walk along every wall and over the floor for holes; `--ui-check` builds one from made-up pieces. Pieces overlap to fit, because the mod cannot scale',
+     'Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
      'The validation path is now reachable from the MapMaster Studio Geometry-inspection panel (placement/clearance/enclosure/volume readout for a probe), cross-module editor->view3d integration tested',
      'Cycle 35: the props of a place are drawn, sized, picked and dragged as the game\'s own models, read by name in the background (editor/src/propmodels.rs). All 18 models of the library found and shown at a real place, off screen; `--ui-check` covers it with a made-up model',
      'Cycle 38: props have their models\' collision: things are put on a table or shelf of the place itself, "Put down" lets them down, and the properties say what is solid. 18 of 18 library models are. `--ui-check` stacks two made-up benches through the real interface',
      'Cycle 39: 59 one-piece rooms of the game (44 with a way in) in the library, with pictures; put down, checked against what is solid and what is seen, moved to a clear spot, entered and furnished. At three real places off screen; `--ui-check` covers it with a made-up room. The mod takes their numbers (C++ unit tested)',
      'Cycle 40: rooms are joined doorway to doorway, or put behind a measured door of a building; the editor says whether the wall has an opening there and whether the room sticks out. Of 37 door-like objects at three places none has both an opening and free space behind it',
-     'Open: door leaves in their doorways, any of it in the running game']),
+     'Open: no wall or floor piece comes with the library (the user adds names); door leaves in their doorways, any of it in the running game']),
   // --- Vehicles ---
   R('INT-03', 'interiors', 'Transition interiors: an entrance that moves the player to a place inside, and back', 'medium', 'implemented', 'integration_tested',
     ['Cycle 44: made in the editor by two clicks in the 3D view, with circles, arrows and labels there and a form beside the doors; what the mod would refuse is refused at the click. Unit tests, and `--ui-check` through the real interface',
@@ -283,7 +284,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 212 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 219 },
 };
 
 const milestones = {

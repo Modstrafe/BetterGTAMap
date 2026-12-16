@@ -2,7 +2,7 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
-## Cycle 44 — 16 December 2026 — entrances are drawn in the editor (INT-03)
+## Cycle 44 — 16 December 2026 — entrances and rooms of one's own size (INT-02, INT-03)
 
 EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet,
 and nothing was tried in the game.
@@ -10,9 +10,14 @@ and nothing was tried in the game.
 - **An entrance is made by two clicks** in the 3D view: where one goes in, then the floor
   where the player arrives. Circles, arrows and labels show it; a form beside the doors
   changes every part. What the mod would refuse is refused at the click.
+- **"Build a room"**: a rectangle, a corridor or an L with doorways, floor and ceiling, or
+  stairs, of any size, from models of the library. It is drawn before it is built, and says
+  where pieces overlap, stick out, do not fit or are not solid. The library itself brings no
+  wall or floor pieces.
+- A model that was not tried is warned about once, not once for each object.
 - A list under the fold now scrolls into view when it is opened.
 
-Editor 212 tests, view3d 114; `--ui-check` passed whole.
+Editor 219 tests, view3d 114; `--ui-check` passed whole.
 
 ## Cycle 43 — 16 December 2026 — the mod: transitions, changing packages, objects by distance (INT-03, PKG-03, RUN-01)
 

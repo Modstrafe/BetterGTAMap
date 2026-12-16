@@ -181,6 +181,7 @@ pub struct EditorApp {
     close_ok: bool,
     focus_field: Option<&'static str>,
     entrances: entrances::Entrances,
+    site: build::Site,
     title: String,
     welcome_text: String,
     /// The "Live preview" switch.
@@ -254,6 +255,7 @@ pub struct EditorApp {
     safety: group::Safety,
 }
 
+mod build;
 mod entrances;
 mod garage;
 mod group;
@@ -378,6 +380,7 @@ impl EditorApp {
             close_ok: false,
             focus_field: None,
             entrances: Default::default(),
+            site: Default::default(),
             title: String::new(),
             welcome_text: String::new(),
         };
@@ -1257,6 +1260,7 @@ impl EditorApp {
         }
 
         self.dialogs(&ctx);
+        self.site_window(&ctx);
         self.safety_question(&ctx);
         self.safety_tick(Instant::now());
 
@@ -2206,6 +2210,9 @@ impl EditorApp {
             if ui.button("Import names...").on_hover_text("One model per line; a line may be: name | what it is | anything").clicked() {
                 self.dialog = Some(Dialog::Import { text: String::new() });
             }
+            if ui.add_enabled(self.cur.is_some(), egui::Button::new("Build a room...")).on_hover_text("Walls, floor and ceiling of your own size, or stairs, from models of this library").clicked() {
+                self.open_site();
+            }
         });
         ui.separator();
         if rooms {
@@ -2989,6 +2996,7 @@ impl EditorApp {
             scene.lines.extend(lines);
             scene.markers.extend(marks);
         }
+        scene.lines.extend(self.site_lines());
         scene.lines.extend(self.geom.lines());
         if self.door.as_ref().is_some_and(|d| d.place != pos) {
             self.door = None;

@@ -140,7 +140,7 @@ impl EditorApp {
     }
 
     /// Adds these and chooses them.
-    fn add_chosen(&mut self, new: Vec<Prop>) {
+    pub(super) fn add_chosen(&mut self, new: Vec<Prop>) {
         let Some(d) = self.cur_doc() else { return };
         let from = d.data.props.len();
         d.data.props.extend(new);

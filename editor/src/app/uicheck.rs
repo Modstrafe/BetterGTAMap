@@ -867,6 +867,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
     entrance(s, out)?;
+    built_room(s, out)?;
     several(s, out)?;
     garage(s, out)
 }
@@ -916,6 +917,53 @@ fn entrance(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(list(s).is_empty(), "\"Undo\" did not take the entrance away")?;
     s.click_start("Entrances (")?;
     println!("ok  an entrance is made by two clicks, saved and taken back");
+    Ok(())
+}
+
+/// A room of one's own size from made-up pieces, beside the house.
+fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let props = |s: &Stage| s.app.cur_props().to_vec();
+    let piece = |model: &str, label: &str, size| LibProp { model: model.into(), label: label.into(), category: "other".into(), size, tried: false };
+    let before = s.app.lib.user.clone();
+    s.app.lib.user.extend([piece("made_up_wall", "Made-up wall", [1.0, 0.2]), piece("made_up_floor", "Made-up floor", [1.5, 1.5])]);
+    s.app.sel = Sel::None;
+    s.app.view3d.camera.look_from(vodka_view3d::Vec3::new(-14.0, -14.0, 5.0), 0.0);
+    s.app.view3d.camera.pitch = -35.0;
+    s.settle();
+    s.click("Build a room...")?;
+    s.rest();
+    ensure(s.sees("Choose a piece for the walls, the floor or the ceiling"), "the window does not say what is missing")?;
+    ensure(s.app.site_lines().is_empty(), "a room without pieces is drawn")?;
+    let empty = s.pixels();
+    for label in ["Made-up wall", "Made-up floor"] {
+        // The first choice that is still open.
+        let at = s.texts.iter().find(|(t, _)| t == "none").map(|(_, r)| r.center()).ok_or("no piece can be chosen")?;
+        s.click_at(at);
+        s.rest();
+        let left = s.app.view3d.rect().left();
+        let at = s.texts.iter().find(|(t, r)| t == "Search" && r.left() > left).map(|(_, r)| r.center()).ok_or("the choice cannot be searched")?;
+        s.click_at(at);
+        s.frame(vec![egui::Event::Text(label[8..].into())]);
+        s.rest();
+        let window = s.app.view3d.rect().right();
+        let at = s.texts.iter().find(|(t, r)| t == label && r.right() < window).map(|(_, r)| r.center()).ok_or("the piece is not in the choice")?;
+        s.click_at(at);
+        s.rest();
+    }
+    ensure(s.changed_in_view(&empty) > 1000, "what would be built is not drawn")?;
+    s.save(out, "8-build.png")?;
+    ensure(props(s).is_empty(), "something was built before it was asked for")?;
+    s.click_start("Build it: ")?;
+    let made = props(s);
+    let walls = made.iter().filter(|p| p.label == "Wall").count();
+    ensure(walls > 40 && made.len() - walls == 12, &format!("{walls} walls and {} floors were built", made.len() - walls))?;
+    ensure(s.app.chosen().len() == made.len() && !s.app.site.open, "what was built is not chosen")?;
+    s.save(out, "8-built.png")?;
+    s.click("Undo")?;
+    ensure(props(s).is_empty(), "\"Undo\" did not take the room away in one step")?;
+    s.app.lib.user = before;
+    s.settle();
+    println!("ok  a room of one's own size is drawn, built from pieces and taken back");
     Ok(())
 }
 

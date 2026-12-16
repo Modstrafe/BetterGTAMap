@@ -3,6 +3,7 @@
 mod app;
 mod arrange;
 mod capability;
+mod builder;
 mod checks;
 mod collision;
 mod doors;
