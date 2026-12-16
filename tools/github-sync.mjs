@@ -186,7 +186,7 @@ function issueLabels(r, milestoneCode) {
 function syncIssues(milestoneNums) {
   console.log('Issues:');
   const reqs = loadReqs().filter(r => ['not_implemented', 'not_started', 'partial'].includes(r.impl));
-  const existing = JSON.parse(gh(['issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '300', '--json', 'number,body,title,url']) || '[]');
+  const existing = JSON.parse(gh(['issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '300', '--json', 'number,body,title,url,labels']) || '[]');
   const byReq = new Map();
   for (const is of existing) {
     const m = (is.body || '').match(/<!--\s*req:([A-Z0-9-]+)\s*-->/);
@@ -212,6 +212,10 @@ function syncIssues(milestoneNums) {
       // Keep labels/body in sync (title left as-is to preserve edits).
       const args = ['issue', 'edit', String(is.number), '--repo', REPO, '--body', body];
       for (const l of labels) args.push('--add-label', l);
+      // What is said of the state changes: one that is blocked now is not available.
+      for (const { name } of is.labels || []) {
+        if ((name.startsWith('status:') || name === 'contributor-ready') && !labels.includes(name)) args.push('--remove-label', name);
+      }
       gh(args, { allowFail: true });
       updated++;
       map[r.id] = { number: is.number, url: is.url, title: is.title };
