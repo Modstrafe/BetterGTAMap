@@ -250,8 +250,13 @@ __declspec(dllexport) void shop_open() {
     g_script.at<uint64_t>(0x48) = g_place.address();
     g_holder.at<uint64_t>(0x08) = g_shown.address();
     g_place.at<uint64_t>(0x18) = g_root.address();
+    // The real one announces hundreds of fields at once.
+    static Object junk;
+    make<0x12345678, 0x100>(junk);
+    for (int k = 0; k < 600; ++k) call(kChangedAt, junk.address() + 8 + 4 * (k % 60));
     g_page.at<uint32_t>(0x6C) = 0xAAA5B898;
     call(kChangedAt, g_page.address() + 0x6C);
+    for (int k = 0; k < 600; ++k) call(kChangedAt, junk.address() + 8 + 4 * (k % 60));
 }
 /// The script shows the Performance page as its tree says; returns the rows.
 __declspec(dllexport) int shop_performance() {
@@ -271,6 +276,12 @@ __declspec(dllexport) int shop_performance() {
 __declspec(dllexport) void shop_choose(uint32_t index) {
     g_place.at<uint32_t>(0x24) = index;
     g_bottom.at<uint32_t>(0x2C) = key_cell(child(index), 0x14);
+}
+/// Back from the page of the part at `index`: the script made its node anew.
+__declspec(dllexport) void shop_back(uint32_t index) {
+    static Object fresh, fresh_key;
+    node(fresh, fresh_key, key_cell(child(index), 0x08), key_cell(child(index), 0x14), true);
+    g_parts.at<uint64_t>(0x28 + 8 * index) = fresh.address();
 }
 __declspec(dllexport) void shop_close() { g_page.at<uint64_t>(0x110) = 0; }
 /// The text with this number, as the interface asks for it: through the code.

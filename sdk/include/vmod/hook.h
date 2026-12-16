@@ -19,6 +19,9 @@ using TickHandler = void (*)();
 struct HookResult {
     bool ok = false;
     std::string error;
+    /// What took the time: finding memory near the function, and writing the
+    /// jump while the other threads are paused, in so many attempts.
+    unsigned near_ms = 0, write_ms = 0, attempts = 0;
 };
 
 /// Redirects one `call rel32` instruction (`E8 xx xx xx xx` at `site`) through

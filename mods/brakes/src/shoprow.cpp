@@ -1,15 +1,15 @@
 #include "shoprow.h"
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
-#include <mutex>
+#include <iterator>
 
 #include <windows.h>
 
 #include "vmod/hook.h"
 #include "vmod/log.h"
 #include "vmod/util.h"
-#include "watch.h"
 
 namespace row {
 
@@ -36,8 +36,16 @@ constexpr uint32_t kMostNodes = 32;
 
 Places g_places;
 const native::Bound* g_changed = nullptr;
-std::atomic<uint64_t> g_page{0};
+uint64_t g_page = 0;  // the job's alone
 thread_local bool g_telling = false;
+
+/// The fields that changed and were not looked at yet. The interface announces
+/// hundreds in a burst when the shop opens, and the hook must not take long: the
+/// job looks at them. One that is overwritten is lost, others follow.
+constexpr uint32_t kFields = 4096;
+std::atomic<uint64_t> g_fields[kFields];
+std::atomic<uint32_t> g_field_count{0};
+uint32_t g_field_seen = 0;
 
 template <class T>
 T peek(uint64_t address) {
@@ -147,6 +155,60 @@ void once(int which, const char* text) {
     if (!(said.fetch_or(1u << which) & (1u << which))) native::trace("auto shop: %s", text);
 }
 
+/// The page that holds one of the fields that changed, the latest of them.
+void find_page() {
+    constexpr uint32_t kBefore = 0x110;  // a field may be so far behind the page's start
+    constexpr uint32_t kAtOnce = 200;
+    static uint64_t page_class = 0;      // known from the first page on
+    static uint64_t others[512] = {};    // until then: what turned out to be something else
+    const uint32_t count = g_field_count.load(std::memory_order_acquire);
+    if (count - g_field_seen > kFields) g_field_seen = count - kFields;
+    uint64_t last = 0;
+    for (uint32_t n = 0; g_field_seen != count && n < kAtOnce; ++n) {
+        const uint64_t field = g_fields[g_field_seen++ % kFields].load(std::memory_order_relaxed) & ~uint64_t{7};
+        if (field == last || field < 0x10000 + kBefore) continue;
+        last = field;
+        uint64_t cells[kBefore / 8 + 1] = {};
+        const uint64_t from = field - kBefore;
+        const bool whole = vmod::safe_read(static_cast<uintptr_t>(from), cells, sizeof cells);
+        for (uint32_t k = kBefore / 8; k > 0; --k) {  // at 0 the field would be behind the page's end
+            const uint64_t cls = whole ? cells[k] : peek<uint64_t>(from + 8 * k);
+            if (page_class ? cls != page_class : (cls < 0x10000 || (cls & 7) != 0 || (cls >> 47) != 0)) continue;
+            if (!page_class) {
+                uint64_t& other = others[(cls >> 3) % std::size(others)];
+                if (other == cls) continue;
+                if (peek<uint32_t>(cls + 0x18) != kPage) {
+                    other = cls;
+                    continue;
+                }
+                page_class = cls;
+            }
+            const uint64_t page = from + 8 * k;
+            if (g_page != page) native::trace("auto shop: the menu's page is at %llX", static_cast<unsigned long long>(page));
+            g_page = page;
+            break;
+        }
+    }
+}
+
+/// How the menu is drawn, whenever it is another than before: for finding out
+/// why a row is missing.
+void note(uint32_t tab, uint32_t all, uint32_t slot, uint64_t place, uint32_t rows) {
+    const uint64_t list = peek<uint64_t>(place + 0x38), storage = peek<uint64_t>(list + 8);
+    const uint32_t count = peek<uint32_t>(list + 0x10);
+    char drawn[96] = "";
+    for (uint32_t k = 0, at = 0; k < count && k < 16 && at < 80; ++k) {
+        at += std::snprintf(drawn + at, sizeof drawn - at, " %u", peek<uint32_t>(storage + 0x28 + 4ull * k));
+    }
+    char text[200];
+    std::snprintf(text, sizeof text, "tab %u on the screen with %u rows (places%s), ours is %u, %u could be seen", tab, rows, drawn, slot, all);
+    static std::string before;
+    static int said = 0;
+    if (before == text || ++said > 200) return;
+    before = text;
+    native::trace("auto shop: %s", text);
+}
+
 struct Node {
     uint64_t at = 0;
     uint32_t name = 0, about = 0;
@@ -199,22 +261,13 @@ bool start(const Places& places, const native::Bound& changed) {
 
 void on_changed(uint64_t field) {
     if (g_telling) return;
-    const uint64_t page = g_page.load();
-    if (page && field > page && field - page < 0x118 && is(page, kPage)) return;
-    // The screen changes many fields a frame, and looking for the object that
-    // holds one takes a while.
-    static std::atomic<uint64_t> window{0};
-    static std::atomic<int> looked{0};
-    const uint64_t now = GetTickCount64() / 16;
-    if (window.exchange(now) != now) looked = 0;
-    if (++looked > 12) return;
-    const uint64_t holder = watch::holder_of(field);
-    if (holder && is(holder, kPage)) g_page = holder;
+    g_fields[g_field_count.fetch_add(1, std::memory_order_acq_rel) % kFields].store(field, std::memory_order_relaxed);
 }
 
 Seen step(const std::string& line) {
     Seen seen;
-    const uint64_t page = g_page.load();
+    find_page();
+    const uint64_t page = g_page;
     if (!is(page, kPage)) return seen;
     const uint64_t view = follow(page + 0x110, kView);
     const uint64_t menu = follow(peek<uint64_t>(view + 0x38) + 0x28, kMenu);
@@ -242,7 +295,9 @@ Seen step(const std::string& line) {
     for (uint32_t k = 0; k < count; ++k) {
         if (!read_node(peek<uint64_t>(places + 0x28 + 8ull * k), nodes[k])) return seen;
         for (uint32_t j = 0; j < k; ++j) {
-            if (nodes[j].at == nodes[k].at) slot = k, donor = j;
+            // By name: coming back from a part's page the script makes that
+            // part's node anew.
+            if (nodes[j].name == nodes[k].name) slot = k, donor = j;
         }
     }
     if (slot == count) {
@@ -257,11 +312,12 @@ Seen step(const std::string& line) {
         }
         store_reference(places + 0x28 + 8ull * slot, nodes[donor].at);
         nodes[slot] = nodes[donor];
-        once(1, "the brakes are on the Performance page");
+        native::trace("auto shop: the brakes are on the Performance page, at place %u of %u", slot, count);
+    } else if (nodes[slot].at != nodes[donor].at) {
+        store_reference(places + 0x28 + 8ull * slot, nodes[donor].at);
+        nodes[slot] = nodes[donor];
     }
 
-    // Which row of the screen it is, if this is the page on the screen.
-    if (peek<uint8_t>(page + 0x38) == 0 || peek<uint32_t>(place + 0x20) != tab) return seen;
     if (!nodes[slot].visible) return seen;
     uint32_t mine = 0, all = 0;
     for (uint32_t k = 0; k < count; ++k) {
@@ -270,6 +326,10 @@ Seen step(const std::string& line) {
         ++all;
     }
     const uint64_t rows = follow(view + 0x10, kRows), shown = peek<uint64_t>(rows + 8);
+    const uint32_t on = peek<uint32_t>(place + 0x20);
+    note(on, all, slot, place, peek<uint32_t>(rows + 0x10));
+    // Which row of the screen it is, if this is the page on the screen.
+    if (peek<uint8_t>(page + 0x38) == 0 || on != tab) return seen;
     if (!rows || peek<uint32_t>(rows + 0x10) != all || peek<uint32_t>(shown + 8) < all) return seen;
     const uint64_t row = follow(shown + 0x28 + 8ull * mine, kRow);
     if (!row) return seen;

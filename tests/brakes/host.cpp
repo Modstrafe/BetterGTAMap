@@ -117,6 +117,8 @@ int wmain(int argc, wchar_t** argv) {
     unsigned char* (*shop_lookup)() = nullptr;
     get(game, "shop_open", shop_open);
     get(game, "shop_close", shop_close);
+    void (*shop_back)(uint32_t) = nullptr;
+    get(game, "shop_back", shop_back);
     get(game, "shop_choose", shop_choose);
     get(game, "shop_performance", shop_performance);
     get(game, "shop_told", shop_told);
@@ -231,7 +233,9 @@ int wmain(int argc, wchar_t** argv) {
     check(bought.find("0x01A1AE9AB2380F78") != std::string::npos && bought.find("\"fitted\": \"race\"") != std::string::npos, "the purchase is written down");
     shop_choose(3);
     check(shows("momentary speed boost"), "back on the row before it");
-    check(shop_performance() == 4, "the page is drawn again");
+    shop_back(3);
+    drive(0.3);
+    check(shop_performance() == 4, "the page is drawn again, after a visit to the part before it");
     drive(0.3);
     check(std::string(shop_row(3)) == "Brakes", "with the row");
     shop_choose(5);

@@ -227,12 +227,28 @@ std::vector<HANDLE> open_other_threads() {
     return threads;
 }
 
+/// While the game is played its threads leave this one hardly any time: a hook
+/// that took 5 seconds in the menu took 30 to 70 then, with threads paused in
+/// between. So the thread goes first until the hook is in.
+class Hurry {
+public:
+    Hurry() : before_(GetThreadPriority(GetCurrentThread())) { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); }
+    ~Hurry() { SetThreadPriority(GetCurrentThread(), before_ == THREAD_PRIORITY_ERROR_RETURN ? THREAD_PRIORITY_NORMAL : before_); }
+    Hurry(const Hurry&) = delete;
+    Hurry& operator=(const Hurry&) = delete;
+
+private:
+    int before_;
+};
+
 /// Writes `size` bytes over a function's first instructions: with every other
 /// thread paused, and only when none of them is inside the bytes that are
 /// replaced. No allocation and no logging while they are paused.
-bool write_entry(uintptr_t function, const uint8_t* patch, size_t size) {
+bool write_entry(uintptr_t function, const uint8_t* patch, size_t size, HookResult& out) {
+    const ULONGLONG began = GetTickCount64();
     bool written = false;
     for (int attempt = 0; attempt < 50 && !written; ++attempt) {
+        ++out.attempts;
         std::vector<HANDLE> threads = open_other_threads();
         size_t paused = 0;
         for (; paused < threads.size(); ++paused) {
@@ -255,6 +271,7 @@ bool write_entry(uintptr_t function, const uint8_t* patch, size_t size) {
         for (HANDLE h : threads) CloseHandle(h);
         if (!written) Sleep(1);
     }
+    out.write_ms = static_cast<unsigned>(GetTickCount64() - began);
     return written;
 }
 
@@ -329,7 +346,10 @@ HookResult hook_entry(uintptr_t function, size_t steal, TickHandler handler) {
         return out;
     }
 
+    const Hurry hurry;
+    const ULONGLONG began = GetTickCount64();
     uint8_t* block = alloc_near(function);
+    out.near_ms = static_cast<unsigned>(GetTickCount64() - began);
     if (!block) {
         out.error = "no free memory within reach of the function";
         return out;
@@ -369,7 +389,7 @@ HookResult hook_entry(uintptr_t function, size_t steal, TickHandler handler) {
                              std::vector<uint8_t>(patch, patch + steal), block});
     }
 
-    const bool written = write_entry(function, patch, steal);
+    const bool written = write_entry(function, patch, steal, out);
     DWORD ignored = 0;
     VirtualProtect(reinterpret_cast<void*>(function), steal, old, &ignored);
     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(function), steal);
@@ -411,7 +431,10 @@ HookResult replace(uintptr_t function, size_t steal, void* detour, void** origin
         return out;
     }
 
+    const Hurry hurry;
+    const ULONGLONG began = GetTickCount64();
     uint8_t* block = alloc_near(function);
+    out.near_ms = static_cast<unsigned>(GetTickCount64() - began);
     if (!block) {
         out.error = "no free memory within reach of the function";
         return out;
@@ -461,7 +484,7 @@ HookResult replace(uintptr_t function, size_t steal, void* detour, void** origin
     }
     // The detour can be called the moment the jump is in.
     *original_out = trampoline;
-    const bool written = write_entry(function, patch, steal);
+    const bool written = write_entry(function, patch, steal, out);
     DWORD ignored = 0;
     VirtualProtect(reinterpret_cast<void*>(function), steal, old, &ignored);
     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(function), steal);

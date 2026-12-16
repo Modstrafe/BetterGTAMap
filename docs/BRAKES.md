@@ -98,6 +98,13 @@ How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, bu
 Names are joaat hashes: `menu_mod_shop_performance`, `menu_engine`, `menu_induction`,
 `menu_transmission`, `menu_boost`. A list has its length at `+08` and its items from `+28`.
 
+First visits with it (2026-12-16): no row. The mod took two and a half minutes to put its hooks in
+while the game was played, longer than the player needed to reach the shop, and then it found the
+page only when Performance was opened, after the rows were drawn. The script draws them from a list
+of the visible places (`890CF2DF` `+38`) that it makes when a tab is opened, so the row has to be in
+the tree before that. Now every announced field is looked at, and a hook's thread goes first while
+the hook is put in. The log says what was on the screen: `tab 3 on the screen with 5 rows`.
+
 **Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
 The shop itself also charges the bank; how is not known. `"buy_without_money": true` gives the kits
 away.

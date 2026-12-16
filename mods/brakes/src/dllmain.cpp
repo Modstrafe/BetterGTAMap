@@ -433,6 +433,11 @@ private:
     Key keys_[4] = {{VK_SPACE, 0}, {VK_RETURN, 0}, {VK_LEFT, -1}, {VK_RIGHT, 1}};
 };
 
+/// How long a hook took: the game may stand still meanwhile.
+std::string took(const vmod::HookResult& hooked) {
+    return "near " + std::to_string(hooked.near_ms) + " ms, written in " + std::to_string(hooked.write_ms) + " ms, " + std::to_string(hooked.attempts) + " attempt(s)";
+}
+
 /// Texts, money and the hook that finds the shop's page.
 void open_shop(const vmod::Title& title) {
     const auto settings = settings_now();
@@ -452,12 +457,14 @@ void open_shop(const vmod::Title& title) {
             g_selling = row::start(places, g_commands[kChanged]);
         }
     }
-    g_watching = settings->watch_menus && watch::start(g_commands[kAppended]);
-    if (!g_selling.load() && !g_watching.load()) return;
+    const bool watching = settings->watch_menus;
+    if (!g_selling.load() && !watching) return;
     const native::Bound& at = g_commands[kChanged];
     const vmod::HookResult hooked = at.ok() && at.steal ? vmod::hook_entry_args(at.address, at.steal, &field_changed) : vmod::HookResult{};
     if (hooked.ok) {
-        VLOG("auto shop: ready");
+        VLOG("auto shop: ready (%s)", took(hooked).c_str());
+        // Last: the shop does not wait for it.
+        g_watching = watching && watch::start(g_commands[kAppended]);
         return;
     }
     VWARN("auto shop: \"%s\" cannot be watched: %s", at.spec->name, at.ok() ? hooked.error.c_str() : at.error.c_str());
@@ -478,7 +485,7 @@ bool start(Command which) {
         VWARN("%s cannot be used: %s", at.spec->name, hooked.error.c_str());
         return false;
     }
-    VLOG("running inside %s", at.spec->name);
+    VLOG("running inside %s (%s)", at.spec->name, took(hooked).c_str());
     native::run_in_script(job);
     return true;
 }

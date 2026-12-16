@@ -36,7 +36,8 @@ Places places(const vmod::Title& title, std::string* why);
 /// for telling the interface. False, with the reason in the log, when it cannot.
 bool start(const Places& places, const vmod::native::Bound& changed);
 
-/// For the hook on "a field changed": finds the shop's page. Any thread.
+/// For the hook on "a field changed": the shop's page is found through them. Any
+/// thread; only notes the field, `step` looks at it.
 void on_changed(uint64_t field);
 
 struct Seen {
