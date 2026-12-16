@@ -5,24 +5,27 @@ Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · V
 ## Brake kits — 16 December 2026 (VEH-02, on the branch `feat/vehicle-brakes`)
 
 EVIDENCE: INTEGRATION TESTED against a made-up game; the models and the form VERIFIED IN
-EDITOR, off screen. Nothing was tried in the real game.
+EDITOR, off screen. Braking harder was VERIFIED IN GAME in one drive with one kit.
 
 - **`VodkaBrakes.dll`**, a mod of its own, takes speed off while the driver brakes, as much as
   the chosen kit would. In the made-up game a car stops from 108 to 18 km/h in 62 m with
   carbon brakes, 87 m without. It changes nothing until the velocity it reads proves right.
 
+- **The auto shop sells the kits**: a row "Brakes" on the game's own Performance page, with the
+  price in the line below and the purchase kept per vehicle model. INTEGRATION TESTED in a made-up
+  shop laid out like the recorded one; not seen in the game yet.
 - **Four kits besides stock** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
   never lock first, and more torque than the tyres hold does not shorten a stop.
 - **Buying and fitting** is written and tested against a made-up game. The door to the real one
-  is closed, so nothing is sold.
+  is closed; VodkaBrakes sells with a counter of its own.
 - **Models** of every kit are made from the table, front and rear, in three levels of detail.
   `VodkaEdit --brakes <folder>` writes them as `.glb`; the Vehicles screen shows them in a rim.
 - **A brake meter** in the mod, off as shipped, measures hard stops from positions alone.
 
 Why the game's own brakes feel weak is still unknown. [BRAKES.md](BRAKES.md) has the details.
 
-Editor 263 unit tests, view3d 114; C++ 17,387 checks; `--ui-check` and `tools\test.ps1 -Quiet` passed.
+Editor 263 unit tests, view3d 114; C++ 17,634 checks; `--ui-check` and `tools\test.ps1 -Quiet` passed.
 
 ## Cycle 45 — 16 December 2026 — a release with a setup, and the package manager (PROD-01..03, PKG-04, INFRA-02)
 

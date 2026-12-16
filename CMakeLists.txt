@@ -93,8 +93,10 @@ set_target_properties(HelloVodka PROPERTIES PREFIX "")
 # ---- Brakes: stronger brakes as a mod of its own (docs/BRAKES.md)
 add_library(brakesmod STATIC
   mods/brakes/src/assist.cpp
+  mods/brakes/src/garage.cpp
   mods/brakes/src/handlers.cpp
   mods/brakes/src/settings.cpp
+  mods/brakes/src/shoprow.cpp
   mods/brakes/src/watch.cpp
 )
 target_include_directories(brakesmod PUBLIC mods/brakes/src)
@@ -155,7 +157,7 @@ target_link_libraries(brakes_table PRIVATE shopcore)
 target_include_directories(vmod_unit PRIVATE tools/brakes)
 
 # VodkaBrakes against a made-up game: a car that the game's commands drive.
-target_sources(vmod_unit PRIVATE tests/unit/assist_tests.cpp)
+target_sources(vmod_unit PRIVATE tests/unit/assist_tests.cpp tests/unit/garage_tests.cpp)
 target_link_libraries(vmod_unit PRIVATE brakesmod)
 if(MSVC)  # its hand-made code needs a section of its own
   add_library(fake_car SHARED tests/brakes/fake_car.cpp)

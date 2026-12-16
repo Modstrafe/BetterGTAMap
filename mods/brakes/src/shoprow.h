@@ -1,0 +1,51 @@
+// A row "Brakes" on the Performance page of the game's own auto shop
+// (docs/BRAKES.md, "The row in the auto shop").
+//
+// The shop's script keeps its menu as a tree of nodes in its heap, one tree for
+// the vehicle that stands there; a node whose part the vehicle cannot have is in
+// the tree too, but hidden. The last hidden place on the Performance page is
+// given the page's last visible node a second time: the script then shows one
+// row more, all by itself. That row gets a name of ours, and while it is chosen
+// the line at the bottom of the screen is ours too. Nothing is allocated, no
+// list grows, and the game's own upgrades are not touched.
+//
+// Everything is checked again before each write: the class of every object on
+// the way from the shop's page down. Anything unexpected, and nothing is done.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "vmod/native.h"
+#include "vmod/title.h"
+
+namespace row {
+
+/// The title's places the row needs. All 0 but the first: no old objects that
+/// would have to be noted (tests).
+struct Places {
+    uintptr_t text_lookup = 0;
+    uintptr_t young_start = 0, heap_start = 0, card_table = 0;
+};
+/// Those of the build this project knows; `text_lookup` is 0, with the reason,
+/// when the code there is not as expected.
+Places places(const vmod::Title& title, std::string* why);
+
+/// Puts our texts behind the game's. `changed`: the command "a field changed",
+/// for telling the interface. False, with the reason in the log, when it cannot.
+bool start(const Places& places, const vmod::native::Bound& changed);
+
+/// For the hook on "a field changed": finds the shop's page. Any thread.
+void on_changed(uint64_t field);
+
+struct Seen {
+    bool open = false;     // the shop's menu is up
+    bool shown = false;    // our row is on the screen
+    bool focused = false;  // and chosen
+};
+/// In a script, every frame while `Seen::open`: puts the row in, names it, and
+/// shows `line` at the bottom while it is chosen.
+Seen step(const std::string& line);
+
+}  // namespace row

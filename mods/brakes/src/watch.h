@@ -20,8 +20,10 @@
 
 namespace watch {
 
-/// Hooks "a list got an item" and "a field changed" (seconds each, in the real game). False, with the reason in the log, when it cannot.
-bool start(const vmod::native::Bound& appended, const vmod::native::Bound& changed);
+/// Hooks "a list got an item" (a minute, in the real game). False, with the reason in the log, when it cannot.
+bool start(const vmod::native::Bound& appended);
+/// For the hook on "a field changed", once `start` said yes. Any thread.
+void on_changed(uint64_t field);
 
 /// On the mod's own thread, often: a moment after the auto shop's menu changed,
 /// all its objects and a picture of the game's window, into `folder`. The

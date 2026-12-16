@@ -41,6 +41,7 @@ void test_reload_all();
 void test_picture_all();
 void test_brakes_all();
 void test_assist_all();
+void test_garage_all();
 void test_preview_all();
 void test_scan_all();
 void test_purchase_all();
@@ -1848,6 +1849,7 @@ int main() {
     test_picture_all();
     test_brakes_all();
     test_assist_all();
+    test_garage_all();
     test_preview_all();
     test_scan_all();
     test_purchase_all();

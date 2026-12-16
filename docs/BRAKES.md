@@ -3,9 +3,10 @@
 Four brake kits besides the stock brakes: what each does to a vehicle, what it looks like, and
 what is still missing before any of it works in the game.
 
-**State: nothing of this was tried in the game.** There is a mod of its own,
-[VodkaBrakes](#the-mod-vodkabrakes), that should make vehicles stop sooner; it is INTEGRATION
-TESTED against a made-up game. Kits are not sold and not seen on the cars. The data, the
+**State: one drive in the game, nothing bought there yet.** There is a mod of its own,
+[VodkaBrakes](#the-mod-vodkabrakes), that makes vehicles stop sooner (VERIFIED IN GAME with one
+kit) and sells the kits in the game's auto shop (INTEGRATION TESTED against a made-up shop). Kits
+are not seen on the cars. The data, the
 purchase logic and the models are UNIT TESTED; the models and the editor's screen VERIFIED IN
 EDITOR, off screen.
 
@@ -39,7 +40,7 @@ takes off the rest of what the kit would: `torque * friction - 1` times the game
   vehicle is taken for 1,500 kg when its discs heat up.
 
 It uses eight script commands of the game, from the public list of ViceHook and ScriptHook VI.
-**This project has called only two of them in the game so far**, so the mod is careful:
+The mod is careful with them:
 
 - Commands are found by the id in their code, not by an address. When one is missing, nothing is done.
 - The velocity must agree with how the vehicle moves for two seconds before anything is written.
@@ -57,21 +58,53 @@ It uses eight script commands of the game, from the public list of ViceHook and 
 The log has a line for each hard braking: how much the game did and how much the kit added. That
 also answers how weak the game's own brakes are.
 
-### Towards the auto shop
+### The row in the auto shop
 
-Kits are to be sold in the game's own auto shop, beside Performance and Engines. How that shop
-builds its menus is not known. `"watch_menus": true` in `settings.json` (off as shipped) records
-it: lines that begin with `menu:` in the log say which object holds a list, what each item in it
-is made of and which fields change, and `mods\VodkaBrakes\menus\<time>\` gets, after each change of the
-shop's menu, all its objects (`menu-NN.txt`) and a picture of the game while it is in front. It
-reads only.
+Kits are sold in the game's own auto shop: **Performance**, the row **Brakes** under Boost. While
+it is chosen, the line at the bottom of the screen shows one kit with its price. Left and Right
+show the others, and Select (Space or Enter) buys or installs it. What was bought is kept for each
+vehicle model in `mods\VodkaBrakes\garage.json`; a kit bought once can be put back for nothing.
+`"auto_shop": false` takes the row away. **Not seen in the game yet**: tested in a made-up shop
+laid out like the recorded one.
 
-First recording (2026-12-16, one visit). The shop has six tabs; **Performance** has the rows Full
-Engine, Induction, Transmission and Boost, and that is where brakes belong. The page is an object
-of the type `4CA5E11C` (0x110 bytes) with its tabs in the list at `+E8`, items `25D4F78C` with the
-text's hash at `+08`; the script's own state is `4AEB3FE0` (0x175E bytes). The rows were not
-announced, so they are not known yet, and choosing one sends no event: the next recording writes
-the whole object down.
+How it works (`mods/brakes/src/shoprow.cpp`), from a recording of 2026-12-16, build
+`b99f876b74d4a77f`:
+
+- The shop's script keeps its menu as a tree, one for the vehicle that stands there. Parts the
+  vehicle cannot have are in the tree too, but hidden. The last hidden place on the Performance
+  page is given the page's last visible node (Boost) a second time, so the script shows a row more
+  by itself. Nothing is allocated and no list grows.
+- That row gets a name of ours, and so does the line at the bottom while it is chosen. The game
+  asks one function for every text; ours answers after it, and after VodkaShop's, which stands
+  there already (`vmod::hook_over`).
+- The four keys are kept from the game only while the row is chosen and the vehicle stands. So the
+  script never opens the Boost page from our row. **A pad's buttons cannot be kept back**: with a
+  pad, Select on Brakes opens Boost.
+- Every object on the way is checked by its type before each write. In another build of the game
+  the row is left out.
+
+| Object | Type | Fields used |
+|---|---|---|
+| Page on the screen | `4CA5E11C` | `+38` a list of rows is up (byte), `+F8` bottom text, `+110` view (empty once the menu is closed) |
+| View | `4CE6E886` | `+10` rows, `+38` list whose first item is the script's side |
+| Script's side | `099079A7` | `+48` place |
+| Place | `890CF2DF` | `+18` node, `+20` tab, `+24` index in that tab's children, hidden ones counted |
+| Node | `361EB4EB` | `+10` key, `+18` children, `+30` visible (byte) |
+| Key | `C0B45AFB` | `+08` name, `+14` description |
+| Rows | `937D990F` | `+08` list, `+10` count |
+| Row | `C06E7187` | `+0C` and `+94` name |
+| Bottom text | `0D7AE62C` | `+2C` description |
+
+Names are joaat hashes: `menu_mod_shop_performance`, `menu_engine`, `menu_induction`,
+`menu_transmission`, `menu_boost`. A list has its length at `+08` and its items from `+28`.
+
+**Paying.** The price is taken from the wallet, as VodkaShop does it, and a dollar must stay there.
+The shop itself also charges the bank; how is not known. `"buy_without_money": true` gives the kits
+away.
+
+**Recording.** `"watch_menus": true` (off as shipped) writes down what the game's menus are made of:
+lines that begin with `menu:` in the log, and in `mods\VodkaBrakes\menus\<time>\` all objects of the
+shop after each change, with a picture while the game is in front. It reads only.
 
 ## What the first drive showed
 
@@ -79,9 +112,10 @@ One drive in the real game (2026-12-16, a Progen Emerus, kit street). The comman
 velocity agreed with the movement at once. **The game alone brakes with 2.1 to 2.5 g**, twice what
 real road tyres hold, so its brakes are not weak in numbers with this car. The kit added nothing:
 the limit was 1.05 g, and more than 2.2 g counted as a crash. Since then the limit is 3.5 g and a
-crash begins at 6 g. Other vehicles were not measured.
+crash begins at 6 g. With the new limits the kit street added
+0.25 to 0.44 g in the next drive; another car braked with 1.1 to 1.6 g by itself.
 
-Open: how it feels now, and other vehicles. Pads that Windows does not know as Xbox ones are not read.
+Open: how it feels, and more vehicles. Pads that Windows does not know as Xbox ones are not read.
 
 ## Why the game's own brakes feel weak
 
@@ -198,7 +232,8 @@ In this order:
 3. Write a `Port` for it. `read` must give the vehicle with its own numbers, and `apply` with
    `stock` must put back exactly what was there.
 4. Find out how a vehicle is recognised after a restart (`vehicle.persist`).
-5. A place to buy: the game's phone has no tuning app (`tuning.listing` is "unsupported").
+5. A place to buy for this one: VodkaBrakes sells in the auto shop with records of its own, and the
+   two do not know of each other.
 6. Showing the models on a vehicle (`vehicle.customize`).
 
 Steps 1 and 2 need a session in the game that the owner has agreed to, with a lawfully obtained

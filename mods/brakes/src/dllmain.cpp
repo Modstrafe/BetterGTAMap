@@ -3,13 +3,16 @@
 //
 //   mods\VodkaBrakes.dll
 //   mods\VodkaBrakes\settings.json     which kit; read again when it changes
+//   mods\VodkaBrakes\garage.json       what was bought in the auto shop
 //   mods\VodkaBrakes\VodkaBrakes.log   every hard braking, and what went wrong
 //
 // Two threads of work. The mod's own finds the game's commands, watches the
 // brake pedal and the settings, and writes the log. The rest is one short job
 // that runs inside a script command of the game (vmod/native.h, the runner),
 // about once a frame: where the vehicle is and how fast, and then, while the
-// driver brakes, the speed it should have (assist.h).
+// driver brakes, the speed it should have (assist.h). In the auto shop the same
+// job keeps the row "Brakes" in the menu (shoprow.h), and the mod's thread
+// stands at its counter: the keys, the payment, garage.json (garage.h).
 //
 // None of the vehicle commands was ever called by this project before this
 // mod. So nothing is written until what is read makes sense: the velocity has
@@ -17,23 +20,29 @@
 // is not called again, nor any other.
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <windows.h>
 
 #include "assist.h"
+#include "garage.h"
 #include "handlers.h"
 #include "settings.h"
+#include "shoprow.h"
 #include "watch.h"
 #include "vmod/hook.h"
 #include "vmod/log.h"
 #include "vmod/native.h"
 #include "vmod/title.h"
+#include "vmod/ui.h"
 #include "vmod/util.h"
+#include "vmod/world.h"
 
 namespace {
 
@@ -84,10 +93,30 @@ std::shared_ptr<const brakes_mod::Settings> settings_now() {
     std::lock_guard<std::mutex> lock(g_settings_mutex);
     return g_settings;
 }
+std::shared_ptr<const garage::Garage> g_garage = std::make_shared<garage::Garage>();
+std::shared_ptr<const garage::Garage> garage_now() {
+    std::lock_guard<std::mutex> lock(g_settings_mutex);
+    return g_garage;
+}
+/// The kit a vehicle has: the one bought for it, or what the settings say.
+std::string kit_of(uint64_t model, const garage::Garage& garage, const brakes_mod::Settings& settings) {
+    const std::string& bought = garage.fitted(model);
+    return bought.empty() ? settings.kit_for(model) : bought;
+}
 std::atomic<float> g_pedal{0.0f};
 #ifndef VMOD_PLAYER_BUILD
 std::atomic<float> g_test_pedal{-1.0f};
+std::atomic<int> g_test_key{0};
 #endif
+
+// The auto shop's row: what the job sees, and the line it shows.
+std::atomic<bool> g_selling{false}, g_watching{false};
+std::atomic<uint64_t> g_model{0};       // the vehicle the player drove last
+std::atomic<uint64_t> g_chosen_at{0};   // when the row was last seen chosen, by GetTickCount64; 0: it is not
+std::atomic<int64_t> g_cash{-1};        // in the wallet; -1: not known
+std::atomic<bool> g_can_pay{false};
+std::mutex g_line_mutex;
+std::string g_line;
 
 // ---- the job: on a thread of the game, one at a time -----------------------------------
 
@@ -97,8 +126,10 @@ constexpr unsigned kOnFootMs = 200;
 struct Driving {
     native::Entity vehicle;
     std::shared_ptr<const brakes_mod::Settings> settings;
+    std::shared_ptr<const garage::Garage> garage;
     const brakes::Kit* kit = nullptr;
     uint64_t model = 0;
+    double speed = 0;  // metres per second, as the game tells it
     assist::Trust trust;
     assist::Trust::State told = assist::Trust::State::Learning;
     assist::Assist assist;
@@ -115,7 +146,7 @@ double seconds_now() {
 assist::Vec vec(const native::Vec3& v) { return {v.x, v.y, v.z}; }
 
 void choose_kit(Driving& d) {
-    const std::string id = d.settings->kit_for(d.model);
+    const std::string id = kit_of(d.model, *d.garage, *d.settings);
     d.kit = d.settings->enabled ? brakes::Table::built_in().find(id) : nullptr;
     assist::Settings s;
     s.strongest_g = d.settings->strongest_g;
@@ -138,19 +169,24 @@ bool drive(Driving& d) {
     const native::Entity vehicle = in.ret_entity();
 
     auto settings = settings_now();
+    auto garage = garage_now();
     if (!(vehicle == d.vehicle)) {
         d.assist.reset();
         report(d);
         d.vehicle = vehicle;
         native::Call model(g_commands[kModel]);
         d.model = model.entity(vehicle).quiet().run() ? model.ret() : 0;
+        if (d.model) g_model = d.model;
         d.settings = settings;
+        d.garage = garage;
         choose_kit(d);
         native::trace("vehicle 0x%016llX: %s", static_cast<unsigned long long>(d.model), d.kit ? d.kit->name.c_str() : "the mod is switched off");
-    } else if (settings != d.settings) {
+    } else if (settings != d.settings || garage != d.garage) {
+        const bool bought = garage != d.garage;
         d.settings = settings;
+        d.garage = garage;
         choose_kit(d);
-        native::trace("settings read again: %s", d.kit ? d.kit->name.c_str() : "the mod is switched off");
+        native::trace("%s: %s", bought ? "brakes fitted" : "settings read again", d.kit ? d.kit->name.c_str() : "the mod is switched off");
     }
 
     assist::Sample s;
@@ -162,6 +198,7 @@ bool drive(Driving& d) {
     s.seconds = seconds_now();
     s.position = vec(position.ret_vec3());
     s.velocity = vec(velocity.ret_vec3());
+    d.speed = std::sqrt(s.velocity.x * s.velocity.x + s.velocity.y * s.velocity.y + s.velocity.z * s.velocity.z);
     s.on_wheels = (wheels.ret() & 0xFF) != 0;
     s.pedal = g_pedal.load();
 
@@ -181,6 +218,33 @@ bool drive(Driving& d) {
     return true;
 }
 
+row::Seen look_at_shop(bool driving) {
+    if (!g_selling.load() || g_model.load() == 0 || !settings_now()->auto_shop) return {};
+    // Nobody shops while the car rolls: whatever is left of the menu then, the
+    // keys stay the game's.
+    if (driving && g_driving.speed > 1.0) return {};
+    std::string line;
+    {
+        std::lock_guard<std::mutex> lock(g_line_mutex);
+        line = g_line;
+    }
+    return row::step(line);
+}
+
+/// The row in the auto shop. True while the shop's menu is open.
+bool sell(bool driving) {
+    const row::Seen seen = look_at_shop(driving);
+    const uint64_t now = GetTickCount64();
+    g_chosen_at = seen.focused ? now : 0;
+    static uint64_t counted = 0;
+    if (seen.shown && g_can_pay.load() && now - counted > 400) {
+        counted = now;
+        const auto money = vmod::world::balances();
+        g_cash = money ? money->pocket : -1;
+    }
+    return seen.open;
+}
+
 void job() {
     const bool driving = drive(g_driving);
     if (!driving && g_driving.vehicle.valid()) {
@@ -188,17 +252,25 @@ void job() {
         report(g_driving);
         g_driving.vehicle = {};
     }
+    const bool shopping = sell(driving);
     if (native::faults() != 0) {
         native::trace_warn("a command of the game failed: the mod does nothing more in this run");
         return;
     }
-    native::run_in_script(job, driving ? kEveryMs : kOnFootMs);
+    native::run_in_script(job, driving || shopping ? kEveryMs : kOnFootMs);
 }
 
 // ---- the mod's own thread ----------------------------------------------------------------
 
 /// True when the mod is to stop.
 bool wait(DWORD ms) { return WaitForSingleObject(g_stop_event, ms) != WAIT_TIMEOUT; }
+/// The same for the thread that holds keys: Windows hands them over as messages.
+bool wait_for_keys(DWORD ms) {
+    const DWORD woke = MsgWaitForMultipleObjectsEx(1, &g_stop_event, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    MSG message;
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+    return woke == WAIT_OBJECT_0;
+}
 
 class SettingsFile {
 public:
@@ -233,6 +305,165 @@ private:
     std::optional<std::filesystem::file_time_type> seen_;
     bool told_missing_ = false;
 };
+
+// ---- the counter in the auto shop ---------------------------------------------------------
+
+void field_changed(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
+    const auto* call = reinterpret_cast<const native::Context*>(rcx);
+    if (!call || call->argc < 1 || !call->args) return;
+    if (g_selling.load()) row::on_changed(call->args[0]);
+    if (g_watching.load()) watch::on_changed(call->args[0]);
+}
+
+class Shop {
+public:
+    explicit Shop(std::filesystem::path file) : file_(std::move(file)) {
+        const auto text = vmod::read_file(file_);
+        if (!text) return;
+        if (auto read = garage::Garage::parse(*text)) {
+            VLOG("garage: brakes for %zu vehicle model(s)", read->vehicles.size());
+            put(std::move(*read));
+            return;
+        }
+        // Not lost: somebody may want to mend it.
+        std::error_code ec;
+        std::filesystem::rename(file_, file_.parent_path() / "garage.broken.json", ec);
+        VWARN("garage.json cannot be read; it is kept as garage.broken.json");
+    }
+
+    /// Every few milliseconds, on the thread that pumps messages.
+    void look() {
+        const auto settings = settings_now();
+        const bool free = settings->buy_without_money;
+        // The job may have stopped coming: the game loads, or a script ended.
+        const uint64_t seen = g_chosen_at.load();
+        const bool chosen = seen != 0 && GetTickCount64() - seen < 500;
+        if (chosen && (!there_ || counter_.model() != g_model.load()) && !payment_) {
+            const uint64_t model = g_model.load();
+            counter_.arrive(*garage_now(), model, kit_of(model, *garage_now(), *settings));
+            for (Key& key : keys_) key.down = vmod::KeyHold::take(key.vk);  // what is down now was not meant for us
+        }
+        there_ = chosen;
+        static constexpr int kKeys[] = {VK_SPACE, VK_RETURN, VK_LEFT, VK_RIGHT};
+        vmod::KeyHold::hold(chosen ? vmod::KeyHold::Mode::Some : vmod::KeyHold::Mode::None, kKeys, 4);
+        pay_day();
+        if (!chosen) return;
+
+        const auto cash = [] {
+            const int64_t c = g_cash.load();
+            return c < 0 ? std::optional<int64_t>() : std::optional<int64_t>(c);
+        };
+        for (Key& key : keys_) {
+            bool hit = false;
+            if (foreground()) {
+                const bool down = vmod::KeyHold::take(key.vk);
+                hit = down && !key.down;
+                key.down = down;
+            }
+#ifndef VMOD_PLAYER_BUILD
+            int test = key.vk;
+            hit = g_test_key.compare_exchange_strong(test, 0) || hit;
+#endif
+            if (!hit) continue;
+            if (key.turn != 0) {
+                counter_.turn(key.turn);
+                continue;
+            }
+            const auto press = counter_.press(*garage_now(), cash(), free);
+            if (press.what == garage::Counter::Press::What::Fit) fit(*press.kit);
+            if (press.what == garage::Counter::Press::What::Pay) {
+                VLOG("auto shop: %s for $%lld", press.kit->name.c_str(), static_cast<long long>(press.kit->price));
+                payment_ = vmod::world::pay(press.kit->price, 1);
+            }
+        }
+        std::string line = counter_.line(*garage_now(), cash(), free);
+        std::lock_guard<std::mutex> lock(g_line_mutex);
+        g_line = std::move(line);
+    }
+
+    static void leave() {
+        vmod::KeyHold::hold(vmod::KeyHold::Mode::None);
+        vmod::KeyHold::drop();
+    }
+
+private:
+    struct Key {
+        int vk;
+        int turn;
+        bool down = false;
+    };
+
+    static bool foreground() {
+        DWORD pid = 0;
+        const HWND front = GetForegroundWindow();
+        if (front) GetWindowThreadProcessId(front, &pid);
+        return pid == GetCurrentProcessId();
+    }
+
+    void pay_day() {
+        if (!payment_ || !payment_->finished()) return;
+        const bool done = payment_->state.load() == vmod::world::State::Done;
+        if (!done) VWARN("auto shop: the payment: %s", payment_->error.c_str());
+        // One the game took and did not show in time is the player's all the same.
+        const bool paid = done || payment_->accepted;
+        payment_.reset();
+        if (paid) fit(counter_.kit());
+        counter_.paid(paid);
+    }
+
+    void fit(const brakes::Kit& kit) {
+        garage::Garage garage = *garage_now();
+        garage::Vehicle& vehicle = garage.vehicles[counter_.model()];
+        if (kit.id != brakes::Table::built_in().kits.front().id) vehicle.owned.insert(kit.id);
+        vehicle.fitted = kit.id;
+        if (!vmod::write_file_atomic(file_, garage.text())) VWARN("garage.json cannot be written: these brakes are gone after the next start");
+        VLOG("auto shop: vehicle 0x%016llX has %s now", static_cast<unsigned long long>(counter_.model()), kit.name.c_str());
+        put(std::move(garage));
+    }
+
+    static void put(garage::Garage garage) {
+        std::lock_guard<std::mutex> lock(g_settings_mutex);
+        g_garage = std::make_shared<garage::Garage>(std::move(garage));
+    }
+
+    std::filesystem::path file_;
+    garage::Counter counter_;
+    vmod::world::PaymentHandle payment_;
+    bool there_ = false;
+    Key keys_[4] = {{VK_SPACE, 0}, {VK_RETURN, 0}, {VK_LEFT, -1}, {VK_RIGHT, 1}};
+};
+
+/// Texts, money and the hook that finds the shop's page.
+void open_shop(const vmod::Title& title) {
+    const auto settings = settings_now();
+    if (settings->auto_shop) {
+        row::Places places;
+        std::string why;
+        if (settings->test_text_lookup) places.text_lookup = static_cast<uintptr_t>(settings->test_text_lookup);
+        else places = row::places(title, &why);
+        if (!places.text_lookup) {
+            VWARN("auto shop: no brakes there: %s", why.c_str());
+        } else if (!g_commands[kChanged].ok() || g_commands[kChanged].steal == 0) {
+            VWARN("auto shop: no brakes there: another mod has \"%s\"", g_commands[kChanged].spec->name);
+        } else {
+            const vmod::world::Init money = vmod::world::init(title);
+            g_can_pay = money.can_pay;
+            if (!money.can_pay && !settings->buy_without_money) VWARN("auto shop: the game's money cannot be reached: nothing can be bought");
+            g_selling = row::start(places, g_commands[kChanged]);
+        }
+    }
+    g_watching = settings->watch_menus && watch::start(g_commands[kAppended]);
+    if (!g_selling.load() && !g_watching.load()) return;
+    const native::Bound& at = g_commands[kChanged];
+    const vmod::HookResult hooked = at.ok() && at.steal ? vmod::hook_entry_args(at.address, at.steal, &field_changed) : vmod::HookResult{};
+    if (hooked.ok) {
+        VLOG("auto shop: ready");
+        return;
+    }
+    VWARN("auto shop: \"%s\" cannot be watched: %s", at.spec->name, at.ok() ? hooked.error.c_str() : at.error.c_str());
+    g_selling = false;
+    g_watching = false;
+}
 
 /// Starts the job inside the command `which`. Other threads of the game stand
 /// still for a moment while the hook goes in.
@@ -287,6 +518,7 @@ void work() {
     }
     SettingsFile file(g_home.data / "settings.json");
     file.look();
+    Shop shop(g_home.data / "garage.json");
 
     vmod::TitleQuery query;
     query.min_size = static_cast<size_t>(settings_now()->min_size_mb) << 20;
@@ -313,6 +545,7 @@ void work() {
         return;
     }
     if (let_the_shop_finish()) return;
+    file.look();
     native::open_trace();
     Command inside = kTimer;
     if (!start(kTimer)) {
@@ -320,7 +553,7 @@ void work() {
         if (!start(kFrameTime)) return;
     }
 
-    const bool watching = settings_now()->watch_menus && watch::start(g_commands[kAppended], g_commands[kChanged]);
+    open_shop(*title);
 
     brakes_mod::Pedal pedal;
     ULONGLONG looked = GetTickCount64(), started = looked;
@@ -329,23 +562,31 @@ void work() {
     GetLocalTime(&st);
     wchar_t run[32];
     swprintf_s(run, L"%04u%02u%02u-%02u%02u%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    // On a thread of its own: a picture takes a while, and Windows waits for
+    // this one with every key while the shop's row is chosen.
+    std::thread pictures;
+    if (g_watching.load()) {
+        pictures = std::thread([folder = g_home.data / "menus" / run] {
+            while (!wait(50)) watch::snapshots(folder);
+        });
+    }
     bool told_quiet = false;
-    while (!wait(8)) {
+    while (!wait_for_keys(8)) {
         const auto settings = settings_now();
         float down = pedal.read(*settings);
 #ifndef VMOD_PLAYER_BUILD
         if (g_test_pedal.load() >= 0) down = g_test_pedal.load();
 #endif
         g_pedal = down;
+        shop.look();
         native::flush_trace();
-        if (watching) watch::snapshots(g_home.data / "menus" / run);
         const ULONGLONG now = GetTickCount64();
         if (now - looked < 1000) continue;
         looked = now;
         file.look();
         // Nobody came by: the other command may be the livelier one.
         if (!told_quiet && now - started > 120'000 && native::runner_stats().jobs == 0) {
-            if (inside == kTimer && !watching && stop_job() && start(kFrameTime)) {
+            if (inside == kTimer && !g_watching.load() && !g_selling.load() && stop_job() && start(kFrameTime)) {
                 inside = kFrameTime;
                 started = now;
             } else {
@@ -354,6 +595,8 @@ void work() {
             }
         }
     }
+    Shop::leave();
+    if (pictures.joinable()) pictures.join();
 }
 
 DWORD WINAPI main_thread(void*) {
@@ -384,6 +627,8 @@ extern "C" __declspec(dllexport) int vmod_shutdown() {
 #ifndef VMOD_PLAYER_BUILD
 /// For tests: the pedal, 0 to 1; below 0 the keys count again.
 extern "C" __declspec(dllexport) void VodkaBrakes_TestPedal(float pedal) { g_test_pedal = pedal; }
+/// For tests: a key pressed at the auto shop's counter.
+extern "C" __declspec(dllexport) void VodkaBrakes_TestKey(int vk) { g_test_key = vk; }
 #endif
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {

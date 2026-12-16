@@ -217,7 +217,7 @@ void test_settings() {
     CHECK(r.settings && r.settings->kit_for(vmod::native::model_key("dominator")) == "drag");
     CHECK(r.settings && r.settings->kit_for(0x42) == "stock" && r.settings->kit_for(1) == "race");
     r = Settings::parse("{ \"kit\": \"warp\" }");
-    CHECK(r.settings && r.settings->kit == "street" && r.problems.size() == 1);
+    CHECK(r.settings && r.settings->kit == Settings().kit && r.problems.size() == 1);
     CHECK(!Settings::parse("{ \"kit\": ").settings);
     // What ships says what the mod does without it.
     const auto file = vmod::read_file(std::filesystem::path(__FILE__).parent_path() / "../../mods/brakes/data/settings.json");

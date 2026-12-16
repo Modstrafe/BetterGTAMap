@@ -94,7 +94,74 @@ Storage g_storage{nullptr, 4, 4, 8, 1, nullptr, 0, {&g_cells[0], &g_cells[1]}};
 List g_list{nullptr, &g_storage, 0, 0};
 Root g_menu{&g_root_class, 0, 0x7A6, &g_list};
 
+int g_told = 0;  // how often the interface heard of a changed field
+void changed(Context*) { ++g_told; }
 void nothing(Context*) {}
+
+// ---- the auto shop's menu -------------------------------------------------------------
+//
+// The tree its script keeps, the rows it shows of it, and the text at the
+// bottom, laid out as recorded (docs/BRAKES.md, "The row in the auto shop").
+// Each object is a class and then cells of 8 bytes.
+
+struct Object {
+    uint64_t cell[48] = {};
+    template <class T> T& at(size_t offset) { return *reinterpret_cast<T*>(reinterpret_cast<char*>(cell) + offset); }
+    uint64_t address() { return reinterpret_cast<uint64_t>(this); }
+};
+template <uint32_t Type, uint16_t Size>
+void make(Object& o) {
+    static Class cls{{}, Type, {}, Size};
+    o = Object();
+    o.cell[0] = reinterpret_cast<uint64_t>(&cls);
+}
+/// A list's storage: how long, then the references from +28 on.
+void make_list(Object& o, uint32_t length) {
+    static const uint64_t table[4] = {};
+    o = Object();
+    o.cell[0] = reinterpret_cast<uint64_t>(table);
+    o.at<uint32_t>(8) = o.at<uint32_t>(0xC) = length;
+}
+
+constexpr uint32_t kFullEngine = 0x4F831ED0, kInduction = 0x32116FF2, kBoost = 0xDDA6D9AC, kAboutBoost = 0xCC31E925;
+struct Part { uint32_t name, about; bool visible; };
+const Part kParts[] = {{kFullEngine, 0xD0A49FC8, true}, {0x39C8C303, 0x4998B4B8, false}, {kInduction, 0xC55567CE, true},
+                       {kBoost, kAboutBoost, true},     {0xE9414C09, 0, false},          {0x160B282E, 0, false}};
+constexpr size_t kPartCount = sizeof kParts / sizeof *kParts;
+Object g_page, g_view, g_views, g_holder, g_shown, g_row[8], g_script, g_place, g_bottom, g_root, g_tabs, g_tab[2], g_tab_key[2],
+    g_parts, g_part[kPartCount], g_part_key[kPartCount];
+
+void node(Object& n, Object& key, uint32_t name, uint32_t about, bool visible) {
+    make<0x361EB4EB, 0x30>(n);
+    make<0xC0B45AFB, 0x14>(key);
+    key.at<uint32_t>(0x08) = name;
+    key.at<uint32_t>(0x14) = about;
+    n.at<uint64_t>(0x10) = key.address();
+    n.at<uint32_t>(0x30) = visible;
+}
+uint64_t child(uint32_t index) { return g_parts.at<uint64_t>(0x28 + 8 * index); }
+uint32_t key_cell(uint64_t of, size_t offset) {
+    return reinterpret_cast<Object*>(reinterpret_cast<Object*>(of)->at<uint64_t>(0x10))->at<uint32_t>(offset);
+}
+
+// The game's texts: one function, which a mod may replace.
+struct TextRecord { const void* table; const char* text; };
+const int g_text_table = 0;
+struct { uint32_t hash; TextRecord record; } g_texts[] = {
+    {kFullEngine, {&g_text_table, "Full Engine"}}, {kInduction, {&g_text_table, "Induction"}},
+    {kBoost, {&g_text_table, "Boost"}},            {kAboutBoost, {&g_text_table, "Give your vehicle a momentary speed boost."}}};
+using Lookup = const TextRecord* (*)(void*, uint32_t, uint8_t, void*);
+const TextRecord* game_text(void*, uint32_t hash, uint8_t, void*) {
+    for (const auto& t : g_texts) {
+        if (t.hash == hash) return &t.record;
+    }
+    return nullptr;
+}
+/// What another mod put before it.
+const TextRecord* other_mod_text(void* a, uint32_t hash, uint8_t b, void* c) {
+    static const TextRecord theirs{&g_text_table, "Lighthouse"};
+    return hash == 0x1234 ? &theirs : game_text(a, hash, b, c);
+}
 
 // ---- the handlers ----------------------------------------------------------------
 
@@ -107,9 +174,10 @@ const Entry kEntries[] = {
     {0x6DEF2C9A2589560Cull, model},    {0x6C660BB25792A0F9ull, position}, {0x95BE623A0D24F67Eull, velocity},
     {0xD69AB11FF2A2EE6Aull, wheels},   {0x91692E90E3664484ull, set_velocity}, {0x582C0998B0981713ull, timer},
     {0xEB31C3C7A18DFDD6ull, timer},    {0xBDA2D65CB47B15BEull, nothing},  {0xA6F162820AC173A1ull, nothing},
-    {0x635B9DBEC306DF1Dull, nothing},
+    {0x635B9DBEC306DF1Dull, changed},
 };
 constexpr size_t kStride = 0x80;
+constexpr size_t kLookupAt = 0xF00, kOtherModAt = 0xF40;
 constexpr size_t kTimerAt = 8, kAppendedAt = 10, kRegisterAt = 11, kChangedAt = 12;
 // Among the code, where a mod looks for it.
 #pragma section(".hand", read, execute)
@@ -149,6 +217,72 @@ __declspec(dllexport) void car_menu() {
     call(kChangedAt, reinterpret_cast<uint64_t>(&g_menu.tag));
     g_list.count = 2;
 }
+/// The auto shop opens, on another tab.
+__declspec(dllexport) void shop_open() {
+    make<0x4CA5E11C, 0x110>(g_page);
+    make<0x4CE6E886, 0x38>(g_view);
+    make<0x937D990F, 0x18>(g_holder);
+    make<0x099079A7, 0x178>(g_script);
+    make<0x890CF2DF, 0x68>(g_place);
+    make<0x0D7AE62C, 0xF8>(g_bottom);
+    make_list(g_views, 1);
+    make_list(g_shown, 8);
+    make_list(g_tabs, 2);
+    make_list(g_parts, kPartCount);
+    static Object root_key;
+    node(g_root, root_key, 0x3CCEB8F5, 0, true);
+    node(g_tab[0], g_tab_key[0], 0xBB56EFE1, 0, true);
+    node(g_tab[1], g_tab_key[1], 0x784F9A50, 0, true);
+    for (size_t k = 0; k < kPartCount; ++k) {
+        node(g_part[k], g_part_key[k], kParts[k].name, kParts[k].about, kParts[k].visible);
+        g_parts.at<uint64_t>(0x28 + 8 * k) = g_part[k].address();
+    }
+    g_root.at<uint64_t>(0x18) = g_tabs.address();
+    g_tabs.at<uint64_t>(0x28) = g_tab[0].address();
+    g_tabs.at<uint64_t>(0x30) = g_tab[1].address();
+    g_tab[1].at<uint64_t>(0x18) = g_parts.address();
+    g_page.at<uint8_t>(0x38) = 1;
+    g_page.at<uint64_t>(0xF8) = g_bottom.address();
+    g_page.at<uint64_t>(0x110) = g_view.address();
+    g_view.at<uint64_t>(0x10) = g_holder.address();
+    g_view.at<uint64_t>(0x38) = g_views.address();
+    g_views.at<uint64_t>(0x28) = g_script.address();
+    g_script.at<uint64_t>(0x48) = g_place.address();
+    g_holder.at<uint64_t>(0x08) = g_shown.address();
+    g_place.at<uint64_t>(0x18) = g_root.address();
+    g_page.at<uint32_t>(0x6C) = 0xAAA5B898;
+    call(kChangedAt, g_page.address() + 0x6C);
+}
+/// The script shows the Performance page as its tree says; returns the rows.
+__declspec(dllexport) int shop_performance() {
+    int n = 0;
+    for (uint32_t k = 0; k < kPartCount; ++k) {
+        if (reinterpret_cast<Object*>(child(k))->at<uint32_t>(0x30) == 0) continue;
+        make<0xC06E7187, 0x118>(g_row[n]);
+        g_row[n].at<uint32_t>(0x0C) = g_row[n].at<uint32_t>(0x94) = key_cell(child(k), 0x08);
+        g_shown.at<uint64_t>(0x28 + 8 * n) = g_row[n].address();
+        ++n;
+    }
+    g_holder.at<uint32_t>(0x10) = n;
+    g_place.at<uint32_t>(0x20) = 1;
+    return n;
+}
+/// The player goes to the place `index` of the page's tree.
+__declspec(dllexport) void shop_choose(uint32_t index) {
+    g_place.at<uint32_t>(0x24) = index;
+    g_bottom.at<uint32_t>(0x2C) = key_cell(child(index), 0x14);
+}
+__declspec(dllexport) void shop_close() { g_page.at<uint64_t>(0x110) = 0; }
+/// The text with this number, as the interface asks for it: through the code.
+__declspec(dllexport) const char* shop_text(uint32_t hash) {
+    const TextRecord* t = reinterpret_cast<Lookup>(g_code + kLookupAt)(nullptr, hash, 0, nullptr);
+    return t ? t->text : "";
+}
+__declspec(dllexport) const char* shop_row(int n) { return shop_text(g_row[n].at<uint32_t>(0x94)); }
+__declspec(dllexport) const char* shop_bottom() { return shop_text(g_bottom.at<uint32_t>(0x2C)); }
+__declspec(dllexport) int shop_told() { return g_told; }
+__declspec(dllexport) unsigned char* shop_lookup() { return g_code + kLookupAt; }
+
 /// Looks from outside as if VodkaShop had put its last hook in. Volatile: the
 /// compiler takes the section for constant and leaves a plain write out.
 __declspec(dllexport) void car_shop_ready() { *const_cast<volatile unsigned char*>(g_code + kRegisterAt * kStride) = 0xE9; }
@@ -185,6 +319,16 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
         VirtualProtect(g_code, sizeof g_code, PAGE_EXECUTE_READWRITE, &old);
         std::memset(g_code, 0xCC, sizeof g_code);
         for (size_t i = 0; i < sizeof kEntries / sizeof *kEntries; ++i) emit(g_code + i * kStride, kEntries[i]);
+        // The text function, already replaced: a jump, and near by the way to
+        // the other mod's.
+        const int32_t to = static_cast<int32_t>(kOtherModAt - (kLookupAt + 5));
+        g_code[kLookupAt] = 0xE9;
+        std::memcpy(g_code + kLookupAt + 1, &to, 4);
+        g_code[kLookupAt + 5] = 0x90;
+        const unsigned char far_jump[] = {0xFF, 0x25, 0, 0, 0, 0};
+        const auto other = reinterpret_cast<uint64_t>(&other_mod_text);
+        std::memcpy(g_code + kOtherModAt, far_jump, sizeof far_jump);
+        std::memcpy(g_code + kOtherModAt + sizeof far_jump, &other, 8);
         FlushInstructionCache(GetCurrentProcess(), g_code, sizeof g_code);
     }
     return TRUE;

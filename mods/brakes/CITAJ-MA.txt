@@ -4,16 +4,24 @@ VodkaBrakes - stronger brakes
 
 A mod of its own: it needs no other one and works beside VodkaShop.
 
-NOT TRIED IN THE GAME YET. It was tested against a made-up game only. Copy
-your saves somewhere safe before the first start.
+HARDLY TRIED IN THE GAME: one drive, and nobody has bought brakes in the auto
+shop yet. Copy your saves somewhere safe before the first start.
 
 Install: close the game and copy the folder "mods" from this package over the
 "mods" folder beside vodka.exe (or larp.exe). Then start the game.
 
-Which brakes: open mods\VodkaBrakes\settings.json in Notepad and change "kit":
+Buying: drive into an auto shop, open PERFORMANCE and go down to "Brakes". The
+line at the bottom of the screen shows a kit and its price. Left and Right show
+the others, Space buys or installs one. You pay with the cash in your wallet,
+not from the bank; with "buy_without_money": true in settings.json the kits are
+free. They belong to that model of car. Use the keyboard: with a pad, Select
+opens Boost.
 
-    "stock"    the game's own, unchanged
-    "street"   a third stronger, fades after several hard stops (as shipped)
+Brakes for cars you bought none for: open mods\VodkaBrakes\settings.json in
+Notepad and change "kit":
+
+    "stock"    the game's own, unchanged (as shipped)
+    "street"   a third stronger, fades after several hard stops
     "race"     the strongest once it is hot, hardly helps cold
     "drag"     one very strong stop, then it needs a rest
     "carbon"   strong at once and does not fade
@@ -35,8 +43,9 @@ Does it work? Look into mods\VodkaBrakes\VodkaBrakes.log. It should say
 Anything else there, such as "lacks a command the mod needs", means that the
 mod does nothing. Send the log to the author.
 
-What it cannot do: the kits are not sold in the game, the discs and calipers
-of the cars look as before, and the mod does not know what you paid for.
+What it cannot do: the discs and calipers of the cars look as before, and the
+bars in the shop do not move. Drive in again if the row is missing the first
+time; two minutes after the start the mod may not be ready.
 
 Remove: delete mods\VodkaBrakes.dll and the folder mods\VodkaBrakes.
 
@@ -49,17 +58,23 @@ VodkaBrakes - silnejšie brzdy
 
 Samostatný mód: nepotrebuje žiadny iný a funguje aj popri VodkaShop.
 
-V HRE EŠTE NEBOL VYSKÚŠANÝ. Testovaný bol len na vymyslenej hre. Pred prvým
-spustením si niekam skopíruj uložené pozície.
+V HRE TAKMER NEVYSKÚŠANÝ: jedna jazda a brzdy v autoshope si ešte nikto
+nekúpil. Pred prvým spustením si niekam skopíruj uložené pozície.
 
 Inštalácia: zatvor hru a skopíruj priečinok „mods“ z tohto balíka cez
 priečinok „mods“ vedľa vodka.exe (alebo larp.exe). Potom spusti hru.
 
-Ktoré brzdy: otvor mods\VodkaBrakes\settings.json v Poznámkovom bloku
-a zmeň „kit“:
+Nákup: vojdi autom do autoshopu, otvor PERFORMANCE a zíď na riadok „Brakes“.
+Dolu na obrazovke vidíš sadu a jej cenu. Šípky vľavo a vpravo ukážu ďalšie,
+medzerník sadu kúpi alebo namontuje. Platí sa hotovosťou z peňaženky, nie
+z banky; s "buy_without_money": true v settings.json sú sady zadarmo. Patria
+tomu modelu auta. Použi klávesnicu: na ovládači otvorí výber stránku Boost.
 
-    "stock"    brzdy hry, bez zmeny
-    "street"   o tretinu silnejšie, po viacerých brzdeniach slabnú (predvolené)
+Brzdy pre autá, na ktoré si žiadne nekúpil: otvor
+mods\VodkaBrakes\settings.json v Poznámkovom bloku a zmeň „kit“:
+
+    "stock"    brzdy hry, bez zmeny (predvolené)
+    "street"   o tretinu silnejšie, po viacerých brzdeniach slabnú
     "race"     najsilnejšie po zahriatí, za studena skoro nepomôžu
     "drag"     jedno veľmi silné brzdenie, potom si musia oddýchnuť
     "carbon"   silné hneď a neslabnú
@@ -80,7 +95,8 @@ Funguje to? Pozri mods\VodkaBrakes\VodkaBrakes.log. Má tam byť
 Čokoľvek iné, napríklad „lacks a command the mod needs“, znamená, že mód
 nič nerobí. Pošli log autorovi.
 
-Čo nevie: sady sa v hre nepredávajú, kotúče a strmene na autách vyzerajú ako
-predtým a mód nevie, čo máš kúpené.
+Čo nevie: kotúče a strmene na autách vyzerajú ako predtým a ukazovatele
+v autoshope sa nepohnú. Ak riadok napoprvé chýba, odíď a vojdi znova; pár minút
+po štarte ešte mód nemusí byť pripravený.
 
 Odinštalovanie: zmaž mods\VodkaBrakes.dll a priečinok mods\VodkaBrakes.

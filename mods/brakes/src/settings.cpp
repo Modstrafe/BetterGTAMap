@@ -73,6 +73,9 @@ Settings::Read Settings::parse(std::string_view text) {
             else out.problems.push_back("brake_keys: \"" + k.as_str() + "\" is not a key");
         }
     }
+    s.auto_shop = v["auto_shop"].as_bool(s.auto_shop);
+    s.buy_without_money = v["buy_without_money"].as_bool(s.buy_without_money);
+    s.test_text_lookup = static_cast<uint64_t>(v["title"]["text_lookup"].as_int(0));
     s.watch_menus = v["watch_menus"].as_bool(s.watch_menus);
     s.gamepad = v["gamepad"].as_bool(s.gamepad);
     number("strongest_g", 0.3, 6.0, s.strongest_g);

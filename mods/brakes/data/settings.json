@@ -2,13 +2,20 @@
   // Read again within a second after you save it, also while the game runs.
   "enabled": true,
 
-  // The brakes of every vehicle:
+  // Brakes are sold in the game's auto shop: Performance, the row "Brakes".
+  // Left and Right show the kits, Select (Space) buys or installs one. They are
+  // paid with the cash in your wallet, not from the bank; with
+  // "buy_without_money" they cost nothing. What you bought is in garage.json.
+  "auto_shop": true,
+  "buy_without_money": false,
+
+  // The brakes of every vehicle you bought none for:
   //   "stock"    the game's own, unchanged
   //   "street"   a third stronger, fades after several hard stops
   //   "race"     the strongest once it is hot, hardly helps cold
   //   "drag"     one very strong stop, then it needs a rest
   //   "carbon"   strong at once and does not fade
-  "kit": "street",
+  "kit": "stock",
 
   // Other brakes for some vehicles: the model's name, or its 0x number as the
   // log shows it when you get in.  "dominator": "race"

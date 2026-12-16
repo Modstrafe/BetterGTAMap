@@ -12,14 +12,17 @@ namespace brakes_mod {
 
 struct Settings {
     bool enabled = true;
-    std::string kit = "street";
+    std::string kit = "stock";
     /// Model key (vmod/native.h, `model_key`) and the kit of that vehicle.
     std::map<uint64_t, std::string> vehicles;
     std::vector<int> keys{'S'};
     bool gamepad = true;
     double strongest_g = 3.5;
     double start_after_s = 45;
+    bool auto_shop = true;           // shoprow.h
+    bool buy_without_money = false;  // in the auto shop
     bool watch_menus = false;  // watch.h
+    uint64_t test_text_lookup = 0;  // tests: where the stand-in keeps its texts
     int min_size_mb = 32;  // tests: the stand-in for the game is small
 
     const std::string& kit_for(uint64_t model) const;

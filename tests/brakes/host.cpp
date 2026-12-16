@@ -78,9 +78,12 @@ bool says(const fs::path& mods, const char* text) {
     }
     return false;
 }
+unsigned long long g_lookup = 0;
+bool g_free = false;
 void settings(const fs::path& mods, const char* kit) {
     vmod::write_file_atomic(mods / "VodkaBrakes" / "settings.json",
-                            std::string("{ \"kit\": \"") + kit + "\", \"start_after_s\": 0, \"watch_menus\": true, \"title\": { \"min_size_mb\": 0 } }");
+                            std::string("{ \"kit\": \"") + kit + "\", \"start_after_s\": 0, \"watch_menus\": true, \"buy_without_money\": " + (g_free ? "true" : "false") +
+                                ", \"title\": { \"min_size_mb\": 0, \"text_lookup\": " + std::to_string(g_lookup) + " } }");
 }
 
 }  // namespace
@@ -106,8 +109,25 @@ int wmain(int argc, wchar_t** argv) {
     get(mod, "VodkaBrakes_TestPedal", test_pedal);
     int (*shutdown)() = nullptr;
     get(mod, "vmod_shutdown", shutdown);
-    unsigned char before[8], after[8];
+    unsigned char before[8], after[8], texts_before[8];
     timer_bytes(before);
+    void (*shop_open)() = nullptr, (*shop_close)() = nullptr, (*shop_choose)(uint32_t) = nullptr, (*test_key)(int) = nullptr;
+    int (*shop_performance)() = nullptr, (*shop_told)() = nullptr;
+    const char *(*shop_row)(int) = nullptr, *(*shop_bottom)() = nullptr, *(*shop_text)(uint32_t) = nullptr;
+    unsigned char* (*shop_lookup)() = nullptr;
+    get(game, "shop_open", shop_open);
+    get(game, "shop_close", shop_close);
+    get(game, "shop_choose", shop_choose);
+    get(game, "shop_performance", shop_performance);
+    get(game, "shop_told", shop_told);
+    get(game, "shop_row", shop_row);
+    get(game, "shop_bottom", shop_bottom);
+    get(game, "shop_text", shop_text);
+    get(game, "shop_lookup", shop_lookup);
+    get(mod, "VodkaBrakes_TestKey", test_key);
+    std::memcpy(texts_before, shop_lookup(), sizeof texts_before);
+    g_lookup = reinterpret_cast<unsigned long long>(shop_lookup());
+    settings(mods, "stock");
 
     check(says(mods, "waiting for VodkaShop to get ready"), "it waits for VodkaShop");
     drive(1.5);
@@ -168,6 +188,61 @@ int wmain(int argc, wchar_t** argv) {
     const size_t once = log.find("got item 2");
     check(once != std::string::npos && log.find("got item 2", once + 1) == std::string::npos, "each item once");
 
+    // ---- the auto shop
+    const auto shows = [&](const char* text) {
+        for (int k = 0; k < 40; ++k, drive(0.05)) {
+            if (std::string(shop_bottom()).find(text) != std::string::npos) return true;
+        }
+        std::printf("       it says \"%s\"\n", shop_bottom());
+        return false;
+    };
+    settings(mods, "stock");
+    car_set(0, 0, true, 1);
+    check(says(mods, "auto shop: ready"), "the mod is ready for the auto shop");
+    check(std::string(shop_text(0x1234)) == "Lighthouse", "the other mod's texts are still there");
+    shop_open();
+    drive(0.5);
+    check(shop_performance() == 4, "the shop's own script shows a row more");
+    shop_choose(0);
+    drive(0.3);
+    check(std::string(shop_row(0)) == "Full Engine" && std::string(shop_row(2)) == "Boost" && std::string(shop_row(3)) == "Brakes",
+          "the last one is called Brakes, the others are as they were");
+    const int told = shop_told();
+    drive(0.5);
+    check(shop_told() == told, "and the interface is left in peace");
+    test_key(VK_SPACE);
+    shop_choose(3);
+    check(shows("momentary speed boost"), "the row before it says what it always said");
+    shop_choose(5);
+    test_key(0);
+    check(shows("Street Sport Brakes  2 / 5  $2,500.  Not enough cash"), "ours offers the first kit, with its price");
+    test_key(VK_SPACE);
+    drive(0.3);
+    check(shows("Not enough cash") && log_of(mods).find("has Street") == std::string::npos, "without money nothing is sold");
+    g_free = true;
+    settings(mods, "stock");
+    check(shows("Free.  Select to install"), "the setting makes them free");
+    test_key(VK_RIGHT);
+    check(shows("Race Brakes  3 / 5"), "Right shows the next kit");
+    test_key(VK_SPACE);
+    check(shows("Race Brakes  3 / 5  Installed"), "Select installs it");
+    check(says(mods, "brakes fitted: Race Brakes"), "and the car brakes with it");
+    const std::string bought = vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("");
+    check(bought.find("0x01A1AE9AB2380F78") != std::string::npos && bought.find("\"fitted\": \"race\"") != std::string::npos, "the purchase is written down");
+    shop_choose(3);
+    check(shows("momentary speed boost"), "back on the row before it");
+    check(shop_performance() == 4, "the page is drawn again");
+    drive(0.3);
+    check(std::string(shop_row(3)) == "Brakes", "with the row");
+    shop_choose(5);
+    check(shows("Drag Brakes  4 / 5  Free"), "and the next kit is on offer");
+    shop_close();
+    drive(0.5);
+    test_key(VK_SPACE);
+    drive(0.3);
+    check(vmod::read_file(mods / "VodkaBrakes" / "garage.json").value_or("") == bought, "after the shop no key is ours");
+    test_key(0);
+
     car_set(24, 18, false, 1);
     drive(0.6);
     const int writes = car_writes();
@@ -182,7 +257,8 @@ int wmain(int argc, wchar_t** argv) {
     while (WaitForSingleObject(t, 0) == WAIT_TIMEOUT) frame(0);
     GetExitCodeThread(t, reinterpret_cast<DWORD*>(&down));
     timer_bytes(after);
-    check(down == 1 && std::memcmp(before, after, sizeof before) == 0, "the mod leaves and puts the game's code back");
+    check(down == 1 && std::memcmp(before, after, sizeof before) == 0 && std::memcmp(texts_before, shop_lookup(), sizeof texts_before) == 0,
+          "the mod leaves and puts the game's code back");
     FreeLibrary(mod);
     drive(0.3);
     check(true, "and the game runs on without it");

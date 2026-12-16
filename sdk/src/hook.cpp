@@ -383,7 +383,11 @@ HookResult hook_entry(uintptr_t function, size_t steal, TickHandler handler) {
     return out;
 }
 
-HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** original_out, unsigned stack_args) {
+namespace {
+
+/// `over`: the function already starts with a hook's jump, and what it leads to
+/// is the function "as it was".
+HookResult replace(uintptr_t function, size_t steal, void* detour, void** original_out, unsigned stack_args, bool over) {
     HookResult out;
     if (steal < 5 || steal > 32) {
         out.error = "\"steal\" must be 5 to 32 bytes";
@@ -398,7 +402,11 @@ HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** o
         out.error = "the function cannot be read";
         return out;
     }
-    if (original[0] == 0xE9 || original[0] == 0xEB || original[0] == 0xE8) {
+    if (over && original[0] != 0xE9) {
+        out.error = "nobody has replaced the function";
+        return out;
+    }
+    if (!over && (original[0] == 0xE9 || original[0] == 0xEB || original[0] == 0xE8)) {
         out.error = "the function starts with a jump or call (already hooked?)";
         return out;
     }
@@ -411,11 +419,19 @@ HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** o
     // Block layout: the stub, then the stolen instructions and the way on:
     // that second part is the function "as it was".
     uint8_t* trampoline = block + 0x100;
-    std::memcpy(trampoline, original, steal);
     const uint8_t jump_on[6] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};  // jmp [rip+0]
-    std::memcpy(trampoline + steal, jump_on, sizeof jump_on);
-    const uint64_t resume = function + steal;
-    std::memcpy(trampoline + steal + sizeof jump_on, &resume, sizeof resume);
+    uint64_t resume = function + steal;
+    size_t taken = steal;
+    if (over) {
+        // Not the jump itself, which is relative: only where it goes.
+        int32_t there = 0;
+        std::memcpy(&there, original + 1, 4);
+        resume = function + 5 + static_cast<intptr_t>(there);
+        taken = 0;
+    }
+    std::memcpy(trampoline, original, taken);
+    std::memcpy(trampoline + taken, jump_on, sizeof jump_on);
+    std::memcpy(trampoline + taken + sizeof jump_on, &resume, sizeof resume);
 
     std::vector<uint8_t> stub = make_replace_stub(detour, stack_args);
     std::memcpy(block, stub.data(), std::min<size_t>(stub.size(), 0x100));
@@ -458,6 +474,16 @@ HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** o
     }
     out.ok = true;
     return out;
+}
+
+}  // namespace
+
+HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** original, unsigned stack_args) {
+    return replace(function, steal, detour, original, stack_args, false);
+}
+
+HookResult hook_over(uintptr_t function, void* detour, void** original, unsigned stack_args) {
+    return replace(function, 5, detour, original, stack_args, true);
 }
 
 HookResult hook_entry_args(uintptr_t function, size_t steal, EntryHandler handler) {

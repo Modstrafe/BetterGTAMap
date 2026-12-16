@@ -120,10 +120,8 @@ void shop_moved(uint32_t type, uint64_t object) {
     g_filled_at = GetTickCount64();
 }
 
-void on_changed(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
-    const auto* ctx = reinterpret_cast<const native::Context*>(rcx);
-    if (!ctx || ctx->argc < 1 || !ctx->args || g_lines.load() >= kMostLines) return;
-    const uint64_t field = ctx->args[0];
+void field_changed(uint64_t field) {
+    if (g_lines.load() >= kMostLines) return;
     // The screen changes many fields a frame, and looking for the object that
     // holds one takes a while: mostly that is known already.
     uint64_t holder = 0;
@@ -183,6 +181,8 @@ void on_appended(uintptr_t rcx, uintptr_t, uintptr_t, uintptr_t) {
 }
 
 }  // namespace
+
+void on_changed(uint64_t field) { field_changed(field); }
 
 uint64_t holder_of(uint64_t field) {
     for (uint64_t start = field & ~uint64_t{7}; field - start <= 0x800 && start > 8;) {
@@ -271,23 +271,15 @@ std::string graph(const std::vector<uint64_t>& roots) {
     return text;
 }
 
-bool start(const native::Bound& appended, const native::Bound& changed) {
-    for (const native::Bound* b : {&appended, &changed}) {
-        if (!b->ok()) {
-            VWARN("menus cannot be watched: %s: %s", b->spec->name, b->error.c_str());
-            return false;
-        }
-    }
-    if (appended.steal == 0 || changed.steal == 0) {
-        VWARN("menus cannot be watched: another mod watches them");
+bool start(const native::Bound& appended) {
+    if (!appended.ok() || appended.steal == 0) {
+        VWARN("menus cannot be watched: %s: %s", appended.spec->name, appended.ok() ? "another mod has it" : appended.error.c_str());
         return false;
     }
-    for (const auto& [bound, handler] : {std::pair{&appended, &on_appended}, {&changed, &on_changed}}) {
-        const auto hooked = vmod::hook_entry_args(bound->address, bound->steal, handler);
-        if (!hooked.ok) {
-            VWARN("menus cannot be watched: %s: %s", bound->spec->name, hooked.error.c_str());
-            return false;
-        }
+    const auto hooked = vmod::hook_entry_args(appended.address, appended.steal, &on_appended);
+    if (!hooked.ok) {
+        VWARN("menus cannot be watched: %s: %s", appended.spec->name, hooked.error.c_str());
+        return false;
     }
     VLOG("menus are watched: go into the auto shop and look through its menus");
     return true;

@@ -58,6 +58,13 @@ HookResult hook_entry_args(uintptr_t function, size_t steal, EntryHandler handle
 /// that are inside the detour.
 HookResult hook_replace(uintptr_t function, size_t steal, void* detour, void** original, unsigned stack_args = 0);
 
+/// The same for a function another mod has replaced already: it must start with
+/// that hook's `jmp rel32`. `*original` then leads to the other mod's function,
+/// so both work, ours first. `unhook_all` gives the other mod its jump back.
+/// Until then the other mod cannot take its own hook out (its `unhook_all` says
+/// false, and its DLL stays loaded).
+HookResult hook_over(uintptr_t function, void* detour, void** original, unsigned stack_args = 0);
+
 /// Puts back every byte the hooks above changed, and waits until no thread is
 /// left that is inside a handler or still on its way into one: what a mod
 /// does before its DLL is unloaded (and what tests do).
