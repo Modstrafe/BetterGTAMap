@@ -73,6 +73,13 @@ void parse_property(const Value& entry, Item& item, std::vector<std::string>& wa
         spec.heading = static_cast<float>(prop["heading"].as_num(0.0));
         item.props.push_back(std::move(spec));
     }
+    std::string problem;
+    if (!transition::parse(entry["transitions"], &item.transitions, &problem)) {
+        warnings.push_back("property \"" + item.id + "\": " + problem);
+    } else if (!item.transitions.empty() && !item.has_position()) {
+        item.transitions.clear();
+        warnings.push_back("property \"" + item.id + "\": \"transitions\" need a \"position\"");
+    }
 }
 
 /// One item of a shop, or nothing and a warning.
