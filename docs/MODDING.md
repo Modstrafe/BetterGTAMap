@@ -96,7 +96,7 @@ A property is an item of `catalog.json` with `"type": "property"`, inside any sh
 - An `offset` is in metres along the world's axes (x, y, z), from the property's `position`. A prop's own `heading` (degrees) turns the prop about the vertical axis once it is in the world (SET_ENTITY_HEADING; tried in the game through the live preview on 13 December 2026, not yet with a bought property).
 - **A prop does not fall.** It stays at the height it is put at until something touches it. A prop that should stand on the ground needs `dz` = -1.0; on sloping ground a little more or less (the shipped yard uses -1.0, -1.1 and -1.2 because it slopes down to the street).
 - Use only model names somebody has seen working in the game. The 18 that were verified are in `editor/data/props.json` (entries with `"tried": true`). A model that does not work shows in the log: `premises: prop.x: <model> could not be put up: <reason>`.
-- The props of every owned property with a position are put up at every start, once the player is in the world. When the mod is unloaded during a hot reload it removes them; any it could not remove stay until the game is restarted.
+- The props of every owned property with a position are put up at every start, once the player is in the world; with `prop_streaming` on, when the player comes near them. When the mod is unloaded during a hot reload it removes them; any it could not remove stay until the game is restarted.
 
 ### Limits
 
@@ -176,7 +176,7 @@ A missing `premises` folder is not an error: the summary then says 0 files. In t
 
 ## Packages: one file from a creator
 
-A creator's work travels as one `.mmgta` file. Files called `.vodka`, the first name of the same format, work just as well. The player puts it into `mods\VodkaShop\packages\` (or lets the editor do it: `VodkaEdit --package install <mod folder> <file>`) and starts the game. Nothing else is edited or registered by hand.
+A creator's work travels as one `.mmgta` file. Files called `.vodka`, the first name of the same format, work just as well. The player puts it into `mods\VodkaShop\packages\` (or lets the editor do it: `VodkaEdit --package install <mod folder> <file>`) and starts the game; while it runs, the package is noticed within a few seconds. Nothing else is edited or registered by hand.
 
 A package is a ZIP archive whose entries are stored, not compressed, so any ZIP tool opens it:
 
@@ -186,6 +186,7 @@ A package is a ZIP archive whose entries are stored, not compressed, so any ZIP 
 | `commerce/properties.json` | `{"properties": [...]}`: premises as described above, the picture named as `photography/<file>.png` |
 | `photography/*.png` | listing pictures |
 | `doors/definitions.json` | door plans. The mod does not act on them yet and says so. |
+| `interiors/transitions.json` | entrances that move the player (below) |
 
 It carries the creator's own text and pictures. Models are named, never included.
 
@@ -200,9 +201,50 @@ packages: 2 in C:\...\mods\VodkaShop\packages: 1 in, 1 refused, 0 switched off
 
 A package is taken whole or refused whole. It is refused when the file is damaged or was changed after it was made, when it needs a newer mod, when it was made for another build of the game, when a capability it requires is not usable, when a package it depends on is missing, when it conflicts with one that is active, or when one of its ids is already taken (by the catalog, a premises file or an earlier package).
 
-To switch a package off, move it into `packages\disabled\`; to remove it, delete the file. Both take effect at the next start. What the player bought stays in the ownership record: a package that comes back returns the property and does not charge again.
+`packages-state.json` says for every file the `state` (`active`, `refused`, `disabled`), the `reason` for a person, and for a program the `code` and `with`, the ids of the packages that are the reason:
 
-The limits: 32 MiB a file, 8 MiB an entry, 16 properties a package, 256 objects a property.
+| `code` | Refused because |
+|---|---|
+| `unreadable`, `damaged` | the file cannot be read, or is not what its maker wrote |
+| `runtime`, `game_build`, `capability` | it needs a newer mod, another build of the game, or something that is not usable in this run |
+| `content` | a property, picture or entrance in it is wrong |
+| `same_package`, `older_version` | another file holds the same package, or a higher version of it |
+| `dependency` | a package it needs is missing, too old, switched off or itself refused |
+| `cycle` | packages need each other in a ring; `with` is the ring |
+| `conflict` | it and another say they cannot be used together; the first by file name stays |
+| `property_taken` | a property in it is already there; `with` is the package it came from, when it came from one |
+
+**Dependencies and conflicts** are in the manifest: `"dependencies": [{"id": "ann.base", "version": "1.2.0"}]` (the least version) and `"conflicts": ["bob.yard"]`. The order of the files does not matter for a dependency.
+
+**While the game runs** (`package_live_reload`) the mod looks at the folder every 2 seconds and reads it once it has stopped changing. Listings, objects and entrances follow; ownership and money are not touched; during a purchase it waits.
+
+**Updates** (`package_updates`): of two files with the same id the higher version is used. A copy of each package that worked is kept in `packages\.previous\`; when its file is damaged or refused later, that copy is used and `"previous": true` says so. Removing the file removes the copy.
+
+To switch a package off, move it into `packages\disabled\`; to remove it, delete the file. Both take effect as above, or at the next start with live reload off. What the player bought stays in the ownership record: a package that comes back returns the property and does not charge again.
+
+The limits: 32 MiB a file, 8 MiB an entry, 16 properties a package, 256 objects and 8 entrances a property.
+
+### Transitions: `interiors/transitions.json`
+
+An entrance moves the player to a spot elsewhere, and from there back. It is always called a transition: the player is moved, nobody walks through a door. Not yet seen in the game.
+
+```json
+{ "transitions": [
+  { "property": "prop.ann_yard", "id": "front", "label": "Front door", "access": "owner",
+    "entrance": { "offset": [4, 0, 0],   "heading": 90, "radius": 1.2 },
+    "inside":   { "offset": [0, 0, 40],  "heading": 0 },
+    "exit":     { "offset": [0, -3, 40], "radius": 1.2 } } ] }
+```
+
+- `offset` is in metres from the property's `position`, at the height of a standing person's middle, as `position` is.
+- `heading` is where the player looks after the move: out of the entrance on the way back, into the room on the way in.
+- `access` is `owner` (the default) or `everyone`. The way out is open to everyone.
+- Without `exit` the way out is where the player arrived. `radius` is 0.5 to 5 m, 1.2 when left out.
+- The player has to stand in the circle for 0.7 s. After a move nothing happens until they have stepped out of every circle.
+- The objects around the other end are put up first; when they are not there in 15 s, the player is not moved. Whoever falls after arriving is put back, and the entrance is not used again in that run.
+- One wrong entrance makes the package refused whole: a wrong place would drop the player somewhere.
+
+In a premises file the same entries, without `property`, are the property's `"transitions"`. A package lists `interior.transition` under what it uses when it can; with the switch off the property still comes, without its entrances.
 
 ## What the mod can do: `capabilities.json`
 
@@ -246,6 +288,10 @@ These are all the settings the mod reads (`load_settings` in `mods/shop/src/dllm
 | `language` | `"en"` | `"sk"` or `"en"`. Test host only: the texts of the mod's own phone (the log is always English) |
 | `slot` | `"default"` | the ownership record is `saves\<slot>.json`. The mod cannot ask the game yet which save is loaded; if you play several saves, switch it by hand |
 | `buy_without_money` | `false` | when the money cannot be read: `false` refuses the purchase, `true` records it without charging it (for tests) |
+| `prop_streaming` | off when left out; shipped on: `{"on": true, "make_within": 120, "remove_beyond": 160, "max_live": 256}` | the objects of owned properties are made near the player and taken away far from them, nearest first. Off: all at the start, for good |
+| `interior_transitions` | off when left out; shipped `true` | entrances that move the player |
+| `package_live_reload` | off when left out; shipped `true` | packages are noticed while the game runs |
+| `package_updates` | off when left out; shipped `true` | the higher version wins; the last copy that worked is kept |
 | `live_position` | `true` | write `live.json` for the premises editor |
 | `title` | `{"module_prefixes": ["larp-image-"], "min_size_mb": 32, "settle_ms": 5000}` | how the game's module is recognised, and how long the layer is given to place its own patches before the mod looks at the code |
 | `save_backup` | `{"enabled": true, "keep": 5, "folders": [...]}` | which save folders are copied to `backups\<time>\` before the mod can change anything the game will save, and how many copies are kept. The originals are only read. For the build whose Real Estate app the mod sells in, the copy is made at every start of the game, before the part that takes money and places props is started (once per game, not again when a build is swapped in). For any other build it is made only when the build file has a tick and a proc that can run |

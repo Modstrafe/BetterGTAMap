@@ -951,7 +951,7 @@ fn package_command(args: &[String]) -> Result<Vec<String>, String> {
         }
         ["--package", verb @ ("enable" | "disable"), folder, id] => {
             let file = v2::set_enabled(Path::new(folder), id, *verb == "enable")?;
-            out.push(format!("{id} is {}d ({file}); the game reads this when it starts.", verb));
+            out.push(format!("{id} is {}d ({file}); the game reads this when it starts, or within seconds when it is running.", verb));
         }
         ["--capabilities", "--markdown"] => out.push(capability::Table::built_in().to_markdown().trim_end().to_string()),
         ["--capabilities"] => out = capabilities_for(None).0.to_lines(),

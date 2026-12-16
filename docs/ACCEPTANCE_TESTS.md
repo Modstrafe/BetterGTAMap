@@ -5,11 +5,12 @@
 From `vodka-mods`, on Windows with Rust, Visual Studio's C++ tools, and MinGW g++ with CMake and Ninja on the path. None of these opens a window or touches the game, its saves, or the installed mod.
 
 ```powershell
-cargo test --locked --manifest-path editor/Cargo.toml          # 108 tests
+cargo test --locked --manifest-path editor/Cargo.toml          # 193 tests
 cargo test --locked --manifest-path editor/view3d/Cargo.toml   # 45 tests
 .\tools\build.ps1 -BuildDir build-audit                        # MSVC, /W4
-.\tools\test.ps1  -BuildDir build-audit -Quiet                 # unit: 2,581 checks; 8 host sessions
+.\tools\test.ps1  -BuildDir build-audit -Quiet                 # unit: 5,772 checks; the host sessions
 powershell -NoProfile -File tools\test-property.ps1            # editor <-> mod, built with g++
+powershell -NoProfile -File tools\test-session-prepare.ps1     # the session script, on made-up folders: 56 checks
 ```
 
 `-Quiet` leaves out the host checks that show a window. `test-property.ps1 -Visual` adds two screenshots of the editor and does open its window.
@@ -24,7 +25,8 @@ It builds the debug editor and the mod's core with a second compiler, then in a 
 4. The mod's own loader (`package::add_folder`, the function `VodkaShop.dll` calls at start) takes it: one listing at $4,500 with 11 objects; the picture unpacked into the cache as a 512 × 512 PNG; a note that the door plan is not applied; a second read adds nothing; with `world.props` switched off the package is refused whole.
 5. `disable`, `enable`, the loader again, `remove`; no file is left.
 6. The mod's code writes a package; the editor reads it.
-7. `--import` unpacks the first package into another project; `--check` passes; the mod's premises reader takes the result.
+7. The packages for a session in the game are written and read back, each with the result the plan expects of it.
+8. `--import` unpacks the first package into another project; `--check` passes; the mod's premises reader takes the result.
 
 A failure in any step stops the script with a non-zero exit code.
 
@@ -42,10 +44,12 @@ Status against the directive's final criteria. A journey counts only when a pers
 | F. Configure a vehicle | UNKNOWN | drafts in the editor | D1+D2, D3 for the model |
 | G. Sell tuning | UNSUPPORTED | — | no app in the game's phone to sell from; F |
 | H. Share content | INTEGRATION TESTED without the game | one file, read by the mod's loader, no map needed | D1 on this machine; a second machine |
-| I. Remove content | INTEGRATION TESTED without the game | disable/remove; ownership kept | in a run, placed objects stay until restart; no world overrides exist to restore |
+| I. Remove content | INTEGRATION TESTED without the game | disable/remove; ownership kept | with live reload and streaming on, its objects go in the same run (not seen in the game yet); no world overrides exist to restore |
 | J. Recover from failure | UNIT TESTED | refused packages leave the catalog untouched; purchases recover; an unreadable record is kept | D1+D2 for the purchase cases in game; F-0043 (scan) open |
 
 ## First session in the game
+
+The objects near the player, the transitions and the packages that change during a run have a plan of their own, with the preparation that every session needs: [IN_GAME_TEST_PLAN.md](IN_GAME_TEST_PLAN.md). Its preconditions, a lawfully obtained copy of the game first, hold for this list too, and its backup and proof replace step 2.
 
 Before anything else, in this order, and stop at the first surprise:
 
