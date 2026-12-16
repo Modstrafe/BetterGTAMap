@@ -39,8 +39,8 @@ function Get-PeImports([string]$path) {
 
 # Parts of Windows itself. Anything else would have to travel with the mod.
 # (ole32: the listings' pictures are read with Windows' own image decoder,
-# sdk/src/picture.cpp.)
-$systemDll = '^(kernel32|user32|gdi32|gdiplus|ole32|psapi|advapi32|ucrtbase|msvcrt|api-ms-win-crt-[a-z0-9-]+)\.dll$'
+# sdk/src/picture.cpp; bcrypt: the SHA-256 of packages.)
+$systemDll = '^(kernel32|user32|gdi32|gdiplus|ole32|bcrypt|windowscodecs|psapi|advapi32|ucrtbase|msvcrt|api-ms-win-crt-[a-z0-9-]+)\.dll$'
 
 # The same for the programs with a window (the Studio and the setup): also parts of
 # every Windows.
