@@ -29,7 +29,8 @@ struct Settings {
     /// from 1 as the shop shows them: black, grey, silver, red, orange, yellow, and
     /// more that were not seen yet. 0: the vehicle keeps the one it has.
     bool change_calipers = true;
-    std::map<std::string, int> calipers{{"stock", 2}, {"street", 4}, {"heavy", 1}, {"drag", 3}, {"touring", 5}, {"race", 7}, {"carbon", 6}};
+    std::map<std::string, int> calipers{{"stock", 2}, {"comfort", 8}, {"street", 4}, {"heavy", 1}, {"rally", 9}, {"drag", 3}, {"tow", 10}, {"touring", 5},
+                                        {"wave", 11}, {"track", 12}, {"race", 7}, {"carbon", 6}, {"carbon_race", 13}, {"ceramic_ten", 14}};
     bool watch_menus = false;  // watch.h
     uint64_t test_text_lookup = 0;  // tests: where the stand-in keeps its texts
     int min_size_mb = 32;  // tests: the stand-in for the game is small

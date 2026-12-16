@@ -5,7 +5,7 @@
   // Brakes are sold in the game's auto shop: Wheels, the row "Brakes".
   // Space opens their page; there Left and Right show the kits, and Space buys
   // or installs one. The price depends on the vehicle: factory brakes from $600
-  // for a small car, carbon ceramic ones up to $5,500 for a supercar. They are
+  // for a small car, the ten-piston ones up to $5,500 for a supercar. They are
   // paid with the cash in your wallet, not from the bank; with
   // "buy_without_money" nothing is taken. What you bought is in garage.json.
   "auto_shop": true,
@@ -16,17 +16,25 @@
   "change_calipers": true,
   // Which one each kit gets, counted from 1 as on the shop's page Calipers:
   // black, grey, silver, red, orange, yellow, ... 0: the vehicle keeps its own.
-  "calipers": { "stock": 2, "street": 4, "heavy": 1, "drag": 3, "touring": 5, "race": 7, "carbon": 6 },
+  "calipers": { "stock": 2, "comfort": 8, "street": 4, "heavy": 1, "rally": 9, "drag": 3, "tow": 10, "touring": 5,
+                "wave": 11, "track": 12, "race": 7, "carbon": 6, "carbon_race": 13, "ceramic_ten": 14 },
 
   // The brakes of every vehicle you bought none for:
   //   "stock"    what it left the factory with: fades when it gets too hot,
   //              soon on a small car, late on a supercar
+  //   "comfort"  ceramic pads: good from the first metre, for every day
   //   "street"   good when cold, takes more heat
   //   "heavy"    thick discs that swallow heat, for trucks and long hills
+  //   "rally"    small discs for small wheels, take long abuse
   //   "drag"     one very strong stop, then it needs a rest
+  //   "tow"      thick discs, six pistons, for trucks and trailers
   //   "touring"  best when used often and warm
-  //   "race"     the strongest once it is hot, hardly helps cold
+  //   "wave"     eight pistons and waved discs, for fast heavy cars
+  //   "track"    lap after lap, and still fit for the road
+  //   "race"     strong once it is hot, hardly helps cold
   //   "carbon"   strong at once and does not fade
+  //   "carbon_race"  hardly brakes cold, beats everything glowing
+  //   "ceramic_ten"  the largest: ten pistons, 420 mm ceramic discs
   "kit": "stock",
 
   // Other brakes for some vehicles: the model's name, or its 0x number as the

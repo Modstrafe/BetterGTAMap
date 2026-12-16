@@ -44,13 +44,16 @@ pub fn triangles(parts: &[Part]) -> usize {
 
 /// The colour of a material, and how metallic and how rough it is.
 pub fn finish(kit: &Kit, m: Material) -> ([u8; 3], f32, f32) {
-    let ceramic = kit.look.surface == Surface::Ceramic;
     match m {
-        Material::Disc if ceramic => ([255; 3], 0.0, 0.5),
+        Material::Disc if matches!(kit.look.surface, Surface::Ceramic | Surface::Carbon) => ([255; 3], 0.0, 0.5),
         Material::Disc => ([255; 3], 0.9, 0.32),
         Material::Hat => match kit.look.surface {
-            Surface::Plain | Surface::Drilled => ([104, 100, 97], 0.7, 0.65),
-            Surface::Slotted => ([62, 64, 70], 0.8, 0.45),
+            Surface::Plain | Surface::Drilled | Surface::DrilledSlotted => ([104, 100, 97], 0.7, 0.65),
+            // Coated against rust.
+            Surface::Dimpled => ([150, 152, 154], 0.6, 0.6),
+            Surface::Slotted | Surface::Hooked => ([62, 64, 70], 0.8, 0.45),
+            // Titanium.
+            Surface::Carbon => ([138, 128, 116], 0.9, 0.35),
             _ => ([168, 171, 176], 0.9, 0.4),
         },
         Material::Caliper => (kit.look.caliper_rgb, if kit.look.surface == Surface::Skeleton { 0.9 } else { 0.1 }, 0.35),
@@ -220,10 +223,15 @@ struct Face {
     rows: usize,
     /// How far the columns lean from the inner edge to the outer one, radians.
     lean: f32,
+    /// Which cells have one, by column and row; with slots the column counts from the slot.
     hole: Option<fn(usize, usize) -> bool>,
     hole_radius: f32,
     hole_sides: usize,
+    /// A hole this deep has a floor; 0: it goes on into the disc.
+    dimple: f32,
     slots: usize,
+    /// The slots are short: one half of them outside, the other inside.
+    hooks: bool,
 }
 
 const SLOT_WIDTH: f32 = 0.0045;
@@ -239,7 +247,9 @@ impl Face {
 
     fn angle(&self, column: usize, row: usize) -> f32 {
         let r = self.radius(row);
-        let lean = self.lean * (r - self.inner) / (self.outer - self.inner);
+        let t = (r - self.inner) / (self.outer - self.inner);
+        // A hook bends more and more on its way out.
+        let lean = self.lean * if self.hooks { t * t * t } else { t };
         if self.slots == 0 {
             return TAU * column as f32 / self.columns as f32 + lean;
         }
@@ -256,27 +266,38 @@ impl Face {
         polar(x, self.radius(row), self.angle(column, row))
     }
 
+    /// A cell is part of a slot.
+    fn slot(&self, column: usize, row: usize) -> bool {
+        if self.slots == 0 || row == 0 || row + 1 >= self.rows {
+            return false;
+        }
+        let per = self.columns / self.slots;
+        let outside = (column / per) % 2 == 0;
+        column % per == 0 && (!self.hooks || if outside { row >= self.rows / 2 } else { row <= self.rows / 2 })
+    }
+
     /// The face at `x`, facing `side` (1 or -1); its holes go `deep` into it.
     fn draw(&self, s: &mut Soup, x: f32, side: f32, deep: f32, shade: f32) {
         let out = Vec3::X * side;
         for row in 0..self.rows {
             for c in 0..self.columns {
                 let q = [(c, row), (c + 1, row), (c + 1, row + 1), (c, row + 1)].map(|(c, r)| self.at(x, c, r));
-                if self.slots > 0 && shade == 1.0 && c % (self.columns / self.slots) == 0 && row > 0 && row + 1 < self.rows {
+                if shade == 1.0 && self.slot(c, row) {
                     let down = out * -SLOT_DEPTH;
                     let f = q.map(|p| p + down);
                     s.quad(f[0], f[1], f[2], f[3], out, 0.3);
                     s.quad(q[0], q[3], f[3], f[0], q[1] - q[0], 0.45);
                     s.quad(q[1], q[2], f[2], f[1], q[0] - q[1], 0.45);
-                    if row == 1 {
+                    if !self.slot(c, row - 1) {
                         s.quad(q[0], q[1], f[1], f[0], q[3] - q[0], 0.45);
                     }
-                    if row + 2 == self.rows {
+                    if !self.slot(c, row + 1) {
                         s.quad(q[3], q[2], f[2], f[3], q[0] - q[3], 0.45);
                     }
                     continue;
                 }
-                if !self.hole.is_some_and(|h| h(c, row)) {
+                let k = if self.slots > 0 { c % (self.columns / self.slots) } else { c };
+                if !self.hole.is_some_and(|h| h(k, row)) {
                     s.quad(q[0], q[1], q[2], q[3], out, shade);
                     continue;
                 }
@@ -291,6 +312,13 @@ impl Face {
                     .map(|t| (t, mid + along * (self.hole_radius * t.cos()) + up * (self.hole_radius * t.sin())))
                     .collect();
                 s.between(&corners, &rim, out, shade);
+                let deep = if self.dimple > 0.0 { self.dimple } else { deep };
+                if self.dimple > 0.0 {
+                    let floor = mid - out * deep;
+                    for i in 0..rim.len() {
+                        s.tri(floor, rim[i].1 - out * deep, rim[(i + 1) % rim.len()].1 - out * deep, out, 0.45);
+                    }
+                }
                 if deep > 0.0 {
                     let down = out * -deep;
                     for i in 0..rim.len() {
@@ -313,16 +341,19 @@ impl Face {
 }
 
 fn face_of(kit: &Kit, outer: f32, inner: f32, lod: usize) -> Face {
-    let plain = Face { outer, inner, columns: [60, 40, 16][lod], rows: 1, lean: 0.0, hole: None, hole_radius: 0.0, hole_sides: [8, 5, 3][lod], slots: 0 };
+    let plain = Face { outer, inner, columns: [60, 40, 16][lod], rows: 1, lean: 0.0, hole: None, hole_radius: 0.0, hole_sides: [8, 5, 3][lod], dimple: 0.0, slots: 0, hooks: false };
     if lod == 2 {
         return plain;
     }
     match kit.look.surface {
-        Surface::Plain => plain,
+        Surface::Plain | Surface::Carbon => plain,
+        Surface::Dimpled => Face { columns: [54, 30][lod], rows: kit.look.holes, lean: -0.14, hole: Some(|c, r| (c + 2 * r) % 3 == 0), hole_radius: 0.0046, dimple: 0.0012, ..plain },
         Surface::Drilled => Face { columns: 48, rows: kit.look.holes, lean: 0.18, hole: Some(|c, r| (c + r) % 3 == 0), hole_radius: 0.0042, ..plain },
         Surface::Slotted => Face { columns: kit.look.slots * [6, 4][lod], rows: [7, 5][lod], lean: -0.42, slots: kit.look.slots, ..plain },
+        Surface::DrilledSlotted => Face { columns: kit.look.slots * [8, 6][lod], rows: 5, lean: -0.36, hole: Some(|k, r| k != 0 && (1..4).contains(&r) && (k + r) % 3 == 0), hole_radius: 0.0040, slots: kit.look.slots, ..plain },
+        Surface::Hooked => Face { columns: kit.look.slots * 2 * [4, 3][lod], rows: [9, 5][lod], lean: -0.34, slots: kit.look.slots * 2, hooks: true, ..plain },
         Surface::Skeleton => Face { columns: 36, rows: kit.look.holes, lean: 0.12, hole: Some(|c, r| (c + r) % 2 == 0), hole_radius: (outer - inner) * 0.17, hole_sides: [12, 6][lod], ..plain },
-        Surface::Ceramic => Face { columns: 60, rows: kit.look.holes, lean: -0.3, hole: Some(|c, r| (c + 2 * r) % 3 == 0), hole_radius: 0.0044, ..plain },
+        Surface::Ceramic => Face { columns: [60, 48][lod], rows: kit.look.holes, lean: -0.3, hole: Some(|c, r| (c + 2 * r) % 3 == 0), hole_radius: 0.0044, ..plain },
     }
 }
 
@@ -379,7 +410,7 @@ fn disc(kit: &Kit, corner: &Corner, scale: f32, lod: usize) -> (Soup, Soup, Soup
     if vented {
         let gap = half - plate;
         if lod == 0 {
-            let curl = if kit.look.surface == Surface::Slotted { 0.5 } else { 0.0 };
+            let curl = if matches!(kit.look.surface, Surface::Slotted | Surface::Hooked) { 0.5 } else { 0.0 };
             let steps = if curl == 0.0 { 1 } else { 4 };
             for v in 0..kit.look.vanes {
                 let at = |k: usize, off: f32| {
@@ -455,7 +486,9 @@ fn disc(kit: &Kit, corner: &Corner, scale: f32, lod: usize) -> (Soup, Soup, Soup
     if kit.look.two_piece {
         let n = match kit.look.surface {
             Surface::Slotted => 12,
+            Surface::Hooked => 14,
             Surface::Ceramic => 10,
+            Surface::Carbon => 16,
             _ => 6,
         };
         for k in 0..n {
@@ -563,12 +596,14 @@ fn caliper(corner: &Corner, front: bool, scale: f32, lod: usize) -> (Soup, Soup,
 
     match c.style {
         Style::Sliding => {
-            // One piston inboard in a round housing, two fingers outboard.
-            let r = face * 0.52;
+            // One piston or two inboard in round housings, two fingers outboard.
+            let r = face * if c.pistons > 1 { 0.42 } else { 0.52 };
             half_body(&mut body, -1.0, mid - reach * 0.62, mid + reach * 0.62, near + 0.016, 0.7, 0, n / 2);
-            let at = polar(0.0, pads_at + 0.002, mid);
-            body.bar(at - Vec3::X * (near + 0.002), at - Vec3::X * far, r, sides + 4);
-            body.bar(at - Vec3::X * far, at - Vec3::X * (far + 0.004), r * 0.72, sides + 4);
+            for k in 0..c.pistons {
+                let at = polar(0.0, pads_at + 0.002, mid + (k as f32 - (c.pistons - 1) as f32 * 0.5) * (2.0 * r + 0.003) / pads_at);
+                body.bar(at - Vec3::X * (near + 0.002), at - Vec3::X * far, r, sides + 4);
+                body.bar(at - Vec3::X * far, at - Vec3::X * (far + 0.004), r * 0.72, sides + 4);
+            }
             for way in [1.0, -1.0] {
                 half_body(&mut body, 1.0, mid + way * reach * 0.10, mid + way * reach * 0.60, near + 0.0155, 0.5, 0, n / 4);
             }
@@ -727,11 +762,15 @@ impl Dice {
 /// Pixels along each side.
 pub const TEXTURE: usize = 512;
 
-/// The disc seen along the axle: turned steel, or ceramic with its fibres.
+/// The disc seen along the axle: turned steel, ceramic with its fibres, or bare carbon.
 pub fn texture(surface: Surface) -> Arc<TextureData> {
-    static MADE: [OnceLock<Arc<TextureData>>; 2] = [const { OnceLock::new() }; 2];
-    let ceramic = surface == Surface::Ceramic;
-    MADE[ceramic as usize].get_or_init(|| Arc::new(if ceramic { fibres() } else { turned() })).clone()
+    static MADE: [OnceLock<Arc<TextureData>>; 3] = [const { OnceLock::new() }; 3];
+    let (which, make): (usize, fn() -> TextureData) = match surface {
+        Surface::Ceramic => (1, fibres),
+        Surface::Carbon => (2, carbon),
+        _ => (0, turned),
+    };
+    MADE[which].get_or_init(|| Arc::new(make())).clone()
 }
 
 fn pixels(gray: impl Fn(usize, usize) -> [f32; 3]) -> TextureData {
@@ -759,6 +798,20 @@ fn turned() -> TextureData {
         let shine = 14.0 * (2.0 * dy.atan2(dx) + 0.9).cos();
         let v = 168.0 + groove + shine + grain[y * TEXTURE + x] * 7.0;
         [v, v * 1.005, v * 1.02]
+    })
+}
+
+/// Nearly black, rubbed smooth in rings.
+fn carbon() -> TextureData {
+    let mut dice = Dice(0x0C0C_1BAD);
+    let rings: Vec<f32> = (0..TEXTURE).map(|_| dice.next() - 0.5).collect();
+    let grain: Vec<f32> = (0..TEXTURE * TEXTURE).map(|_| dice.next() - 0.5).collect();
+    let half = TEXTURE as f32 * 0.5;
+    pixels(|x, y| {
+        let (dx, dy) = (x as f32 + 0.5 - half, y as f32 + 0.5 - half);
+        let r = (dx * dx + dy * dy).sqrt();
+        let v = 46.0 + rings[(r as usize).min(TEXTURE - 1)] * 12.0 + 5.0 * (2.0 * dy.atan2(dx) + 0.9).cos() + grain[y * TEXTURE + x] * 9.0;
+        [v, v, v * 1.03]
     })
 }
 
@@ -988,6 +1041,9 @@ mod tests {
         ceramic.validate().unwrap();
         let mean = |t: &TextureData| t.data.chunks(4).map(|p| p[0] as f32).sum::<f32>() / (TEXTURE * TEXTURE) as f32;
         assert!(mean(&steel) > mean(&ceramic) + 60.0, "{} {}", mean(&steel), mean(&ceramic));
+        let carbon = texture(Surface::Carbon);
+        carbon.validate().unwrap();
+        assert!(mean(&ceramic) > mean(&carbon) + 15.0, "{} {}", mean(&ceramic), mean(&carbon));
         wheel(&table().kits[0], true, 0.2).data.validate().unwrap();
     }
 }

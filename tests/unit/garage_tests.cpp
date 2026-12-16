@@ -26,9 +26,9 @@ void sells() {
     Counter c;
     c.arrive(kCar, kind("super"), "stock");
     CHECK(c.kit().id == "stock" && c.model() == kCar && c.page(g, 5000, false).applied && c.press(g, 5000, false).what == What::Nothing);
-    c.turn(1);
+    c.turn(2);
     const garage::Page p = c.page(g, 5000, false);
-    CHECK(p.name == "Street Sport Brakes" && p.at == 2 && p.of == 7 && p.price == 1900 && !p.applied && has(p.status, "Space: buy") && has(p.about, "Holds up to 470 C"));
+    CHECK(p.name == "Street Sport Brakes" && p.at == 3 && p.of == 14 && p.price == 1900 && !p.applied && has(p.status, "Space: buy") && has(p.about, "Holds up to 470 C"));
     // A dollar has to stay in the wallet, and an unknown wallet is an empty one.
     for (const std::optional<int64_t> cash : {std::optional<int64_t>(1900), std::optional<int64_t>(0), std::optional<int64_t>()}) {
         CHECK(has(c.page(g, cash, false).status, "Not enough cash"));
@@ -56,24 +56,24 @@ void fits_and_prices() {
     Counter c;
     c.arrive(kCar, kind("economy"), "street");
     CHECK(c.kit().id == "street");
-    c.turn(-1);
+    c.turn(-2);
     // The factory's are new discs and new pads: they cost money.
     CHECK(c.kit().id == "stock" && c.page(g, 601, false).price == 600 && has(c.page(g, 600, false).status, "Not enough cash"));
     CHECK(c.press(g, 601, false).what == What::Pay);
     c.paid(true);
     CHECK(c.page(g, 0, false).applied);
-    c.turn(1);
+    c.turn(2);
     CHECK(has(c.page(g, 0, false).status, "Owned.  Space: install"));
     CHECK(c.press(g, 0, false).what == What::Fit);  // bought once, free to put back
-    c.turn(-2);
-    CHECK(c.kit().id == "carbon" && c.price() == 3900);
+    c.turn(-3);  // round the end
+    CHECK(c.kit().id == "ceramic_ten" && c.price() == 3900);
     CHECK(c.press(g, 20000, false).what == What::Pay);
     Counter d;
-    d.arrive(kCar, kind("super"), "carbon");
-    CHECK(d.kit().id == "carbon" && d.price() == 5500);
+    d.arrive(kCar, kind("super"), "ceramic_ten");
+    CHECK(d.kit().id == "ceramic_ten" && d.price() == 5500);
     d.arrive(kCar, kind("super"), "stock");
     d.turn(1);
-    CHECK(has(d.page({}, std::nullopt, true).status, "Not charged") && d.page({}, std::nullopt, true).price == 1900 && d.press({}, std::nullopt, true).what == What::Fit);
+    CHECK(has(d.page({}, std::nullopt, true).status, "Not charged") && d.page({}, std::nullopt, true).price == 1700 && d.press({}, std::nullopt, true).what == What::Fit);
 }
 
 void file() {

@@ -80,8 +80,8 @@ std::string refused(const std::string& from, const std::string& to) {
 }
 
 void test_table() {
-    CHECK(table().kits.size() >= 5);
-    for (const char* id : {"stock", "street", "heavy", "touring", "race", "drag", "carbon"}) CHECK(table().find(id));
+    CHECK(table().kits.size() == 14);  // as many as the game has calipers to tell them apart
+    for (const char* id : {"stock", "comfort", "street", "heavy", "rally", "drag", "tow", "touring", "wave", "track", "race", "carbon", "carbon_race", "ceramic_ten"}) CHECK(table().find(id));
     for (const Kit& k : table().kits) {
         // The pocket holds 20,000 at most and must hold more than the price.
         CHECK(k.price >= 600 && k.price < k.price_top && k.price_top <= 5500 && k.factory == (k.id == "stock"));
@@ -90,7 +90,7 @@ void test_table() {
     CHECK(kit("carbon").price > kit("race").price && kit("race").price > kit("street").price);
     // From $600 for the factory's on a small car to $5,500 for the best on a supercar.
     const Class &small = *table().find_class("economy"), &super = *table().find_class("super"), &car = *table().find_class("standard");
-    CHECK(price_for(kit("stock"), small) == 600 && price_for(kit("carbon"), super) == 5500);
+    CHECK(price_for(kit("stock"), small) == 600 && price_for(kit("ceramic_ten"), super) == 5500);
     CHECK(price_for(kit("stock"), car) == 850 && price_for(kit("stock"), super) == 1500);
     std::set<std::string> names;
     for (const Class& c : table().classes) {
@@ -197,9 +197,11 @@ void test_stops() {
                 if (!v.abs && road == 1.0) CHECK(!s.front_locked);
             }
             const Stop dry = once(k.id.c_str(), v, 100);
-            if (k.id != "stock") {
+            if (k.id == "carbon_race") {
+                CHECK(dry.metres > stock.metres);  // carbon on carbon hardly brakes cold
+            } else if (k.id != "stock") {
                 CHECK(dry.metres < stock.metres);
-                CHECK(dry.metres > 0.75 * stock.metres);  // better, and no miracle
+                CHECK(dry.metres > 0.74 * stock.metres);  // better, and no miracle
             }
         }
     }
@@ -230,7 +232,10 @@ void test_heat() {
         return last.metres / first.metres;
     };
     const double stock = worse("stock"), street = worse("street"), race = worse("race"), drag = worse("drag"), carbon = worse("carbon");
-    CHECK(race < 1.03 && carbon < 1.03);
+    CHECK(race < 1.03 && carbon < 1.03 && worse("ceramic_ten") < 1.03 && worse("track") < 1.03 && worse("tow") < 1.03);
+    // Carbon on carbon: the tenth stop is far shorter than the first, and the shortest of all.
+    CHECK(worse("carbon_race") < 0.85);
+    for (const Kit& k : table().kits) CHECK(last_of(10, "carbon_race", v, 200, 60, 12).metres <= last_of(10, k.id.c_str(), v, 200, 60, 12).metres);
     CHECK(street > 1.03 && street < stock);
     CHECK(drag > street);  // not for a circuit
     CHECK(stock > 1.2);

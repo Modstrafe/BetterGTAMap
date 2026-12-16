@@ -20,10 +20,17 @@ pub const STOCK: &str = "stock";
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
     Plain,
+    /// Holes that do not go through.
+    Dimpled,
     Drilled,
     Slotted,
+    DrilledSlotted,
+    /// Short bent slots, in turn near the edge and near the hat.
+    Hooked,
     Skeleton,
     Ceramic,
+    /// Carbon all through, as on racing prototypes: a smooth face, air holes in the edge.
+    Carbon,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -184,7 +191,7 @@ mod tests {
     #[test]
     fn the_table_is_read_and_searched() {
         let t = table();
-        assert!(t.kits.len() >= 5);
+        assert_eq!(t.kits.len(), 14);  // as many as the game has calipers to tell them apart
         assert_eq!(t.kits[0].id, STOCK);
         assert_eq!(t.find("").map(|k| k.id.as_str()), Some(STOCK));
         assert_eq!(t.find(" race ").map(|k| k.name.as_str()), Some("Race Brakes"));

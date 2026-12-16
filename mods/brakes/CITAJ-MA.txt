@@ -36,12 +36,19 @@ Brakes for cars you bought none for: open mods\VodkaBrakes\settings.json in
 Notepad and change "kit":
 
     "stock"    what it left the factory with (as shipped)
+    "comfort"  ceramic pads: good from the first metre, for every day
     "street"   good when cold, takes more heat
     "heavy"    thick discs that swallow heat, for trucks and long hills
+    "rally"    small discs for small wheels, take long abuse
     "drag"     one very strong stop, then it needs a rest
+    "tow"      thick discs, six pistons, for trucks and trailers
     "touring"  best when used often and warm
-    "race"     the strongest once it is hot, hardly helps cold
+    "wave"     eight pistons and waved discs, for fast heavy cars
+    "track"    lap after lap, and still fit for the road
+    "race"     strong once it is hot, hardly helps cold
     "carbon"   strong at once and does not fade
+    "carbon_race"  worse than factory brakes cold, the strongest when hot
+    "ceramic_ten"  the largest: ten pistons, 420 mm ceramic discs
 
 "fade": false in the same file: no brakes are worse than the game's own.
 "glow": 0: discs do not light up.
@@ -109,12 +116,19 @@ Brzdy pre autá, na ktoré si žiadne nekúpil: otvor
 mods\VodkaBrakes\settings.json v Poznámkovom bloku a zmeň „kit“:
 
     "stock"    továrenské, s akými auto vyšlo z výroby (predvolené)
+    "comfort"  keramické platničky: dobré od prvého metra, na každý deň
     "street"   dobré za studena, znesú viac tepla
     "heavy"    hrubé kotúče, ktoré pohltia teplo, pre ťažké autá a dlhé klesania
+    "rally"    malé kotúče aj do malých kolies, znesú dlhé trápenie
     "drag"     jedno veľmi silné brzdenie, potom si musia oddýchnuť
+    "tow"      hrubé kotúče a šesť piestikov, pre pikapy a prívesy
     "touring"  najlepšie, keď sa používajú často a sú teplé
-    "race"     najsilnejšie po zahriatí, za studena skoro nepomôžu
+    "wave"     osem piestikov a vlnité kotúče, pre rýchle ťažké autá
+    "track"    kolo za kolom na okruhu a stále vhodné aj na cestu
+    "race"     silné po zahriatí, za studena skoro nepomôžu
     "carbon"   silné hneď a neslabnú
+    "carbon_race"  za studena horšie než továrenské, rozpálené najsilnejšie
+    "ceramic_ten"  najväčšie: desať piestikov, keramické kotúče 420 mm
 
 "fade": false v tom istom súbore: žiadne brzdy nie sú horšie než brzdy hry.
 "glow": 0: kotúče nesvietia.

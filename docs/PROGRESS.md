@@ -19,8 +19,8 @@ EDITOR, off screen. Braking harder and the shop's page of kits were VERIFIED IN 
   the second hard stop on, those of a supercar do not; race brakes want to be warm. Glowing discs light up the
   wheels. Heat and fade VERIFIED IN GAME by the log (a sports car's factory brakes: from about 600 C on they did
   less, up to 0.36 g); how the light looks was not seen.
-- **Prices by vehicle**: factory brakes $600 to $1,500, carbon ceramic ones $3,900 to $5,500, for six classes.
-- **Six kits besides the factory's** in one table (`sdk/data/brakes.json`) that the mod and the editor share.
+- **Prices by vehicle**: factory brakes $600 to $1,500, the ten-piston ones $3,900 to $5,500, for six classes.
+- **Thirteen kits besides the factory's** (seven of them added in the evening: daily ceramic, rally, tow and trail, eight-piston wave, track day, carbon-carbon, ten-piston ceramic) in one table (`sdk/data/brakes.json`) that the mod and the editor share.
 - **What a kit does** is calculated: grip, weight transfer, ABS, heat and fade. The rear wheels
   never lock first, and more torque than the tyres hold does not shorten a stop.
 - **Buying and fitting** is written and tested against a made-up game. The door to the real one

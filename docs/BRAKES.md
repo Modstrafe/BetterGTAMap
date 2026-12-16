@@ -1,6 +1,6 @@
 # Brakes
 
-Factory brakes for six kinds of vehicle and six kits to replace them: what each does, what it costs,
+Factory brakes for six kinds of vehicle and thirteen kits to replace them: what each does, what it costs,
 what it looks like, and what is still missing.
 
 **State.** [VodkaBrakes](#the-mod-vodkabrakes), a mod of its own, changes how vehicles brake and sells
@@ -15,26 +15,33 @@ with cash, a pad, and how the light of glowing discs looks (the log says it was 
 | Kit | Price | Best at | Character |
 |---|---|---|---|
 | Factory | $600 to $1,500 | by vehicle, below | New discs and pads, as it left the factory |
+| Daily Ceramic | $750 to $1,700 | up to 420 C | Ceramic pads on dimpled, coated discs: good from the first metre |
 | Street Sport | $900 to $1,900 | up to 470 C | Good when cold, takes more heat |
 | Heavy Duty | $1,100 to $2,100 | 90 to 500 C | Thick discs that swallow heat; heavy |
+| Rally | $1,250 to $2,350 | 70 to 560 C | Small slotted discs, the same all round; fit small wheels |
 | Drag | $1,400 to $2,600 | up to 420 C | One strong stop; the next one finds them hot |
+| Tow and Trail | $1,600 to $2,900 | 60 to 580 C | Drilled and slotted, the thickest iron discs, six pistons; for trucks |
 | Grand Touring | $1,800 to $3,200 | 150 to 600 C | At their best when used often and warm |
-| Race | $2,800 to $4,400 | 225 to 680 C | Weak when cold, the strongest when hot |
-| Carbon Ceramic | $3,900 to $5,500 | 100 to 900 C | Strong at once, next to no fade |
+| Eight-Piston Wave | $2,150 to $3,550 | 80 to 610 C | Eight pistons, waved drilled discs; light for their size |
+| Track Day | $2,450 to $3,950 | 170 to 660 C | Floating discs with hooked slots; lap after lap |
+| Race | $2,800 to $4,400 | 220 to 680 C | Weak when cold, strong when hot |
+| Carbon Ceramic | $3,200 to $4,800 | 100 to 910 C | Strong at once, next to no fade |
+| Carbon-Carbon Race | $3,550 to $5,150 | 370 to 1,040 C | Worse than factory brakes when cold, the strongest of all when hot |
+| Ten-Piston Ceramic | $3,900 to $5,500 | 90 to 930 C | The largest: 420 x 40 mm, ten pistons |
 
 The low price is for a small car, the high one for a supercar. A kit bought once can be put back for
 nothing. Factory brakes are bought new each time: the old discs and pads are gone.
 
 ## The vehicles
 
-| class | stock | street | heavy | drag | touring | race | carbon |
-|---|---|---|---|---|---|---|---|
-| small car | 600 | 900 | 1100 | 1400 | 1800 | 2800 | 3900 |
-| motorcycle | 600 | 900 | 1100 | 1400 | 1800 | 2800 | 3900 |
-| car | 850 | 1150 | 1350 | 1700 | 2150 | 3200 | 4300 |
-| truck or van | 900 | 1250 | 1450 | 1800 | 2300 | 3350 | 4450 |
-| sports car | 1150 | 1500 | 1700 | 2100 | 2650 | 3750 | 4850 |
-| supercar | 1500 | 1900 | 2100 | 2600 | 3200 | 4400 | 5500 |
+| class | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| class | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| small car | 600 | 750 | 900 | 1100 | 1250 | 1400 | 1600 | 1800 | 2150 | 2450 | 2800 | 3200 | 3550 | 3900 |
+| motorcycle | 600 | 750 | 900 | 1100 | 1250 | 1400 | 1600 | 1800 | 2150 | 2450 | 2800 | 3200 | 3550 | 3900 |
+| car | 850 | 1000 | 1150 | 1350 | 1550 | 1700 | 1950 | 2150 | 2500 | 2850 | 3200 | 3600 | 3950 | 4300 |
+| truck or van | 900 | 1100 | 1250 | 1450 | 1650 | 1800 | 2050 | 2300 | 2650 | 3000 | 3350 | 3750 | 4100 | 4450 |
 
 Which class a model belongs to is in `sdk/data/brakes.json` (431 model names that are public from the
 earlier games of the series). A model that is not there is classed by the top speed the game tells, and
@@ -60,14 +67,14 @@ temperatures are this project's own choice.
 180 to 60 km/h every 12 seconds, mean g at stop 1, 3, 6 and 10, and the front disc after the last one, with
 a vehicle the game slows down by 1.2 g:
 
-| class | stock | street | heavy | drag | touring | race | carbon |
-|---|---|---|---|---|---|---|---|
-| small car | 1.18 0.63 0.52 0.52 (977) | 1.51 1.50 1.44 1.31 (641) | 1.37 1.39 1.39 1.36 (558) | 1.58 1.25 0.81 0.64 (1089) | 1.57 1.63 1.63 1.63 (534) | 1.44 1.68 1.77 1.77 (439) | 1.74 1.76 1.77 1.77 (403) |
-| motorcycle | 1.20 1.20 1.17 1.10 (486) | 1.51 1.50 1.50 1.50 (358) | 1.34 1.39 1.39 1.39 (317) | 1.58 1.53 1.26 1.09 (749) | 1.53 1.59 1.63 1.63 (294) | 1.39 1.54 1.63 1.67 (238) | 1.71 1.73 1.76 1.76 (220) |
-| car | 1.20 0.93 0.65 0.65 (920) | 1.52 1.50 1.31 1.13 (756) | 1.38 1.39 1.39 1.24 (667) | 1.58 1.10 0.65 0.56 (1196) | 1.58 1.63 1.63 1.60 (642) | 1.48 1.73 1.77 1.77 (531) | 1.76 1.77 1.77 1.77 (488) |
-| truck or van | 1.20 0.81 0.63 0.63 (1074) | 1.52 1.48 1.13 0.94 (885) | 1.39 1.39 1.30 1.06 (788) | 1.58 0.95 0.57 0.52 (1325) | 1.59 1.63 1.62 1.45 (768) | 1.51 1.76 1.77 1.77 (644) | 1.77 1.77 1.77 1.77 (592) |
-| sports car | 1.20 1.20 1.18 0.98 (701) | 1.51 1.50 1.38 1.20 (709) | 1.37 1.39 1.39 1.30 (618) | 1.58 1.18 0.72 0.58 (1156) | 1.57 1.63 1.63 1.63 (596) | 1.45 1.71 1.77 1.77 (492) | 1.74 1.77 1.77 1.77 (452) |
-| supercar | 1.20 1.20 1.20 1.20 (485) | 1.51 1.50 1.42 1.27 (671) | 1.37 1.39 1.39 1.33 (582) | 1.58 1.23 0.77 0.61 (1122) | 1.57 1.63 1.63 1.63 (561) | 1.44 1.70 1.77 1.77 (463) | 1.74 1.76 1.77 1.77 (425) |
+| class | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| small car | 1.18 0.63 0.52 0.52 (977) | 1.36 1.33 1.04 0.83 (718) | 1.51 1.50 1.44 1.31 (641) | 1.37 1.39 1.39 1.36 (558) | 1.52 1.51 1.50 1.39 (707) | 1.58 1.25 0.81 0.64 (1089) | 1.59 1.59 1.59 1.59 (486) | 1.57 1.63 1.63 1.63 (534) | 1.67 1.66 1.66 1.66 (497) | 1.58 1.70 1.71 1.71 (464) | 1.44 1.68 1.77 1.77 (439) | 1.74 1.76 1.77 1.77 (403) | 1.09 1.54 1.80 1.85 (509) | 1.83 1.83 1.83 1.83 (348) |
+| motorcycle | 1.20 1.20 1.17 1.10 (486) | 1.36 1.35 1.35 1.34 (421) | 1.51 1.50 1.50 1.50 (358) | 1.34 1.39 1.39 1.39 (317) | 1.51 1.51 1.51 1.51 (394) | 1.58 1.53 1.26 1.09 (749) | 1.58 1.59 1.59 1.59 (274) | 1.53 1.59 1.63 1.63 (294) | 1.66 1.66 1.66 1.66 (274) | 1.54 1.62 1.68 1.70 (253) | 1.39 1.54 1.63 1.67 (238) | 1.71 1.73 1.76 1.76 (220) | 1.04 1.23 1.38 1.43 (267) | 1.80 1.80 1.82 1.83 (191) |
+| car | 1.20 0.93 0.65 0.65 (920) | 1.36 1.27 0.85 0.68 (825) | 1.52 1.50 1.31 1.13 (756) | 1.38 1.39 1.39 1.24 (667) | 1.53 1.51 1.39 1.26 (837) | 1.58 1.10 0.65 0.56 (1196) | 1.60 1.59 1.59 1.58 (586) | 1.58 1.63 1.63 1.60 (642) | 1.68 1.66 1.66 1.66 (600) | 1.60 1.71 1.71 1.71 (561) | 1.48 1.73 1.77 1.77 (531) | 1.76 1.77 1.77 1.77 (488) | 1.13 1.67 1.87 1.89 (616) | 1.85 1.83 1.83 1.83 (421) |
+| truck or van | 1.20 0.81 0.63 0.63 (1074) | 1.36 1.16 0.70 0.62 (956) | 1.52 1.48 1.13 0.94 (885) | 1.39 1.39 1.30 1.06 (788) | 1.53 1.51 1.26 1.15 (988) | 1.58 0.95 0.57 0.52 (1325) | 1.60 1.59 1.59 1.48 (701) | 1.59 1.63 1.62 1.45 (768) | 1.68 1.66 1.66 1.57 (720) | 1.62 1.71 1.71 1.70 (678) | 1.51 1.76 1.77 1.77 (644) | 1.77 1.77 1.77 1.77 (592) | 1.17 1.77 1.89 1.90 (746) | 1.85 1.83 1.83 1.83 (511) |
+| sports car | 1.20 1.20 1.18 0.98 (701) | 1.36 1.31 0.93 0.74 (783) | 1.51 1.50 1.38 1.20 (709) | 1.37 1.39 1.39 1.30 (618) | 1.53 1.51 1.44 1.31 (783) | 1.58 1.18 0.72 0.58 (1156) | 1.60 1.59 1.59 1.59 (541) | 1.57 1.63 1.63 1.63 (596) | 1.67 1.66 1.66 1.66 (555) | 1.59 1.71 1.71 1.71 (520) | 1.45 1.71 1.77 1.77 (492) | 1.74 1.77 1.77 1.77 (452) | 1.11 1.60 1.83 1.87 (573) | 1.83 1.83 1.83 1.83 (390) |
+| supercar | 1.20 1.20 1.20 1.20 (485) | 1.36 1.33 1.00 0.78 (749) | 1.51 1.50 1.42 1.27 (671) | 1.37 1.39 1.39 1.33 (582) | 1.52 1.51 1.48 1.36 (741) | 1.58 1.23 0.77 0.61 (1122) | 1.59 1.59 1.59 1.59 (509) | 1.57 1.63 1.63 1.63 (561) | 1.67 1.66 1.66 1.66 (522) | 1.58 1.71 1.71 1.71 (489) | 1.44 1.70 1.77 1.77 (463) | 1.74 1.76 1.77 1.77 (425) | 1.09 1.57 1.82 1.87 (537) | 1.83 1.83 1.83 1.83 (367) |
 
 From 480 C on the discs glow: a light at each wheel, dark red to orange (`"glow"` in `settings.json`, 0 to
 switch it off). It uses the wheel's bone and the game's command for a light.
@@ -194,8 +201,9 @@ kit on the vehicle always goes with the caliper on the vehicle, also one that wa
 | Street Sport | 4 | red |
 | Grand Touring | 5 | orange |
 | Carbon Ceramic | 6 | yellow |
-| Race | 7 | not seen yet: the recording shows the first six of 14 |
+| Race, Daily Ceramic, Rally, Tow and Trail, Eight-Piston Wave, Track Day, Carbon-Carbon Race, Ten-Piston Ceramic | 7 to 14 | not seen yet: the recording shows the first six of 14 |
 
+There are as many kits as the shop has calipers, so each has one of its own.
 Others can be set in `"calipers"` in `settings.json`; `"change_calipers": false` leaves them alone. The log names each
 caliper that was on the wheel, with the shop's price. Which one is on the wheel: `890CF2DF` `+24` holds its
 number (-1 for the first), and `+38` the list of them in their order. When four presses move nothing, the mod
@@ -288,36 +296,59 @@ these are results of the model, not measurements of the game or of real cars.
 
 100 to 0 km/h, dry, cold discs, metres:
 
-| Vehicle | stock | street | heavy | drag | touring | race | carbon |
-|---|---|---|---|---|---|---|---|
-| compact | 54.3 | 48.2 | 54.0 | 44.7 | 49.7 | does not fit | does not fit |
-| sedan | 53.0 | 44.8 | 48.4 | 42.8 | 43.9 | 49.1 | 43.6 |
-| sports | 50.0 | 41.4 | 45.1 | 39.3 | 40.0 | 42.0 | 38.9 |
-| supercar | 47.9 | 38.7 | 42.8 | 36.5 | 37.4 | 40.1 | 36.1 |
-| muscle | 56.3 | 45.3 | 50.1 | 43.1 | 43.9 | 49.0 | 43.0 |
-| classic, no ABS | 69.0 | 54.6 | 62.2 | 53.0 | 57.3 | 67.9 | 57.0 |
-| van | 59.8 | 49.1 | 53.3 | 46.8 | 48.1 | 54.5 | 47.8 |
+| made-up vehicle | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| compact | 54.3 | 50.1 | 48.2 | 54.0 | 46.2 | 44.7 | does not fit | 49.7 | 46.9 | does not fit | does not fit | does not fit | does not fit | does not fit |
+| sedan | 53.0 | 47.7 | 44.8 | 48.4 | 44.2 | 42.8 | 45.4 | 43.9 | 42.9 | 44.7 | 49.1 | 43.6 | 63.9 | 43.3 |
+| sports | 50.0 | 44.3 | 41.4 | 45.1 | 40.8 | 39.3 | 40.9 | 40.0 | 39.0 | 39.7 | 42.0 | 38.9 | 55.4 | 38.8 |
+| supercar | 47.9 | 41.9 | 38.7 | 42.8 | 38.2 | 36.5 | 38.1 | 37.4 | 36.3 | 37.0 | 40.1 | 36.1 | 53.1 | 35.9 |
+| muscle | 56.3 | 48.8 | 45.3 | 50.1 | 44.7 | 43.1 | 44.8 | 43.9 | 42.2 | 44.1 | 49.0 | 43.0 | 63.9 | 42.8 |
+| classic, no ABS | 69.0 | 59.8 | 54.6 | 62.2 | 53.8 | 53.0 | 58.0 | 57.3 | 53.9 | 60.5 | 67.9 | 57.0 | 88.4 | does not fit |
+| van | 59.8 | 52.3 | 49.1 | 53.3 | 48.4 | 46.8 | 49.8 | 48.1 | 46.8 | 49.4 | 54.5 | 47.8 | 70.6 | 47.5 |
 
 Sports car, 200 to 60 km/h every 12 seconds, metres:
 
-| stop | stock | street | heavy | drag | touring | race | carbon |
-|---|---|---|---|---|---|---|---|
-| 1 | 164.9 (316) | 138.8 (227) | 148.5 (174) | 134.0 (385) | 135.1 (184) | 138.4 (167) | 133.5 (158) |
-| 3 | 249.2 (667) | 138.1 (526) | 145.1 (415) | 203.1 (885) | 133.9 (422) | 133.3 (365) | 132.9 (347) |
-| 5 | 331.6 (807) | 157.4 (705) | 146.1 (588) | 306.2 (1084) | 133.8 (571) | 133.0 (482) | 132.9 (458) |
-| 10 | 352.9 (903) | 190.4 (816) | 179.9 (782) | 355.6 (1168) | 134.1 (732) | 132.8 (599) | 132.9 (569) |
+| stop | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 164.9 (316) | 147.4 (286) | 138.8 (227) | 148.5 (174) | 136.6 (250) | 134.0 (385) | 136.8 (153) | 135.1 (184) | 133.8 (171) | 134.4 (169) | 138.4 (167) | 133.5 (158) | 168.0 (220) | 133.4 (147) |
+| 3 | 249.2 (667) | 173.1 (653) | 138.1 (526) | 145.1 (415) | 135.0 (578) | 203.1 (885) | 135.4 (358) | 133.9 (422) | 133.4 (389) | 133.2 (378) | 133.3 (365) | 132.9 (347) | 138.1 (466) | 132.9 (323) |
+| 5 | 331.6 (807) | 233.0 (800) | 157.4 (705) | 146.1 (588) | 143.0 (778) | 306.2 (1084) | 135.4 (499) | 133.8 (571) | 133.4 (528) | 133.0 (503) | 133.0 (482) | 132.9 (458) | 133.1 (586) | 132.9 (428) |
+| 10 | 352.9 (903) | 286.5 (896) | 190.4 (816) | 179.9 (782) | 165.9 (914) | 355.6 (1168) | 135.5 (680) | 134.1 (732) | 133.4 (682) | 133.0 (634) | 132.8 (599) | 132.9 (569) | 132.4 (683) | 132.9 (536) |
 
-Degrees of the front disc in brackets. Supercar, against stock: street +3.5 kg at the wheels, heavy +18.3,
-drag -15.8, touring +7.8, race +9.5, carbon -5.4.
+Degrees of the front disc in brackets. Kilograms at the wheels of the supercar, against stock:
+
+| against stock | stock | comfort | street | heavy | rally | drag | tow | touring | wave | track | race | carbon | carbon_race | ceramic_ten |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| weight at the wheels, kg | +0.0 | +1.2 | +3.5 | +18.3 | -3.3 | -15.8 | +19.7 | +7.8 | +10.0 | +7.1 | +9.5 | -5.4 | -14.0 | +1.0 |
 
 ## The models
 
 Made by `editor/src/brakes/shape.rs` from the numbers in the table. There are no model files and
-nothing in them comes from the game or from anybody else. Each kit has a shape of its own: a
-sliding one-piston caliper on a plain disc; drilled discs with four pistons; slotted two-piece
-discs with six, in yellow (race), or one-piece ones in blue (touring); a thick plain disc under a black
-caliper (heavy); a thin wavy disc on a spider with a small billet caliper; a dark ceramic disc
-with a pale hat under a long caliper.
+nothing in them comes from the game or from anybody else. Each kit has a shape of its own, after a kind of brake that exists:
+
+| Kit | Front | Disc | Caliper | What it is like in reality |
+|---|---|---|---|---|
+| Factory | 300 x 24 mm | plain | sliding, 1 piston | most cars from the factory |
+| Daily Ceramic | 312 x 25 mm | dimpled, coated | sliding, 1 piston | replacement kits for daily driving |
+| Street Sport | 330 x 28 mm | drilled | fixed, two halves, 4 pistons | sports versions of ordinary cars |
+| Heavy Duty | 330 x 34 mm | plain | sliding, 2 pistons | vans and police cars |
+| Rally | 300 x 32 mm | slotted, two-piece | fixed, two halves, 4 pistons | gravel rally cars on 15-inch wheels |
+| Drag | 290 x 12.7 mm | skeleton, waved | billet, 2 pistons | drag racing cars |
+| Tow and Trail | 370 x 36 mm | drilled and slotted | fixed, two halves, 6 pistons | big brake kits for pickups |
+| Grand Touring | 355 x 32 mm | slotted | fixed, two halves, 6 pistons | road kits for fast cars |
+| Eight-Piston Wave | 365 x 34 mm | drilled, waved edge, two-piece | fixed, two halves, 8 pistons | large fast estates and coupes |
+| Track Day | 380 x 34 mm | hooked slots, two-piece | monobloc, 6 pistons | track day and club racing kits |
+| Race | 380 x 34 mm | slotted, two-piece | fixed, two halves, 6 pistons | GT racing with iron discs |
+| Carbon Ceramic | 400 x 38 mm | drilled ceramic, two-piece | monobloc, 6 pistons | the ceramic option of supercars |
+| Carbon-Carbon Race | 380 x 36 mm | carbon, smooth, two-piece | monobloc, 6 pistons | endurance prototypes and formula cars |
+| Ten-Piston Ceramic | 420 x 40 mm | drilled ceramic, two-piece | monobloc, 10 pistons | the heaviest fast SUVs and saloons |
+
+Looked up (2026-12-16) were only these: ten-piston front calipers on 420 x 40 mm ceramic discs with four pistons on
+410 x 32 mm behind ([Cargym](https://cargym.com/products/akebono-10-pot-x-stopflex-carbon-ceramic-disc-brake-kit-for-tesla-model-x),
+[The Brake Report](https://thebrakereport.com/audi-nuvolari-ceramic-pro-brakes/)); floating 380 x 34 mm discs with hooked slots
+([AP Racing parts](https://discoveryparts.com/collections/ap-racing-brakes)); and carbon on carbon, whose friction is about 0.1 cold and
+0.5 to 0.7 from 200 to 300 C up to about 1,000 C, measured on an aircraft type
+([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7215327)). The other numbers come from general knowledge of such brakes, not from a data sheet.
 
 - Front and rear, three levels of detail; at most 13,000, 5,000 and 400 triangles for one wheel.
 - The disc, its hat and the bolts turn; the caliper, its pads and the bracket do not.
