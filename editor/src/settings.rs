@@ -20,6 +20,10 @@ pub struct Settings {
     /// How far around it, metres (`None`: [`DEFAULT_WORLD_RADIUS`]).
     #[serde(default)]
     pub world_radius: Option<u32>,
+    /// The mod folder of the Packages screen. It may be another one than the
+    /// open project.
+    #[serde(default)]
+    pub packages_folder: Option<PathBuf>,
 }
 
 fn yes() -> bool {
@@ -28,7 +32,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None }
+        Settings { mod_folder: None, plan_view: false, map_detail_radius: None, load_world: true, world_radius: None, packages_folder: None }
     }
 }
 

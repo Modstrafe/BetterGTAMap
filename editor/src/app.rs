@@ -249,9 +249,11 @@ pub struct EditorApp {
     around: crate::surroundings::Search,
     /// The interior of the loaded world whose rooms are drawn.
     interior: Option<usize>,
+    packages: packages::Screen,
 }
 
 mod garage;
+mod packages;
 mod roombook;
 pub mod snapshot;
 mod uicheck;
@@ -348,6 +350,7 @@ impl EditorApp {
             door: None,
             around: Default::default(),
             interior: None,
+            packages: Default::default(),
             settings,
             lib,
             store: None,
@@ -1189,13 +1192,17 @@ impl EditorApp {
             }
         }
 
-        self.shortcuts(&ctx);
+        if !self.packages.open {
+            self.shortcuts(&ctx);
+        }
         self.update_title(&ctx);
 
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
 
-        if self.store.is_none() {
+        if self.packages.open {
+            egui::CentralPanel::default().show(ui, |ui| self.packages_screen(ui));
+        } else if self.store.is_none() {
             egui::CentralPanel::default().show(ui, |ui| self.welcome(ui));
         } else {
             egui::Panel::left("list")
@@ -1272,7 +1279,7 @@ impl EditorApp {
                 .as_ref()
                 .map(|s| s.folder.display().to_string())
                 .unwrap_or_else(|| "No mod folder".into());
-            let width = (ui.available_width() - 795.0).clamp(72.0, 340.0);
+            let width = (ui.available_width() - 880.0).clamp(72.0, 340.0);
             ui.add_sized([width, 20.0], egui::Label::new(egui::RichText::new(&folder).color(WEAK)).truncate())
                 .on_hover_text(&folder);
             if ui.button("Folder...").on_hover_text("Open another mod folder").clicked() {
@@ -1289,7 +1296,10 @@ impl EditorApp {
             {
                 self.dialog = Some(Dialog::Capabilities { filter: String::new() });
             }
-            if self.store.is_none() {
+            if ui.selectable_label(self.packages.open, "Packages").on_hover_text("What is installed for the mod: install, update, switch off, remove").clicked() {
+                self.toggle_packages(ui.ctx());
+            }
+            if self.store.is_none() || self.packages.open {
                 return;
             }
             ui.separator();

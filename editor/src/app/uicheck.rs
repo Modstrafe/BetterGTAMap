@@ -835,7 +835,8 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Undo")?;
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
-    garage(s, out)
+    garage(s, out)?;
+    packages(s, out)
 }
 
 /// "Take" in the property's form. Returns how far the picture is from the
@@ -980,6 +981,96 @@ fn room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.app.view3d.camera = before;
     s.settle();
     println!("ok  a room is joined to another one, and put behind the door of a building");
+    Ok(())
+}
+
+/// A made-up package of one property.
+fn package(id: &str, version: &str, name: &str, property: &str, change: impl FnOnce(&mut crate::package::v2::Manifest)) -> Vec<u8> {
+    use crate::package::v2;
+    let caps = crate::capability::Table::built_in();
+    let mut m = v2::Manifest {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        creator: "UI check".into(),
+        description: "Made up for a test.".into(),
+        runtime: caps.runtime.clone(),
+        game_builds: caps.builds.iter().map(|b| b.id.clone()).collect(),
+        ..Default::default()
+    };
+    change(&mut m);
+    let data = serde_json::json!({"properties": [{"format": 1, "id": property, "name": name, "price": 100}]}).to_string().into_bytes();
+    v2::build(m, &[v2::Entry { path: "commerce/properties.json".into(), data }])
+}
+
+/// "Packages": the mod is found by itself, and a package goes in, off, on, up,
+/// back, out and back again.
+fn packages(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let err = |e: std::io::Error| e.to_string();
+    let dir = tempfile::tempdir().map_err(err)?;
+    let layer = dir.path().join("drive").join("A layer");
+    let folder = layer.join("mods").join("VodkaShop");
+    let there = folder.join("packages");
+    std::fs::create_dir_all(&there).map_err(err)?;
+    let put = |p: &Path, b: &[u8]| std::fs::write(p, b).map_err(err);
+    put(&layer.join("vodka.exe"), b"not a program")?;
+    put(&folder.join("shop.json"), b"{}")?;
+    put(&there.join("b-conflict.mmgta"), &package("b.conflict", "1.0.0", "Harbour store", "prop.yard", |_| ()))?;
+    put(&there.join("c-build.mmgta"), &package("c.build", "2.0.0", "Loft of another build", "prop.loft", |m| m.game_builds = vec!["0123456789abcdef".into()]))?;
+    put(&there.join("d-missing.mmgta"), &package("d.missing", "1.0.0", "Extension", "prop.ext", |m| m.dependencies = vec![("not.there".into(), "1.2".into())]))?;
+    put(&there.join("e-damaged.vodka"), b"PK\x03\x04 and nothing more")?;
+    let (one, two) = (dir.path().join("yard-1.mmgta"), dir.path().join("yard-2.mmgta"));
+    put(&one, &package("a.yard", "1.0.0", "Workshop yard", "prop.yard", |_| ()))?;
+    put(&two, &package("a.yard", "1.1.0", "Workshop yard", "prop.yard", |_| ()))?;
+
+    std::env::set_var(crate::places::SEARCH_ENV, dir.path().join("drive"));
+    s.click("Packages")?;
+    let t = Instant::now();
+    while s.app.packages.busy() {
+        ensure(t.elapsed() < Duration::from_secs(20), "the mod was not found in 20 s")?;
+        s.frame(Vec::new());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    s.settle();
+    for seen in ["Harbour store", "Wrong game build", "Package missing", "Damaged"] {
+        ensure(s.sees(seen), &format!("\"{seen}\" is not on the screen"))?;
+    }
+    s.save(out, "11-packages.png")?;
+    println!("ok  the folder of the mod is found and its packages are shown with their states");
+
+    // A file is looked at before anything happens.
+    s.app.packages.look_at(&one);
+    s.settle();
+    ensure(s.sees("the mod will take it") && s.sees("b.conflict would no longer be taken"), "the package is not shown before it is put in")?;
+    ensure(!there.join("a.yard.mmgta").exists(), "it was put in without being asked")?;
+    s.save(out, "12-package-offer.png")?;
+    s.click("Install")?;
+    ensure(there.join("a.yard.mmgta").is_file() && s.sees("a.yard 1.0.0 is in"), "the package is not in")?;
+    ensure(s.sees("ID conflict"), "the conflict of the property ids is not shown")?;
+    s.click("Switch off")?;
+    ensure(there.join("disabled").join("a.yard.mmgta").is_file() && !there.join("a.yard.mmgta").exists(), "it is not switched off")?;
+    ensure(!s.sees("ID conflict"), "a package that is off still takes an id")?;
+    s.click("Switch on")?;
+    s.app.packages.look_at(&two);
+    s.settle();
+    s.click("Update")?;
+    ensure(s.sees("updated from 1.0.0 to 1.1.0"), "it was not updated")?;
+    s.save(out, "13-package-updated.png")?;
+    s.click("Roll back to 1.0.0")?;
+    ensure(std::fs::read(there.join("a.yard.mmgta")).map_err(err)? == std::fs::read(&one).map_err(err)?, "the old version is not back")?;
+    s.click("Remove")?;
+    ensure(there.join("a.yard.mmgta").exists(), "it was removed without a question")?;
+    s.click("Yes, take it out")?;
+    ensure(!there.join("a.yard.mmgta").exists() && s.sees("Removed"), "it is not out")?;
+    s.save(out, "14-package-removed.png")?;
+    s.click("Put back")?;
+    ensure(there.join("a.yard.mmgta").is_file(), "it is not back")?;
+    s.app.packages.look_at(&there.join("e-damaged.vodka"));
+    s.settle();
+    ensure(s.sees("Not put in"), "a damaged package is not refused")?;
+    s.click("Back to the editor")?;
+    ensure(!s.app.packages.open && s.sees("Premises ("), "the editor is not back")?;
+    println!("ok  a package is put in, switched off and on, updated, rolled back, removed and put back");
     Ok(())
 }
 
