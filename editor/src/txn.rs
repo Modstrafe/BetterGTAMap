@@ -441,7 +441,8 @@ pub mod testing {
                 }
                 return Err(e);
             }
-            RealDisk.write(path, bytes)
+            // Not waiting for the drive: only the order matters here.
+            fs::write(path, bytes)
         }
         fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
             self.step()?;

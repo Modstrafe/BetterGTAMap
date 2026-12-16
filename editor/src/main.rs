@@ -4,6 +4,7 @@ mod app;
 mod capability;
 mod checks;
 mod collision;
+mod console;
 mod doors;
 mod catalogue;
 mod folder;
@@ -28,6 +29,7 @@ mod selfcheck;
 mod settings;
 mod store;
 mod templates;
+mod theme;
 mod terrain;
 mod txn;
 mod vehicles;
@@ -37,6 +39,18 @@ mod worldmap;
 mod worldobj;
 mod worldregion;
 mod worldscene;
+
+// The parts of MapMasterSetup.exe (src/setup_main.rs), here for their tests.
+#[cfg(test)]
+#[allow(dead_code)]
+mod registry;
+#[cfg(test)]
+mod release;
+#[cfg(test)]
+#[allow(dead_code)]
+mod setup;
+#[cfg(test)]
+mod shortcut;
 
 /// Where `--fake-map` puts its tiles when no place is given: the README's
 /// example yard.
@@ -783,28 +797,7 @@ fn peak_memory_mb() -> Option<f64> {
 
 use std::path::PathBuf;
 
-#[cfg(windows)]
-fn attach_parent_console() {
-    // A release build has no console of its own; borrow the caller's so that
-    // `--check` can print. Output that is already redirected is left alone.
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetStdHandle(n: u32) -> *mut core::ffi::c_void;
-        fn AttachConsole(pid: u32) -> i32;
-    }
-    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
-    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
-    // SAFETY: plain Win32 calls without pointers passed in.
-    unsafe {
-        let h = GetStdHandle(STD_OUTPUT_HANDLE);
-        if h.is_null() {
-            AttachConsole(ATTACH_PARENT_PROCESS);
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn attach_parent_console() {}
+use console::attach_parent_console;
 
 /// The mod folder inside a picked game folder, said aloud when it differs.
 fn mod_folder_for_console(picked: &std::path::Path) -> PathBuf {

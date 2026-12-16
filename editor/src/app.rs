@@ -16,6 +16,7 @@ use crate::capability::Status;
 use crate::settings::{self, user_library_file, Settings};
 use crate::store::{import_picture, picture_state, Doc, Store};
 use crate::templates::TEMPLATES;
+use crate::theme::{apply_theme, ACCENT, AMBER, GREEN, RED, WEAK};
 use crate::worldload::World;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Key, Modifiers, Pos2, Rect, Sense, Shape,
@@ -30,15 +31,10 @@ use vodka_view3d::{Click, DragPhase, View3d};
 // ---------------------------------------------------------------------------
 // Colours
 
-const ACCENT: Color32 = Color32::from_rgb(86, 186, 172);
-const AMBER: Color32 = Color32::from_rgb(226, 170, 80);
-const RED: Color32 = Color32::from_rgb(226, 104, 96);
-const GREEN: Color32 = Color32::from_rgb(124, 196, 106);
 const DOOR: Color32 = Color32::from_rgb(214, 140, 80);
 const CANVAS_BG: Color32 = Color32::from_rgb(20, 22, 26);
 const PROP_FILL: Color32 = Color32::from_rgba_premultiplied(40, 62, 84, 150);
 const PROP_STROKE: Color32 = Color32::from_rgb(118, 160, 204);
-const WEAK: Color32 = Color32::from_rgb(140, 146, 156);
 
 const NOT_USED_YET: &str = "Stored in the file; the mod does not use it yet.";
 const HEADING_NOTE: &str = "Degrees, counter-clockwise from north (0 = north, 90 = west).";
@@ -62,35 +58,6 @@ pub fn run(folder_arg: Option<PathBuf>) -> eframe::Result {
             Ok(Box::new(EditorApp::new(folder_arg)))
         }),
     )
-}
-
-fn apply_theme(ctx: &egui::Context) {
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = Color32::from_rgb(30, 33, 39);
-    v.window_fill = Color32::from_rgb(36, 40, 47);
-    v.extreme_bg_color = Color32::from_rgb(21, 23, 27);
-    v.faint_bg_color = Color32::from_rgb(37, 41, 48);
-    v.selection.bg_fill = Color32::from_rgb(44, 104, 97);
-    v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(170, 230, 220));
-    v.hyperlink_color = ACCENT;
-    v.warn_fg_color = AMBER;
-    v.error_fg_color = RED;
-    v.window_corner_radius = CornerRadius::same(8);
-    v.window_stroke = Stroke::new(1.0, Color32::from_rgb(56, 62, 72));
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(48, 53, 61));
-    ctx.set_visuals_of(egui::Theme::Dark, v);
-    ctx.set_theme(egui::Theme::Dark);
-    ctx.all_styles_mut(|s| {
-        s.spacing.item_spacing = Vec2::new(8.0, 6.0);
-        s.spacing.button_padding = Vec2::new(8.0, 4.0);
-        s.spacing.interact_size.y = 24.0;
-        use egui::TextStyle::*;
-        s.text_styles.insert(Body, FontId::proportional(14.0));
-        s.text_styles.insert(Button, FontId::proportional(14.0));
-        s.text_styles.insert(Heading, FontId::proportional(18.0));
-        s.text_styles.insert(Small, FontId::proportional(11.5));
-        s.text_styles.insert(Monospace, FontId::monospace(12.5));
-    });
 }
 
 // ---------------------------------------------------------------------------
