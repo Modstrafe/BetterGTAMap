@@ -22,6 +22,24 @@ material under its owner's terms; that is no consent of the publisher. The edito
 finds the folder and reads what it read before, so what keeps the checks in the
 game from being run is the licence and nothing technical.
 
+What the publisher has said about it in public, read on 16 Dec 2026:
+- its notice of 15 Dec 2026 in GitHub's own archive
+  (github/dmca, `2026/12/2026-12-15-take-two.md`) states under penalty of perjury
+  that since about 20 Nov 2026 third parties have unlawfully obtained and
+  distributed builds of the game, and names circumvention (17 U.S.C. 1201) beside
+  copyright. `larpcity/larp`, from which the layer this mod runs on was forked,
+  is closed since then, with more than 1,600 forks;
+- an earlier one (`2026/12/2026-12-01-take-two-6.md`) closed another such project
+  with about 2,700 repositories. GitHub noted that what was said there about
+  circumvention was not enough, and that the copyright claim was.
+
+So what is missing for the game's own data is an authorization, not a technique:
+a lawfully obtained copy whose data may be read, or the publisher's permission in
+writing. A tool with an open licence does not change that: its licence is about the
+tool. What each source may be used for is in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+For this repository it means: it stays private, nothing of the game is in it, and
+the owner should know that a project for such a layer can be closed the same way.
+
 Work that needs none of it goes on: the editor, packages, the mod's own logic, the
 installer, all tested on synthetic data.
 

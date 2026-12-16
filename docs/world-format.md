@@ -277,6 +277,24 @@ pictures show the game's assets and stay on the computer.
 
 ## The scene file
 
+The same file holds models and worlds of one's own, made from glTF
+(`editor/src/gltf_in.rs`). Since 16 December 2026 a part can also have
+
+- a material, flag 2 in the highest byte of `surface`: how rough and how much of a
+  metal it is, its lacquer, and the numbers of three more textures: normal map,
+  occlusion with roughness and metal, glow;
+- a colour at each vertex, flag 4;
+- textures in BC5, for normal maps;
+- `MMTXREF1` and a number in the place of a texture: it lies once in
+  `textures\<number>.mmtx`, for all files of a world.
+
+A world of one's own is a folder in `worlds\` of a project: `world.json` says where
+it stands, how large it is and which parts it has; each part of 64 m has three files:
+`<x>_<y>.mmscene` with everything, `<x>_<y>.far.mmscene` simplified with small
+textures, and `<x>_<y>.low.mmscene`, one mesh with colours only.
+`editor/src/ownworlds.rs` writes them and `editor/src/worldstream.rs` chooses which
+of them are in memory.
+
 The reader writes what it found around a place as one neutral file, `.mmscene`, and the
 editor reads it (`editor/src/worldscene.rs` has the layout). A model is in it once,
 however often it is placed, and textures keep their compressed blocks. The interiors

@@ -1,8 +1,8 @@
 {
   "generated": "2026-12-16",
   "product": "MapMaster GTA",
-  "implementation_pct": 84.7,
-  "verified_pct": 60.2,
+  "implementation_pct": 85,
+  "verified_pct": 60.7,
   "modules": {
     "archive": {
       "requirements": 3,
@@ -32,7 +32,7 @@
         {
           "id": "GEOM-03",
           "impl": "not_started",
-          "blocked": false
+          "blocked": true
         }
       ]
     },
@@ -117,11 +117,12 @@
       "open": []
     },
     "editor": {
-      "requirements": 1,
+      "requirements": 2,
       "implementation_pct": 100,
       "verified_pct": 85,
       "done": [
-        "EDIT-01"
+        "EDIT-01",
+        "EDIT-02"
       ],
       "open": []
     },
@@ -136,7 +137,7 @@
         {
           "id": "DOOR-02",
           "impl": "not_started",
-          "blocked": false
+          "blocked": true
         }
       ]
     },
@@ -151,7 +152,7 @@
         {
           "id": "INT-01",
           "impl": "not_started",
-          "blocked": false
+          "blocked": true
         },
         {
           "id": "INT-02",
@@ -174,7 +175,7 @@
         {
           "id": "VEH-02",
           "impl": "partial",
-          "blocked": false
+          "blocked": true
         }
       ]
     },
@@ -207,7 +208,7 @@
         {
           "id": "COMM-03",
           "impl": "not_started",
-          "blocked": false
+          "blocked": true
         }
       ]
     },

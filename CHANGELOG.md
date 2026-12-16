@@ -3,6 +3,12 @@
 All notable changes. Versions are MapMaster GTA product versions (independent of GTA VI builds).
 
 ## [Unreleased]
+### Added
+- Models, vehicles and worlds in the open glTF 2.0 format, with their materials and the licence their file names; also files packed with meshopt (EDIT-02).
+- A world of one's own is loaded around the camera as it moves, in three levels of detail (WORLD-03).
+- Looks of vehicles: finish, trim, wheels and parts that are real models; tuning files (VEH-02).
+- The 3D view draws normal maps, roughness, metal, occlusion, glow and lacquer (MAT-04).
+- [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md): what of others is used and may be used, and why each open requirement is open. CI checks it against the crates and the registry.
 
 ## [0.2.0] - 2026-12-16 (Runtime 0.3.0) - not published
 What is new for who uses it is in [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md), cycle by cycle in [docs/PROGRESS.md](docs/PROGRESS.md).

@@ -24,10 +24,10 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
 <h1>MapMaster GTA — Development Dashboard</h1>
 <p class="sub">Generated 2026-12-16 from docs/requirements.json · implementation vs verified completion tracked separately</p>
 <div class="grid">
- <div class="card"><div class="lbl">Implementation</div><div class="big">84.7%</div><div class="bar"><span class="impl" style="width:84.7%"></span><em>84.7%</em></div></div>
- <div class="card"><div class="lbl">Verified completion</div><div class="big">60.2%</div><div class="bar"><span class="ver" style="width:60.2%"></span><em>60.2%</em></div></div>
- <div class="card"><div class="lbl">Requirements</div><div class="big">50</div><div class="v">35 implemented · 1 not_implemented · 4 not_started · 10 partial</div></div>
- <div class="card"><div class="lbl">Open blockers</div><div class="big">3</div><div class="v">451 tests passing</div></div>
+ <div class="card"><div class="lbl">Implementation</div><div class="big">85%</div><div class="bar"><span class="impl" style="width:85%"></span><em>85%</em></div></div>
+ <div class="card"><div class="lbl">Verified completion</div><div class="big">60.7%</div><div class="bar"><span class="ver" style="width:60.7%"></span><em>60.7%</em></div></div>
+ <div class="card"><div class="lbl">Requirements</div><div class="big">51</div><div class="v">36 implemented · 1 not_implemented · 4 not_started · 10 partial</div></div>
+ <div class="card"><div class="lbl">Open blockers</div><div class="big">8</div><div class="v">489 tests passing</div></div>
 </div>
 <h2>Modules</h2>
 <table><tr><th>Module</th><th>#</th><th>Implementation</th><th>Verified</th></tr><tr><td>archive</td><td>3</td>
@@ -44,7 +44,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:88.9%"></span><em>88.9%</em></div></td><td><div class="bar"><span class="ver" style="width:76.7%"></span><em>76.7%</em></div></td></tr>
 <tr><td>inspector</td><td>3</td>
   <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:85%"></span><em>85%</em></div></td></tr>
-<tr><td>editor</td><td>1</td>
+<tr><td>editor</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:100%"></span><em>100%</em></div></td><td><div class="bar"><span class="ver" style="width:85%"></span><em>85%</em></div></td></tr>
 <tr><td>doors</td><td>2</td>
   <td><div class="bar"><span class="impl" style="width:50%"></span><em>50%</em></div></td><td><div class="bar"><span class="ver" style="width:42.5%"></span><em>42.5%</em></div></td></tr>
@@ -64,7 +64,12 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><div class="bar"><span class="impl" style="width:87.5%"></span><em>87.5%</em></div></td><td><div class="bar"><span class="ver" style="width:41.9%"></span><em>41.9%</em></div></td></tr></table>
 <h2>Blockers</h2>
 <div class="blk"><b>ARCH-03</b> — Per-file AES resource decryption<br><span class="v">Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed. Missing: a lawfully obtained copy (SECURITY.md). Whether it would work was not tried. Per-file cipher descriptor is 64 bytes, alg=17; naive CBC+key_id fails (0/11). Needs the game resource-decrypt routine analysed. Note: packs.rpf is mostly UNciphered scenario data (type 93 PSIN), so this is lower priority than first thought.</span></div>
+<div class="blk"><b>GEOM-03</b> — Other model carriers (.zdd/.zft/.zvert)<br><span class="v">AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote. Writing it means new work on the archives of a copy that was published without consent (SECURITY.md). It needs a lawfully obtained one. Independent of it: everything else in geometry.</span></div>
 <div class="blk"><b>MAT-04</b> — Normal maps, transparency, material properties<br><span class="v">Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer.</span></div>
+<div class="blk"><b>DOOR-02</b> — Functional door unlocking (real player accessibility)<br><span class="v">AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game. There is none. Alternative: doors of one's own that open (INT-02). Independent of it: finding and measuring doors (DOOR-01, done).</span></div>
+<div class="blk"><b>INT-01</b> — Existing interior unlock without geometry change<br><span class="v">AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy. There is none. Alternative: rooms of one's own (INT-02) and entrances that move the player (INT-03).</span></div>
+<div class="blk"><b>VEH-02</b> — Supported vehicle customization (verified in game)<br><span class="v">AUTHORIZATION: the commands that change a vehicle are known from public lists only. Trying them needs a run of a lawfully obtained copy of the game, and there is none. Alternative: looks in the editor, which work. Independent of it: everything in the editor.</span></div>
+<div class="blk"><b>COMM-03</b> — Native tuning marketplace via in-game smartphone<br><span class="v">AUTHORIZATION, then an unknown: the game's phone has no app for vehicles, and a tile of one's own was shown once without doing anything (F-0028). Going on needs a run of a lawfully obtained copy and the commands of VEH-02. Independent of it: the catalogue of looks in the editor, which is there.</span></div>
 <div class="blk"><b>PKG-01</b> — .mmgta package format (manifest, 3-layer, export/import/validate)<br><span class="v">In-game verification pending</span></div>
 <h2>Requirements</h2>
 <table><tr><th>ID</th><th>Module</th><th>Description</th><th>Priority</th><th>Impl</th><th>Verify</th><th></th></tr><tr>
@@ -96,7 +101,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td class="mono">GEOM-03</td><td>geometry</td><td>Other model carriers (.zdd/.zft/.zvert)</td>
   <td>medium</td><td><span class="s s-not_started">not_started</span></td>
   <td><span class="v">none</span></td>
-  <td></td></tr>
+  <td>⛔</td></tr>
 <tr>
   <td class="mono">TEX-01</td><td>texture</td><td>Texture dictionary (.ztd) parse + mip-layout verify</td>
   <td>critical</td><td><span class="s s-implemented">implemented</span></td>
@@ -203,6 +208,11 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td><span class="v">verified_in_editor</span></td>
   <td></td></tr>
 <tr>
+  <td class="mono">EDIT-02</td><td>editor</td><td>Models, vehicles and worlds in the open glTF 2.0 format, opened in the Studio</td>
+  <td>high</td><td><span class="s s-implemented">implemented</span></td>
+  <td><span class="v">verified_in_editor</span></td>
+  <td></td></tr>
+<tr>
   <td class="mono">DOOR-01</td><td>doors</td><td>Door discovery + capability classification</td>
   <td>high</td><td><span class="s s-implemented">implemented</span></td>
   <td><span class="v">verified_in_editor</span></td>
@@ -211,12 +221,12 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td class="mono">DOOR-02</td><td>doors</td><td>Functional door unlocking (real player accessibility)</td>
   <td>high</td><td><span class="s s-not_started">not_started</span></td>
   <td><span class="v">none</span></td>
-  <td></td></tr>
+  <td>⛔</td></tr>
 <tr>
   <td class="mono">INT-01</td><td>interiors</td><td>Existing interior unlock without geometry change</td>
   <td>high</td><td><span class="s s-not_started">not_started</span></td>
   <td><span class="v">none</span></td>
-  <td></td></tr>
+  <td>⛔</td></tr>
 <tr>
   <td class="mono">INT-02</td><td>interiors</td><td>Custom interior construction (rooms/floors/props/collision)</td>
   <td>medium</td><td><span class="s s-partial">partial</span></td>
@@ -236,7 +246,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td class="mono">VEH-02</td><td>vehicles</td><td>Supported vehicle customization (verified in game)</td>
   <td>medium</td><td><span class="s s-partial">partial</span></td>
   <td><span class="v">verified_in_editor</span></td>
-  <td></td></tr>
+  <td>⛔</td></tr>
 <tr>
   <td class="mono">PHOTO-01</td><td>photography</td><td>Integrated photography studio (offscreen + game renderer)</td>
   <td>medium</td><td><span class="s s-partial">partial</span></td>
@@ -256,7 +266,7 @@ th{color:var(--mut);font-weight:600;background:#11161d}.mono{font-family:ui-mono
   <td class="mono">COMM-03</td><td>commerce</td><td>Native tuning marketplace via in-game smartphone</td>
   <td>low</td><td><span class="s s-not_started">not_started</span></td>
   <td><span class="v">none</span></td>
-  <td></td></tr>
+  <td>⛔</td></tr>
 <tr>
   <td class="mono">PKG-01</td><td>packages</td><td>.mmgta package format (manifest, 3-layer, export/import/validate)</td>
   <td>high</td><td><span class="s s-implemented">implemented</span></td>

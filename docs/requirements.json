@@ -30,10 +30,10 @@
     }
   },
   "progress": {
-    "implementation_pct": 84.7,
-    "verified_pct": 60.2,
-    "priority_weight_total": 93,
-    "requirements_total": 50
+    "implementation_pct": 85,
+    "verified_pct": 60.7,
+    "priority_weight_total": 95,
+    "requirements_total": 51
   },
   "requirements": [
     {
@@ -110,8 +110,10 @@
       "impl": "not_started",
       "verify": "none",
       "evidence": [],
-      "blockers": [],
-      "updated": "2026-12-14"
+      "blockers": [
+        "AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote. Writing it means new work on the archives of a copy that was published without consent (SECURITY.md). It needs a lawfully obtained one. Independent of it: everything else in geometry."
+      ],
+      "updated": "2026-12-16"
     },
     {
       "id": "TEX-01",
@@ -244,7 +246,8 @@
         "Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material's draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones",
         "Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them",
         "Cycle 48: a white surface can be given a colour by hand, for a part or for all with its texture; it is kept and found again at the next load. A stand-in, not the game's colour",
-        "Open: normal maps (their slots are known now), roughness, the tint and the heights of ground"
+        "Cycle 52: normal maps, roughness, metal, occlusion, glow and lacquer are drawn, each from its texture. GPU tests measure the colours; seen on models in the open glTF format (ToyCar, CarConcept, WaterBottle of Khronos)",
+        "Open: which slots of the game's own materials hold roughness and metal, its palettes, and the heights of its ground"
       ],
       "blockers": [
         "Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer."
@@ -345,12 +348,13 @@
         "WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)",
         "VERIFIED IN EDITOR: headless --world-region at the city centre (1500 m radius) streams 9967 tiles via the grid (7097 cells), LOD trims to 8543; editor::worldobj writes a wireframe OBJ for offscreen verification; 15 MB peak",
         "Cycle 31: meshes outside the view are skipped by their bounds (unit tested); textures have mipmaps. A loaded region is drawn at its true world position, not centred on the property",
+        "Cycle 53: a world of one's own follows the camera: cells of 64 m in three levels of detail, loaded by one thread within a budget of memory, textures shared between cells. VERIFIED IN EDITOR, off screen, in the production renderer: a made-up town of 4 x 4 km with 33 million triangles, flown over for 5.6 km: median 10.4 ms a picture, longest 40 ms, 677 MB (RTX 5060 Ti). `--ui-check` imports a town and flies through it",
         "Cycle 32: an index of all maps and models with their bounds (6 MB) finds what is near a place in 0.1 s. Placements of one model share its mesh and textures on the GPU. Cached regions are kept to 12 or 8 GB, the one unused longest goes first; an older reader's regions are removed",
         "Cycle 34: meshes share vertex pages and come to the GPU 8 ms a frame, the nearest first; what would not fill a pixel is left out. Measured before and after at the market: a frame 10.3 -> 4.9 ms, the longest while loading 698 -> 17 ms",
         "Open: one region is loaded at a time, around the place or the camera on request; nothing follows the camera. Distance is filled by the height scan, not by the game's own far models"
       ],
       "blockers": [],
-      "updated": "2026-12-15"
+      "updated": "2026-12-16"
     },
     {
       "id": "WORLD-04",
@@ -431,6 +435,23 @@
       "updated": "2026-12-16"
     },
     {
+      "id": "EDIT-02",
+      "module": "editor",
+      "desc": "Models, vehicles and worlds in the open glTF 2.0 format, opened in the Studio",
+      "priority": "high",
+      "impl": "implemented",
+      "verify": "verified_in_editor",
+      "evidence": [
+        "Cycle 52: \"Import a model\" and \"Import a vehicle\" read .glb and .gltf with their materials, textures (PNG, JPEG, WebP), instances and the licence the file names. Nothing in a file is trusted: every offset is checked, other files only from beside it, and tests damage files byte by byte",
+        "Cycle 53: \"Import a world\" cuts a town into cells that the 3D view loads as the camera moves (WORLD-03)",
+        "Cycle 54: files packed with meshopt are read (EXT_ and KHR_meshopt_compression, both versions, all filters). MeshoptCubeTest of Khronos gives the same vertices byte for byte as its plain twin; DragonAttenuation looks the same packed in both ways and plain",
+        "20 models of Khronos imported and looked at off screen; `--ui-check` brings in a sofa, wheels, parts, a pickup and a town through the windows of the Studio",
+        "Not there: Draco and Basis Universal (said when such a file is opened), animations. The running game does not get these models: no way to bring one's own geometry into it is known"
+      ],
+      "blockers": [],
+      "updated": "2026-12-16"
+    },
+    {
       "id": "DOOR-01",
       "module": "doors",
       "desc": "Door discovery + capability classification",
@@ -455,8 +476,10 @@
       "impl": "not_started",
       "verify": "none",
       "evidence": [],
-      "blockers": [],
-      "updated": "2026-12-14"
+      "blockers": [
+        "AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game. There is none. Alternative: doors of one's own that open (INT-02). Independent of it: finding and measuring doors (DOOR-01, done)."
+      ],
+      "updated": "2026-12-16"
     },
     {
       "id": "INT-01",
@@ -466,8 +489,10 @@
       "impl": "not_started",
       "verify": "none",
       "evidence": [],
-      "blockers": [],
-      "updated": "2026-12-14"
+      "blockers": [
+        "AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy. There is none. Alternative: rooms of one's own (INT-02) and entrances that move the player (INT-03)."
+      ],
+      "updated": "2026-12-16"
     },
     {
       "id": "INT-02",
@@ -532,10 +557,13 @@
       "verify": "verified_in_editor",
       "evidence": [
         "Cycle 37: a paint is chosen in the vehicle's form, shown on the model and its picture, and saved with it (\"paint\": \"#rrggbb\"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen",
-        "Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels"
+        "Open: everything in the running game (the mod does not deliver vehicles), which parts of the game's vehicles can be changed",
+        "Cycle 52: vehicles of one's own from glTF, and looks: paint and its finish, trim, wheels and parts that are real models, each put where it belongs; a look is saved as a tuning file and opened again. Unit tests and `--ui-check`, off screen. Nothing made up stands in for a part that is missing"
       ],
-      "blockers": [],
-      "updated": "2026-12-15"
+      "blockers": [
+        "AUTHORIZATION: the commands that change a vehicle are known from public lists only. Trying them needs a run of a lawfully obtained copy of the game, and there is none. Alternative: looks in the editor, which work. Independent of it: everything in the editor."
+      ],
+      "updated": "2026-12-16"
     },
     {
       "id": "PHOTO-01",
@@ -590,8 +618,10 @@
       "impl": "not_started",
       "verify": "none",
       "evidence": [],
-      "blockers": [],
-      "updated": "2026-12-14"
+      "blockers": [
+        "AUTHORIZATION, then an unknown: the game's phone has no app for vehicles, and a tile of one's own was shown once without doing anything (F-0028). Going on needs a run of a lawfully obtained copy and the commands of VEH-02. Independent of it: the catalogue of looks in the editor, which is there."
+      ],
+      "updated": "2026-12-16"
     },
     {
       "id": "PKG-01",

@@ -79,7 +79,12 @@ VodkaEdit.exe --package install <mod folder> <file.mmgta>
 VodkaEdit.exe --package list <mod folder>
 VodkaEdit.exe --package disable|enable|remove <mod folder> <package id>
 VodkaEdit.exe --capabilities [mod folder]
+VodkaEdit.exe --import-model <project folder> <file.glb> [name] [--vehicle] [--scale N] [--turn deg]
+VodkaEdit.exe --import-world <project folder> <file.glb> [name] [--at x,y,z] [--scale N] [--turn deg]
+VodkaEdit.exe --fly-world <project folder> <world> [picture folder]
 ```
+
+`--fly-world` flies over a world of one's own off screen and says how long the pictures took and how much memory.
 
 `--export` writes the properties with their pictures and door plans as one package; `--package info` says what a package holds and whether the mod of this version would take it, and why not. `--import` unpacks a package into a project so that it can be edited: all of its properties or none. In the window the same is under "Property packages" on the left; "Capabilities" in the top bar shows what the mod can do. The format is described in [MODDING.md](MODDING.md).
 
@@ -223,10 +228,23 @@ The **Vehicles** tab has the vehicle of the open file in the middle, as the game
 - Click a picture to look at that vehicle: right mouse turns the view, W A S D moves, Alt and the left button go around it. **Use this vehicle** puts it into the file, or into a new one.
 - The list can be narrowed to a kind. A whole model name that you know finds its vehicle; the game's files hold no names, so a chosen vehicle is written as `0x` and 16 digits.
 - **Take picture** photographs the vehicle from the side you see, 512 x 512, and puts the picture into the file. It is made of the game's model: keep it for yourself, do not share it.
-- **Paint** in the form gives the body a colour; the view and the picture show it, the file keeps it. The mod does not use it yet.
-- The wheels are plain discs, trim and cabin have plain greys: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
+- **Paint** in the form gives the body a colour, and **Finish** how it throws light back: gloss, metallic, pearl, satin, matte or chrome. **Trim** colours grilles, handles and frames.
+- **Wheels** and **Add a part** take models you brought in (see below). Wheels go where the vehicle has its own, in the size you set; a part goes where its file has it, or where you move it.
+- **Your own**: a look with a name is a tuning. It says which vehicles it fits and what it costs, lies in `tuning\` of the project, and can be put on another vehicle. The mod uses none of this yet.
+- The game's wheels are plain discs, trim and cabin have plain greys: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) says why.
 
 The first time takes a few seconds; the list and the pictures then come from the editor's cache. Without the game the tab works as before, with the fields only.
+
+## Models, vehicles and worlds of your own
+
+The Studio opens the open format glTF 2.0 (`.glb`, `.gltf`), which Blender and most other programs write and most sites with free models offer.
+
+- **Import a model...** in the library: the window shows its size, its maker and the licence the file names, and lets you set the name, the scale and the front. The model is then in the library under "yours".
+- **Import a vehicle...** among the vehicles: you say which of its materials are paint, trim and wheels; the rest stays as it is. It can then be painted and gets wheels and parts like any other.
+- **Map > Which world > Import a world...** takes a whole town or island. It is cut into parts, and the 3D view loads what is near the camera as you fly. The line above the view says how many parts are there in full. "Full detail within" sets how far that reaches; the rest is simplified.
+- A world is chosen under **Map > Which world**, where the game's world is too. "Look over it" puts the camera above its edge.
+
+They are kept in `models\` and `worlds\` of the project, with their licences. They are for designing and for pictures: **the game does not have them**, and a package leaves them out. Before you share pictures or files, look at the licence of each.
 
 ## What the mod does not use yet
 
@@ -235,6 +253,7 @@ The editor stores these, and the mod ignores them for now:
 - **The heading of a place.** Props are placed along the world axes; each prop has its own heading, which the mod applies.
 - **Doors.** The editor keeps a list of doors with "locked" or not. No command of the game that opens or locks a door of the world is known by name.
 - **Vehicles.** The vehicles screen saves files to `mods\VodkaShop\vehicles\`. The mod cannot hand over a vehicle yet, and has no place in the game's phone to sell one.
+- **Looks and tunings** of vehicles.
 - **Notes** and the **kind**. They are for people.
 
 ## The map

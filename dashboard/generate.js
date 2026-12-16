@@ -51,7 +51,8 @@ const requirements = [
     ['200 levels.rpf drawables: 2.27M verts, 3.44M tris; positions inside stored bbox; meshlet self-check 7770/7770']),
   R('GEOM-02', 'geometry', 'Mesh UV (texture coordinate) decode (slot 28)', 'high', 'implemented', 'verified_in_reader',
     ['141/200 drawables within +/-16 UV tiling range']),
-  R('GEOM-03', 'geometry', 'Other model carriers (.zdd/.zft/.zvert)', 'medium', 'not_started', 'none'),
+  R('GEOM-03', 'geometry', 'Other model carriers (.zdd/.zft/.zvert)', 'medium', 'not_started', 'none', [],
+    ['AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote. Writing it means new work on the archives of a copy that was published without consent (SECURITY.md). It needs a lawfully obtained one. Independent of it: everything else in geometry.']),
   // --- Texture decode ---
   R('TEX-01', 'texture', 'Texture dictionary (.ztd) parse + mip-layout verify', 'critical', 'implemented', 'verified_in_reader',
     ['2364/2629 textures.rpf account for exact stored bytes']),
@@ -79,7 +80,8 @@ const requirements = [
     ['Cycle 32: solid, cut out, decal, see-through and water surfaces are told apart by the material\'s draw bucket and drawn in the right order; leaves keep their area at a distance. GPU test on synthetic textures, and seen on authentic ones',
      'Cycle 37: the numbers in materials can be read (offset and length are in the parameter table), and the four-texture ground uses them',
      'Cycle 48: a white surface can be given a colour by hand, for a part or for all with its texture; it is kept and found again at the next load. A stand-in, not the game\'s colour',
-     'Open: normal maps (their slots are known now), roughness, the tint and the heights of ground'],
+     'Cycle 52: normal maps, roughness, metal, occlusion, glow and lacquer are drawn, each from its texture. GPU tests measure the colours; seen on models in the open glTF format (ToyCar, CarConcept, WaterBottle of Khronos)',
+     'Open: which slots of the game\'s own materials hold roughness and metal, its palettes, and the heights of its ground'],
     ['Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture. The content of no palette was found. Tried: all texture databases (by name and by shape), all texture dictionaries and resource names of every archive, and a search of every resource type for 1,557 palette names: only references. Cycle 37: there are 94,899 names for 94,903 uses, but no pixels beside the reference in the model, and none in the packs\' databases. What is left is data with a per-file cipher (ARCH-03), which is not opened; see SECURITY.md for why. Shown white. Alternative: a tint the user chooses. Independent of it: everything else in the renderer.']),
   R('REND-01', 'rendering', 'Textured mesh render (OBJ+MTL+PNG export of mesh with UVs)', 'high', 'implemented', 'visually_verified',
     ['textured-export emits a complete OBJ (positions+normals+UVs) + MTL (map_Kd) + decoded diffuse PNG, with the diffuse resolved from the drawable\'s own referenced name-hash (authored, not guessed). Verified on a real story000 main-world drawable: 21244 verts / 21244 UVs / 23035 faces, diffuse = 2048x1024 BC7 from textures.rpf, clean decode. Single-shader drawables give a true 1:1 material; multi-shader models take the largest referenced colour texture whole-mesh (per-geometry split is MAT-03). Correct per-texture pixel bounding (tex_pixels: span runs to the next texture pointer) fixed an overshoot that noised multi-texture-dictionary decodes.']),
@@ -114,6 +116,7 @@ const requirements = [
      'WorldRegion::scene_lod builds a level-of-detail scene through the grid: full detail within a near radius, only large-footprint tiles out to a coarse radius, nothing beyond (unit tested)',
      'VERIFIED IN EDITOR: headless --world-region at the city centre (1500 m radius) streams 9967 tiles via the grid (7097 cells), LOD trims to 8543; editor::worldobj writes a wireframe OBJ for offscreen verification; 15 MB peak',
      'Cycle 31: meshes outside the view are skipped by their bounds (unit tested); textures have mipmaps. A loaded region is drawn at its true world position, not centred on the property',
+     'Cycle 53: a world of one\'s own follows the camera: cells of 64 m in three levels of detail, loaded by one thread within a budget of memory, textures shared between cells. VERIFIED IN EDITOR, off screen, in the production renderer: a made-up town of 4 x 4 km with 33 million triangles, flown over for 5.6 km: median 10.4 ms a picture, longest 40 ms, 677 MB (RTX 5060 Ti). `--ui-check` imports a town and flies through it',
      'Cycle 32: an index of all maps and models with their bounds (6 MB) finds what is near a place in 0.1 s. Placements of one model share its mesh and textures on the GPU. Cached regions are kept to 12 or 8 GB, the one unused longest goes first; an older reader\'s regions are removed',
      'Cycle 34: meshes share vertex pages and come to the GPU 8 ms a frame, the nearest first; what would not fill a pixel is left out. Measured before and after at the market: a frame 10.3 -> 4.9 ms, the longest while loading 698 -> 17 ms',
      'Open: one region is loaded at a time, around the place or the camera on request; nothing follows the camera. Distance is filled by the height scan, not by the game\'s own far models']),
@@ -142,15 +145,23 @@ const requirements = [
      'Cycle 42: unsaved work is kept aside every 20 s and offered after a crash; the property\'s own files stay as they were',
      'VodkaEdit --ui-check does all of it with mouse and keyboard events, off screen, on a synthetic house; unit tests for the arithmetic, the handles and the recovery. No person has used it yet',
      'Not there: scaling (the mod cannot scale objects), choosing several doors']),
+  R('EDIT-02', 'editor', 'Models, vehicles and worlds in the open glTF 2.0 format, opened in the Studio', 'high', 'implemented', 'verified_in_editor',
+    ['Cycle 52: "Import a model" and "Import a vehicle" read .glb and .gltf with their materials, textures (PNG, JPEG, WebP), instances and the licence the file names. Nothing in a file is trusted: every offset is checked, other files only from beside it, and tests damage files byte by byte',
+     'Cycle 53: "Import a world" cuts a town into cells that the 3D view loads as the camera moves (WORLD-03)',
+     'Cycle 54: files packed with meshopt are read (EXT_ and KHR_meshopt_compression, both versions, all filters). MeshoptCubeTest of Khronos gives the same vertices byte for byte as its plain twin; DragonAttenuation looks the same packed in both ways and plain',
+     '20 models of Khronos imported and looked at off screen; `--ui-check` brings in a sofa, wheels, parts, a pickup and a town through the windows of the Studio',
+     'Not there: Draco and Basis Universal (said when such a file is opened), animations. The running game does not get these models: no way to bring one\'s own geometry into it is known']),
   R('DOOR-01', 'doors', 'Door discovery + capability classification', 'high', 'implemented', 'verified_in_editor',
     ['Cycle 31: a door or wall clicked in the 3D view is measured ("Inspect door"): form (leaf of its own / part of the building / open doorway / window / wide opening / plain surface / open area / no data), size, sill, heading, and the space behind. The result is stored with the door of the property, together with where it was measured, and is dropped when the door or place moves more than 5 cm',
      'What can be done with a door (leave / unlock / unlock and change / build an interior / replace) is derived from the measurement AND the capability table. No way to open a door of the game is proven, so every plan is "plan only" today',
      'The whole path - click the button, click the door, read the result, add it, save, read it back - passes through the real interface off screen (VodkaEdit --ui-check, tests/ui.rs) on a SYNTHETIC house',
      'Cycle 33: on real buildings, and without a click: "Doors and rooms" lists every door that is an object of its own around the place, measured from the side one comes from. 17, 7, 16 and 2 doors at the four reference places. A glass door of a garage: 1.00 x 2.20 m measured, 1.02 x 2.20 m in the game\'s model. Leaves of several parts, gates of bars and doors to raised floors are handled, each with a test',
      'Open: doors that are part of a wall\'s mesh are found only by clicking; nothing was compared with the doors of the running game']),
-  R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none'),
+  R('DOOR-02', 'doors', 'Functional door unlocking (real player accessibility)', 'high', 'not_started', 'none', [],
+    ['AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game. There is none. Alternative: doors of one\'s own that open (INT-02). Independent of it: finding and measuring doors (DOOR-01, done).']),
   // --- Interiors ---
-  R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none'),
+  R('INT-01', 'interiors', 'Existing interior unlock without geometry change', 'high', 'not_started', 'none', [],
+    ['AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy. There is none. Alternative: rooms of one\'s own (INT-02) and entrances that move the player (INT-03).']),
   R('INT-02', 'interiors', 'Custom interior construction (rooms/floors/props/collision)', 'medium', 'partial', 'integration_tested',
     ['Cycle 44: "Build a room": a rectangle, a corridor or an L of the user\'s own size, with doorways and a ceiling, and straight stairs, put together from any models of the library and drawn before they are built. Unit tests walk along every wall and over the floor for holes; `--ui-check` builds one from made-up pieces. Pieces overlap to fit, because the mod cannot scale',
      'Validation primitives IMPLEMENTED + UNIT TESTED in view3d::inspect: point-in-mesh enclosure test, enclosed-volume (divergence theorem), box-vs-geometry placement test, vertical clearance',
@@ -175,7 +186,9 @@ const requirements = [
      'Open: the game\'s own paints and materials (shared layered shader, with MAT-04), wheels are plain discs (the detailed ones were not found in any archive), no names in the files. Not looked at by a person in an open window']),
   R('VEH-02', 'vehicles', 'Supported vehicle customization (verified in game)', 'medium', 'partial', 'verified_in_editor',
     ['Cycle 37: a paint is chosen in the vehicle\'s form, shown on the model and its picture, and saved with it ("paint": "#rrggbb"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen',
-     'Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels']),
+     'Open: everything in the running game (the mod does not deliver vehicles), which parts of the game\'s vehicles can be changed',
+     'Cycle 52: vehicles of one\'s own from glTF, and looks: paint and its finish, trim, wheels and parts that are real models, each put where it belongs; a look is saved as a tuning file and opened again. Unit tests and `--ui-check`, off screen. Nothing made up stands in for a part that is missing'],
+    ['AUTHORIZATION: the commands that change a vehicle are known from public lists only. Trying them needs a run of a lawfully obtained copy of the game, and there is none. Alternative: looks in the editor, which work. Independent of it: everything in the editor.']),
   // --- Photography ---
   R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'offscreen_verified',
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',
@@ -190,7 +203,8 @@ const requirements = [
   R('COMM-02', 'commerce', 'Purchase persistence / ownership after restart', 'high', 'implemented', 'integration_tested',
     ['The ownership record is written before the money is asked for; a purchase cut short is settled at the next start; an unreadable record sells nothing and is kept. 11 groups of checks in tests/unit/purchase_tests.cpp, all passing (cycle 31)',
      'Ownership after a restart was seen in the game with the earlier purchase order (F-0038). The present order has not been seen there yet']),
-  R('COMM-03', 'commerce', 'Native tuning marketplace via in-game smartphone', 'low', 'not_started', 'none'),
+  R('COMM-03', 'commerce', 'Native tuning marketplace via in-game smartphone', 'low', 'not_started', 'none', [],
+    ['AUTHORIZATION, then an unknown: the game\'s phone has no app for vehicles, and a tile of one\'s own was shown once without doing anything (F-0028). Going on needs a run of a lawfully obtained copy and the commands of VEH-02. Independent of it: the catalogue of looks in the editor, which is there.']),
   // --- Packages / product ---
   R('PKG-01', 'packages', '.mmgta package format (manifest, 3-layer, export/import/validate)', 'high', 'implemented', 'verified_in_editor',
     ['.mmgta is the MapMaster package extension, a SUPERSET of schema-2 .vodka (editor/src/package/v2.rs). export()/install() accept and write .mmgta; .vodka stays readable/writable (dual-extension, case-insensitive). Manifest carries a "format" marker and an optional "base" {id,version}; from_json tolerates a legacy manifest with neither (schema stays 2)',
@@ -297,7 +311,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 287 },
+  tests: { gamefiles_lib: 50, view3d: 117, editor: 322 },
 };
 
 const milestones = {
@@ -551,6 +565,8 @@ function topOpen(n) {
 const testsTotal = metrics.tests.gamefiles_lib + metrics.tests.view3d + metrics.tests.editor;
 // Newest first. Only what was shown to work, with how it was shown.
 const BREAKTHROUGHS = [
+  ['2026-12-16', 'A whole town follows the camera: 4 x 4 km and 33 million triangles of one\'s own in three levels of detail, flown over at 10 ms a picture'],
+  ['2026-12-16', 'Models, vehicles and worlds in the open glTF format open in the Studio with all their materials, and a vehicle gets real wheels and parts'],
   ['2026-12-16', 'Several objects at once: handles in the 3D view, clipboard, rows and curves, and unsaved work that survives a crash'],
   ['2026-12-16', 'Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished'],
   ['2026-12-15', 'The ground has all its textures: grass, soil, sand and paving, mixed as the game\'s own models say'],

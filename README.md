@@ -7,11 +7,11 @@
 <!-- STATUS:AUTO (generated from docs/requirements.json — do not edit by hand) -->
 | Implemented | Verified | Requirements | Open blockers | Automated tests |
 |:---:|:---:|:---:|:---:|:---:|
-| **84.7%** | **60.2%** | 50 | 3 | 451 (Rust) |
+| **85%** | **60.7%** | 51 | 8 | 489 (Rust) |
 
 State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a unit test less than the editor or the game. Both numbers are [computed from the registry](docs/requirements.json), never typed in.
 
-![Progress over time: implementation 84.7%, verified completion 60.2%](dashboard/history.svg)
+![Progress over time: implementation 85%, verified completion 60.7%](dashboard/history.svg)
 
 ![Progress by module](dashboard/progress.svg)
 
@@ -21,6 +21,8 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 
 ### Breakthroughs
 
+- **2026-12-16** A whole town follows the camera: 4 x 4 km and 33 million triangles of one's own in three levels of detail, flown over at 10 ms a picture
+- **2026-12-16** Models, vehicles and worlds in the open glTF format open in the Studio with all their materials, and a vehicle gets real wheels and parts
 - **2026-12-16** Several objects at once: handles in the 3D view, clipboard, rows and curves, and unsaved work that survives a crash
 - **2026-12-16** Whole rooms of the game can be put into the world, checked for a clear spot, entered and furnished
 - **2026-12-15** The ground has all its textures: grass, soil, sand and paving, mixed as the game's own models say
@@ -37,14 +39,19 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 ### Blockers
 
 - **ARCH-03** Per-file AES resource decryption: Not pursued since 16 Dec 2026, by decision: the copy of the game used here was published without the publisher's consent, so its ciphered files stay closed
+- **GEOM-03** Other model carriers (.zdd/.zft/.zvert): AUTHORIZATION: these files have no cipher of their own, so this is a parser nobody wrote
 - **MAT-04** Normal maps, transparency, material properties: Tint palettes: walls, furniture and lamps stored in white are coloured by a palette texture
+- **DOOR-02** Functional door unlocking (real player accessibility): AUTHORIZATION, then an unknown: which command unlocks a door is not known, and it can be found out only in a run of a lawfully obtained copy of the game
+- **INT-01** Existing interior unlock without geometry change: AUTHORIZATION, then an unknown: how the game switches an interior on is not known, and it can be found out only in a run of a lawfully obtained copy
+- **VEH-02** Supported vehicle customization (verified in game): AUTHORIZATION: the commands that change a vehicle are known from public lists only
+- **COMM-03** Native tuning marketplace via in-game smartphone: AUTHORIZATION, then an unknown: the game's phone has no app for vehicles, and a tile of one's own was shown once without doing anything (F-0028)
 - **PKG-01** .mmgta package format (manifest, 3-layer, export/import/validate): In-game verification pending
 <!-- /STATUS:AUTO -->
 
 <!-- CONTRIB:AUTO (generated from docs/requirements.json + docs/issue-map.json — do not edit by hand) -->
 ## Help Build MapMaster GTA
 
-**15** open tasks · **10** contributor-ready without GTA VI. Jump in:
+**15** open tasks · **6** contributor-ready without GTA VI. Jump in:
 
 - 🟢 [Good first issues](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Contributor-ready](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22contributor-ready%22)
 - 🙌 [Help wanted](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Available tasks](https://github.com/SamoM225/map_masterGTA/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3Aavailable%22)
@@ -59,18 +66,18 @@ State of 2026-12-16. "Verified" counts only what was shown to work, and weighs a
 |------|--------|-----------|----------|---------------|--------|-------|
 | ARCH-03 — Per-file AES resource decryption | archive | expert | high | yes | blocked | [#1](https://github.com/SamoM225/map_masterGTA/issues/1) |
 | COMM-01 — Native Real Estate integration (listings, purchase, ownership) | commerce | intermediate | high | no | in progress | [#20](https://github.com/SamoM225/map_masterGTA/issues/20) |
-| DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | available | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
-| INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | available | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
+| DOOR-02 — Functional door unlocking (real player accessibility) | doors | advanced | high | no | blocked | [#14](https://github.com/SamoM225/map_masterGTA/issues/14) |
+| INT-01 — Existing interior unlock without geometry change | interiors | advanced | high | no | blocked | [#15](https://github.com/SamoM225/map_masterGTA/issues/15) |
 | MAT-04 — Normal maps, transparency, material properties | material | advanced | high | yes | blocked | [#5](https://github.com/SamoM225/map_masterGTA/issues/5) |
 | REND-03 — Offscreen/headless render for automated verification | rendering | advanced | high | no | in progress | [#7](https://github.com/SamoM225/map_masterGTA/issues/7) |
 | WORLD-03 — World streaming, spatial partitioning, LOD, instancing, culling | world | expert | high | yes | in progress | [#9](https://github.com/SamoM225/map_masterGTA/issues/9) |
-| GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | available | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
+| GEOM-03 — Other model carriers (.zdd/.zft/.zvert) | geometry | advanced | medium | yes | blocked | [#2](https://github.com/SamoM225/map_masterGTA/issues/2) |
 | INFRA-02 — GitHub repo map_masterGTA + CI/CD + releases | infra | intermediate | medium | no | in progress | [#27](https://github.com/SamoM225/map_masterGTA/issues/27) |
 | INT-02 — Custom interior construction (rooms/floors/props/collision) | interiors | advanced | medium | no | in progress | [#16](https://github.com/SamoM225/map_masterGTA/issues/16) |
 | PHOTO-01 — Integrated photography studio (offscreen + game renderer) | photography | intermediate | medium | no | in progress | [#19](https://github.com/SamoM225/map_masterGTA/issues/19) |
 | VEH-01 — Authentic vehicle rendering + browser | vehicles | intermediate | medium | no | in progress | [#17](https://github.com/SamoM225/map_masterGTA/issues/17) |
-| VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | in progress | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
-| COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | available | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
+| VEH-02 — Supported vehicle customization (verified in game) | vehicles | intermediate | medium | no | blocked | [#18](https://github.com/SamoM225/map_masterGTA/issues/18) |
+| COMM-03 — Native tuning marketplace via in-game smartphone | commerce | intermediate | low | no | blocked | [#22](https://github.com/SamoM225/map_masterGTA/issues/22) |
 | TEX-05 — Smaller mip levels + volume/array textures | texture | advanced | low | yes | in progress | [#3](https://github.com/SamoM225/map_masterGTA/issues/3) |
 
 _Derived from the requirements registry; issues created by `tools/github-sync.mjs`._
@@ -113,7 +120,7 @@ Some parts still carry their first name: the editor's program is `VodkaEdit`, th
 | Playing with the mod | [Runtime: what works in the game, install, settings](docs/RUNTIME.md) |
 | Making a place | [The editor](docs/EDITOR.md) · [Files and packages](docs/MODDING.md) |
 | Working on the code | [Getting started](docs/GETTING_STARTED.md) · [Building](docs/BUILDING.md) · [Testing](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Modules](docs/MODULES.md) · [Contributing](CONTRIBUTING.md) |
-| What is and is not done | [Engineering progress](docs/PROGRESS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Roadmap](ROADMAP.md) |
+| What is and is not done | [Engineering progress](docs/PROGRESS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [What of others is used, and what is blocked](docs/THIRD_PARTY.md) · [Roadmap](ROADMAP.md) |
 | How the game's world is stored | [World format](docs/world-format.md) · [Knowledge base](docs/kb/README.en.md) |
 
 Game archives, keys and personal data are never committed, published, logged or backed up.

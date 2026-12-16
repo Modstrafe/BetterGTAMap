@@ -8,11 +8,21 @@ What the product does not do, or does in a way a user should know about. The per
 - It needs the archive reader, which is not part of this repository, and a build of the game that was validated. Without them the height field is all there is, and the editor says why.
 - Surfaces whose colour comes from a tint palette are white: many walls, pieces of furniture, lamps. One can give them a colour by hand ("View", "Colour a surface..."), which is a guess and not the game's. The small pictures in the library do not show it. The palettes were not found ([world-format.md](world-format.md), "What is not known").
 - The ground has its textures but not its relief, nor the tint the game gives its grass. Something grey that should not be is a surface whose texture is in no readable file.
-- There are no normal maps, no grass, no light from lamps, and water is a plain colour. Windows often show black behind the glass.
+- The game's own surfaces have no normal maps and no roughness, though the 3D view can draw both: which slots of its materials hold them is not read. There is no grass and no light from lamps, and water is a plain colour. Windows often show black behind the glass.
+- Only a world of one's own follows the camera. The game's is loaded one region at a time, by hand.
 - The collision of objects (furniture, doors, trees) is read too, but the heights measured in the running game say nothing about it: they were taken with a command that sees only the map. It was compared with what one sees instead. Round pieces are shown with eight sides.
 - Placing goes by the game's collision where the world is loaded, elsewhere by the height field. On water, things go to the bottom.
 - A dense region takes about 1.8 GB of memory at 60 m, and 4.9 GB at 100 m in the middle of the city.
 - Props of a place are drawn as the game's own models when the game and the reader are there; a model that is not in `levels.rpf`, and every prop without the reader, is a box of an approximate size. Things stand on a prop only where its model has collision, and the game may still let them fall or push them: that was not tried.
+
+## Models, vehicles and worlds of one's own
+
+- They are seen in the Studio only. The running game does not get them, and no package carries them: no way to bring one's own geometry into it is known.
+- Read are `.glb` and `.gltf` of version 2.0, also packed with meshopt. Files packed with Draco, and textures in KTX2 (Basis Universal) or AVIF, are refused with the reason.
+- Nothing moves: skeletons, animations and morph targets are left out. Every map of a surface has to use the same set of texture coordinates, else the map is left out and the window says so. Glass does not bend what is behind it.
+- The licence shown is what the file names. A file that names none may still have one.
+- A world is cut into parts of 64 m, and an object belongs to one part whole. Far away, parts are simplified and have no textures; something larger than a part stays in sight only as long as its part does.
+- A world takes about as much space on the disk as its textures and triangles do unpacked: a town of 33 million triangles 1.3 GB.
 
 ## Doors, interiors, vehicles
 
@@ -31,7 +41,8 @@ What the product does not do, or does in a way a user should know about. The per
 - Entrances are drawn on the plan too, but made and moved in the 3D view only. Whether the floor where the player arrives is solid in the game is not known to it; it says when no object of the property is near.
 - The photo studio's light is the editor's, not the game's: one sun and the 16 nearest lamps of the property. They cast shadows, but light does not come back from walls, so a room with little sun is as bright as "Shade" says; nothing further than 300 m has a shadow of the sun. Which lamps shine in the game is not known. A series "around it" does not look out for walls. Vehicles are photographed in their own screen, 512 x 512, without it.
 - A vehicle in the editor is a draft and is never delivered.
-- The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Parts for tuning are read by nobody yet.
+- The vehicles screen shows all 328 vehicles of the game as their own models, with these gaps: the paint is one plain colour that you choose (how the game mixes its own is not known), trim and cabin have plain greys, the wheels are the plain discs of the coarse model (the detailed ones were not found), and no vehicle has a name (the files hold only hashes of names; one you know is recognised when you type it). Its own parts for tuning were not found. Wheels and parts come from models you bring in; without one, the place stays as the vehicle has it.
+- A look (finish, trim, wheels, parts) and a tuning file are for the Studio. The mod can change no vehicle yet.
 - The kinds in that list ("Coupes", "Boats") were given by hand after looking at the pictures. The game's own classes are not known.
 
 ## Commerce

@@ -132,6 +132,8 @@ jobs:
           node-version: "20"
       - name: Generator runs without error
         run: node dashboard/generate.js
+      - name: What of others is used is written down, and why open requirements are open
+        run: node tools/third-party.mjs --check
       - name: Registry is valid JSON
         run: |
           node -e "for (const f of ['requirements','metrics','milestones','compatibility']) { require('./docs/'+f+'.json'); console.log(f, 'ok'); }"

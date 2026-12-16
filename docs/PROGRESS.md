@@ -2,6 +2,53 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 54 — 16 December 2026 — what of others may be used, and packed glTF (EDIT-02)
+
+EVIDENCE: the list is checked by a program against the crates and the registry. The unpacking is
+UNIT TESTED and was compared on files of Khronos. The game was not run and no archive was read.
+
+- **[THIRD_PARTY.md](THIRD_PARTY.md)** has every library, tool, format, data source and host program:
+  its licence, whether its use here is permitted, what it can do, what is connected, what is missing
+  and what stands in the way. It also sorts the open requirements by what really blocks them.
+- **What was found:** thirteen of the fifteen open requirements need an
+  authorized source of the game's data or an authorized game to run. One of them has data with a
+  cipher of its own; the others do not. The publisher's public notices of December 2026 are named in
+  [SECURITY.md](../SECURITY.md).
+- **Files packed with meshopt are read**, both versions and all filters. The vertex decoder is
+  written here: the linked crate knows the older version only, and its filter for rotations is wrong
+  for negative numbers. MeshoptCubeTest: vertices byte for byte as in its plain twin.
+- Not checked against files of others: differences turned by bits ("channel mode 2"). No sample uses
+  them; the test packs them itself, and the direction was read in the source of meshoptimizer.
+
+Editor 317 unit tests, 4 of the setup program, 1 of the interface; view3d 117.
+
+## Cycle 53 — 16 December 2026 — a world that follows the camera (WORLD-03)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, in the production renderer, with worlds of one's own. The
+game's own world is still loaded one region at a time: cutting it up is new work on its archives.
+
+- **"Import a world"** cuts a town into parts of 64 m, each in three levels of detail, with the
+  textures once for all of them. "Which world" in the Map menu changes between it and the game's.
+- **The 3D view loads what is near** as the camera moves, within a budget of memory, and keeps
+  the nearest in full, the rest simplified, the horizon as one mesh for each part.
+- Measured on a made-up town of 4 x 4 km with 33 million triangles, 5.6 km of flight, RTX 5060 Ti:
+  median 10.4 ms a picture, 95 in 100 under 17.9 ms, longest 40.1 ms, 677 MB of memory at most.
+- `--fly-world` repeats that measurement; `--ui-check` imports a town and flies through it.
+
+Editor 311 unit tests, 1 of the interface; view3d 117.
+
+## Cycle 52 — 16 December 2026 — materials, models of one's own, looks (MAT-04, VEH-02)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen; colours of materials measured in pictures of the GPU.
+
+- **Materials** are drawn with normal maps, roughness, metal, occlusion, glow and lacquer.
+- **glTF models and vehicles** come in with all of that, with their size, their maker and the
+  licence the file names. Tests damage files byte by byte; nothing crashes.
+- **Looks:** finish, trim, wheels and parts. Wheels and parts are real models that were brought in;
+  nothing made up stands in for one that is missing. A look with a name is a tuning file.
+
+Editor 304 unit tests, 1 of the interface; view3d 117.
+
 ## Cycle 51 — 16 December 2026 — the released programs in their real windows (INFRA-02)
 
 EVIDENCE: the programs of a release, in real windows of Windows, with Windows' own file dialogs;
