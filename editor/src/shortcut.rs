@@ -65,15 +65,18 @@ mod tests {
     #[test]
     fn windows_finds_the_target() {
         let d = tempfile::tempdir().unwrap();
-        let dir = d.path().join("M\u{f4}j prie\u{10d}inok");
+        let dir = d.path().join("M\u{f4}j prie\u{10d}inok \u{65e5}\u{672c}");
         std::fs::create_dir(&dir).unwrap();
         let target = dir.join("Vodka Edit.exe");
         std::fs::write(&target, "x").unwrap();
         let link = d.path().join("a.lnk");
         std::fs::write(&link, bytes(&target, &dir, "About it")).unwrap();
+        // Not through WScript.Shell: it knows only the letters of the computer's
+        // own code page, and so reads other names wrongly.
         let ask = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
-            $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK_TO_READ); \
-            $s.TargetPath; $s.WorkingDirectory; $s.Description";
+            $f = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $env:LINK_TO_READ)); \
+            $s = $f.ParseName((Split-Path -Leaf $env:LINK_TO_READ)).GetLink; \
+            $s.Path; $s.WorkingDirectory; $s.Description";
         let o = std::process::Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", ask]).env("LINK_TO_READ", &link).output().unwrap();
         let said = String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n");
         // A folder for temporary files may be named by a short name.

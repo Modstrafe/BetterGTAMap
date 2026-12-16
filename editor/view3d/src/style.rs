@@ -1,5 +1,6 @@
 //! Colours and a few tunables of the view.
 
+use crate::math::Vec3;
 use egui::Color32;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +28,23 @@ pub struct Style {
     /// Solids fade into the horizon colour between these distances
     /// (metres from the camera); `None`: no fading.
     pub fog: Option<(f32, f32)>,
+    pub light: Light,
+}
+
+/// One sun and an even light where it does not reach.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    /// Towards the sun; any length.
+    pub from: Vec3,
+    /// How bright the shade is, 0 to 1.
+    pub shade: f32,
+    pub color: [f32; 3],
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Light { from: Vec3::new(0.35, -0.55, 0.76), shade: 0.38, color: [1.0; 3] }
+    }
 }
 
 impl Default for Style {
@@ -43,6 +61,7 @@ impl Default for Style {
             compass: true,
             degrees_per_point: 0.25,
             fog: None,
+            light: Light::default(),
         }
     }
 }

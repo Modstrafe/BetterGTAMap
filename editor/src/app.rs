@@ -202,7 +202,8 @@ pub struct EditorApp {
     /// What one sees of the world, while a room is chosen.
     sight: Option<crate::rooms::Sight>,
     /// The property is to be photographed with the next picture of the view.
-    take_picture: bool,
+    take_picture: Option<studio::Shoot>,
+    studio: studio::Studio,
     /// What would be on the picture is to be framed in the view.
     frame_picture: bool,
     /// The last answer of it, and for which rooms, where and how turned, and
@@ -230,6 +231,7 @@ mod packages;
 mod group;
 mod roombook;
 pub mod snapshot;
+mod studio;
 mod uicheck;
 pub use uicheck::{run as ui_check, run_world as ui_world};
 
@@ -319,7 +321,8 @@ impl EditorApp {
             models: crate::propmodels::PropModels::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             showroom: garage::Showroom::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
             sight: None,
-            take_picture: false,
+            take_picture: None,
+            studio: Default::default(),
             frame_picture: false,
             fit_of: None,
             rooms: crate::rooms::Rooms::new(settings.load_world && std::env::var_os(WORLD_SCENE_ENV).is_none()),
@@ -1235,6 +1238,7 @@ impl EditorApp {
 
         self.dialogs(&ctx);
         self.site_window(&ctx);
+        self.studio_window(&ctx);
         self.safety_question(&ctx);
         self.safety_tick(Instant::now());
 
@@ -1708,6 +1712,7 @@ impl EditorApp {
         let pic_state = self.picture(&dir, &p.picture);
         let tex = if p.picture.trim().is_empty() { None } else { self.picture_texture(&ctx, &dir, &p.picture) };
         let mut pick_picture = false;
+        let mut studio = false;
         let file_name = self.store.as_ref().map(|s| s.premises[i].file_name()).unwrap_or_default();
 
         section(ui, "Place", Some(&file_name));
@@ -1773,7 +1778,10 @@ impl EditorApp {
                         .on_hover_text("Photographs what the 3D view shows in the frame, 512 x 512, without labels and outlines. It shows the game's own models: it is for your game and is left out of packages.")
                         .on_disabled_hover_text("Only of the 3D view");
                     self.frame_picture |= shown && b.hovered();
-                    self.take_picture |= b.clicked();
+                    if b.clicked() {
+                        self.take_picture = Some(studio::Shoot::Listing);
+                    }
+                    studio |= ui.button("Studio...").on_hover_text("Pictures in any size and light, for yourself or for the listing").clicked();
                 });
                 picture_preview(ui, tex.as_ref(), pic_state, &p2.picture);
             });
@@ -1815,6 +1823,9 @@ impl EditorApp {
             ui.end_row();
         });
 
+        if studio {
+            self.open_studio();
+        }
         if pick_picture {
             if let Some(src) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
                 match import_picture(&src, &dir) {
@@ -2743,21 +2754,23 @@ impl EditorApp {
 
     /// As [`App::stand`], as if the place had no prop `but`.
     fn stand_but_for(&self, but: Option<usize>, ray: &vodka_view3d::Ray, place: [f64; 3]) -> Option<[f32; 3]> {
+        let top = self.world.as_ref().filter(|_| self.look.one_storey).map(|_| self.look.floor + self.look.storey_height);
+        crate::collision::stand(ray, top, |ray| self.meets(but, ray, place)).or_else(|| scene3d::ground_hit(ray, self.ground.as_ref()))
+    }
+
+    /// What a ray meets first of all that stops people, as if the place had no prop `but`.
+    fn meets(&self, but: Option<usize>, ray: &vodka_view3d::Ray, place: [f64; 3]) -> Option<crate::collision::Met> {
         let world = self.world.as_ref();
-        let top = world.filter(|_| self.look.one_storey).map(|_| self.look.floor + self.look.storey_height);
         // The scan is not shown where the world is, but may stand before it.
         let hidden = |p: &[f32; 3]| world.is_some_and(|w| w.hole(place).is_none_or(|[x, y, r]| (p[0] - x).hypot(p[1] - y) < r));
         let props = self.cur.and_then(|c| self.store.as_ref()?.premises.get(c)).map_or(&[][..], |d| &d.data.props);
-        let met = |ray: &vodka_view3d::Ray| {
-            let scan = scene3d::ground_hit(ray, self.ground.as_ref()).filter(|p| !hidden(p)).map(|p| (p.into(), vodka_view3d::Vec3::Z));
-            let first = crate::collision::nearer(ray, world.and_then(|w| w.collision.cast(ray, place)), scan);
-            props.iter().enumerate().filter(|(i, _)| Some(*i) != but).fold(first, |best, (_, p)| {
-                let solid = self.models.get(&p.model).and_then(|m| m.collision.as_ref());
-                let own = solid.and_then(|s| s.cast(ray, scene3d::prop_origin(p.offset), p.heading as f32));
-                crate::collision::nearer(ray, best, own)
-            })
-        };
-        crate::collision::stand(ray, top, met).or_else(|| scene3d::ground_hit(ray, self.ground.as_ref()))
+        let scan = scene3d::ground_hit(ray, self.ground.as_ref()).filter(|p| !hidden(p)).map(|p| (p.into(), vodka_view3d::Vec3::Z));
+        let first = crate::collision::nearer(ray, world.and_then(|w| w.collision.cast(ray, place)), scan);
+        props.iter().enumerate().filter(|(i, _)| Some(*i) != but).fold(first, |best, (_, p)| {
+            let solid = self.models.get(&p.model).and_then(|m| m.collision.as_ref());
+            let own = solid.and_then(|s| s.cast(ray, scene3d::prop_origin(p.offset), p.heading as f32));
+            crate::collision::nearer(ray, best, own)
+        })
     }
 
     /// Lets the selected prop down, or up out of what it is sunk into by less
@@ -2997,6 +3010,8 @@ impl EditorApp {
         self.view3d.speed_scale = scene3d::speed_scale(height);
         self.view3d.camera.fit_clip(height, scene3d::VIEW_DISTANCE);
         self.view3d.style.fog = Some(scene3d::FOG);
+        self.studio.dress(&mut self.view3d.style);
+        self.view3d.camera.fov_y = self.studio.lens();
 
         // A library model dragged over the view, on the ground.
         let payload = egui::DragAndDrop::payload::<LibDrag>(&ctx);
@@ -3022,11 +3037,12 @@ impl EditorApp {
         let seen = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         let ev = ui.scope_builder(egui::UiBuilder::new().max_rect(seen), |ui| self.view3d.show(ui, &scene)).inner;
         let rect = self.view3d.rect();
-        if std::mem::take(&mut self.frame_picture) {
-            ui.painter().rect_stroke(snapshot::frame(rect), CornerRadius::ZERO, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Inside);
+        if std::mem::take(&mut self.frame_picture) | self.studio.open {
+            let aspect = if self.studio.open { self.studio.aspect() } else { 1.0 };
+            ui.painter().rect_stroke(snapshot::frame(rect, aspect), CornerRadius::ZERO, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Inside);
         }
-        if std::mem::take(&mut self.take_picture) {
-            self.photograph_property(&scene);
+        if let Some(what) = self.take_picture.take() {
+            self.shoot(what, &scene);
         }
         if self.frame3d_pending {
             self.top_view = None;

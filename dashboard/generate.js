@@ -174,12 +174,13 @@ const requirements = [
     ['Cycle 37: a paint is chosen in the vehicle\'s form, shown on the model and its picture, and saved with it ("paint": "#rrggbb"). Unit tests and `--ui-check` on made-up vehicles; 24 real ones looked at in a test colour, off screen',
      'Open: everything in the running game (the mod does not deliver vehicles), parts for tuning, wheels']),
   // --- Photography ---
-  R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'visually_verified',
+  R('PHOTO-01', 'photography', 'Integrated photography studio (offscreen + game renderer)', 'medium', 'partial', 'offscreen_verified',
     ['OFFSCREEN HALF done (Cycle 29): editor::photo renders a studio set of a scene through the PRODUCTION renderer (crate::headless), no window. Four framed angles (front / three-quarter / side / top), each auto-framed on the subject bounds. `VodkaEdit --photo <in.mmscene> <out_prefix> [size]` writes one PNG per angle. 3 unit tests on the pure camera/framing logic (GPU-free)',
      'VERIFIED on the real machine: four 768x768 studio photos of the authentic cached region rendered offscreen through the real glow renderer (top-down + three orbit views), no window',
      'Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture',
      'Cycle 41: a property is photographed from its 3D view with one button, for its listing; such pictures show the game\'s models and are left out of packages (tested)',
-     'Open: the in-game-renderer half (true engine materials/lighting) needs runtime integration; and richer studio controls (turntable, custom angle, background, lighting presets) are a later nicety']),
+     'Cycle 46: the "Photo studio" window: any size from 64 to 4096 a side, lens, sun (direction, height, colour), shade, sky or one colour behind, five ready lights, cut open or whole, and a series around the place or on the spot, taken beside the window with progress and a stop. The 3D view shows light, lens and frame live. Unit tests and `--ui-check` on a made-up house, pictures looked at',
+     'Open: pictures by the game\'s own renderer (true materials and lighting), which needs the game; the editor\'s light has no shadows and no lamps']),
   // --- Commerce ---
   R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
     ['Properties appear in native Real Estate app; Buy uses pocket cash and places props']),
@@ -291,7 +292,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 264 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 267 },
 };
 
 const milestones = {

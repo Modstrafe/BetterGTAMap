@@ -58,6 +58,7 @@ uniform vec4 u_color;
 uniform vec3 u_camera;
 uniform vec3 u_light;
 uniform float u_ambient;
+uniform vec3 u_light_color;
 uniform vec2 u_fog;
 uniform vec3 u_fog_color;
 uniform vec4 u_clip;
@@ -105,7 +106,7 @@ void main() {
     }
     if (up >= u_walk) { albedo = mix(albedo, vec3(0.25, 0.85, 0.40), 0.65); }
     vec3 lin = pow(albedo, vec3(2.2));
-    vec3 c = pow(lin * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
+    vec3 c = pow(lin * u_light_color * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
     // Far away, fade into the horizon.
     if (u_fog.y > 0.0) {
         c = mix(c, u_fog_color, smoothstep(u_fog.x, u_fog.y, length(v_world - u_camera)));
@@ -650,7 +651,7 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_light_color", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -822,6 +823,7 @@ impl Renderer {
             self.solid.vec3(gl, "u_camera", frame.camera_pos.to_array());
             self.solid.vec3(gl, "u_light", frame.light_dir.to_array());
             gl.uniform_1_f32(self.solid.loc("u_ambient"), frame.ambient);
+            self.solid.vec3(gl, "u_light_color", frame.light_color);
             gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
             // The diffuse sampler reads from texture unit 0 for the whole pass.

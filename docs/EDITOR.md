@@ -150,6 +150,17 @@ A room stands 3 cm over the ground: with less, road markings show through its fl
 
 Without a picture the phone app shows an empty tile. Look at the place in the 3D view and press **Take** beside "Picture": what is in the white frame (shown while you point at the button) becomes the picture, 512 x 512, without labels and outlines. "Choose..." takes a file of your own instead.
 
+**Studio...** opens the photo studio for pictures of any size, up to 4096 x 4096:
+
+- **Size and lens.** The white frame in the view is the picture. A small lens angle looks flat and far away, a large one close and wide.
+- **Light.** Day, Morning, Evening, Overcast and Night set the sun, the shade and the sky; each can be changed. "One colour behind it" replaces the sky. The view shows all of it at once and gets its own light back when the window is closed.
+- **Cut open as in the view** leaves out what "View" hides, such as a wall or the ceiling.
+- **Take picture** saves one picture. **All round** saves a series: "around it" goes around the chosen prop, else the place; "on the spot" turns the camera where it is, and is chosen by itself under a ceiling. **Stop** keeps what is done.
+- **Folder...** says where they go; at first it is `MapMaster` in your Pictures.
+- **Use for the listing** takes the 512 x 512 picture of the property in this light.
+
+It is the light of the editor, not of the game: no shadows and no lamps.
+
 A taken picture shows the game's own models. It is for your own game, and an exported package leaves it out and says so; choose another picture for a package you share.
 
 ## A home needs a bed and a kitchen

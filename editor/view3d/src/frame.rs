@@ -76,6 +76,7 @@ pub struct FrameData {
     pub ground: [f32; 3],
     pub light_dir: Vec3,
     pub ambient: f32,
+    pub light_color: [f32; 3],
     /// Fog start and end distance; `[0, 0]`: none. Solids fade to `horizon`.
     pub fog: [f32; 2],
     pub opaque: Vec<BoxDraw>,
@@ -113,8 +114,9 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
         sky: rgb(style.sky),
         horizon: rgb(style.horizon),
         ground: rgb(style.ground),
-        light_dir: Vec3::new(0.35, -0.55, 0.76).normalized(),
-        ambient: 0.38,
+        light_dir: style.light.from.normalized(),
+        ambient: style.light.shade.clamp(0.0, 1.0),
+        light_color: style.light.color,
         fog: match style.fog {
             Some((a, b)) if a.is_finite() && b.is_finite() && b > a.max(0.0) => [a.max(0.0), b],
             _ => [0.0, 0.0],

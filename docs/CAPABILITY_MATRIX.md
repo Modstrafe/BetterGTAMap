@@ -86,7 +86,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 
 | Capability | Status | Evidence | What to know |
 |---|---|---|---|
-| Pictures rendered by the editor (`photo.editor`) | IMPLEMENTED, NOT VERIFIED IN GAME | VodkaEdit --ui-check and --ui-world, docs/PROGRESS.md cycle 41 (16 Dec 2026) | A property is photographed from its 3D view, a vehicle from its own, 512 x 512. Such a picture was not seen in the game's phone yet. It shows the game's own models and is left out of packages. |
+| Pictures rendered by the editor (`photo.editor`) | IMPLEMENTED, NOT VERIFIED IN GAME | VodkaEdit --ui-check and --ui-world, docs/PROGRESS.md cycles 41 and 46 (16 Dec 2026) | A property is photographed from its 3D view, a vehicle from its own, 512 x 512 for the game; the photo studio takes a property in any size up to 4096 x 4096, in a chosen light, and in a series. The light is the editor's: no shadows, no lamps. Such a picture was not seen in the game's phone yet. It shows the game's own models and is left out of packages. |
 | Pictures taken in the game with a camera the editor controls (`photo.game`) | UNKNOWN | F-0037 | The game's window can be captured by a developer tool. No camera control and no way to hide the game's interface is known. |
 
 ## Packages

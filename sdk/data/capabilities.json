@@ -295,8 +295,8 @@
       "area": "photography",
       "title": "Pictures rendered by the editor",
       "status": "unverified",
-      "evidence": "VodkaEdit --ui-check and --ui-world, docs/PROGRESS.md cycle 41 (16 Dec 2026)",
-      "note": "A property is photographed from its 3D view, a vehicle from its own, 512 x 512. Such a picture was not seen in the game's phone yet. It shows the game's own models and is left out of packages."
+      "evidence": "VodkaEdit --ui-check and --ui-world, docs/PROGRESS.md cycles 41 and 46 (16 Dec 2026)",
+      "note": "A property is photographed from its 3D view, a vehicle from its own, 512 x 512 for the game; the photo studio takes a property in any size up to 4096 x 4096, in a chosen light, and in a series. The light is the editor's: no shadows, no lamps. Such a picture was not seen in the game's phone yet. It shows the game's own models and is left out of packages."
     },
     {
       "id": "photo.game",

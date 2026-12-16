@@ -230,16 +230,16 @@ fn solids() -> Vec<crate::collision::Solid> {
         verts: [(0.0, 0.0), (3.0, 0.0), (3.0, 2.5), (0.0, 2.5)].iter().map(|(a, z)| [p[0] + x + a, p[1] - 1.5, p[2] + z]).collect(),
         indices: vec![0, 1, 2, 0, 2, 3],
     };
-    // Inside: the floor, and a shelf 1 m above it.
+    // Inside: the floor, a shelf 1 m above it, and the ceiling.
     let flat = |x: [f32; 2], y: [f32; 2], z: f32| crate::collision::Solid {
         flags: 0x3e,
         material: 2,
-        thing: z > 0.0,
+        thing: z == 1.0,
         verts: [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])].iter().map(|(x, y)| [p[0] + x, p[1] + y, p[2] + z]).collect(),
         indices: vec![0, 1, 2, 0, 2, 3],
     };
     // And open ground behind the camera, to put a room on.
-    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0), flat([10.0, 40.0], [-40.0, -10.0], 0.0)]
+    vec![wall(-3.5, 0x3c), wall(0.5, 0x02), flat([-4.0, 4.0], [0.0, 6.0], 0.0), flat([1.0, 3.0], [4.0, 5.0], 1.0), flat([-4.0, 4.0], [0.0, 6.0], 2.9), flat([10.0, 40.0], [-40.0, -10.0], 0.0)]
 }
 
 /// The synthetic house as world geometry around [`PLACE`].
@@ -866,6 +866,7 @@ fn steps(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     s.click("Undo")?;
     ensure(s.app.store.as_ref().and_then(|st| st.premises.first()).is_some_and(|d| d.data.picture.is_empty() && !d.data.extra.contains_key(snapshot::TAKEN)), "\"Undo\" left the picture in the file")?;
     println!("ok  the property is photographed as the view shows it");
+    studio_pictures(s, out)?;
     entrance(s, out)?;
     built_room(s, out)?;
     several(s, out)?;
@@ -1097,7 +1098,7 @@ fn picture_of_the_place(s: &mut Stage, out: Option<&Path>, name: &str) -> Result
     }
     // By parts: labels and outlines are in the view alone.
     const PARTS: usize = 8;
-    let frame = snapshot::frame(s.app.view3d.rect());
+    let frame = snapshot::frame(s.app.view3d.rect(), 1.0);
     let mean = |at: &dyn Fn(f32, f32) -> [u8; 3], i: usize, j: usize| {
         let n = 24;
         let mut sum = [0.0; 3];
@@ -1118,6 +1119,65 @@ fn picture_of_the_place(s: &mut Stage, out: Option<&Path>, name: &str) -> Result
         (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>() / 3.0
     }).sum();
     Ok(off / (PARTS * PARTS) as f64)
+}
+
+/// The photo studio: the light in the view, one wide picture, a series from all
+/// round, and the view as it was once the window is closed.
+fn studio_pictures(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("mapmaster-studio-{}", std::process::id()));
+    // Away from "Take", which shows its frame.
+    s.frame(vec![egui::Event::PointerGone]);
+    s.settle();
+    let before = s.pixels();
+    s.click("Studio...")?;
+    s.rest();
+    s.app.studio.folder = Some(dir.clone());
+    s.click("Evening")?;
+    s.rest();
+    ensure(s.changed_in_view(&before) > 50_000, "the evening does not show in the view")?;
+    s.save(out, "15-studio.png")?;
+    let take = |s: &mut Stage, button: &str, n: usize| -> Result<Vec<PathBuf>, String> {
+        s.click(button)?;
+        let start = Instant::now();
+        while s.app.studio.is_busy() || start.elapsed().as_millis() < 200 {
+            ensure(start.elapsed().as_secs() < 60, "the pictures are never done")?;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            s.settle();
+        }
+        let mut all: Vec<PathBuf> = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+        all.sort();
+        ensure(all.len() == n, &format!("{} pictures instead of {n}", all.len()))?;
+        Ok(all)
+    };
+    let one = take(s, "Take picture", 1)?;
+    let img = image::open(&one[0]).map_err(|e| e.to_string())?.to_rgb8();
+    ensure(img.dimensions() == (1920, 1080), "the picture has the wrong size")?;
+    let sky = img.get_pixel(960, 4).0;
+    if let Some(d) = out {
+        img.save(d.join("16-studio-picture.png")).map_err(|e| e.to_string())?;
+    }
+    ensure(s.app.studio.way == studio::Round::Here, "in a room the series does not turn on the spot")?;
+    let all = take(s, "All round", 9)?;
+    let side = all.iter().filter(|p| !one.contains(p)).map(|p| image::open(p).map(|i| i.to_rgb8())).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    ensure((1..side.len()).all(|k| side[k] != side[k - 1]), "two pictures of the series are the same")?;
+    if let Some(d) = out {
+        let mut sheet = image::RgbImage::new(4 * 480, 2 * 270);
+        for (k, i) in side.iter().enumerate() {
+            let small = image::imageops::thumbnail(i, 480, 270);
+            image::imageops::replace(&mut sheet, &small, (k as i64 % 4) * 480, (k as i64 / 4) * 270);
+        }
+        sheet.save(d.join("17-studio-round.png")).map_err(|e| e.to_string())?;
+    }
+    for p in &all {
+        std::fs::remove_file(p).map_err(|e| e.to_string())?;
+    }
+    std::fs::remove_dir(&dir).map_err(|e| e.to_string())?;
+    s.app.studio.open = false;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
+    ensure(s.changed_in_view(&before) < 2_000, "the view keeps the light of the studio")?;
+    println!("ok  the studio takes pictures of any size, light and side (the sky is {sky:?})");
+    Ok(())
 }
 
 /// A made-up room as the reader gives it.
@@ -1477,7 +1537,7 @@ fn real_rooms(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     let t = Instant::now();
     s.app.sel = Sel::None;
     s.settle();
-    s.app.take_picture = true;
+    s.app.take_picture = Some(studio::Shoot::Listing);
     s.settle();
     let taken = s.app.store.as_ref().and_then(|st| Some(st.premises_dir().join(&st.premises.first()?.data.picture))).filter(|p| p.is_file()).ok_or("no picture was taken")?;
     if let Some(dir) = out {

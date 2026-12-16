@@ -2,6 +2,24 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 46 — 16 December 2026 — the photo studio (PHOTO-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen, on a synthetic house. No person has used it yet.
+
+- **"Studio..."** beside the property's picture: any size from 64 to 4096 a side, lens, sun,
+  shade, sky or one colour, five ready lights. The 3D view shows what the picture will be.
+- **A series from all round** is taken beside the window, with progress and a stop. The first
+  try went around the place from inside a room, and so through its walls; under a ceiling the
+  camera now turns on the spot.
+- The light is a part of the renderer's style; without the studio it is what it always was.
+- The shortcut test failed on GitHub and not here: it read the shortcut through a part of
+  Windows that knows only the letters of the computer's own code page. The shortcut itself was
+  right. The test reads it as Explorer does, with letters of no code page here.
+
+Open: pictures by the game's own renderer. The editor's light has no shadows and no lamps.
+
+Editor 262 unit tests, 4 of the setup program, 1 of the interface; view3d 114.
+
 ## Cycle 45 — 16 December 2026 — a release with a setup, and the package manager (PROD-01..03, PKG-04, INFRA-02)
 
 EVIDENCE: INTEGRATION TESTED on made-up computers; the Packages screen VERIFIED IN EDITOR, off

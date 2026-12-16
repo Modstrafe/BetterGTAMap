@@ -81,7 +81,7 @@ Needs Milestone 4 and `interior.existing`. Furniture in an existing interior is 
 
 | Item | Status | Needs |
 |---|---|---|
-| Pictures from the editor's view | VERIFIED IN EDITOR for vehicles, off screen; places open | colours of painted surfaces |
+| Pictures from the editor's view | VERIFIED IN EDITOR for vehicles and places, off screen; any size, light and a series with the photo studio | colours of painted surfaces; shadows and lamps |
 | Pictures from the game with a controlled camera | UNKNOWN | D1: camera natives, hiding the interface |
 
 ## Milestone 7 — Vehicles (Journeys F, G)

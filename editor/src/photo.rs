@@ -92,7 +92,19 @@ pub fn corners(meshes: &[MeshInstance]) -> impl Iterator<Item = Vec3> + '_ {
 /// One picture of `size` as `camera` sees the scene. On a thread of its own:
 /// the caller's may have a context of the window's.
 pub fn picture(scene: &Scene, camera: &Camera, style: &Style, size: [u32; 2]) -> Result<RgbaImage, String> {
-    std::thread::scope(|s| s.spawn(|| crate::headless::with_gl(size[0], size[1], |gl| smooth(gl, scene, camera, style, size))).join())
+    let mut taken = None;
+    pictures(scene, std::slice::from_ref(camera), style, size, &mut |img| {
+        taken = Some(img);
+        Ok(())
+    })?;
+    taken.ok_or_else(|| "there is no picture".into())
+}
+
+/// The same for several cameras. `each` gets every picture as soon as it is
+/// taken; an error from it ends the series.
+pub fn pictures(scene: &Scene, cameras: &[Camera], style: &Style, size: [u32; 2], each: &mut (dyn FnMut(RgbaImage) -> Result<(), String> + Send)) -> Result<(), String> {
+    let mut all = |gl: &glow::Context| cameras.iter().try_for_each(|c| each(smooth(gl, scene, c, style, size)?));
+    std::thread::scope(|s| s.spawn(|| crate::headless::with_gl(size[0], size[1], |gl| all(gl))).join())
         .map_err(|_| "taking the picture stopped unexpectedly".to_string())?
 }
 
@@ -149,6 +161,47 @@ mod tests {
         assert!(headings.contains(&0.0) && headings.contains(&90.0) && headings.contains(&45.0));
         assert!(STUDIO.iter().any(|a| a.pitch < -80.0), "no top-down view");
         assert_eq!(STUDIO.len(), 4);
+    }
+
+    /// The largest picture of the studio, in two lights; and a series that is
+    /// told to stop.
+    #[test]
+    #[ignore = "requires a GPU and a windowless GL context"]
+    fn the_largest_picture_has_the_light_that_was_asked_for() {
+        use vodka_view3d::{Light, MeshData, MeshInstance};
+        let floor = MeshData::from_obj("v -50 -50 0\nv 50 -50 0\nv 50 50 0\nv -50 50 0\nf 1 2 3 4\n").unwrap();
+        let floor = MeshInstance {
+            id: 1,
+            version: 1,
+            data: std::sync::Arc::new(floor),
+            offset: [0.0; 3],
+            heading: 0.0,
+            basis: None,
+            surface: Default::default(),
+            color: eframe::egui::Color32::from_gray(160),
+            texture: None,
+        };
+        let scene = Scene { meshes: vec![floor], hide_grid: true, ..Default::default() };
+        let down = Camera { position: Vec3::new(0.0, 0.0, 10.0), pitch: -80.0, ..Camera::default() };
+        let seen = |light| {
+            let img = picture(&scene, &down, &Style { light, ..Default::default() }, [4096, 4096]).unwrap();
+            assert_eq!(img.dimensions(), (4096, 4096));
+            let at = |x, y| img.get_pixel(x, y).0;
+            assert_eq!(at(2048, 2048), at(3900, 3900), "the whole picture is drawn");
+            at(2048, 2048)
+        };
+        let up = Light { from: Vec3::Z, shade: 0.2, color: [1.0; 3] };
+        let (noon, low) = (seen(up), seen(Light { from: Vec3::new(0.0, -1.0, 0.1), ..up }));
+        let red = seen(Light { color: [1.0, 0.2, 0.2], ..up });
+        assert!(noon[0] > low[0] + 40, "{noon:?} {low:?}");
+        assert!(red[0] == noon[0] && red[1] + 40 < noon[1], "{red:?} {noon:?}");
+
+        let mut taken = 0;
+        let end = pictures(&scene, &[down; 5], &Style::default(), [64, 64], &mut |_| {
+            taken += 1;
+            if taken == 2 { Err("enough".into()) } else { Ok(()) }
+        });
+        assert_eq!((taken, end), (2, Err("enough".to_string())));
     }
 
     #[test]
