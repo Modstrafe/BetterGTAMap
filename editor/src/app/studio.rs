@@ -6,7 +6,7 @@ use super::*;
 use crate::photo;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use vodka_view3d::{Camera, Light, Scene, Style, Vec3};
+use vodka_view3d::{Camera, Lamp, Light, Scene, Style, Vec3};
 
 /// The smallest and the largest side of a picture.
 const SIDES: std::ops::RangeInclusive<u32> = 64..=4096;
@@ -55,6 +55,22 @@ impl Mood {
     }
 }
 
+/// The lamps of the property: whether they are on, how bright, how far and in
+/// what colour they shine.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lamps {
+    pub on: bool,
+    bright: f32,
+    reach: f32,
+    color: [u8; 3],
+}
+
+/// Where the light of a lamp of this shape is: a tall one has it at the top.
+fn bulb(shape: &crate::propmodels::Shape, p: &Prop) -> Vec3 {
+    let up = if shape.size[2] > 0.8 { shape.size[2] * 0.35 } else { 0.0 };
+    Vec3::from(scene3d::prop_center(p.offset, shape.shift(p.heading as f32))) + Vec3::Z * up
+}
+
 /// How a series goes round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Round {
@@ -86,6 +102,7 @@ pub(super) struct Studio {
     pub open: bool,
     size: [u32; 2],
     mood: Mood,
+    lamps: Lamps,
     /// One colour behind everything instead of the sky.
     plain: Option<[u8; 3]>,
     lens: f32,
@@ -100,7 +117,7 @@ pub(super) struct Studio {
 
 impl Default for Studio {
     fn default() -> Self {
-        Studio { open: false, size: [1920, 1080], mood: NOON, plain: None, lens: Camera::default().fov_y, round: 8, way: Round::About, cut: false, folder: None, series: None }
+        Studio { open: false, size: [1920, 1080], mood: NOON, lamps: Lamps { on: false, bright: 1.0, reach: 7.0, color: [255, 214, 165] }, plain: None, lens: Camera::default().fov_y, round: 8, way: Round::About, cut: false, folder: None, series: None }
     }
 }
 
@@ -151,6 +168,21 @@ fn turned(camera: &Camera, middle: Option<Vec3>, part: f32) -> Camera {
 }
 
 impl EditorApp {
+    /// The props of the open property that are lamps and are not hidden.
+    fn lamp_props(&self) -> impl Iterator<Item = &Prop> {
+        self.cur_props().iter().filter(|p| !self.group.hidden.contains(&p.key) && crate::library::is_lamp(&self.lib, &p.model))
+    }
+
+    /// What shines in the view and in pictures.
+    pub(super) fn lamps(&self) -> Vec<Lamp> {
+        let l = &self.studio.lamps;
+        if !self.studio.open || !l.on {
+            return Vec::new();
+        }
+        let color = l.color.map(|c| (f32::from(c) / 255.0).powf(2.2) * l.bright);
+        self.lamp_props().map(|p| Lamp { at: bulb(&scene3d::prop_shape(&self.lib, &self.models, &p.model), p), color, reach: l.reach }).collect()
+    }
+
     pub(super) fn studio_cuts(&self) -> bool {
         self.studio.cut
     }
@@ -228,6 +260,7 @@ impl EditorApp {
         }
         let (mut open, mut ask, mut choose) = (true, None, false);
         let folder = self.studio.folder();
+        let lamps = self.lamp_props().count();
         let s = &mut self.studio;
         egui::Window::new("Photo studio").id(egui::Id::unique("photo studio")).default_pos([270.0, 290.0]).default_width(300.0).resizable(false).open(&mut open).show(ctx, |ui| {
             ui.label(egui::RichText::new("The frame in the view is the picture. Labels and outlines are left out.").color(WEAK).small());
@@ -265,6 +298,16 @@ impl EditorApp {
                 ui.add(egui::Slider::new(&mut s.mood.shade, 0.0..=1.0).show_value(false)).on_hover_text("How bright it is where the sun does not reach");
             });
             ui.horizontal(|ui| {
+                ui.add_enabled(lamps > 0, egui::Checkbox::new(&mut s.lamps.on, format!("Lamps ({lamps})")))
+                    .on_hover_text("The lamps of this property shine. The nearest 16 do, through walls too")
+                    .on_disabled_hover_text("There is no lamp in this property: add one from \"lighting\" in the library");
+                if s.lamps.on && lamps > 0 {
+                    ui.add(egui::DragValue::new(&mut s.lamps.bright).range(0.1..=5.0).speed(0.02).fixed_decimals(1).prefix("bright "));
+                    ui.add(egui::DragValue::new(&mut s.lamps.reach).range(1.0..=30.0).speed(0.1).fixed_decimals(1).suffix(" m").prefix("to "));
+                    ui.color_edit_button_srgb(&mut s.lamps.color);
+                }
+            });
+            ui.horizontal(|ui| {
                 let mut plain = s.plain.is_some();
                 if ui.checkbox(&mut plain, "One colour behind it").changed() {
                     s.plain = plain.then_some([238, 238, 240]);
@@ -300,7 +343,7 @@ impl EditorApp {
                 }
                 choose = ui.button("Folder...").on_hover_text(folder.as_ref().map_or(String::new(), |f| f.display().to_string())).clicked();
             });
-            ui.label(egui::RichText::new("Light of the editor, not of the game: no shadows, no lamps. Pictures show the game's own models; keep them for yourself.").color(WEAK).small());
+            ui.label(egui::RichText::new("Light of the editor, not of the game: no shadows, and which lamps shine in the game is not known. Pictures show the game's own models; keep them for yourself.").color(WEAK).small());
         });
         self.studio.open = open;
         if ask.is_some() {
@@ -332,6 +375,17 @@ mod tests {
         assert!(style != n);
         Studio::default().dress(&mut style);
         assert!(style == n);
+    }
+
+    #[test]
+    fn a_floor_lamp_shines_from_its_top() {
+        let mut p = Prop::new("lamp", "", [2.0, 3.0, -1.0]);
+        p.heading = 90.0;
+        let tall = bulb(&crate::propmodels::Shape::standing([0.4, 0.4, 1.6]), &p);
+        assert!((tall - Vec3::new(2.0, 3.0, 1.36)).length() < 1e-4, "{tall:?}");
+        // Its origin at a side of it: the light goes round with the model.
+        let table = bulb(&crate::propmodels::Shape { size: [0.3, 0.3, 0.5], middle: [1.0, 0.0, 0.25] }, &p);
+        assert!((table - Vec3::new(2.0, 4.0, 0.25)).length() < 1e-4, "{table:?}");
     }
 
     #[test]

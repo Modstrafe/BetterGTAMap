@@ -43,6 +43,7 @@ impl EditorApp {
     pub(super) fn style_of_picture(&self) -> Style {
         let mut style = Style { fog: self.view3d.style.fog, ..Default::default() };
         self.studio.dress(&mut style);
+        style.lamps = self.view3d.style.lamps.clone();
         style
     }
 

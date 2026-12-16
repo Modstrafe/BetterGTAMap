@@ -19,6 +19,13 @@ struct Material {
     find: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grab {
+    Doorway(usize),
+    /// The whole room, held this far from its front.
+    Room([f64; 2]),
+}
+
 pub(super) struct Site {
     pub open: bool,
     stairs: bool,
@@ -30,8 +37,8 @@ pub(super) struct Site {
     ceiling: Material,
     step: Material,
     leaf: Material,
-    /// A doorway being dragged on the plan.
-    moving: Option<usize>,
+    /// What is being dragged on the plan.
+    moving: Option<Grab>,
     rise: f64,
     /// The middle of the front edge, in the scene of the property `0`.
     at: Option<(usize, [f64; 3])>,
@@ -52,6 +59,7 @@ impl Default for Site {
             floor: None,
             ceiling: None,
             turned: false,
+            without: Vec::new(),
             leaf: None,
             right: false,
         };
@@ -221,9 +229,19 @@ impl EditorApp {
                 });
                 material(ui, "Walls", &mut s.wall, lib, models);
                 ui.checkbox(&mut s.plan.turned, "Turn the walls round").on_hover_text("When the bare side looks into the room");
+                let walls = if s.corner { 6 } else { 4 };
+                s.plan.without.retain(|k| *k < walls);
+                ui.horizontal(|ui| {
+                    ui.label("Walls there").on_hover_text("Leave one out where another room has a wall already: the floor then reaches under it. 1 is the front, then to the right and round");
+                    for k in 0..walls {
+                        let on = !s.plan.without.contains(&k);
+                        if ui.selectable_label(on, format!("{}", k + 1)).clicked() {
+                            if on { s.plan.without.push(k) } else { s.plan.without.retain(|x| *x != k) }
+                        }
+                    }
+                });
                 material(ui, "Floor", &mut s.floor, lib, models);
                 material(ui, "Ceiling", &mut s.ceiling, lib, models);
-                let walls = if s.corner { 6 } else { 4 };
                 let mut remove = None;
                 for (n, d) in s.plan.doorways.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
@@ -248,7 +266,7 @@ impl EditorApp {
                     }
                 }
                 if ui.add_enabled(s.plan.doorways.len() < 8, egui::Button::new("Add a doorway")).clicked() {
-                    let wall = (0..walls).find(|w| s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
+                    let wall = (0..walls).find(|w| !s.plan.without.contains(w) && s.plan.doorways.iter().all(|d| d.wall != *w)).unwrap_or(0);
                     s.plan.doorways.push(Doorway { wall, at: 0.0, width: 1.0, height: 2.1 });
                 }
             }
@@ -346,24 +364,44 @@ impl Site {
         })
     }
 
-    /// Takes the drag of a doorway. `true`: the pointer is the room's.
+    /// Takes the drag of a doorway or of the room. `true`: the pointer is the room's.
     pub(super) fn drag(&mut self, at: [f64; 3], resp: &egui::Response, pressed: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2, from: &impl Fn(Pos2) -> [f64; 2]) -> bool {
-        if self.stairs {
-            return false;
-        }
         if resp.drag_started_by(egui::PointerButton::Primary) {
-            self.moving = pressed.and_then(|p| self.doorway_at(at, p, to));
+            self.moving = pressed.and_then(|p| {
+                if let Some(n) = self.doorway_at(at, p, to).filter(|_| !self.stairs) {
+                    return Some(Grab::Doorway(n));
+                }
+                let w = from(p);
+                self.holds(self.back(at, w)).then(|| Grab::Room([w[0] - at[0], w[1] - at[1]]))
+            });
         }
-        let Some(n) = self.moving else { return false };
+        let Some(what) = self.moving else { return false };
         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged_by(egui::PointerButton::Primary)) {
-            if let Some(d) = self.shape().moved(n, self.back(at, from(p))) {
-                self.plan.doorways[n] = d;
+            let w = from(p);
+            match what {
+                Grab::Doorway(n) => {
+                    if let Some(d) = self.shape().moved(n, self.back(at, w)) {
+                        self.plan.doorways[n] = d;
+                    }
+                }
+                Grab::Room(by) => {
+                    if let Some((_, to)) = &mut self.at {
+                        (to[0], to[1]) = (geom::snap(w[0] - by[0], 0.05), geom::snap(w[1] - by[1], 0.05));
+                    }
+                }
             }
         }
         if resp.drag_stopped() {
             self.moving = None;
         }
         true
+    }
+
+    /// Whether a point of the room's own frame is in it.
+    fn holds(&self, p: [f64; 2]) -> bool {
+        let (w, d) = (self.plan.width / 2.0, self.plan.depth);
+        let cut = !self.stairs && self.corner && p[0] > w - self.cut[0] && p[1] > d - self.cut[1];
+        p[0].abs() <= w && (0.0..=d).contains(&p[1]) && !cut
     }
 
     pub(super) fn draw(&self, at: [f64; 3], most: usize, painter: &egui::Painter, pointer: Option<Pos2>, to: &impl Fn([f64; 2]) -> Pos2) {
@@ -381,14 +419,22 @@ impl Site {
         }
         let shape = self.shape();
         let outline: Vec<Pos2> = shape.outline().iter().map(|p| to(self.flat(at, *p))).collect();
-        painter.add(Shape::closed_line(outline.clone(), Stroke::new(1.5, blue)));
         for (k, a) in outline.iter().enumerate() {
             // The number the list of doorways goes by, inside the room.
             let b = outline[(k + 1) % outline.len()];
+            if shape.without.contains(&k) {
+                painter.extend(Shape::dashed_line(&[*a, b], Stroke::new(1.5, blue), 6.0, 5.0));
+            } else {
+                painter.line_segment([*a, b], Stroke::new(1.5, blue));
+            }
             let along = (b - *a).normalized();
             painter.text(*a + (b - *a) * 0.5 + Vec2::new(along.y, -along.x) * 12.0, Align2::CENTER_CENTER, (k + 1).to_string(), FontId::proportional(11.0), blue);
         }
-        let under = self.moving.or_else(|| self.doorway_at(at, pointer?, to));
+        let under = match self.moving {
+            Some(Grab::Doorway(n)) => Some(n),
+            Some(Grab::Room(_)) => None,
+            None => pointer.and_then(|p| self.doorway_at(at, p, to)),
+        };
         for (n, d) in shape.doorways.iter().enumerate() {
             let Some(e) = shape.edges(d) else { continue };
             let [a, b] = e.map(|p| to(self.flat(at, p)));

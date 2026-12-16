@@ -131,7 +131,7 @@ foreach ($file in & git -C $root ls-files mods/shop/data) {
     Add-Committed $file ('runtime\mods\VodkaShop\' + $file.Substring('mods/shop/data/'.Length).Replace('/', '\'))
 }
 foreach ($file in & git -C $root ls-files sdk/include/vmod sdk/data/capabilities.json) { Add-Committed $file $file.Replace('/', '\') }
-foreach ($doc in 'INSTALL', 'EDITOR', 'RUNTIME', 'MODDING', 'KNOWN_LIMITATIONS', 'CAPABILITY_MATRIX') { Add-Committed "docs/$doc.md" "docs\$doc.md" }
+foreach ($doc in 'RELEASE_NOTES', 'INSTALL', 'EDITOR', 'RUNTIME', 'MODDING', 'KNOWN_LIMITATIONS', 'CAPABILITY_MATRIX') { Add-Committed "docs/$doc.md" "docs\$doc.md" }
 Add-Committed 'docs/LICENCE-NOTICE.txt' 'LICENCE-NOTICE.txt'
 $others = Invoke-Program (Get-Command node).Source @((Join-Path $PSScriptRoot 'licences.mjs'), $target)
 [System.IO.File]::WriteAllText((Join-Path $stage 'THIRD-PARTY.txt'), $others + "`n", (New-Object System.Text.UTF8Encoding($false)))

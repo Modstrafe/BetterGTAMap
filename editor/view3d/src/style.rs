@@ -29,6 +29,20 @@ pub struct Style {
     /// (metres from the camera); `None`: no fading.
     pub fog: Option<(f32, f32)>,
     pub light: Light,
+    /// Only the [`MAX_LAMPS`] nearest to the camera shine.
+    pub lamps: Vec<Lamp>,
+}
+
+pub const MAX_LAMPS: usize = 16;
+
+/// A lamp: light from one point all round, less with the distance and none
+/// beyond `reach`. It casts no shadows, so it shines through walls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub at: Vec3,
+    /// May be above 1.
+    pub color: [f32; 3],
+    pub reach: f32,
 }
 
 /// One sun and an even light where it does not reach.
@@ -62,6 +76,7 @@ impl Default for Style {
             degrees_per_point: 0.25,
             fog: None,
             light: Light::default(),
+            lamps: Vec::new(),
         }
     }
 }

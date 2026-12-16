@@ -60,6 +60,9 @@ pub struct Plan {
     pub ceiling: Option<Size>,
     /// The other face of the walls looks into the room.
     pub turned: bool,
+    /// Walls that are left out, because another room has one there. The floor
+    /// and the ceiling then reach under that wall.
+    pub without: Vec<usize>,
     /// What hangs in the doorways; a pair of it where two fit.
     pub leaf: Option<Size>,
     /// Hinged on the right of who comes in; of a pair both sides are.
@@ -129,12 +132,18 @@ impl Plan {
         }
     }
 
-    /// The floor as rectangles `(low, high)` that do not overlap.
+    /// The floor as rectangles `(low, high)` that do not overlap, but for the
+    /// strip under the wall of the other room where two meet.
     fn areas(&self) -> Vec<([f64; 2], [f64; 2])> {
         let (w, d) = (self.width / 2.0, self.depth);
+        let thick = self.wall.map_or(0.0, |s| s[0].min(s[1]));
+        let more = |walls: &[usize]| if walls.iter().any(|k| self.without.contains(k)) { thick } else { 0.0 };
         match self.form {
-            Form::Rectangle => vec![([-w, 0.0], [w, d])],
-            Form::Corner([cw, cd]) => vec![([-w, 0.0], [w, d - cd]), ([-w, d - cd], [w - cw, d])],
+            Form::Rectangle => vec![([-w - more(&[3]), -more(&[0])], [w + more(&[1]), d + more(&[2])])],
+            Form::Corner([cw, cd]) => vec![
+                ([-w - more(&[5]), -more(&[0])], [w + more(&[1]), d - cd + more(&[2])]),
+                ([-w - more(&[5]), d - cd], [w - cw + more(&[3]), d + more(&[4])]),
+            ],
         }
     }
 
@@ -159,6 +168,9 @@ impl Plan {
             let Some(a) = o.get(d.wall) else { return Err(format!("Doorway {}: the room has no wall {}", n + 1, d.wall + 1)) };
             let b = o[(d.wall + 1) % o.len()];
             let long = geom::dist2(*a, b);
+            if self.without.contains(&d.wall) {
+                return Err(format!("Doorway {} is in wall {}, which is left out", n + 1, d.wall + 1));
+            }
             if !sound(d.width, 0.3, long) || d.at.abs() + d.width / 2.0 > long / 2.0 + 1e-6 {
                 return Err(format!("Doorway {} does not fit in its wall of {long:.2} m", n + 1));
             }
@@ -178,6 +190,10 @@ impl Plan {
         self.check()?;
         let mut b = Built::default();
         if let Some(size) = self.wall {
+            let n = self.outline().len();
+            if (0..n).all(|k| self.without.contains(&k)) {
+                return Err("Every wall is left out".into());
+            }
             self.walls(size, &mut b, most)?;
         }
         for (part, size) in [(Part::Floor, self.floor), (Part::Ceiling, self.ceiling)] {
@@ -281,6 +297,9 @@ impl Plan {
             // To 5 cm, but never past the corner.
             let at = geom::snap(t - length / 2.0, 0.05).clamp(-room.max(0.0), room.max(0.0));
             let new = Doorway { wall, at, ..d };
+            if self.without.contains(&wall) {
+                continue;
+            }
             let free = self.doorways.iter().enumerate().all(|(k, e)| k == n || e.wall != wall || (e.at - at).abs() >= (e.width + d.width) / 2.0 - 1e-9);
             if free && best.as_ref().is_none_or(|b| far < b.0) {
                 best = Some((far, new));
@@ -311,11 +330,15 @@ impl Plan {
             let l = geom::dist2(a, c);
             ([(c[0] - a[0]) / l, (c[1] - a[1]) / l], l)
         };
-        for k in 0..n {
+        let there = |k: usize| !self.without.contains(&(k % n));
+        for k in (0..n).filter(|k| there(*k)) {
             let (dir, length) = way(k);
             let turns_left = |a: [f64; 2], c: [f64; 2]| a[0] * c[1] - a[1] * c[0] > 0.0;
-            // Past a corner that turns left there is only the outside.
-            let free = [turns_left(way(k + n - 1).0, dir), turns_left(dir, way(k + 1).0)];
+            // Past a corner that turns left there is only the outside, or the
+            // other room when the wall after it is left out.
+            let outer = [turns_left(way(k + n - 1).0, dir), turns_left(dir, way(k + 1).0)];
+            let beside = [there(k + n - 1), there(k + 1)];
+            let free = [outer[0] && beside[0], outer[1] && beside[1]];
             let mut doors: Vec<&Doorway> = self.doorways.iter().filter(|d| d.wall == k).collect();
             doors.sort_by(|a, c| a.at.total_cmp(&c.at));
             // Stretches: from, to, from what height, and which ends are free.
@@ -323,7 +346,7 @@ impl Plan {
             let mut from = (0.0, free[0]);
             for d in doors {
                 let (left, right) = (length / 2.0 + d.at - d.width / 2.0, length / 2.0 + d.at + d.width / 2.0);
-                for (open, gap) in [(free[0], left), (free[1], length - right)] {
+                for (open, gap) in [(outer[0] || !beside[0], left), (outer[1] || !beside[1], length - right)] {
                     if !open && gap < thick - 1e-6 {
                         b.notes.push(format!("The doorway in wall {} is narrower by {:.2} m: the wall round the inner corner stands in it", k + 1, thick - gap));
                     }
@@ -338,7 +361,7 @@ impl Plan {
                     continue;
                 }
                 // At an inner corner the other wall is as thick as this and fills it.
-                let inner = (a == 0.0 && !free[0]) || (c == length && !free[1]);
+                let inner = (a == 0.0 && !outer[0] && beside[0]) || (c == length && !outer[1] && beside[1]);
                 if low == 0.0 && inner && c - a <= thick + 1e-6 {
                     continue;
                 }
@@ -448,9 +471,44 @@ mod tests {
             floor: Some([2.0, 2.0, 0.1]),
             ceiling: None,
             turned: false,
+            without: vec![],
             leaf: None,
             right: false,
         }
+    }
+
+    #[test]
+    fn two_rooms_share_a_wall() {
+        // The other one is on the right of wall 2, without its wall 4.
+        let a = Plan { doorways: vec![Doorway { wall: 1, at: 0.0, width: 1.0, height: 3.0 }], ..plan() };
+        let b = Plan { without: vec![3], ..plan() };
+        let (one, two) = (a.build(256).unwrap(), b.build(256).unwrap());
+        assert_eq!(two.pieces.iter().filter(|p| p.part == Part::Wall).count(), 2 + 3 + 2);
+        // The other room begins where the shared wall ends.
+        let by = 4.0 + 0.2;
+        let floor = |x: f64, y: f64| {
+            let on = |r: &Built, x: f64| r.pieces.iter().any(|p| p.part == Part::Floor && covers(p, [2.0, 2.0, 0.1], [x, y, -0.05]));
+            on(&one, x) || on(&two, x - by)
+        };
+        let wall = |x: f64, y: f64| {
+            let on = |r: &Built, x: f64| r.pieces.iter().any(|p| p.part == Part::Wall && covers(p, [2.0, 0.2, 3.0], [x, y, 1.0]));
+            on(&one, x) || on(&two, x - by)
+        };
+        for k in 0..=80 {
+            let x = -1.95 + k as f64 * (by + 3.9) / 80.0;
+            assert!(floor(x, 3.0), "no floor at {x}");
+            assert!(!wall(x, 3.0), "the way through is closed at {x}");
+        }
+        assert!(wall(2.1, 1.0) && wall(2.1, 5.0), "the shared wall is there");
+        // What makes no sense.
+        let no = |p: Plan| p.build(256).unwrap_err();
+        assert!(no(Plan { without: vec![1], ..a.clone() }).contains("left out"));
+        assert!(no(Plan { without: vec![0, 1, 2, 3], ..plan() }).contains("Every wall"));
+        assert_ne!(Plan { without: vec![1], ..a }.moved(0, [2.2, 3.0]).unwrap().wall, 1);
+        // An L without the wall at its inner corner: the one beside it is whole.
+        let l = Plan { form: Form::Corner([2.0, 2.0]), width: 6.0, depth: 6.0, without: vec![3], ..plan() };
+        let b = l.build(256).unwrap();
+        assert!(b.pieces.iter().any(|p| p.part == Part::Wall && covers(p, [2.0, 0.2, 3.0], [1.1, 4.1, 1.0])), "wall 3 ends before the corner");
     }
 
     #[test]

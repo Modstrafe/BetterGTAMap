@@ -72,6 +72,9 @@ uniform sampler2D u_tex1;
 uniform sampler2D u_tex2;
 uniform sampler2D u_tex3;
 uniform float u_textured;
+uniform int u_lamps;
+uniform vec4 u_lamp[16];
+uniform vec3 u_lamp_color[16];
 void main() {
     if (dot(u_clip, vec4(v_world, 1.0)) > 0.0) discard;
     if (distance(v_world.xy, u_hole.xy) < u_hole.z) discard;
@@ -106,7 +109,16 @@ void main() {
     }
     if (up >= u_walk) { albedo = mix(albedo, vec3(0.25, 0.85, 0.40), 0.65); }
     vec3 lin = pow(albedo, vec3(2.2));
-    vec3 c = pow(lin * u_light_color * (u_ambient + (1.0 - u_ambient) * diffuse), vec3(1.0 / 2.2));
+    vec3 light = u_light_color * (u_ambient + (1.0 - u_ambient) * diffuse);
+    for (int i = 0; i < 16; i++) {
+        if (i >= u_lamps) break;
+        vec3 to = u_lamp[i].xyz - v_world;
+        float far = length(to);
+        float part = max(0.0, 1.0 - far / u_lamp[i].w);
+        // A little on what faces away: light that comes back from the room.
+        light += u_lamp_color[i] * part * part * (0.2 + 0.8 * max(dot(n, to / max(far, 0.001)), 0.0));
+    }
+    vec3 c = min(pow(lin * light, vec3(1.0 / 2.2)), vec3(1.0));
     // Far away, fade into the horizon.
     if (u_fog.y > 0.0) {
         c = mix(c, u_fog_color, smoothstep(u_fog.x, u_fog.y, length(v_world - u_camera)));
@@ -651,7 +663,7 @@ impl Renderer {
                 SOLID_VS,
                 SOLID_FS,
                 &["a_pos", "a_normal", "a_tint", "a_uv", "a_layers"],
-                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_light_color", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured"],
+                &["u_mvp", "u_model", "u_normal_mat", "u_color", "u_camera", "u_light", "u_ambient", "u_light_color", "u_fog", "u_fog_color", "u_clip", "u_hole", "u_box_lo", "u_box_hi", "u_hide", "u_walk", "u_tex", "u_tex1", "u_tex2", "u_tex3", "u_textured", "u_lamps", "u_lamp", "u_lamp_color"],
             )?;
             let line = Program::new(gl, version, LINE_VS, LINE_FS, &["a_pos", "a_color"], &["u_mvp", "u_model", "u_camera", "u_fade"])?;
             let sky = Program::new(
@@ -824,6 +836,13 @@ impl Renderer {
             self.solid.vec3(gl, "u_light", frame.light_dir.to_array());
             gl.uniform_1_f32(self.solid.loc("u_ambient"), frame.ambient);
             self.solid.vec3(gl, "u_light_color", frame.light_color);
+            gl.uniform_1_i32(self.solid.loc("u_lamps"), frame.lamps.len() as i32);
+            if !frame.lamps.is_empty() {
+                let at: Vec<f32> = frame.lamps.iter().flat_map(|l| l.0).collect();
+                let color: Vec<f32> = frame.lamps.iter().flat_map(|l| l.1).collect();
+                gl.uniform_4_f32_slice(self.solid.loc("u_lamp"), &at);
+                gl.uniform_3_f32_slice(self.solid.loc("u_lamp_color"), &color);
+            }
             gl.uniform_2_f32(self.solid.loc("u_fog"), frame.fog[0], frame.fog[1]);
             self.solid.vec3(gl, "u_fog_color", frame.horizon);
             // The diffuse sampler reads from texture unit 0 for the whole pass.

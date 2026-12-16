@@ -203,6 +203,11 @@ pub fn guess_category(name: &str, desc: &str) -> &'static str {
     "other"
 }
 
+/// Whether it is a lamp, as far as its category or its name says.
+pub fn is_lamp(lib: &Library, model: &str) -> bool {
+    lib.find(model).is_some_and(|p| p.category == "lighting") || model.to_ascii_lowercase().split(|c: char| !c.is_ascii_alphabetic()).any(|w| ["light", "lamp", "worklight", "lantern", "chandelier", "candle"].contains(&w))
+}
+
 /// A library entry for an imported name: not tried in the game yet.
 pub fn imported_prop(name: &str, desc: &str) -> LibProp {
     let category = guess_category(name, desc).to_string();
@@ -259,6 +264,9 @@ mod tests {
         assert_eq!(guess_category("prop_toolchest_01", ""), "workshop");
         assert_eq!(guess_category("prop_wheel_tyre", ""), "workshop");
         assert_eq!(guess_category("prop_floor_lamp_02", ""), "lighting");
+        let (lib, _) = Library::load(None);
+        assert!(is_lamp(&lib, "prop_am_light_floor_lamp_01a") && is_lamp(&lib, "prop_am_worklight_01a") && is_lamp(&lib, "some_lamp_02"));
+        assert!(!is_lamp(&lib, "prop_am_workbench_metal_01a") && !is_lamp(&lib, "prop_lightning_rod"));
         assert_eq!(guess_category("prop_table_03", ""), "furniture");
         assert_eq!(guess_category("prop_beach_parasol_01", ""), "outdoor");
         assert_eq!(guess_category("prop_thing_01", "something odd"), "other");

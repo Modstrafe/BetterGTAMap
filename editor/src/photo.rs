@@ -196,6 +196,16 @@ mod tests {
         assert!(noon[0] > low[0] + 40, "{noon:?} {low:?}");
         assert!(red[0] == noon[0] && red[1] + 40 < noon[1], "{red:?} {noon:?}");
 
+        // A lamp lights what is near it, and by its colour; of many the nearest shine.
+        let dark = Style { light: Light { from: Vec3::Z, shade: 0.0, color: [0.0; 3] }, ..Default::default() };
+        let lamp = |x: f32| vodka_view3d::Lamp { at: Vec3::new(x, 0.0, 2.0), color: [1.0, 0.5, 0.2], reach: 6.0 };
+        let lit = |lamps| picture(&scene, &down, &Style { lamps, ..dark.clone() }, [512, 512]).unwrap().get_pixel(256, 320).0;
+        let (none, one) = (lit(Vec::new()), lit(vec![lamp(0.0)]));
+        assert!(none[0] < 5 && one[0] > 90 && one[0] > one[1] + 15 && one[1] > one[2] + 15, "{none:?} {one:?}");
+        let mut many = vec![lamp(40.0); 30];
+        many.push(lamp(0.0));
+        assert_eq!(lit(many), one);
+
         let mut taken = 0;
         let end = pictures(&scene, &[down; 5], &Style::default(), [64, 64], &mut |_| {
             taken += 1;

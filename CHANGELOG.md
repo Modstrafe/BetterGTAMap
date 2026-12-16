@@ -3,6 +3,18 @@
 All notable changes. Versions are MapMaster GTA product versions (independent of GTA VI builds).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-16 (Runtime 0.3.0) - not published
+What is new for who uses it is in [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md), cycle by cycle in [docs/PROGRESS.md](docs/PROGRESS.md).
+### Added
+- Doors of one's own (`"swing"` of a prop, capability `door.leaf`, switch `door_leaves`), in the mod, the packages and the Studio.
+- "Build a room": doors, walls left out, doorways and the room dragged on the plan.
+- Photo studio with sizes, lens, light, lamps and series; colours for white surfaces; the export window with versions, needs and changes.
+### Changed
+- The plan's grid is faint, as it was meant; it was drawn in plain white.
+- A package made with this Studio needs the Runtime 0.3.0.
+
+## [0.1.0] - 2026-12-16 (Runtime 0.2.0) - not published
 ### Added
 - **World entity parse (WORLD-02):** reliable AABB-gated, stride-locked CMapData (type-73) parse — position at record+0, gated on the engine's entities-extents AABB (+0x110). 94,475 entity records across 3,882 resources; four-angle validation incl. 100.0% inside the independently-derived type-6 world extent. Documented as a validated representative set, not a complete census.
 - **Offscreen visual verification (REND-03):** `editor::worldmap` renders a world region to a top-down PNG on the CPU (no GL window), via `VodkaEdit --world-region <csv> [x y r] [out.png]`. The 94k-entity world renders to coherent clusters/streets/voids — not noise.

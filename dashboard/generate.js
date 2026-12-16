@@ -160,7 +160,8 @@ const requirements = [
      'Cycle 39: 59 one-piece rooms of the game (44 with a way in) in the library, with pictures; put down, checked against what is solid and what is seen, moved to a clear spot, entered and furnished. At three real places off screen; `--ui-check` covers it with a made-up room. The mod takes their numbers (C++ unit tested)',
      'Cycle 40: rooms are joined doorway to doorway, or put behind a measured door of a building; the editor says whether the wall has an opening there and whether the room sticks out. Of 37 door-like objects at three places none has both an opening and free space behind it',
      'Cycle 49: doors of one\'s own: an object with a hinge, turned open by the mod near the player. "Build a room" hangs them in its doorways, and doorways are dragged on the plan. C++ unit tests with stand-ins for the natives, a contract test from the editor through a package into the mod, and `--ui-check`',
-     'Open: no wall, floor or door piece comes with the library (the user adds names); light in such rooms; any of it in the running game']),
+     'Cycle 50: rooms of one\'s own can share a wall, and are moved on the plan; the lamps of a property light the editor\'s view and pictures',
+     'Open: no wall, floor or door piece comes with the library (the user adds names); whether lamps shine in such rooms in the game; any of it in the running game']),
   // --- Vehicles ---
   R('INT-03', 'interiors', 'Transition interiors: an entrance that moves the player to a place inside, and back', 'medium', 'implemented', 'integration_tested',
     ['Cycle 44: made in the editor by two clicks in the 3D view, with circles, arrows and labels there and a form beside the doors; what the mod would refuse is refused at the click. Unit tests, and `--ui-check` through the real interface',
@@ -182,7 +183,7 @@ const requirements = [
      'Cycle 36: pictures fill their frame exactly, are smoothed and use a long lens; a vehicle is photographed from the view with one button, and `--contact-sheet` puts many models into one picture',
      'Cycle 41: a property is photographed from its 3D view with one button, for its listing; such pictures show the game\'s models and are left out of packages (tested)',
      'Cycle 46: the "Photo studio" window: any size from 64 to 4096 a side, lens, sun (direction, height, colour), shade, sky or one colour behind, five ready lights, cut open or whole, and a series around the place or on the spot, taken beside the window with progress and a stop. The 3D view shows light, lens and frame live. Unit tests and `--ui-check` on a made-up house, pictures looked at',
-     'Open: pictures by the game\'s own renderer (true materials and lighting), which needs the game; the editor\'s light has no shadows and no lamps']),
+     'Open: pictures by the game\'s own renderer (true materials and lighting), which needs the game; Cycle 50: lamps of the property shine, checked on the GPU; the editor\'s light has no shadows']),
   // --- Commerce ---
   R('COMM-01', 'commerce', 'Native Real Estate integration (listings, purchase, ownership)', 'high', 'partial', 'verified_in_game',
     ['Properties appear in native Real Estate app; Buy uses pocket cash and places props']),
@@ -295,7 +296,7 @@ const metrics = {
   discovered_doors: 42,
   interiors_placed: 2590,
   supported_vehicles_verified: 0,
-  tests: { gamefiles_lib: 50, view3d: 114, editor: 284 },
+  tests: { gamefiles_lib: 50, view3d: 114, editor: 286 },
 };
 
 const milestones = {
@@ -317,7 +318,7 @@ const compatibility = {
   matrix: [
     {
       game_build: 'GTA VI Xbox Series master (game_scarlett_master.exe, 2026-11-20 files)',
-      mapmaster_version: '0.1.0-dev', adapter_version: '0.1.0',
+      mapmaster_version: '0.2.0', adapter_version: '0.3.0',
       supported: ['ARCH-01', 'ARCH-02', 'GEOM-01', 'GEOM-02', 'TEX-01', 'TEX-02', 'TEX-03', 'TEX-04'],
       verification: 'verified_in_reader / visually_verified',
       limitations: 'per-file ciphered resources and world material textures not yet resolved',

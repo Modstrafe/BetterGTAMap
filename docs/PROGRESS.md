@@ -2,6 +2,21 @@
 
 Labels: NOT IMPLEMENTED · IMPLEMENTED · UNIT TESTED · INTEGRATION TESTED · VERIFIED IN EDITOR · VERIFIED IN GAME · HUMAN ACCEPTANCE TESTED · EXPERIMENTAL · BLOCKED · UNSUPPORTED · UNKNOWN. A label is the highest level reached, with evidence.
 
+## Cycle 50 — 16 December 2026 — rooms that meet, lamps, release 0.2.0 (INT-02, PHOTO-01)
+
+EVIDENCE: VERIFIED IN EDITOR, off screen; the lamps also by a picture of the GPU whose colours
+are measured. Not seen in the game.
+
+- **A room can leave out a wall** where another one has its own; its floor reaches under the
+  shared wall. A test walks from one room into the other and looks for holes and for walls.
+- **The room is dragged on the plan**, as its doorways are.
+- **Lamps of the property shine** in the photo studio, so a room at night is lit from within.
+  No shadows: the light goes through walls.
+- The Runtime is 0.3.0 and the Studio 0.2.0. An older Runtime would leave doors closed for good,
+  so packages of this Studio ask for the new one.
+
+Editor 281 unit tests, 4 of the setup program, 1 of the interface; view3d 114.
+
 ## Cycle 49 — 16 December 2026 — doors of one's own, and the plan (INT-02)
 
 EVIDENCE: the turning UNIT TESTED with stand-ins for the game's commands; from the editor through

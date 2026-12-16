@@ -2,7 +2,7 @@
 
 Generated from `sdk/data/capabilities.json` with `VodkaEdit --capabilities --markdown`. Edit that file, not this one. The same table is built into the mod and the editor.
 
-Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Series master 1.0.2.1, VODKA 0.6.3)
+Runtime 0.3.0 · table of 2026-12-16 · game build `b99f876b74d4a77f` (Xbox Series master 1.0.2.1, VODKA 0.6.3)
 
 | Status | Meaning | Count |
 |---|---|---|
@@ -54,7 +54,7 @@ Runtime 0.2.0 · table of 2026-12-14 · game build `b99f876b74d4a77f` (Xbox Seri
 | Reading whether a door of the game is open, closed or locked (`door.state`) | UNKNOWN | none | IS_DOOR_CLOSED has a public name only. |
 | Unlocking, locking or opening a door of the game (`door.access`) | UNKNOWN | none | No door setter has a public name in this build. Packages may carry door plans; the mod does nothing with them and says so. |
 | Replacing a door that is an object of its own (`door.replace`) | UNKNOWN | none | Needs world.entity_override. |
-| A door of one's own: an object with a hinge that opens for the player (`door.leaf`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (leaf, premises against stand-ins) | Implemented, not verified in game. A prop with "swing" is turned about its hinge while the player is near and back when they leave, by moving and turning an object of the mod. It has no lock, and whether it pushes or blocks the player while it moves is unknown. Not a door of the game (see door.access). Switch: door_leaves; without it the door stands open. |
+| A door of one's own: an object with a hinge that opens for the player (`door.leaf`) | IMPLEMENTED, NOT VERIFIED IN GAME | unit tests (leaf, premises against stand-ins) | Since runtime 0.3.0. Implemented, not verified in game. A prop with "swing" is turned about its hinge while the player is near and back when they leave, by moving and turning an object of the mod. It has no lock, and whether it pushes or blocks the player while it moves is unknown. Not a door of the game (see door.access). Switch: door_leaves; without it the door stands open. |
 
 ## Interiors
 

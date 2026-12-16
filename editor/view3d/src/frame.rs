@@ -5,7 +5,7 @@ use crate::camera::Camera;
 use crate::math::{Mat4, Vec3};
 use crate::mesh::{self, rgba, with_alpha, LineVertex};
 use crate::scene::{BoxId, BoxState, MeshData, MeshId, Scene, Wires};
-use crate::style::Style;
+use crate::style::{Lamp, Style, MAX_LAMPS};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -77,6 +77,8 @@ pub struct FrameData {
     pub light_dir: Vec3,
     pub ambient: f32,
     pub light_color: [f32; 3],
+    /// Place and reach, and the colour, of each lamp.
+    pub lamps: Vec<([f32; 4], [f32; 3])>,
     /// Fog start and end distance; `[0, 0]`: none. Solids fade to `horizon`.
     pub fog: [f32; 2],
     pub opaque: Vec<BoxDraw>,
@@ -95,6 +97,13 @@ pub struct FrameData {
 fn rgb(c: egui::Color32) -> [f32; 3] {
     let a = rgba(c);
     [a[0], a[1], a[2]]
+}
+
+fn lamps(all: &[Lamp], camera: Vec3) -> Vec<([f32; 4], [f32; 3])> {
+    let mut near: Vec<(f32, &Lamp)> = all.iter().filter(|l| l.reach > 0.0).map(|l| ((l.at - camera).length(), l)).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.truncate(MAX_LAMPS);
+    near.iter().map(|(_, l)| ([l.at.x, l.at.y, l.at.z, l.reach], l.color)).collect()
 }
 
 /// Builds the draws. `drag` overrides the centre of the box being dragged so
@@ -117,6 +126,7 @@ pub fn build(scene: &Scene, camera: &Camera, aspect: f32, style: &Style, hovered
         light_dir: style.light.from.normalized(),
         ambient: style.light.shade.clamp(0.0, 1.0),
         light_color: style.light.color,
+        lamps: lamps(&style.lamps, camera.position),
         fog: match style.fog {
             Some((a, b)) if a.is_finite() && b.is_finite() && b > a.max(0.0) => [a.max(0.0), b],
             _ => [0.0, 0.0],

@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "runtime": "0.2.0",
-  "updated": "2026-12-14",
+  "runtime": "0.3.0",
+  "updated": "2026-12-16",
   "builds": [
     {
       "id": "b99f876b74d4a77f",
@@ -232,7 +232,7 @@
       "title": "A door of one's own: an object with a hinge that opens for the player",
       "status": "unverified",
       "evidence": "unit tests (leaf, premises against stand-ins)",
-      "note": "Implemented, not verified in game. A prop with \"swing\" is turned about its hinge while the player is near and back when they leave, by moving and turning an object of the mod. It has no lock, and whether it pushes or blocks the player while it moves is unknown. Not a door of the game (see door.access). Switch: door_leaves; without it the door stands open."
+      "note": "Since runtime 0.3.0. Implemented, not verified in game. A prop with \"swing\" is turned about its hinge while the player is near and back when they leave, by moving and turning an object of the mod. It has no lock, and whether it pushes or blocks the player while it moves is unknown. Not a door of the game (see door.access). Switch: door_leaves; without it the door stands open."
     },
     {
       "id": "interior.transition",

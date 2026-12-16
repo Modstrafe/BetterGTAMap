@@ -3004,6 +3004,7 @@ impl EditorApp {
         self.view3d.camera.fit_clip(height, scene3d::VIEW_DISTANCE);
         self.view3d.style.fog = Some(scene3d::FOG);
         self.studio.dress(&mut self.view3d.style);
+        self.view3d.style.lamps = self.lamps();
         self.view3d.camera.fov_y = self.studio.lens();
 
         // A library model dragged over the view, on the ground.

@@ -746,7 +746,8 @@ void test_money() {
     CHECK(stuck->state.load() == world::State::Failed && stuck->error.find("no balance moved") != std::string::npos);
     CHECK(stuck->transaction == 0x51 && stuck->after.pocket == 400);
     g_book = true;
-    CHECK(world::in_flight() == 0 && g_pocket.load() == 400);
+    // The answer is there a moment before the list forgets the payment.
+    CHECK(wait_for([] { return world::in_flight() == 0; }) && g_pocket.load() == 400);
 
     native::stop_runner(2000);
     CHECK(vmod::unhook_all());

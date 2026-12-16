@@ -984,6 +984,13 @@ fn built_room(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
     ensure(d.len() == 1 && d[0].wall == 1 && (d[0].at - 0.6).abs() < 0.06, &format!("the doorway went to {d:?}"))?;
     ensure(props(s).is_empty() && s.app.site_at() == Some(place), "moving the doorway changed something else")?;
     s.save(out, "8-plan.png")?;
+    // The room itself, taken by its middle.
+    s.drag(on(0.0, 1.0), on(-1.0, 2.0));
+    s.settle();
+    let now = s.app.site_at().ok_or("the room is nowhere")?;
+    ensure((now[0] - place[0] + 1.0).abs() < 0.06 && (now[1] - place[1] - 1.0).abs() < 0.06 && s.app.site.doorways()[0].wall == 1, &format!("the room went from {place:?} to {now:?}"))?;
+    s.drag(on(-1.0, 2.0), on(0.0, 1.0));
+    s.settle();
     s.app.settings.plan_view = false;
     s.settle();
     ensure(props(s).is_empty(), "something was built before it was asked for")?;
@@ -1263,11 +1270,33 @@ fn studio_pictures(s: &mut Stage, out: Option<&Path>) -> Result<(), String> {
         std::fs::remove_file(p).map_err(|e| e.to_string())?;
     }
     std::fs::remove_dir(&dir).map_err(|e| e.to_string())?;
+
+    // At night a lamp lights the room around it.
+    ensure(s.sees("Lamps (0)"), "the studio does not count the lamps")?;
+    let c = s.app.view3d.camera;
+    let at = c.position + vodka_view3d::Vec3::new(c.forward().x, c.forward().y, 0.0).normalized() * 2.5;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    let lamp = Prop::new("prop_am_light_floor_lamp_01a", "Lamp", [f64::from(at.x), f64::from(at.y), -1.0]);
+    doc.data.props.push(lamp);
+    s.click("Night")?;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
+    let bright = |i: &egui::ColorImage| i.pixels().iter().map(|p| u64::from(p.r()) + u64::from(p.g())).sum::<u64>();
+    let night = s.pixels();
+    s.click("Lamps (1)")?;
+    s.frame(vec![egui::Event::PointerGone]);
+    s.rest();
+    let lit = s.pixels();
+    ensure(s.changed_in_view(&night) > 50_000 && bright(&lit) > bright(&night) + 1_000_000, "the lamp does not light the room")?;
+    s.save(out, "17-studio-lamp.png")?;
+    s.click("Lamps (1)")?;
+    let doc = s.app.store.as_mut().and_then(|st| st.premises.first_mut()).ok_or("no property is open")?;
+    doc.data.props.pop();
     s.app.studio.open = false;
     s.frame(vec![egui::Event::PointerGone]);
     s.rest();
     ensure(s.changed_in_view(&before) < 2_000, "the view keeps the light of the studio")?;
-    println!("ok  the studio takes pictures of any size, light and side (the sky is {sky:?})");
+    println!("ok  the studio takes pictures of any size, light and side, and a lamp lights a room at night (the sky is {sky:?})");
     Ok(())
 }
 

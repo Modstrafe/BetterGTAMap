@@ -164,7 +164,8 @@ It is a door of your own room, not of the game's buildings: those stay as they a
 
 "Build a room..." above the library puts walls, floor, ceiling and doorways together from models you choose, or straight stairs. Look at the ground where the room should start, open the window, choose the pieces and the numbers; the 3D view draws every piece before anything is added. "Build it" adds them as ordinary props, all chosen, so that they can be moved and turned together. One Undo takes the whole room away.
 
-- On the **Plan** the room is drawn from above while the window is open. Drag a doorway along its wall or over to another one; the numbers follow.
+- On the **Plan** the room is drawn from above while the window is open. Drag a doorway along its wall or over to another one, or the whole room by its middle; the numbers follow.
+- **Two rooms beside each other**: under "Walls there" leave out the wall of the second one where the first has its own, and move the room against it. Its floor then reaches under the shared wall, and a doorway of the first leads through.
 - **Door** hangs a model in every doorway, hinged on the left of who comes in, or on the right; where two fit, a pair. The window says what stays open beside or over it. See "A door that opens" below.
 - The library that comes with the editor has no walls, floors or doors. Add the names of models you know with "Add model...". If the editor does not find the model, you give the size of a piece yourself.
 - The mod cannot scale objects. When a wall is not a whole number of pieces long, they overlap; a piece that is too long sticks out of the room, never into it. The window says so.
@@ -191,7 +192,9 @@ Without a picture the phone app shows an empty tile. Look at the place in the 3D
 - **Folder...** says where they go; at first it is `MapMaster` in your Pictures.
 - **Use for the listing** takes the 512 x 512 picture of the property in this light.
 
-It is the light of the editor, not of the game: no shadows and no lamps.
+- **Lamps** lets the lamps of the property shine: the models of "lighting" in the library and those with a name like it. You set how bright, how far and in what colour. The nearest 16 shine.
+
+It is the light of the editor, not of the game: it casts no shadows, so lamps shine through walls, and whether a lamp shines in the game is not known.
 
 A taken picture shows the game's own models. It is for your own game, and an exported package leaves it out and says so; choose another picture for a package you share.
 
